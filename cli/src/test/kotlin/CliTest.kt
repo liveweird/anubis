@@ -76,9 +76,11 @@ class CliTest {
         val failure: String? = null,
     ) : Toadie {
         val reports = mutableListOf<Pair<RunId, List<ResultRow>>>()
+        val asked = mutableListOf<String>()
         var connectedTo: Pair<String, Path>? = null
 
         override fun due(checkId: PackId, limit: Int): List<DueItem> {
+            asked += checkId.value
             failure?.let { throw ToadieException(it) }
             return due[checkId.value].orEmpty()
         }
@@ -230,6 +232,27 @@ class CliTest {
         assertEquals(Instant.parse("2026-12-06T18:00:00Z"), rows.first().checkedAt)
         assertEquals("score 100 · all 1 thresholds hold", rows.first().message)
         assertEquals("anubis: toadie: 3 result(s) stored\n", result.err)
+    }
+
+    @Test
+    fun `--due polls no incubating pack unless it is named, because no ADR can adopt it`() {
+        val draft = shortNames.copy(id = PackId("draft.v1"), status = PackStatus.INCUBATING)
+        val env = Environment(
+            Catalog(listOf(shortNames, draft), listOf(NameLength())),
+            environment.runtime,
+            environment.clock,
+            environment.newRunId,
+            environment.toadie,
+            environment.workspace,
+        )
+        val bare = anubis("run", "--due", env = env)
+        assertEquals(ExitCode.OK, bare.code, bare.err)
+        assertEquals(listOf("names.v1"), toadie.asked)
+        assertEquals("anubis: toadie: nothing is due for names.v1\n", bare.err)
+
+        toadie = StubToadie()
+        anubis("run", "--due", "--pack", "draft.v1", env = env)
+        assertEquals(listOf("draft.v1"), toadie.asked)
     }
 
     @Test
