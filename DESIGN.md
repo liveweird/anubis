@@ -148,8 +148,8 @@ shell over it, so a service can wrap the same core later (§4.3) without a rewri
 assessor run [--due | --repo X --pack P | --all]
   │
   ├─ 1 Planner ─────────── what to run: 6.8 due work per pack id, or the explicit repo/pack; dedupes; orders; applies the budgets
-  ├─ 2 Workspace ───────── checkout per repo at its default-branch sha (cached clone, shallow when the pack allows), isolated dir
-  ├─ 3 Fact detector ───── RepoFacts once per repo (languages, frameworks, spec paths, test layers, docs)
+  ├─ 2 Workspace ───────── a snapshot per repo at its default-branch sha (shallow, cached a day, read from git; no checkout yet)
+  ├─ 3 Fact detector ───── RepoFacts once per repo, lazily (traits, languages, Gradle, npm, OpenAPI specs, e2e, docs, CI)
   ├─ 4 Check runtime ───── runs the applicable checks, bounded parallelism, per-check time-out → ERROR
   │     ├─ tool adapters ─ run a tool or read an artifact the repo's CI already produced (coverage, timings), parse to measurements
   │     ├─ script checks ─ plain code over the checkout or the GitHub API
@@ -180,13 +180,17 @@ a weekly `--due` and `freshnessDays` 8, a record is still fresh on day 7, so it 
 
 The re-check flag already exists in Toadie, so the poll gives the "run now" button without the assessor exposing an API.
 
-### 4.3 When a service with an API would be justified (not before M5)
+### 4.3 When a service with an API would be justified
 
-- A UI of its own (the trend dashboard) that needs live queries rather than static HTML: serve the store read-only.
+- **A UI of its own (from M3, Q5 answered):** a read-only app over the store, ported from the family's foundation (Ktor server,
+  Exposed, Flyway, Postgres 18; React 19, Mantine 9 with its charts, TanStack Query, react-router, i18n, Vite, Vitest, OpenAPI
+  types, Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, through a read-only
+  API. It shows the reports, the trends, search, statistics and the distribution across repos, and the catalogue pages.
 - Push triggers (a webhook on merge to re-assess one repo right away) when an hourly poll is too slow.
 - Many concurrent runs that need a queue.
 
-Then: the same core behind a small Ktor service built from the family template, with the CLI kept for local runs.
+For the app: the same core behind a small Ktor service built from the family template, with the CLI kept for local runs and
+the batch job.
 
 ### 4.4 Agentic? Only at the leaves
 
@@ -213,13 +217,13 @@ For both forms:
 
 | ID | Term | Meaning |
 |---|---|---|
-| C1 | **Check** | One executable unit with an id (`doc.links-resolve`), an applicability predicate and a `run` that yields measurements and findings. Kind: `tool`, `script` or `llm`. |
+| C1 | **Check** | One executable unit with an id (`doc.links-resolve`) and a `run` that yields measurements and findings. Kind: `tool`, `script` or `llm`. Where it applies is the pack's to say, per check entry (`appliesTo`, M2-1). |
 | C2 | **Measurement** | A named number with a unit and a direction (`higher-is-better` / `lower-is-better`): `kover.line_pct = 98.85`. Raw and lossless; trends are computed on these. |
 | C3 | **Finding** | A located observation (`path:line`, severity, message). It explains a measurement; it is not the verdict. |
 | C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`≥ 98`) or a **ratchet** (no worse than the accepted baseline, which only moves in the good direction; the repos' "floors only go up" rule, generalised). |
 | C5 | **Pack** | A versioned set of checks and thresholds for one quality dimension: `tests.v1`. **The pack id is the contract's `checkId`.** |
-| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). This is what Toadie receives. |
-| C7 | **Score** | A 0–100 convenience number per (pack, repo): the share of the pack's thresholds that hold, rounded down so only a full pass scores 100 (M1-3; a margin-weighted score can replace it later). Shown, never the source of truth; trends use C2. |
+| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). `NOT_APPLICABLE` when no threshold applies (M2-1). This is what Toadie receives (`NOT_APPLICABLE` only once A-CR-1 ships; until then nothing). |
+| C7 | **Score** | A 0–100 convenience number per (pack, repo): the share of the pack's applicable thresholds that hold, rounded down so only a full pass scores 100 (M1-3; a margin-weighted score can replace it later); none for `NOT_APPLICABLE`. Shown, never the source of truth; trends use C2. |
 | C8 | **Run** | One execution of one or more packs over one or more repos; it has a `runId` (6.9 idempotency) and produces one report. |
 | C9 | **Baseline** | The accepted value per (ratchet threshold, repo); it advances automatically when a run improves on it. |
 
@@ -379,13 +383,20 @@ checks:
   - id: pyramid-shape
     thresholds:
       - { measurement: e2e_share_pct, max: 15 }
+    appliesTo: [gradle, kotlin]             # optional: the traits a repo must have (all of them); default every repo
 changelog:
   - "v1: initial (material)" # every entry ends in (material) or (non-material)
 ```
 
+The traits (M2-1) say what a repo **is**, never which tool or artifact a check needs (a missing report is the check's `FAIL` or
+`ERROR`, as a missing budget is for `buildtime.v0`, Q12): `kotlin`, `typescript`, `javascript`, `python` (files of that
+language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor` in the catalog or a Gradle build), `react`,
+`vite` (a `package.json` dependency). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
+is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
+
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
-the jar with an index, since the launchd agent runs outside the repo. Still to come, with the checks that need them:
-`appliesTo` (applicability, M2), a `ratchet: down` bound (M3, it needs history), and the `checks/` manifests (M2, with the tool
+the jar with an index, since the launchd agent runs outside the repo. Still to come, with the checks that need them: a
+`ratchet: down` bound (M3, it needs history), and the `checks/` manifests (M2, with the tool
 adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
 
 Three kinds of check, from cheapest to write:
@@ -504,6 +515,8 @@ with `security-auditor` until then.
 
 - `verdict`: C6.
 - `message` (≤ 500 chars, one line): `score 82 (−3 since last) · 2 of 9 thresholds break: tests.flake_pct, tests.pyramid_e2e_share`.
+  A partly applicable pack adds `not applicable: <check> (needs react)`; a pack that applies to nothing sends no row until
+  A-CR-1's `NOT_APPLICABLE` ships (the run says how many were held back).
   Built (M1-5) without the trend, which needs the history (M3); an `ERROR` says which thresholds are not measured and the first
   check error.
 - `evidenceUrl`: the run report's anchor for that repo and pack (https).
@@ -609,6 +622,17 @@ Not before M5.
   user (M1-2 step 3); the other steps are made by the owning session or by Anubis with that OK.
 - **Q14** (2026-12-06): Anubis may smoke-test against `toadie-sandbox` (`:18081`), with prefixed fixtures and no reliance on its
   state between runs.
+- **Q4** (2026-12-06): a repo cannot declare itself exempt. An exception is a Hammurabi waiver (temporary) or override
+  (permanent), enforced by Toadie. Tier 0 stays detection only: Anubis skips a check that cannot apply (by `RepoFacts`, M2-1)
+  and lists it in the report.
+- **Q3** (2026-12-06): a store, not the repo: **Postgres 18** in its own container, loopback only, the family's persistence
+  stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts).
+- **Q5** (2026-12-06): a **dedicated read-only Anubis app** (§4.3), ported from the family's foundation, linkable from Toadie
+  and Hammurabi. Still open: how its evidence links meet 6.9's https rule (recommended: https on loopback with a local
+  certificate, mkcert; or a contract change), and its sign-in (default: the family's).
+- **A-CR-1** (2026-12-06): the `NOT_APPLICABLE` verdict and status, approved for Hammurabi (1.9.3) and Toadie (2.52.0) as a
+  v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). Until both ship, a pack that applies to none of a
+  repo's thresholds is reported to Toadie as nothing (the record stays `UNKNOWN`).
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -622,16 +646,16 @@ Not before M5.
 
 ### Open questions (for the user)
 
-- **Q3** Where history and reports live: an artifact branch in the assessor repo, object storage, or a small Postgres.
-- **Q4** Whether tier-0 "not applicable" declarations in a repo-local file are allowed, or only detection.
-- **Q5** Where the HTML report is served over https (GitHub Pages of the assessor repo is the cheapest).
 - **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
 - **Q8** The LLM provider and budget per run.
 - **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
   for now (§7.3).
-- **Q11** Where packs that build a repo run (M2 onward): on the Mac without isolation, in a container on the Mac, or in GitHub-hosted
-  CI with the measurements carried back to the Mac for reporting (§11).
-- Q1, Q2, Q9 and Q12–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
+- **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), awaiting the user's confirmation: an isolated
+  **Linux builder reached over SSH**, with its own container engine (every repo's tests use Testcontainers, so a container on
+  the stacks' engine, through its socket or Docker-in-Docker, would not isolate them); any runtime can host it (an OrbStack or
+  Podman machine, Colima/Lima, a Linux box), OrbStack's first. Rejected: GitHub-hosted CI (couples Anubis to each repo's CI)
+  and a container sharing the host engine.
+- Q1–Q5, Q7, Q9 and Q12–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
 ## 13. Milestones and work items
 
@@ -722,7 +746,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 ### M2 Tool-based packs
 
-- **M2-1** `RepoFacts` detection and `appliesTo`.
+- **M2-1** `RepoFacts` detection and `appliesTo`. **Built (0.7.0)**: the workspace (`~/.local/share/anubis/workspace`: one
+  shallow snapshot per remote commit, kept a day, https only, hermetic git, nothing checked out or run; a local clone is read at
+  `HEAD`, a plain directory as files), `RepoFacts` (bounded: 100,000 files, 200 reads of at most 1 MiB), `appliesTo` per check
+  entry in the manifests, `NOT_APPLICABLE` in the evaluator and the reports (JSON `anubis.run.v2`), `anubis facts`, and the
+  sample repos under `fixtures/repos/`. Facts are lazy: a run without `appliesTo` never opens the workspace.
 - **M2-2** Ratchet thresholds and baselines (C4, C9).
 - **M2-3** `deps.v1` (libyears, majors behind).
 - **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out).
