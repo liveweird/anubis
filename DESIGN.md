@@ -582,6 +582,15 @@ Not before M5.
   shows in the trend.
 - **Dependencies for M1** (2026-12-06): approved: Ktor client, kotlinx.serialization, a YAML parser and a CLI parser. Anything else,
   such as SQLite JDBC for Q3 or the Anthropic SDK for M4, still needs the user's OK.
+- **Q12** (2026-12-06): a repo without `scripts/timings/budgets.json` is a `FAIL` for `buildtime.v0`, with the message "no budget
+  declared": the gap shows red, so the repo adds a budget by a reviewed PR (M1-4).
+- **GitHub token** (2026-12-06): `buildtime.v0` reads the Actions API with a read-only token from the start, not anonymously
+  (60 requests an hour is too tight for eight repos). The user creates it and saves it to a `chmod 600` file whose path Anubis is
+  given; Anubis never prints it (M1-2a, M1-4).
+- **Q13** (2026-12-06): the user OKs the M1-2 changes to the running stacks. The `report` and `rules` keys stay minted by the
+  user (M1-2 step 3); the other steps are made by the owning session or by Anubis with that OK.
+- **Q14** (2026-12-06): Anubis may smoke-test against `toadie-sandbox` (`:18081`), with prefixed fixtures and no reliance on its
+  state between runs.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -611,12 +620,7 @@ Not before M5.
   for now (§7.3).
 - **Q11** Where packs that build a repo run (M2 onward): on the Mac without isolation, in a container on the Mac, or in GitHub-hosted
   CI with the measurements carried back to the Mac for reporting (§11).
-- **Q12** `buildtime.v0` for a repo without `scripts/timings/budgets.json` (Lettuce, Toadie, Covenant, Astrid): `FAIL` ("no budget
-  declared"), out of scope until the repo adds one, or `ERROR` (Toadie then shows `UNKNOWN`).
-- **Q13** The M1-2 changes to the running stacks: turning conformance on in Toadie `:8081`; the eight entities, with `type` and
-  `lifecycle` per repo; for Lettuce, a new repo-level `service:lettuce` beside its existing subpath entities, or Anubis assessing
-  `lettuce-server`/`lettuce-web` individually; the `rules` and `report` keys; switching on Hammurabi's integration.
-- **Q14** Whether Anubis may smoke-test against Toadie's disposable `toadie-sandbox` stack (`:18081`) before M1-2 is done.
+- Q12–Q14 are answered (above).
 
 ## 13. Milestones and work items
 
@@ -631,7 +635,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 - **M1-1** Scaffold the assessor repo in the family's shape (gates, CI, CLAUDE.md, docs) ← M0-1.
 - **M1-2** Toadie and Hammurabi prerequisites on the running stacks, each made by the user or with the user's explicit OK
-  (proposed by the Toadie session, 2026-12-06) ← Q7, Q13:
+  (proposed by the Toadie session, 2026-12-06; the user's OK 2026-12-06, Q13):
   1. ~~Turn conformance on in Toadie `:8081`~~: done 2026-12-06 (`CONFORMANCE_ENABLED=true` in Toadie's local `.env`).
   2. Create one `service` entity per repo, identifier = the repo name, `repository` = `https://github.com/liveweird/<name>` (bare,
      no `.git`, no `/tree/…`), the required `type` and `lifecycle` chosen by the user per repo, and for Lettuce the optional
@@ -654,7 +658,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   each median with **the repo's own budget**, `alarm` in `scripts/timings/budgets.json` under `budgets.ci.<job>` (the user,
   2026-12-06). Port the logic of the repos' `scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
   recorded as a measurement, so a raised budget shows in the trend. Only Flow, Astrolabe, Adder and Hammurabi have `budgets.json`;
-  what the check does for Lettuce, Toadie, Covenant and Astrid is open (Q12).
+  Lettuce, Toadie, Covenant and Astrid have no budgets file yet: `FAIL`, "no budget declared" (Q12).
 - **M1-5** The Toadie client: 6.8 due work, 6.9 results (one `runId` per run, entities by `id`), per-row statuses handled (`DUPLICATE` = success,
   `NOT_IN_SCOPE`/`MODE_MISMATCH` logged). Contract fixtures reused verbatim from `conformance-contract/v1` (`due.json`,
   `results-request.json`, `results-response.json`), behind an in-process fake Toadie of Anubis's own: Toadie has no runner-side

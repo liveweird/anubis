@@ -1,0 +1,85 @@
+[
+  {
+    "blueprint": "service",
+    "identifier": "lettuce",
+    "title": "Lettuce",
+    "properties": {
+      "type": "service",
+      "lifecycle": "production",
+      "repository": "https://github.com/liveweird/lettuce"
+    },
+    "relations": {
+      "system": "lettuce"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "toadie",
+    "title": "Toadie",
+    "properties": {
+      "type": "service",
+      "lifecycle": "production",
+      "repository": "https://github.com/liveweird/toadie"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "hammurabi",
+    "title": "Hammurabi",
+    "properties": {
+      "type": "service",
+      "lifecycle": "production",
+      "repository": "https://github.com/liveweird/hammurabi"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "covenant",
+    "title": "Covenant",
+    "properties": {
+      "type": "service",
+      "lifecycle": "experimental",
+      "repository": "https://github.com/liveweird/covenant"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "flow",
+    "title": "Flow",
+    "properties": {
+      "type": "service",
+      "lifecycle": "experimental",
+      "repository": "https://github.com/liveweird/flow"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "astrolabe",
+    "title": "Astrolabe",
+    "properties": {
+      "type": "service",
+      "lifecycle": "experimental",
+      "repository": "https://github.com/liveweird/astrolabe"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "astrid",
+    "title": "Astrid",
+    "properties": {
+      "type": "service",
+      "lifecycle": "experimental",
+      "repository": "https://github.com/liveweird/astrid"
+    }
+  },
+  {
+    "blueprint": "service",
+    "identifier": "adder",
+    "title": "Adder",
+    "properties": {
+      "type": "service",
+      "lifecycle": "experimental",
+      "repository": "https://github.com/liveweird/adder"
+    }
+  }
+]
