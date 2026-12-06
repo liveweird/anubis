@@ -673,6 +673,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   `due.log.1` past 1 MiB) with a header and the exit code; a log that cannot be written is exit 74, and a run started by hand
   while another is going is skipped (exit 75). The weekly known-pairs sweep waits for the store (M2-8, M5-2): until
   then, freshness 8 days and the hourly `--due` bring `STALE` records back. The token is the user's to create.
+  **Running since 2026-12-06:** the user's read-only token is in place and the agent is loaded (0.6.0); its first run stored
+  all eight results in Toadie (2 PASS, 6 FAIL).
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
 - **M1-3a** The manifest schemas and `anubis validate`, `anubis try` (§6.1).
   **Built (0.6.0)**: `buildtime.v0` moved from Kotlin to `packs/buildtime/v0/pack.yaml` (same checks and thresholds, so no
@@ -711,7 +713,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     must be `0600`, and no message carries the key.
   - Explicit `--repo` runs stay local (§11); the weekly known-pairs sweep needs the store (M2-8).
 - **M1-6** In Hammurabi (data, not code): an ADR with *Applies to* naming `buildtime.v0` and a scope over the eight repos,
-  created and activated by the user in the UI.
+  created and activated by the user in the UI. **Done 2026-12-06:** ADR-0017, created by the Hammurabi session with the
+  user's go-ahead, scope `MATCH (s:service) WHERE s.$identifier IN [the eight] RETURN s`, `AUTOMATED` `buildtime.v0`,
+  freshness 8 days. Hammurabi reaches Toadie over Docker's `toadie_default` network (OrbStack's `host.docker.internal` is an
+  address Hammurabi's outbound guard refuses); recreating either container drops that link.
 - **Accept:** a scheduled run makes Hammurabi's Conformance panel show `COMPLIANT` or `NON_COMPLIANT` for each of the eight
   repos, with the `message` and an evidence link.
 

@@ -5,6 +5,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 
 ## M1 Walking skeleton
 
-- [new] **M1-2a** (the rest) The user's read-only GitHub token at `~/.config/anubis/github.token` (`chmod 600`), and loading
-  the agent (`scripts/schedule.sh install`) with the user's OK. The weekly known-pairs sweep is M5-2 (after the store, M2-8).
-- [new] **M1-6** The `buildtime.v0` ADR in Hammurabi, created and activated by the user.
+- [new] **M1 accept** Hammurabi's ADR-0017 Conformance panel shows the eight verdicts with their `message` (2 COMPLIANT,
+  6 NON_COMPLIANT after the first report, 2026-12-06), checked by the user. The evidence link waits for the published report
+  (Q5, M3-2).
