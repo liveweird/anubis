@@ -497,10 +497,12 @@ with `security-auditor` until then.
 ### 10.1 What goes to Toadie per (pack, repo)
 
 - `verdict`: C6.
-- `message` (≤ 500 chars, one line): `score 82 (−3 since last) · 2 of 9 thresholds fail: tests.flake_pct, tests.pyramid_e2e_share`.
+- `message` (≤ 500 chars, one line): `score 82 (−3 since last) · 2 of 9 thresholds break: tests.flake_pct, tests.pyramid_e2e_share`.
+  Built (M1-5) without the trend, which needs the history (M3); an `ERROR` says which thresholds are not measured and the first
+  check error.
 - `evidenceUrl`: the run report's anchor for that repo and pack (https).
 - `entity`: `{ "id": <from 6.8> }` (6.2); the repository form only for a pair that never came from 6.8.
-- `runId`: one per request, not per row: `assessor-<run>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
+- `runId`: one per request, not per row: the run's id, `anubis-<UTC stamp>-<6 hex>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
   record for the rule), so a retried POST is safe, and reusing one `runId` across all the POSTs of a run is safe too (each record
   appears once per run).
 - **Freshness:** the ADR's `freshnessDays` should exceed the weekly sweep's interval with some slack (8 or 10). This holds because
@@ -524,9 +526,17 @@ Not before M5.
 
 ## 11. Running it
 
-- **On demand:** `anubis run --repo <path|url>… --pack <id>… [--format text|json]` (M1-3: local output only; exit 0 = all `PASS`,
-  1 = a `FAIL`, 2 = usage, 3 = an `ERROR` and no `FAIL`). From M1-5: `[--no-report-to-toadie]`. Locally, nothing goes to Toadie
-  unless asked.
+- **On demand:** `anubis run --repo <path|url>… --pack <id>… [--format text|json]`: local output only (exit 0 = all `PASS`,
+  1 = a `FAIL`, 2 = usage, 3 = an `ERROR` and no `FAIL`). It cannot report: a 6.9 row needs the rule key, which a `report` key
+  learns only from 6.8 (6.6/6.7 are `rules`-scoped).
+- **Due work (M1-5):** `anubis run --due [--pack <id>…] [--no-report-to-toadie] [--toadie-url URL] [--toadie-key-file PATH]`.
+  Polls 6.8 per pack (every catalog pack without `--pack`), plans each repo with the packs due for it, prints the report, and
+  reports one row per (rule, entity) under the run's id. Defaults: `http://localhost:8081`, `~/.config/anubis/toadie-report.key`.
+  What cannot be done is a note on stderr and makes the exit code an `ERROR`, while the rest still runs: a pack 6.8 refuses (a key
+  not yet bound to a new pack version), a due entity whose repository is not an `https://` address (anything else would be read
+  as a path on the Mac), a second due repo with a name already taken, a refused row, a refused request. Skipped rows
+  (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `MODE_MISMATCH`) are noted only. Because `FAIL` outranks `ERROR`, a run with a `FAIL` exits
+  1 even when its report did not reach Toadie: a scheduler reads stderr for the `toadie:` lines.
 - **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
   runs, reports (6.9), and publishes the report.
@@ -680,6 +690,16 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   fake. The fake must honour the row statuses and 6.9's request-level `403`-before-`400` order. References to read: Toadie's
   `tools/conformance-report/` (`report.sh`, the reference POSIX runner: headers, batch shape, error handling) and
   `e2e/tests/conformance-runner.spec.ts` (the whole journey: push rule → due → results → status).
+  **Built (0.4.0)** as `anubis run --due` (§11):
+  - The fixtures sit verbatim in `core/src/test/resources/conformance-contract/v1/`; the fake (`FakeToadie`) builds its due work
+    from rules and entities and judges each row as Toadie does.
+  - Rows name entities by the `id` from 6.8, carry `checkedAt` = the run's start (so a re-check flagged while the run was going
+    is not cleared by an older measurement, 6.10), and go in batches of 200 under the run's id; the first refused request stops
+    the reporting.
+  - `evidenceUrl` is left out until the report is published (Q5).
+  - The client follows Toadie's `report.sh`: https, or http on localhost/127.0.0.1 only; no redirects, no retries; the key file
+    must be `0600`, and no message carries the key.
+  - Explicit `--repo` runs stay local (§11); the weekly known-pairs sweep needs the store (M2-8).
 - **M1-6** In Hammurabi (data, not code): an ADR with *Applies to* naming `buildtime.v0` and a scope over the eight repos,
   created and activated by the user in the UI.
 - **Accept:** a scheduled run makes Hammurabi's Conformance panel show `COMPLIANT` or `NON_COMPLIANT` for each of the eight

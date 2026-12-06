@@ -6,6 +6,9 @@ import ch.nokillswit.anubis.engine.CheckRuntime
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.secrets.SecretFile
+import ch.nokillswit.anubis.toadie.KtorToadie
+import ch.nokillswit.anubis.toadie.Toadie
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
@@ -19,9 +22,16 @@ class Environment(
     val runtime: CheckRuntime,
     val clock: Clock,
     val newRunId: (Instant) -> RunId,
+    /** Toadie at a base URL with the `report` key in a file; built only by `--due`. */
+    val toadie: (url: String, keyFile: Path) -> Toadie,
 ) {
-    constructor(catalog: Catalog, runtime: CheckRuntime, clock: Clock, newRunId: (Instant) -> RunId) :
-        this({ catalog }, runtime, clock, newRunId)
+    constructor(
+        catalog: Catalog,
+        runtime: CheckRuntime,
+        clock: Clock,
+        newRunId: (Instant) -> RunId,
+        toadie: (url: String, keyFile: Path) -> Toadie,
+    ) : this({ catalog }, runtime, clock, newRunId, toadie)
 
     /** What building the catalog had to say (an anonymous GitHub client); a command prints these on stderr. */
     val notes = mutableListOf<String>()
@@ -31,6 +41,9 @@ class Environment(
     companion object {
         /** Where the read-only GitHub token is kept (DESIGN.md §12, "GitHub token"); without the file the API is called anonymously. */
         val DEFAULT_GITHUB_TOKEN_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "github.token")
+
+        /** Where the Toadie `report` key is kept (DESIGN.md M1-2: written there, `0600`, when the key was minted). */
+        val DEFAULT_TOADIE_KEY_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "toadie-report.key")
 
         /** The real one: the built-in catalog over the GitHub API, the default check time-out, the system clock, random run ids. */
         fun production(gitHubTokenFile: Path = DEFAULT_GITHUB_TOKEN_FILE) = Environment(
@@ -42,6 +55,11 @@ class Environment(
             runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
             clock = Clock.systemUTC(),
             newRunId = Assessor::randomRunId,
+            toadie = { url, keyFile ->
+                val key = SecretFile.read(keyFile, "Toadie report key")
+                    ?: throw IllegalArgumentException("there is no Toadie report key file at $keyFile")
+                KtorToadie.connect(url, key)
+            },
         )
     }
 }

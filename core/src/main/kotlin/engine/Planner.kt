@@ -15,22 +15,33 @@ data class Plan(val repos: List<RepoPlan>)
 class PlanException(message: String) : IllegalArgumentException(message)
 
 /**
- * Decides what to run. M1-3 plans an explicit list of repos × packs; the due work from Toadie (`--due`, 6.8) and the known
- * pairs (§7.2) arrive with M1-5 and M2-8, and applicability (`appliesTo`) with M2-1.
+ * Decides what to run: an explicit list of repos × packs, or each repo with its own packs (the due work from Toadie, 6.8,
+ * M1-5). The known pairs (§7.2) arrive with M2-8, and applicability (`appliesTo`) with M2-1.
  */
 class Planner(private val catalog: Catalog) {
+    /** Every pack over every repo (`anubis run --repo … --pack …`). */
     fun plan(repos: List<RepoRef>, packIds: List<PackId>): Plan {
         if (repos.isEmpty()) refuse("name at least one repo")
         if (packIds.isEmpty()) refuse("name at least one pack")
-        duplicates(repos.map { it.address })?.let { refuse("repo $it is named twice") }
-        duplicates(repos.map { it.name })?.let { refuse("two repos are both called $it; reports could not tell them apart") }
-        duplicates(packIds)?.let { refuse("pack $it is named twice") }
-        val packs = packIds.map { id ->
-            catalog.pack(id) ?: refuse("unknown pack $id; known: ${catalog.packs.joinToString { it.id.value }.ifEmpty { "none" }}")
-        }
-        val checks = packs.flatMap { it.checks }.distinct().map(catalog::check)
-        return Plan(repos.map { RepoPlan(it, packs, checks) })
+        return plan(repos.map { it to packIds })
     }
+
+    /** Each repo with its own packs (the due work of 6.8, where each pack names its own repos); may be empty. */
+    fun plan(targets: List<Pair<RepoRef, List<PackId>>>): Plan {
+        duplicates(targets.map { it.first.address })?.let { refuse("repo $it is named twice") }
+        duplicates(targets.map { it.first.name })?.let { refuse("two repos are both called $it; reports could not tell them apart") }
+        return Plan(
+            targets.map { (repo, packIds) ->
+                val twice = duplicates(packIds)
+                if (twice != null) refuse("pack $twice is named twice")
+                val packs = packIds.map { id -> catalog.pack(id) ?: refuse(unknownPack(id)) }
+                RepoPlan(repo, packs, packs.flatMap { it.checks }.distinct().map(catalog::check))
+            },
+        )
+    }
+
+    /** The message for a pack the catalog does not have, with the ones it does. */
+    fun unknownPack(id: PackId): String = "unknown pack $id; known: ${catalog.packs.joinToString { it.id.value }.ifEmpty { "none" }}"
 
     private fun refuse(message: String): Nothing = throw PlanException(message)
 
