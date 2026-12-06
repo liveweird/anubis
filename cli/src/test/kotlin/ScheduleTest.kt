@@ -10,6 +10,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.isExecutable
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,7 +18,7 @@ import kotlin.test.assertTrue
 
 /**
  * `scripts/schedule.sh` and the wrapper launchd runs, `ops/launchd/anubis-due` (M1-2a). Offline: a stub launcher stands in for
- * Anubis, every path points into a temporary directory, and nothing is loaded into launchd (`install --no-load`).
+ * Anubis, a stub `launchctl` (first on PATH for every call) for launchd, and every path points into a temporary directory.
  */
 class ScheduleTest {
     private val repo = File(System.getProperty("repo.root"))
@@ -25,6 +26,13 @@ class ScheduleTest {
     private val home = tmp.resolve("share/anubis")
     private val agents = tmp.resolve("LaunchAgents")
     private val logs = tmp.resolve("Logs")
+    private val releases = home.resolve("releases")
+    private val launchctlCalls = tmp.resolve("launchctl.calls")
+
+    @AfterTest
+    fun `remove the temporary directory`() {
+        tmp.toFile().deleteRecursively()
+    }
 
     private data class Result(val code: Int, val out: String, val err: String)
 
@@ -39,6 +47,7 @@ class ScheduleTest {
                 put("LAUNCH_AGENTS", agents.toString())
                 put("ANUBIS_LOG_DIR", logs.toString())
                 put("ANUBIS_DIST", stubDist().toString())
+                put("PATH", "${stubLaunchctl()}:${System.getenv("PATH")}")
                 putAll(extra)
             }
         }.start()
@@ -95,37 +104,106 @@ class ScheduleTest {
     }
 
     @Test
-    fun `install copies the launcher out of the repo, keeps only that version, and writes the plist`() {
+    fun `install copies the launcher out of the repo, keeps only that release, and writes the plist`() {
         val first = schedule("install", "--no-load")
         assertEquals(0, first.code, first.err)
-        assertTrue(first.out.contains("anubis 9.9.9 installed in $home/9.9.9"), first.out)
+        assertTrue(first.out.contains("anubis 9.9.9 installed in $releases/9.9.9"), first.out)
         assertTrue(first.out.contains("not loaded (--no-load)"), first.out)
         assertTrue(first.err.contains("no Toadie report key at ~/.config/anubis/toadie-report.key"), first.err)
         assertTrue(first.err.contains("no GitHub token at ~/.config/anubis/github.token"), first.err)
-        assertTrue(home.resolve("9.9.9/anubis-due").isExecutable())
-        assertEquals("9.9.9", Files.readSymbolicLink(home.resolve("current")).toString())
+        assertTrue(home.resolve("current/anubis-due").isExecutable())
+        assertEquals("releases/9.9.9", Files.readSymbolicLink(home.resolve("current")).toString())
         assertEquals(schedule("render").out, agents.resolve("ch.nokillswit.anubis.due.plist").readText())
+        assertEquals(listOf("print"), calls())
 
         Files.createDirectories(tmp.resolve(".config/anubis"))
         listOf("toadie-report.key", "github.token").forEach { Files.writeString(tmp.resolve(".config/anubis/$it"), "x") }
+        val store = Files.createDirectories(home.resolve("store")).resolve("history.jsonl").also { it.writeText("{}") }
         val second = schedule("install", "--no-load", extra = mapOf("STUB_VERSION" to "9.9.10"))
         assertEquals(0, second.code, second.err)
         assertEquals("", second.err)
-        assertEquals(listOf("9.9.10", "current"), home.toFile().list()!!.sorted())
-
-        val uninstalled = schedule("uninstall", extra = mapOf("PATH" to "${stubLaunchctl()}:/usr/bin:/bin"))
-        assertEquals(0, uninstalled.code, uninstalled.err)
-        assertFalse(home.exists())
-        assertFalse(agents.resolve("ch.nokillswit.anubis.due.plist").exists())
+        assertEquals(listOf("9.9.10"), releases.toFile().list()!!.toList())
+        assertTrue(store.exists(), "install touches nothing outside releases/ and current")
     }
 
-    /** A directory with a `launchctl` that does nothing, so uninstall never touches the real launchd. */
+    @Test
+    fun `a loaded agent is unloaded before its files change and loaded again after, and status and run-now see it`() {
+        val notLoaded = schedule("run-now")
+        assertEquals(1, notLoaded.code)
+        assertEquals("schedule: agent ch.nokillswit.anubis.due is not loaded: scripts/schedule.sh install\n", notLoaded.err)
+        Files.delete(launchctlCalls)
+        val first = schedule("install")
+        assertEquals(0, first.code, first.err)
+        assertTrue(first.out.contains("agent ch.nokillswit.anubis.due loaded"), first.out)
+        assertEquals(listOf("print", "bootstrap"), calls())
+
+        val again = schedule("install")
+        assertEquals(0, again.code, again.err)
+        assertEquals(listOf("print", "bootstrap", "print", "bootout", "print", "bootstrap"), calls())
+
+        val status = schedule("status")
+        assertEquals(0, status.code, status.err)
+        assertTrue(status.out.contains("installed: releases/9.9.9 in $home"), status.out)
+        assertTrue(status.out.contains("agent: state = not running\nagent: last exit code = 3\nagent: runs = 2"), status.out)
+
+        val runNow = schedule("run-now")
+        assertEquals(0, runNow.code, runNow.err)
+        assertEquals("kickstart", calls().last())
+
+        val parked = schedule("install", "--no-load")
+        assertTrue(parked.out.contains("unloaded for the install and left unloaded (--no-load)"), parked.out)
+        assertTrue(schedule("status").out.contains("agent: not loaded"))
+    }
+
+    @Test
+    fun `uninstall unloads the agent and removes only what install made`() {
+        assertEquals(0, schedule("install").code)
+        Files.createDirectories(logs).resolve("due.log").writeText("kept")
+        val store = Files.createDirectories(home.resolve("store")).resolve("history.jsonl").also { it.writeText("{}") }
+        val result = schedule("uninstall")
+        assertEquals(0, result.code, result.err)
+        assertEquals("bootout", calls().dropLast(1).last())
+        assertFalse(releases.exists())
+        assertFalse(home.resolve("current").exists())
+        assertFalse(agents.resolve("ch.nokillswit.anubis.due.plist").exists())
+        assertTrue(store.exists())
+        assertEquals("kept", logs.resolve("due.log").readText())
+        assertTrue(schedule("status").out.contains("plist: none (not installed)"))
+        Files.delete(store)
+        Files.delete(store.parent)
+        assertEquals(0, schedule("uninstall").code)
+        assertFalse(home.exists(), "an empty install root goes too")
+    }
+
+    /** A `launchctl` that records its calls and keeps one agent's loaded state in a file, like launchd would. */
     private fun stubLaunchctl(): Path {
-        val dir = Files.createDirectories(tmp.resolve("stub-bin"))
-        dir.resolve("launchctl").writeText("#!/bin/bash\nexit 0\n")
-        dir.resolve("launchctl").toFile().setExecutable(true)
+        val dir = tmp.resolve("stub-bin")
+        val script = dir.resolve("launchctl")
+        if (!script.exists()) {
+            Files.createDirectories(dir)
+            val state = tmp.resolve("launchctl.loaded")
+            script.writeText(
+                """
+                #!/bin/bash
+                echo "${'$'}*" >> "$launchctlCalls"
+                case "${'$'}1" in
+                  print) [ -f "$state" ] || exit 113; printf '\tstate = not running\n\tlast exit code = 3\n\truns = 2\n' ;;
+                  bootout) rm -f "$state" ;;
+                  bootstrap) touch "$state" ;;
+                esac
+                """.trimIndent() + "\n",
+            )
+            script.toFile().setExecutable(true)
+        }
         return dir
     }
+
+    private fun calls(): List<String> =
+        if (!launchctlCalls.exists()) {
+            emptyList()
+        } else {
+            launchctlCalls.readText().lines().filter { it.isNotEmpty() }.map { it.substringBefore(" gui/") }
+        }
 
     @Test
     fun `the wrapper logs each run with a header and its exit code, and passes it on`() {
@@ -152,6 +230,31 @@ class ScheduleTest {
         assertEquals(0, run(home.resolve("current/anubis-due").toString()).code)
         assertEquals(old, logs.resolve("due.log.1").readText())
         assertTrue(logs.resolve("due.log").readText().startsWith("=== "))
+        logs.resolve("due.log").writeText("y".repeat(1_048_576))
+        assertEquals(0, run(home.resolve("current/anubis-due").toString()).code)
+        assertTrue(logs.resolve("due.log").readText().startsWith("y"), "exactly 1 MiB stays where it is")
+    }
+
+    @Test
+    fun `a log that cannot be written stops the run with exit 74, never a silent success`() {
+        assertEquals(0, schedule("install", "--no-load").code)
+        Files.createDirectories(logs.resolve("due.log"))
+        val result = run(home.resolve("current/anubis-due").toString())
+        assertEquals(74, result.code)
+        assertTrue(result.err.contains("anubis-due: cannot write $logs/due.log"), result.err)
+    }
+
+    @Test
+    fun `a run started while another is going is skipped, and a lock left by a killed run is taken over`() {
+        assertEquals(0, schedule("install", "--no-load").code)
+        val wrapper = home.resolve("current/anubis-due").toString()
+        val lock = Files.createDirectories(logs.resolve("due.lock"))
+        lock.resolve("pid").writeText("${ProcessHandle.current().pid()}\n")
+        assertEquals(75, run(wrapper).code)
+        assertTrue(logs.resolve("due.log").readText().endsWith("skipped: run ${ProcessHandle.current().pid()} is still going\n"))
+        lock.resolve("pid").writeText("2147483646\n")
+        assertEquals(0, run(wrapper).code)
+        assertFalse(lock.exists(), "the lock goes with the run")
     }
 
     @Test

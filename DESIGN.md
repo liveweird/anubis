@@ -165,7 +165,7 @@ it is fenced (§4.4).
 **Where it runs:** on the user's Mac. Toadie (`127.0.0.1:8081`) and Hammurabi (`127.0.0.1:8090`) listen on loopback only, so a
 GitHub-hosted runner cannot reach them. The schedule is a **launchd agent** running the CLI; a self-hosted GitHub runner was
 rejected (registering one is a repo setting the user must approve, and riskier with public repos). Caveats: the Mac must be awake
-(launchd runs a missed calendar interval after wake), and the GitHub API checks read a GitHub token on the Mac (`~/.config/anubis/github.token`, §12).
+(launchd coalesces the intervals missed during sleep into one run on wake), and the GitHub API checks read a GitHub token on the Mac (`~/.config/anubis/github.token`, §12).
 GitHub-hosted CI may still run the **advisory sweep** (§5.5), which only produces a report and never talks to Toadie.
 
 | Trigger | Runs | Typical scope |
@@ -667,10 +667,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - Toadie's per-key result limits: `CONFORMANCE_RESULT_ROWS_PER_MINUTE` 1200, `CONFORMANCE_RESULT_ROWS_PER_DAY` 20000 (defaults).
 - **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a GitHub read-only token on the Mac (§4.2, §11).
   **Built (0.5.0)**, the hourly poll: `scripts/schedule.sh install` copies the built launcher to
-  `~/.local/share/anubis/<version>` (the schedule never runs the repo's working tree), writes the agent
-  `ch.nokillswit.anubis.due` (every 3600 s, background priority, the JDK path written in, since launchd has no mise) and loads
-  it; `status`, `run-now` and `uninstall` go with it. Each run appends to `~/Library/Logs/anubis/due.log` (moved to
-  `due.log.1` past 1 MiB) with a header and the exit code. The weekly known-pairs sweep waits for the store (M2-8, M5-2): until
+  `~/.local/share/anubis/releases/<version>` (the schedule never runs the repo's working tree; nothing else under
+  `~/.local/share/anubis` is touched), writes the agent `ch.nokillswit.anubis.due` (every 3600 s, background priority, the JDK
+  path written in, since launchd has no mise) and loads it. A loaded agent is unloaded first, so no run uses files being
+  swapped. `status`, `run-now` and `uninstall` go with it. Each run appends to `~/Library/Logs/anubis/due.log` (moved to
+  `due.log.1` past 1 MiB) with a header and the exit code; a log that cannot be written is exit 74, and a run started by hand
+  while another is going is skipped (exit 75). The weekly known-pairs sweep waits for the store (M2-8, M5-2): until
   then, freshness 8 days and the hourly `--due` bring `STALE` records back. The token is the user's to create.
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
 - **M1-3a** The manifest schemas and `assessor validate`, `assessor try` (§6.1).

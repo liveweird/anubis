@@ -12,8 +12,9 @@ milestones with work items (M*-*): **`DESIGN.md`** — read it before any change
 
 **Current release: 0.5.0** = M1-2a: the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client:
 `anubis run --due` asks Toadie (6.8) what is due per pack, runs it and reports each result (6.9) to the records it is due to;
-the key is read from `~/.config/anubis/toadie-report.key`, Toadie is `http://localhost:8081` unless `--toadie-url`. `anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the
-GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine), 0.1.0 the M1-1 scaffold.
+the key is read from `~/.config/anubis/toadie-report.key`, Toadie is `http://localhost:8081` unless `--toadie-url`.
+`anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in
+`~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine), 0.1.0 the M1-1 scaffold.
 
 ## Donors
 
