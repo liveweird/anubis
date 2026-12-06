@@ -13,7 +13,9 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
 import java.time.Instant
 
@@ -46,6 +48,21 @@ class KtorGitHub internal constructor(
     override fun jobs(repo: GitHubRepo, runId: Long): List<Job> =
         json.decodeFromString(JobsDto.serializer(), get("/repos/$repo/actions/runs/$runId/jobs", mapOf("per_page" to "100")))
             .jobs.map { Job(it.name, it.conclusion, it.startedAt?.let(Instant::parse), it.completedAt?.let(Instant::parse)) }
+
+    // The issues endpoint lists pull requests too, each with a `pull_request` key; an issue has none.
+    override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> {
+        require(limit in 1..MAX_PAGE) { "a pull request listing is 1 to $MAX_PAGE long" }
+        val query = mapOf(
+            "creator" to author,
+            "state" to "open",
+            "sort" to "created",
+            "direction" to "asc",
+            "per_page" to limit.toString(),
+        )
+        return json.decodeFromString(ListSerializer(IssueDto.serializer()), get("/repos/$repo/issues", query))
+            .filter { it.pullRequest != null }
+            .map { PullRequest(it.number, it.title, Instant.parse(it.createdAt)) }
+    }
 
     /** The body of a GET of a resource that must exist. */
     private fun get(path: String, query: Map<String, String>): String =
@@ -83,6 +100,7 @@ class KtorGitHub internal constructor(
         private const val JSON = "application/vnd.github+json"
         private const val RAW = "application/vnd.github.raw+json"
         private const val USER_AGENT = "anubis"
+        private const val MAX_PAGE = 100
         private const val CONNECT_TIMEOUT_MS = 5_000L
         private const val REQUEST_TIMEOUT_MS = 30_000L
         private val json = Json { ignoreUnknownKeys = true }
@@ -126,4 +144,12 @@ private data class JobDto(
     val conclusion: String? = null,
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
+)
+
+@Serializable
+private data class IssueDto(
+    val number: Int,
+    val title: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("pull_request") val pullRequest: JsonElement? = null,
 )

@@ -20,6 +20,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
+import java.time.Clock
 import java.time.Duration
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
@@ -129,7 +130,7 @@ class ManifestTest {
 
     @Test
     fun `the built-in packs come from the jar's index, and a broken jar is refused`() {
-        assertEquals(listOf(PackId("buildtime.v0")), PackManifests.builtIn().map { it.id })
+        assertEquals(listOf(PackId("buildtime.v0"), PackId("deps.v1")), PackManifests.builtIn().map { it.id })
         assertEquals(null, PackManifests.resource("nowhere/v1/pack.yaml"))
         val files = mapOf("index" to "tests/v1/pack.yaml\n\n", "tests/v1/pack.yaml" to manifest())
         assertEquals(listOf(PackId("tests.v1")), PackManifests.fromResources(files::get).map { it.id })
@@ -147,7 +148,8 @@ class ManifestTest {
     fun `the repo's own packs are valid against the checks Anubis ships`() {
         val packs = PackManifests.fromDirectory(File(System.getProperty("repo.root"), "packs").toPath())
         assertEquals(PackManifests.builtIn(), packs.packs)
-        assertEquals(emptyList(), PackValidator.problems(packs, Catalog.checks(FakeGitHub())))
+        val checks = Catalog.checks(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), Clock.systemUTC())
+        assertEquals(emptyList(), PackValidator.problems(packs, checks))
     }
 
     @Test

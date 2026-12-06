@@ -37,7 +37,9 @@ class FactDetectorTest {
                 traits = setOf(Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE),
                 languages = mapOf(Trait.KOTLIN to 1, Trait.TYPESCRIPT to 2),
                 gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
-                npm = listOf(NpmPackage("web", null, listOf("@playwright/test", "react", "react-dom", "typescript", "vite"))),
+                npm = listOf(
+                    NpmPackage("web", "package-lock.json", listOf("@playwright/test", "react", "react-dom", "typescript", "vite")),
+                ),
                 openApiSpecs = listOf("src/main/resources/openapi/documentation.yaml"),
                 e2e = listOf("web"),
                 docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = listOf(".claude/docs/testing.md"), markdownFiles = 4),
