@@ -1,6 +1,5 @@
 package ch.nokillswit.anubis.cli
 
-import ch.nokillswit.anubis.engine.Assessor
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.Plan
 import ch.nokillswit.anubis.engine.PlanException
@@ -105,7 +104,7 @@ internal class RunCommand(private val environment: Environment, private val vers
         return run.results.map { it.verdict } + listOfNotNull(Verdict.ERROR.takeIf { trouble })
     }
 
-    private fun assess(plan: Plan): Run = Assessor(environment.runtime, version, environment.clock, environment.newRunId).run(plan)
+    private fun assess(plan: Plan): Run = environment.assessor(version).run(plan)
 
     /** Prints the report; both renderings end with exactly one newline. */
     private fun print(run: Run): Run {

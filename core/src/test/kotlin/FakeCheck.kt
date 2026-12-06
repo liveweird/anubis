@@ -13,6 +13,7 @@ import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
 import ch.nokillswit.anubis.model.Threshold
+import ch.nokillswit.anubis.model.Trait
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A check whose behaviour the test decides; it counts its runs. */
@@ -44,5 +45,9 @@ fun atLeast(check: String, name: String, min: Double) = Threshold(MeasurementRef
 
 fun atMost(check: String, name: String, max: Double) = Threshold(MeasurementRef(CheckId(check), name), Bound.AtMost(max))
 
-fun pack(id: String, vararg thresholds: Threshold, checks: List<String> = thresholds.map { it.measurement.check.value }.distinct()) =
-    Pack(PackId(id), "tests", PackStatus.AVAILABLE, checks.map(::CheckId), thresholds.toList())
+fun pack(
+    id: String,
+    vararg thresholds: Threshold,
+    checks: List<String> = thresholds.map { it.measurement.check.value }.distinct(),
+    appliesTo: Map<String, Set<Trait>> = emptyMap(),
+) = Pack(PackId(id), "tests", PackStatus.AVAILABLE, checks.map(::CheckId), thresholds.toList(), appliesTo.mapKeys { CheckId(it.key) })

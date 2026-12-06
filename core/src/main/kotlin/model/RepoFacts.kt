@@ -96,4 +96,10 @@ data class RepoFacts(
 interface RepoSource {
     val tree: RepoTree
     val facts: RepoFacts
+
+    /** No repo behind it: a run without a workspace (a unit test of a check that reads nothing). Using it is a bug. */
+    object None : RepoSource {
+        override val tree: RepoTree get() = error("this run has no repo source")
+        override val facts: RepoFacts get() = error("this run has no repo source")
+    }
 }

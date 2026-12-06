@@ -27,7 +27,9 @@ object TextReport {
             renderPack(result)
         }
         appendLine()
-        val counts = Verdict.entries.joinToString(" · ") { verdict -> "${run.results.count { it.verdict == verdict }} $verdict" }
+        // NOT_APPLICABLE is shown only when a result has it: a run without `appliesTo` reads as it always did.
+        val counted = Verdict.entries.filter { it != Verdict.NOT_APPLICABLE || run.results.any { r -> r.verdict == it } }
+        val counts = counted.joinToString(" · ") { verdict -> "${run.results.count { it.verdict == verdict }} $verdict" }
         appendLine("${run.results.size} result(s): $counts")
     }
 
@@ -43,15 +45,19 @@ object TextReport {
     }
 
     private fun StringBuilder.renderPack(result: PackResult) {
-        appendLine("${result.repo}  ${result.pack}  ${result.verdict}  score ${result.score}")
+        appendLine("${result.repo}  ${result.pack}  ${result.verdict}${result.score?.let { "  score $it" }.orEmpty()}")
         result.thresholds.forEach { appendLine("  ${line(it)}") }
         result.checks.forEach { renderCheck(it) }
     }
 
-    private fun line(result: ThresholdResult): String = when (val value = result.value) {
-        null -> "UNMEASURED  ${result.threshold}  (no value)"
-        else -> "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value ${value.plain()}, " +
-            "margin ${result.threshold.bound.margin(value).plain()}"
+    private fun line(result: ThresholdResult): String {
+        val value = result.value
+        return when {
+            result.notApplicable != null -> "NOT_APPLICABLE  ${result.threshold}  (${result.notApplicable})"
+            value == null -> "UNMEASURED  ${result.threshold}  (no value)"
+            else -> "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value ${value.plain()}, " +
+                "margin ${result.threshold.bound.margin(value).plain()}"
+        }
     }
 
     private fun StringBuilder.renderCheck(result: CheckResult) {

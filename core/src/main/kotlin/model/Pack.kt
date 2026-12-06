@@ -15,6 +15,11 @@ data class Pack(
     val status: PackStatus,
     val checks: List<CheckId>,
     val thresholds: List<Threshold>,
+    /**
+     * Per check, the traits a repo must all have for the check to apply to it (DESIGN.md M2-1); a check not named applies to
+     * every repo. A threshold of a check that does not apply is left out of the verdict and the score.
+     */
+    val appliesTo: Map<CheckId, Set<Trait>> = emptyMap(),
 ) {
     init {
         require(dimension.isNotBlank()) { "pack $id needs a dimension" }
@@ -23,5 +28,8 @@ data class Pack(
         require(thresholds.isNotEmpty()) { "pack $id needs at least one threshold: a pack decides something" }
         val strangers = thresholds.map { it.measurement.check }.filterNot { it in checks }.distinct()
         require(strangers.isEmpty()) { "pack $id has thresholds on checks it does not list: ${strangers.joinToString()}" }
+        val unlisted = appliesTo.keys.filterNot { it in checks }
+        require(unlisted.isEmpty()) { "pack $id has appliesTo on checks it does not list: ${unlisted.joinToString()}" }
+        require(appliesTo.values.none { it.isEmpty() }) { "pack $id has an empty appliesTo: omit it to apply to every repo" }
     }
 }

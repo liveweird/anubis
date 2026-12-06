@@ -14,10 +14,12 @@ import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
 import ch.nokillswit.anubis.model.Threshold
+import ch.nokillswit.anubis.model.Trait
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
 import java.time.Duration
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
@@ -203,8 +205,8 @@ class ManifestTest {
         )
         assertEquals(
             listOf(
-                "tests/v1/pack.yaml: the checks or thresholds of tests.v1 changed since v0.6.0, a material change: ship it as the " +
-                    "pack's next version, with a new or amended ADR (DESIGN.md §5.3)",
+                "tests/v1/pack.yaml: the checks, thresholds or appliesTo of tests.v1 changed since v0.6.0, a material change: " +
+                    "ship it as the pack's next version, with a new or amended ADR (DESIGN.md §5.3)",
                 "old/v1/pack.yaml: pack old.v1 was released in v0.6.0; deprecate it instead of removing it",
             ),
             PackValidator.problems(now, listOf(coverage), released),
@@ -287,5 +289,72 @@ class ManifestTest {
             "git ls-tree did not finish in 200 ms",
             assertFailsWith<GitException> { GitPacks(slow.toString(), Duration.ofMillis(200)).read(tmp, "v1") }.message,
         )
+    }
+
+    private fun withApplies(applies: String) =
+        manifest(checks = "  - id: coverage\n    appliesTo: $applies\n    thresholds:\n      - { measurement: line_pct, min: 90 }\n")
+
+    @Test
+    fun `a check may say which traits a repo must all have, and omitting it means every repo`() {
+        val pack = PackManifests.parse(
+            manifest(
+                checks = "  - id: coverage\n    appliesTo: [gradle, kotlin]\n    thresholds:\n" +
+                    "      - { measurement: line_pct, min: 90 }\n" +
+                    "  - id: flakes\n    appliesTo:\n      - react\n",
+            ),
+            "tests/v1/pack.yaml",
+        )
+        assertEquals(
+            mapOf(CheckId("coverage") to setOf(Trait.GRADLE, Trait.KOTLIN), CheckId("flakes") to setOf(Trait.REACT)),
+            pack.appliesTo,
+        )
+        assertEquals(emptyMap(), PackManifests.parse(manifest(), "tests/v1/pack.yaml").appliesTo)
+    }
+
+    @Test
+    fun `an appliesTo that is empty, repeats a trait, names an unknown one or is no list is refused, naming the file`() {
+        val path = "tests/v1/pack.yaml"
+        val traits = Trait.entries.joinToString { it.id }
+        mapOf(
+            withApplies("[]") to "check coverage has an empty appliesTo: omit it to apply to every repo",
+            withApplies("[kotlin, gradle, kotlin]") to "check coverage names the trait kotlin twice in appliesTo",
+            withApplies("[cobol]") to "check coverage names the unknown trait 'cobol' in appliesTo; the traits are $traits",
+            withApplies("[Kotlin]") to "check coverage names the unknown trait 'Kotlin' in appliesTo; the traits are $traits",
+        ).forEach { (text, message) -> assertEquals("$path: $message", refused(text), text) }
+        assertTrue(refused(withApplies("kotlin")).startsWith("$path: "), refused(withApplies("kotlin")))
+        assertTrue(refused(withApplies("{ a: b }")).startsWith("$path: "))
+    }
+
+    @Test
+    fun `where a check applies is part of what decides a pack, so a released pack may not change it unless it was incubating`() {
+        fun packWith(applies: String?, status: String = "available", id: String = "tests.v1") = PackManifests.parse(
+            if (applies == null) {
+                manifest(id = id, status = status)
+            } else {
+                withApplies(applies).replace("tests.v1", id).replace("available", status)
+            },
+            PackManifests.pathOf(PackId(id))!!,
+        )
+        fun problems(before: Pack, after: Pack) =
+            PackValidator.problems(
+                PackSet(listOf(after), emptyList()),
+                listOf(coverage),
+                PackValidator.Released(PackSet(listOf(before), emptyList()), "v0.6.0"),
+            )
+        val message = "tests/v1/pack.yaml: the checks, thresholds or appliesTo of tests.v1 changed since v0.6.0, a material change: " +
+            "ship it as the pack's next version, with a new or amended ADR (DESIGN.md §5.3)"
+        assertEquals(listOf(message), problems(packWith(null), packWith("[kotlin]")))
+        assertEquals(listOf(message), problems(packWith("[kotlin]"), packWith(null)))
+        assertEquals(listOf(message), problems(packWith("[kotlin]"), packWith("[kotlin, gradle]")))
+        assertEquals(emptyList(), problems(packWith("[kotlin, gradle]"), packWith("[gradle, kotlin]")))
+        assertEquals(emptyList(), problems(packWith(null, status = "incubating"), packWith("[kotlin]")))
+    }
+
+    @Test
+    fun `buildtime v0 is byte for byte what was released, and has no appliesTo`() {
+        val file = File(System.getProperty("repo.root"), "packs/buildtime/v0/pack.yaml")
+        val digest = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        assertEquals("5d5795f77f2629f035af0e0fd222965049df7d62ae57b12269661dd96a119108", digest)
+        assertEquals(emptyMap(), PackManifests.builtIn().single { it.id == PackId("buildtime.v0") }.appliesTo)
     }
 }

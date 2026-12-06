@@ -20,7 +20,7 @@ sealed interface EntityRef {
     data class ByRepository(val repository: String) : EntityRef
 }
 
-/** One row of a 6.9 report. */
+/** One row of a 6.9 report. The verdict is one of the contract's (`PASS`, `FAIL`, `ERROR`): `NOT_APPLICABLE` is Anubis's own. */
 data class ResultRow(
     val rule: String,
     val checkId: PackId,
@@ -29,7 +29,11 @@ data class ResultRow(
     val checkedAt: Instant,
     val evidenceUrl: String? = null,
     val message: String? = null,
-)
+) {
+    init {
+        require(verdict != Verdict.NOT_APPLICABLE) { "conformance/v1 has no NOT_APPLICABLE verdict: such a result is not reported" }
+    }
+}
 
 /** What Toadie made of a row (6.9 "Row statuses"), grouped the way a runner acts on it. */
 enum class RowStatus(val handling: Handling) {

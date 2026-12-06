@@ -5,9 +5,11 @@ import java.time.Instant
 /**
  * The verdict per (pack, repo) (DESIGN.md C6), the one Toadie receives. A threshold that breaks makes it [FAIL]; a threshold
  * that could not be measured (its check failed, or it yielded no such measurement) makes it [ERROR] — unless another threshold
- * broke: a known failure is reported as [FAIL] even when part of the pack could not run.
+ * broke: a known failure is reported as [FAIL] even when part of the pack could not run. A threshold of a check that does not
+ * apply to the repo (`appliesTo`) counts for nothing; a pack none of whose thresholds applies is [NOT_APPLICABLE]. That
+ * verdict is Anubis's own: `conformance/v1` has no such verdict, so it never goes to Toadie.
  */
-enum class Verdict { PASS, FAIL, ERROR }
+enum class Verdict { PASS, FAIL, ERROR, NOT_APPLICABLE }
 
 /** The id of a run (C8): it becomes the `runId` of every 6.9 request the run makes, so it follows that grammar. */
 @JvmInline
@@ -32,31 +34,40 @@ data class CheckResult(val check: CheckId, val outcome: CheckOutcome, val durati
 }
 
 /** How one threshold came out. */
-enum class ThresholdOutcome { HOLDS, BREAKS, UNMEASURED }
+enum class ThresholdOutcome { HOLDS, BREAKS, UNMEASURED, NOT_APPLICABLE }
 
-/** One threshold of a pack against one repo: the [value] it saw, or `null` when it could not be measured. */
-data class ThresholdResult(val threshold: Threshold, val value: Double?) {
-    /** How far the value is inside the bound ([Bound.margin]); `null` when unmeasured. */
+/**
+ * One threshold of a pack against one repo: the [value] it saw, or `null` when it could not be measured. [notApplicable] says
+ * why the threshold's check does not apply to the repo (then there is no value, and the threshold counts for nothing).
+ */
+data class ThresholdResult(val threshold: Threshold, val value: Double?, val notApplicable: String? = null) {
+    init {
+        require(notApplicable == null || value == null) { "a threshold that does not apply has no value" }
+    }
+
+    /** How far the value is inside the bound ([Bound.margin]); `null` when unmeasured or not applicable. */
     val margin: Double? get() = value?.let(threshold.bound::margin)
 
     val outcome: ThresholdOutcome
         get() = when (val m = margin) {
-            null -> ThresholdOutcome.UNMEASURED
+            null -> if (notApplicable == null) ThresholdOutcome.UNMEASURED else ThresholdOutcome.NOT_APPLICABLE
             else -> if (m >= 0) ThresholdOutcome.HOLDS else ThresholdOutcome.BREAKS
         }
 }
 
 /**
  * The result per (pack, repo): the [verdict], the [score] and every threshold with its margin. The score (C7) is a convenience,
- * never the source of truth: the share of the pack's thresholds that hold, 0–100, rounded down.
+ * never the source of truth: the share of the thresholds that apply which hold, 0–100, rounded down; `null` when none applies.
+ * [checks] are the results of the checks that apply; [notApplicable] says why each of the others does not.
  */
 data class PackResult(
     val repo: RepoRef,
     val pack: PackId,
     val verdict: Verdict,
-    val score: Int,
+    val score: Int?,
     val thresholds: List<ThresholdResult>,
     val checks: List<CheckResult>,
+    val notApplicable: Map<CheckId, String> = emptyMap(),
 )
 
 /** One execution of one or more packs over one or more repos (DESIGN.md C8); it produces one report. */

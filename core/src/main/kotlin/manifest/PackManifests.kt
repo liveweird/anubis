@@ -7,6 +7,7 @@ import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
 import ch.nokillswit.anubis.model.Threshold
+import ch.nokillswit.anubis.model.Trait
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import kotlinx.serialization.Serializable
@@ -119,7 +120,21 @@ object PackManifests {
         }
         val checkIds = checks.map { requireNotNull(CheckId.parse(it.id)) { "'${it.id}' is not a check id" } }
         val thresholds = checks.zip(checkIds).flatMap { (check, checkId) -> check.thresholds.map { it.toThreshold(checkId) } }
-        return Pack(packId, dimension, packStatus, checkIds, thresholds)
+        val appliesTo = checks.zip(checkIds).mapNotNull { (check, checkId) -> check.appliesTo?.let { checkId to traitsOf(check.id, it) } }
+        return Pack(packId, dimension, packStatus, checkIds, thresholds, appliesTo.toMap())
+    }
+
+    /** The traits a check's `appliesTo` names: at least one, each once, each one Anubis knows. */
+    private fun traitsOf(check: String, ids: List<String>): Set<Trait> {
+        require(ids.isNotEmpty()) { "check $check has an empty appliesTo: omit it to apply to every repo" }
+        ids.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let {
+            throw IllegalArgumentException("check $check names the trait ${it.key} twice in appliesTo")
+        }
+        return ids.map { id ->
+            requireNotNull(Trait.of(id)) {
+                "check $check names the unknown trait '$id' in appliesTo; the traits are ${Trait.entries.joinToString { it.id }}"
+            }
+        }.toSet()
     }
 
     private fun ThresholdDocument.toThreshold(check: CheckId): Threshold {
@@ -143,7 +158,11 @@ private data class PackDocument(
 )
 
 @Serializable
-private data class CheckDocument(val id: String, val thresholds: List<ThresholdDocument> = emptyList())
+private data class CheckDocument(
+    val id: String,
+    val appliesTo: List<String>? = null,
+    val thresholds: List<ThresholdDocument> = emptyList(),
+)
 
 @Serializable
 private data class ThresholdDocument(val measurement: String, val min: Double? = null, val max: Double? = null)

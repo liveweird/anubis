@@ -13,6 +13,7 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.Verdict
+import ch.nokillswit.anubis.workspace.Workspace
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -24,6 +25,7 @@ import kotlin.test.assertTrue
 
 class EvaluatorAndAssessorTest {
     private val repo = RepoRef.of("/src/a")
+    private val noWorkspace = Workspace { error("no workspace is needed without appliesTo") }
     private val tests = pack("tests.v1", atLeast("coverage", "line_pct", 90.0), atMost("flakes", "flake_pct", 2.0))
 
     private fun result(check: String, vararg values: Pair<String, Double>, error: String? = null) =
@@ -88,7 +90,7 @@ class EvaluatorAndAssessorTest {
         val plan = Planner(catalog).plan(listOf(repo, RepoRef.of("/src/b")), listOf(PackId("tests.v1"), PackId("strict.v1")))
         val start = Instant.parse("2026-12-06T18:00:00Z")
         val clock = Clock.fixed(start, ZoneOffset.UTC)
-        val run = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock) { RunId("run-at-${it.epochSecond}") }.run(plan)
+        val run = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, noWorkspace) { RunId("run-at-${it.epochSecond}") }.run(plan)
 
         assertEquals(RunId("run-at-${start.epochSecond}"), run.id)
         assertEquals("9.9.9", run.anubisVersion)

@@ -1,7 +1,7 @@
 package ch.nokillswit.anubis.cli
 
-import ch.nokillswit.anubis.engine.Assessor
 import ch.nokillswit.anubis.engine.Catalog
+import ch.nokillswit.anubis.engine.LazyRepoSource
 import ch.nokillswit.anubis.engine.Planner
 import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.manifest.PackValidator
@@ -65,14 +65,15 @@ internal class TryCommand(private val environment: Environment, private val vers
 
     private fun tryPack(catalog: Catalog, pack: PackId) {
         val plan = Planner(catalog).plan(listOf(repo), listOf(pack))
-        val run = Assessor(environment.runtime, version, environment.clock, environment.newRunId).run(plan)
+        val run = environment.assessor(version).run(plan)
         echo(TextReport.render(run), trailingNewline = false)
         val code = ExitCode.of(run.results.map { it.verdict })
         if (code != ExitCode.OK) throw ProgramResult(code)
     }
 
     private fun tryCheck(check: Check) {
-        val result = environment.runtime.runAll(CheckContext(repo), listOf(check)).single()
+        val context = CheckContext(repo, LazyRepoSource(environment.workspace(), repo))
+        val result = environment.runtime.runAll(context, listOf(check)).single()
         echo(TextReport.renderCheck(repo, result), trailingNewline = false)
         if (result.failed) throw ProgramResult(ExitCode.ERROR)
     }

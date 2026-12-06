@@ -16,7 +16,8 @@ class PlanException(message: String) : IllegalArgumentException(message)
 
 /**
  * Decides what to run: an explicit list of repos × packs, or each repo with its own packs (the due work from Toadie, 6.8,
- * M1-5). The known pairs (§7.2) arrive with M2-8, and applicability (`appliesTo`) with M2-1.
+ * M1-5). The known pairs (§7.2) arrive with M2-8. Applicability (`appliesTo`, M2-1) is not planned here: the plan lists every
+ * check of every pack, and the [Assessor] decides per repo which of them apply.
  */
 class Planner(private val catalog: Catalog) {
     /** Every pack over every repo (`anubis run --repo … --pack …`). */

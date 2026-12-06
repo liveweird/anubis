@@ -11,10 +11,11 @@ import kotlinx.serialization.json.Json
 
 /**
  * The machine-readable report of a run (`anubis run --format json`): everything the text report shows, and every finding. The
- * shape is versioned by [JsonRunReport.format]; a breaking change bumps it.
+ * shape is versioned by [JsonRunReport.format]; a breaking change bumps it. v2 (M2-1) adds the verdict `NOT_APPLICABLE`: a pack
+ * result's `score` is then `null` when no threshold applies, and `notApplicable` maps each check that does not apply to why.
  */
 object JsonReport {
-    const val FORMAT = "anubis.run.v1"
+    const val FORMAT = "anubis.run.v2"
 
     private val json = Json {
         prettyPrint = true
@@ -39,6 +40,7 @@ object JsonReport {
         score = result.score,
         thresholds = result.thresholds.map(::thresholdResult),
         checks = result.checks.map(::checkResult),
+        notApplicable = result.notApplicable.entries.associate { it.key.value to it.value },
     )
 
     private fun thresholdResult(result: ThresholdResult) = JsonThresholdResult(
@@ -81,9 +83,10 @@ internal data class JsonPackResult(
     val repo: JsonRepo,
     val pack: String,
     val verdict: String,
-    val score: Int,
+    val score: Int?,
     val thresholds: List<JsonThresholdResult>,
     val checks: List<JsonCheckResult>,
+    val notApplicable: Map<String, String>,
 )
 
 @Serializable

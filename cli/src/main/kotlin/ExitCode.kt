@@ -7,7 +7,7 @@ import ch.nokillswit.anubis.model.Verdict
  * failure outranks an error.
  */
 object ExitCode {
-    /** Done; every result is `PASS` (or help and version were printed). */
+    /** Done; every result is `PASS` or `NOT_APPLICABLE` (or help and version were printed). */
     const val OK = 0
 
     /** At least one result is `FAIL`; for `anubis validate`, at least one problem. */

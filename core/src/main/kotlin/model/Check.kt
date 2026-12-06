@@ -3,8 +3,12 @@ package ch.nokillswit.anubis.model
 /** How a check measures (DESIGN.md §6): tool first, LLM last. */
 enum class CheckKind { TOOL, SCRIPT, LLM }
 
-/** What a check runs against. More arrives with the workspace and fact detector (the checkout, `RepoFacts`; M2-1). */
-data class CheckContext(val repo: RepoRef)
+/**
+ * What a check runs against: the [repo] and, for a check that reads its files, the [source] of its tree and facts (M2-1). The
+ * source is lazy and shared by every check of the repo in a run; a check that does not read the repo never opens it. Where a
+ * run has no workspace the source is [RepoSource.None], which throws when used.
+ */
+data class CheckContext(val repo: RepoRef, val source: RepoSource = RepoSource.None)
 
 /**
  * One executable unit (DESIGN.md C1): it yields measurements and findings, never a verdict. A check is idempotent and read-only
