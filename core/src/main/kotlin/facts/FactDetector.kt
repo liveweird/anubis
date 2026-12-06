@@ -31,8 +31,17 @@ private const val KTOR_GROUP = "io.ktor"
 private val LOCKFILES = listOf("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock")
 private val DEPENDENCY_SECTIONS = listOf("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
 
-/** Directories whose specs are samples or test data, not the repo's API. */
-private val SPEC_EXCLUDED_DIRS = setOf("test", "tests", "fixtures", "samples", "sample-data", "examples", "e2e")
+/** Directories that hold other repos' shapes (fixtures, samples, test data), never evidence about this repo. */
+private val SAMPLE_DIRS = setOf("fixtures", "samples", "sample-data", "examples", "testdata")
+
+/** `src/<test set>/resources`: three directories. */
+private const val TEST_RESOURCES_DEPTH = 3
+
+/** Somebody else's code or build output (a directory and its commit must give equal facts, so every tree is held to this). */
+private val FOREIGN_DIRS = setOf("node_modules", "build", ".gradle")
+
+/** Test code is the repo's own, but a spec in these directories is a test's input, not the repo's API. */
+private val SPEC_EXCLUDED_DIRS = setOf("test", "tests", "e2e")
 private val SPEC_EXTENSIONS = setOf("yaml", "yml", "json")
 
 /** How much of a candidate spec is read: a spec says what it is at the top. */
@@ -55,8 +64,8 @@ object FactDetector {
 }
 
 private class Detection(private val tree: RepoTree, private val limits: Limits) {
-    /** `node_modules` is somebody else's code, never the repo's. */
-    private val files: List<RepoFile> = tree.files.filter { "node_modules" !in it.path.split('/') }.sortedBy { it.path }
+    /** Only the repo's own files are evidence: [isOwn]. */
+    private val files: List<RepoFile> = tree.files.filter { isOwn(it.path) }.sortedBy { it.path }
     private val sizes: Map<String, Long> = files.associate { it.path to it.size }
     private val paths: Set<String> = sizes.keys
     private var reads = 0
@@ -145,6 +154,18 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
         return tree.head(path, maxBytes) ?: throw RepoUnreadable("$path is listed but cannot be read")
     }
 
+}
+
+/**
+ * Whether [path] is the repo's own: none of its directories is a sample directory or somebody else's code, and it does not
+ * lie in test resources (`src/test/resources`, `src/<name>Test/resources`).
+ */
+private fun isOwn(path: String): Boolean {
+    val dirs = path.split('/').dropLast(1)
+    val inTestResources = dirs.windowed(TEST_RESOURCES_DEPTH).any { (src, set, resources) ->
+        src == "src" && resources == "resources" && (set == "test" || set.endsWith("Test"))
+    }
+    return !inTestResources && dirs.none { it in SAMPLE_DIRS || it in FOREIGN_DIRS }
 }
 
 private fun isSpecCandidate(path: String): Boolean {

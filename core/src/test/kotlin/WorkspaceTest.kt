@@ -5,6 +5,7 @@ import ch.nokillswit.anubis.git.Git
 import ch.nokillswit.anubis.model.Limits
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RepoUnreadable
+import ch.nokillswit.anubis.model.Trait
 import ch.nokillswit.anubis.workspace.DirectoryTree
 import ch.nokillswit.anubis.workspace.GitTree
 import ch.nokillswit.anubis.workspace.GitWorkspace
@@ -116,12 +117,19 @@ class WorkspaceTest {
         workspace.open(repo)
         assertEquals(listOf(first), snapshots())
 
-        // 55 h later: unused for 25 h, so it is deleted and fetched again.
+        // 55 h later: unused for 25 h, but it is the snapshot this open reads, so the sweep leaves it (and the open touches it).
         clock.now = start.plus(Duration.ofHours(55))
         assertEquals(commit, workspace.open(repo).commit)
+        assertEquals(listOf(first), snapshots())
+
+        // 100 h later, on a new tip: the old snapshot (unused for 45 h, and not the one in use) is deleted, the new one fetched.
+        remote.resolve("NEW.md").writeText("new")
+        val tip = commitRemote()
+        clock.now = start.plus(Duration.ofHours(100))
+        assertEquals(tip, workspace.open(repo).commit)
         val again = snapshots().single()
         assertNotEquals(first, again)
-        assertTrue(again.name.startsWith("$commit-"))
+        assertTrue(again.name.startsWith("$tip-"))
     }
 
     @Test
@@ -147,6 +155,114 @@ class WorkspaceTest {
         assertEquals(emptyList(), listOf(staleFetch, staleSnapshot, staleRepo).filter { Files.exists(it) })
         val kept = listOf(freshFetch, freshSnapshot, liveRepo, notes, other, shortHash)
         assertEquals(kept, kept.filter { Files.exists(it) })
+    }
+
+    @Test
+    fun `a sweep that meets an odd entry skips it, leaves links alone and still deletes the rest`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        val stale = FileTime.from(start.minus(Duration.ofHours(48)))
+        root.createDirectories()
+        val file = root.resolve("odd-0123456789ab").also { it.writeText("a file where a repo directory belongs") }
+        val dangling = Files.createSymbolicLink(root.resolve("fetch.dangling"), tmp.resolve("nowhere"))
+        val outside = tmp.resolve("outside").also { it.createDirectories() }.also { it.resolve("keep.txt").writeText("keep") }
+        Files.setLastModifiedTime(outside, stale)
+        val link = Files.createSymbolicLink(root.resolve("fetch.link"), outside)
+        val staleFetch = root.resolve("fetch.stale").also { it.createDirectories() }
+        Files.setLastModifiedTime(staleFetch, stale)
+
+        workspace().open(repo)
+
+        assertEquals(false, Files.exists(staleFetch))
+        assertTrue(Files.exists(file) && Files.isSymbolicLink(dangling) && Files.isSymbolicLink(link))
+        assertEquals("keep", outside.resolve("keep.txt").toFile().readText())
+    }
+
+    @Test
+    fun `a snapshot that was stale but is the one in use survives the sweep and is not fetched again`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        val workspace = workspace()
+        workspace.open(repo)
+        val snapshot = snapshots().single()
+        // Stale on disk, but the tip is still its commit: the open chooses it, touches it, and only then sweeps.
+        Files.setLastModifiedTime(snapshot, FileTime.from(start.minus(Duration.ofHours(48))))
+        workspace.open(repo)
+        assertEquals(listOf(snapshot), snapshots())
+        assertTrue(Files.getLastModifiedTime(snapshot).toInstant() >= start)
+    }
+
+    private fun scriptedGit(name: String, body: String) = Git(
+        TestGit.script(tmp.resolve(name), body).toString(),
+        Duration.ofSeconds(30),
+        mapOf("GIT_CONFIG_GLOBAL" to "/dev/null", "GIT_ALLOW_PROTOCOL" to "file"),
+    )
+
+    @Test
+    fun `a snapshot that has gone by the time it is touched is fetched again`() {
+        TestGit.copyFixture("docs-only", remote)
+        val commit = commitRemote()
+        val workspace = workspace()
+        workspace.open(repo)
+        val gone = snapshots().single()
+        // A link whose target is gone: listed like a snapshot, but it cannot be touched.
+        val repoDir = gone.parent
+        gone.toFile().deleteRecursively()
+        Files.createSymbolicLink(repoDir.resolve("$commit-dead.git"), tmp.resolve("nowhere"))
+
+        assertEquals(commit, workspace.open(repo).commit)
+        assertEquals(listOf("$commit-"), snapshots().filter { !Files.isSymbolicLink(it) }.map { it.name.take(commit.length + 1) })
+    }
+
+    @Test
+    fun `a snapshot that vanishes while it is being read is fetched again, once`() {
+        TestGit.copyFixture("docs-only", remote)
+        val commit = commitRemote()
+        workspace().open(repo)
+        val first = snapshots().single()
+        val marker = tmp.resolve("taken")
+        // The first listing of a tree finds its snapshot gone (another run's sweep took it); the next ones are real.
+        val git = scriptedGit(
+            "vanishing-git",
+            "case \"\$3\" in ls-tree) if [ ! -e '$marker' ]; then touch '$marker'; rm -rf \"\$2\"; fi;; esac; exec git \"\$@\"",
+        )
+
+        val tree = workspace(git = git).open(repo)
+
+        assertEquals(commit, tree.commit)
+        assertEquals(listOf("README.md", "docs/glossary.md", "docs/guide.md"), tree.files.map { it.path })
+        val now = snapshots().single()
+        assertNotEquals(first, now)
+        assertTrue(now.name.startsWith("$commit-"))
+    }
+
+    @Test
+    fun `a snapshot that is there but cannot be read is RepoUnreadable, not fetched again`() {
+        TestGit.copyFixture("docs-only", remote)
+        val commit = commitRemote()
+        workspace().open(repo)
+        val snapshot = snapshots().single()
+        snapshot.listDirectoryEntries().forEach { it.toFile().deleteRecursively() }
+        val failure = assertFailsWith<RepoUnreadable> { workspace().open(repo) }
+        assertTrue(failure.message.orEmpty().startsWith("the tree of $commit cannot be listed: "), failure.message)
+        assertEquals(listOf(snapshot), snapshots())
+    }
+
+    @Test
+    fun `a repo directory that vanishes during the fetch is made again`() {
+        TestGit.copyFixture("docs-only", remote)
+        val commit = commitRemote()
+        // Another run's sweep takes the (still empty) repo directory while this fetch is running.
+        val git = scriptedGit(
+            "sweeping-git",
+            "case \"\$3\" in fetch) rmdir \"\$(dirname \"\$2\")\"/kotlin-service-* 2>/dev/null;; esac; exec git \"\$@\"",
+        )
+
+        val tree = workspace(git = git).open(repo)
+
+        assertEquals(commit, tree.commit)
+        assertTrue(snapshots().single().name.startsWith("$commit-"))
+        assertEquals(emptyList(), root.listDirectoryEntries("fetch.*"))
     }
 
     @Test
@@ -196,6 +312,42 @@ class WorkspaceTest {
             val fetched = workspace(url = "file://${tmp.resolve("remote-$name")}").open(repo)
             assertEquals(plain, FactDetector.detect(fetched), name)
         }
+    }
+
+    @Test
+    fun `a directory and its commit give equal facts, build output and dependencies included`() {
+        val local = TestGit.copyFixture("kotlin-cli", tmp.resolve("with-build"))
+        listOf("build/classes/Gen.kt", "core/build/Gen.kt", ".gradle/caches/X.kt", "web/node_modules/y/package.json").forEach {
+            local.resolve(it).also { file -> file.parent.createDirectories() }.writeText("{}")
+        }
+        TestGit.commitAll(local)
+
+        val committed = workspace().open(RepoRef.of(local.toString()))
+        assertTrue(committed.files.any { it.path == "build/classes/Gen.kt" }, "the commit does hold the build output")
+        val facts = FactDetector.detect(committed)
+        assertEquals(FactDetector.detect(DirectoryTree(local)), facts)
+        assertEquals(mapOf(Trait.KOTLIN to 1), facts.languages)
+        assertEquals(setOf(Trait.KOTLIN, Trait.GRADLE), facts.traits)
+    }
+
+    @Test
+    fun `a symlink to a local directory or repo is read like the directory or repo`() {
+        val plain = TestGit.copyFixture("kotlin-service", tmp.resolve("plain"))
+        val plainLink = Files.createSymbolicLink(tmp.resolve("plain-link"), plain)
+        val viaLink = workspace().open(RepoRef.of(plainLink.toString()))
+        assertNull(viaLink.commit)
+        assertEquals(FactDetector.detect(DirectoryTree(TestGit.fixture("kotlin-service"))), FactDetector.detect(viaLink))
+        assertTrue(viaLink.files.isNotEmpty())
+
+        val repoDir = TestGit.copyFixture("kotlin-cli", tmp.resolve("repo"))
+        val commit = TestGit.commitAll(repoDir)
+        val repoLink = Files.createSymbolicLink(tmp.resolve("repo-link"), repoDir)
+        val committed = workspace().open(RepoRef.of(repoLink.toString()))
+        assertEquals(commit, committed.commit)
+        assertEquals(DirectoryTree(TestGit.fixture("kotlin-cli")).files, committed.files)
+
+        val dangling = Files.createSymbolicLink(tmp.resolve("dangling"), tmp.resolve("nowhere"))
+        assertEquals("$dangling is not a directory", assertFailsWith<RepoUnreadable> { workspace().open(RepoRef.of("$dangling")) }.message)
     }
 
     @Test

@@ -15,11 +15,16 @@ private const val TIMEOUT_SECONDS = 30L
 /** How often a running command's output is measured against its byte limit. */
 private const val POLL_MILLIS = 20L
 
+/** What every variable git reads starts with. */
+private const val GIT_PREFIX = "GIT_"
+
 /** The environment variables that keep the user's and the system's git configuration out of a command. */
 private const val NO_USER_CONFIG = "/dev/null"
 
 /**
- * The one way Anubis runs git: a process per command, in [environment] on top of the inherited one, with a [timeout].
+ * The one way Anubis runs git: a process per command, with a [timeout], in the [inherited] environment (the parent's by default)
+ * minus every `GIT_*` variable of it (a `GIT_DIR`, `GIT_CONFIG_*`, `GIT_SSH_COMMAND` or `GIT_ASKPASS` of the caller must not
+ * steer a command), plus [environment], the only way to set one.
  * The output goes to a file, not a pipe: a full pipe would stall git, and the time-out could never fire. Standard error stays
  * apart, so a warning never ends up inside the answer.
  */
@@ -27,6 +32,7 @@ class Git(
     private val executable: String = "git",
     private val timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS),
     private val environment: Map<String, String> = emptyMap(),
+    private val inherited: Map<String, String> = System.getenv(),
 ) {
     /** The output of `git -C [dir] [args]` as UTF-8; a malformed byte becomes U+FFFD, never an exception. */
     fun text(dir: Path, args: List<String>, timeout: Duration = this.timeout): String =
@@ -70,7 +76,13 @@ class Git(
 
     private fun start(command: List<String>, output: Path, errors: Path): Process = try {
         ProcessBuilder(command).redirectOutput(output.toFile()).redirectError(errors.toFile())
-            .apply { environment().putAll(this@Git.environment) }
+            .apply {
+                environment().apply {
+                    clear()
+                    putAll(inherited.filterKeys { !it.startsWith(GIT_PREFIX) })
+                    putAll(this@Git.environment)
+                }
+            }
             .start()
     } catch (e: IOException) {
         throw GitException("git cannot be started (${e.message})", e)
@@ -95,13 +107,21 @@ class Git(
          * A git that reads no user or system configuration, never prompts and speaks only [protocols] (production: https;
          * a test with a `file://` remote adds `file`).
          */
-        fun hermetic(timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS), protocols: String = "https"): Git = Git(
+        fun hermetic(
+            timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS),
+            protocols: String = "https",
+            inherited: Map<String, String> = System.getenv(),
+            executable: String = "git",
+        ): Git = Git(
+            executable = executable,
             timeout = timeout,
+            inherited = inherited,
             environment = mapOf(
                 "GIT_CONFIG_GLOBAL" to NO_USER_CONFIG,
                 "GIT_CONFIG_NOSYSTEM" to "1",
                 "GIT_TERMINAL_PROMPT" to "0",
                 "GIT_ALLOW_PROTOCOL" to protocols,
+                "GIT_NO_LAZY_FETCH" to "1", // a local partial clone must not fetch blobs from its remote behind our back
             ),
         )
     }

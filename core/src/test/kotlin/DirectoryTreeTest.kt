@@ -70,6 +70,20 @@ class DirectoryTreeTest {
     }
 
     @Test
+    fun `a root that is a symlink to a directory is walked like the directory`() {
+        write("real/a.txt", "a")
+        write("real/sub/b.txt", "bee")
+        write("real/build/skipped.txt")
+        val link = Files.createSymbolicLink(tmp.resolve("link"), tmp.resolve("real"))
+        val tree = DirectoryTree(link)
+        assertEquals(DirectoryTree(tmp.resolve("real")).files, tree.files)
+        assertEquals(listOf("a.txt", "sub/b.txt"), tree.files.map { it.path })
+        assertEquals("bee", tree.head("sub/b.txt", 10))
+        val dangling = Files.createSymbolicLink(tmp.resolve("dangling"), tmp.resolve("nowhere"))
+        assertEquals("$dangling is not a directory", assertFailsWith<RepoUnreadable> { DirectoryTree(dangling) }.message)
+    }
+
+    @Test
     fun `head reads the first bytes of a file of the tree, and nothing else`() {
         write("a.txt", "héllo wörld")
         write("sub/b.txt", "bee")

@@ -16,41 +16,54 @@ import kotlin.io.path.invariantSeparatorsPathString
 private val PRUNED_DIRS = setOf(".git", "node_modules", "build", ".gradle")
 
 /**
- * A plain directory as a tree (no `.git`: the fixtures, a bare checkout). Walked once at construction: symlinks are not
- * followed and are no files of the tree, [PRUNED_DIRS] are skipped. A directory that cannot be listed is [RepoUnreadable].
+ * A plain directory as a tree (no `.git`: the fixtures, a bare checkout). Walked once at construction: a symlinked root is
+ * resolved, but any other symlink is not followed and is no file of the tree, [PRUNED_DIRS] are skipped. A directory that
+ * cannot be listed is [RepoUnreadable].
  */
-class DirectoryTree(private val root: Path, limits: Limits = Limits()) : RepoTree {
+class DirectoryTree(root: Path, limits: Limits = Limits()) : RepoTree {
+    /** The directory itself: `walkFileTree` does not follow a link, so a symlinked root would read as empty. */
+    private val real: Path = realDirectory(root)
     override val commit: String? = null
-    override val files: List<RepoFile> = walk(root, limits)
+    override val files: List<RepoFile> = walk(root, real, limits)
     private val known: Set<String> = files.map { it.path }.toSet()
 
     override fun head(path: String, maxBytes: Int): String? {
         if (path !in known) return null
         return try {
-            String(Files.newInputStream(root.resolve(path)).use { it.readNBytes(maxBytes) }, Charsets.UTF_8)
+            String(Files.newInputStream(real.resolve(path)).use { it.readNBytes(maxBytes) }, Charsets.UTF_8)
         } catch (e: IOException) {
             throw RepoUnreadable("$path cannot be read: ${e.message}", e)
         }
     }
 }
 
-private fun walk(root: Path, limits: Limits): List<RepoFile> {
-    if (!Files.isDirectory(root)) throw RepoUnreadable("$root is not a directory")
+private fun realDirectory(root: Path): Path {
+    val real = try {
+        root.toRealPath()
+    } catch (_: IOException) {
+        null
+    }
+    if (real == null || !Files.isDirectory(real)) throw RepoUnreadable("$root is not a directory")
+    return real
+}
+
+/** [real] is walked; [root] is what the messages call it. */
+private fun walk(root: Path, real: Path, limits: Limits): List<RepoFile> {
     val found = mutableListOf<RepoFile>()
     val visitor = object : SimpleFileVisitor<Path>() {
         override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
-            if (dir != root && dir.fileName.toString() in PRUNED_DIRS) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+            if (dir != real && dir.fileName.toString() in PRUNED_DIRS) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
 
         override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
             if (attrs.isRegularFile) {
-                found += RepoFile(root.relativize(file).invariantSeparatorsPathString, attrs.size())
+                found += RepoFile(real.relativize(file).invariantSeparatorsPathString, attrs.size())
                 if (found.size > limits.maxFiles) throw RepoUnreadable("$root has more than ${limits.maxFiles} files")
             }
             return FileVisitResult.CONTINUE
         }
     }
     try {
-        Files.walkFileTree(root, visitor)
+        Files.walkFileTree(real, visitor)
     } catch (e: IOException) {
         throw RepoUnreadable("$root cannot be listed: ${e.message}", e)
     }

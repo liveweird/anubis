@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.RepoUnreadable
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
@@ -43,8 +44,10 @@ private class Snapshot(val dir: Path, val commit: String)
  * A remote repo (an https address) is fetched shallow, once per commit, into an immutable bare snapshot
  * `<root>/<name>-<hash12>/<sha>-<nonce>.git`; its files are read from the object store, never checked out. No lock: two runs
  * may fetch the same tip, and both snapshots are valid. Every open deletes snapshots and fetch directories not used for
- * 24 hours (a reuse counts as a use). A local repo is read in place at HEAD (uncommitted edits are not assessed); a local
- * directory without `.git` is walked as files. Any git or IO failure is [RepoUnreadable].
+ * 24 hours (a reuse counts as a use, and the snapshot an open is about to read is touched before the sweep, so a sweep never
+ * takes it; the sweep is best effort, and a snapshot that vanishes anyway is fetched again). A local repo is read in place at
+ * HEAD (uncommitted edits are not assessed); a local directory without `.git` is walked as files. Any git or IO failure is
+ * [RepoUnreadable].
  *
  * [remoteOf] says where to fetch a remote repo from (its address; tests point it at a `file://` repository).
  */
@@ -65,7 +68,12 @@ class GitWorkspace(
     }
 
     private fun local(repo: RepoRef): RepoTree {
-        val dir = Path.of(repo.address)
+        // The real path: a symlinked repo is read like the directory it points at.
+        val dir = try {
+            Path.of(repo.address).toRealPath()
+        } catch (_: IOException) {
+            throw RepoUnreadable("${repo.address} is not a directory")
+        }
         if (!Files.isDirectory(dir)) throw RepoUnreadable("${repo.address} is not a directory")
         if (!Files.exists(dir.resolve(".git"))) return DirectoryTree(dir, limits)
         val commit = git.text(dir, listOf("rev-parse", "--verify", "HEAD^{commit}")).trim()
@@ -74,11 +82,21 @@ class GitWorkspace(
 
     private fun remote(repo: RepoRef): RepoTree {
         Files.createDirectories(root)
-        sweep()
         val url = remoteOf(repo)
         val repoDir = root.resolve("${repo.name}-${HexFormat.of().formatHex(sha256(repo.address)).take(DIGEST_CHARS)}")
-        val snapshot = snapshotOf(repoDir, tip(url)) ?: fetch(url, repoDir)
-        return GitTree(git, snapshot.dir, snapshot.commit, limits)
+        // The snapshot in use is chosen, and touched (so it is no longer stale), BEFORE the sweep: the sweep cannot take it.
+        val reused = snapshotOf(repoDir, tip(url))
+        Sweep(root, clock.instant().minus(RETENTION)).run()
+        return reused?.let(::reuse) ?: treeOf(fetch(url, repoDir))
+    }
+
+    private fun treeOf(snapshot: Snapshot): RepoTree = GitTree(git, snapshot.dir, snapshot.commit, limits)
+
+    /** The tree of [snapshot], or null when it is gone (another run's sweep took it): the caller fetches again. */
+    private fun reuse(snapshot: Snapshot): RepoTree? = try {
+        treeOf(snapshot)
+    } catch (e: RepoUnreadable) {
+        if (Files.isDirectory(snapshot.dir)) throw e else null
     }
 
     /** The commit the remote's HEAD is at now. */
@@ -87,17 +105,22 @@ class GitWorkspace(
         return line.substringBefore('\t').takeIf { COMMIT.matches(it) } ?: throw RepoUnreadable("the remote has no commit at HEAD")
     }
 
-    /** The snapshot of [commit] in [repoDir], when there is one; reusing it counts as a use. */
+    /** The snapshot of [commit] in [repoDir], when there is one that can still be touched; reusing it counts as a use. */
     private fun snapshotOf(repoDir: Path, commit: String): Snapshot? {
         val dir = repoDir.takeIf { Files.isDirectory(it) }?.let { it.listDirectoryEntries("$commit-*.git").firstOrNull() } ?: return null
-        Files.setLastModifiedTime(dir, FileTime.from(clock.instant()))
-        return Snapshot(dir, commit)
+        return try {
+            Files.setLastModifiedTime(dir, FileTime.from(clock.instant()))
+            Snapshot(dir, commit)
+        } catch (_: IOException) {
+            null // gone since it was listed: another run's sweep took it, so this open fetches it again
+        }
     }
 
     /** A shallow bare fetch of HEAD into a temporary directory, then an atomic rename into [repoDir]. */
     private fun fetch(url: String, repoDir: Path): Snapshot {
         val temp = Files.createTempDirectory(root, TEMP_PREFIX)
         try {
+            Files.createDirectories(repoDir)
             git.text(temp, listOf("init", "--bare", "-q"))
             git.text(
                 temp,
@@ -105,32 +128,56 @@ class GitWorkspace(
                 fetchTimeout,
             )
             val commit = git.text(temp, listOf("rev-parse", "--verify", "refs/anubis/head^{commit}")).trim()
-            Files.createDirectories(repoDir)
             val dir = repoDir.resolve("$commit-${UUID.randomUUID().toString().take(NONCE_CHARS)}.git")
-            Files.move(temp, dir, StandardCopyOption.ATOMIC_MOVE)
-            Files.setLastModifiedTime(dir, FileTime.from(clock.instant()))
+            // A use from the start: another run's sweep must not find the snapshot stale (a rename keeps the time).
+            Files.setLastModifiedTime(temp, FileTime.from(clock.instant()))
+            place(temp, repoDir, dir)
             return Snapshot(dir, commit)
         } finally {
             temp.toFile().deleteRecursively()
         }
     }
 
-    /** Deletes what has not been used for a day: fetch directories, snapshots, and a repo directory left empty. */
-    private fun sweep() {
-        val cutoff = clock.instant().minus(RETENTION)
+    /** Moves [temp] to [dir]; a [repoDir] that has vanished (another run's sweep took it, empty) is made again, once. */
+    private fun place(temp: Path, repoDir: Path, dir: Path) {
+        try {
+            Files.move(temp, dir, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: NoSuchFileException) {
+            Files.createDirectories(repoDir)
+            Files.move(temp, dir, StandardCopyOption.ATOMIC_MOVE)
+        }
+    }
+
+    private fun sha256(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Deletes what has not been used since [cutoff]: fetch directories, snapshots, and a repo directory left empty. Best effort: an
+ * entry that is odd, unreadable, or already taken by another run's sweep is skipped, and never fails an open.
+ */
+private class Sweep(private val root: Path, private val cutoff: Instant) {
+    fun run() {
         for (entry in root.listDirectoryEntries()) {
-            if (REPO_DIR.matches(entry.name)) {
-                entry.listDirectoryEntries("*.git").forEach { expire(it, cutoff) }
-                if (entry.listDirectoryEntries().isEmpty()) Files.delete(entry)
-            } else if (entry.name.startsWith(TEMP_PREFIX)) {
-                expire(entry, cutoff)
+            try {
+                expireIn(entry)
+            } catch (_: IOException) {
+                // skipped: the next open sweeps again
             }
         }
     }
 
-    private fun expire(path: Path, cutoff: Instant) {
-        if (Files.getLastModifiedTime(path).toInstant().isBefore(cutoff)) path.toFile().deleteRecursively()
+    private fun expireIn(entry: Path) {
+        if (REPO_DIR.matches(entry.name)) {
+            entry.listDirectoryEntries("*.git").forEach(::expire)
+            if (entry.listDirectoryEntries().isEmpty()) Files.delete(entry)
+        } else if (entry.name.startsWith(TEMP_PREFIX)) {
+            expire(entry)
+        }
     }
 
-    private fun sha256(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+    /** A symbolic link is nobody's snapshot or fetch: it is left alone, never followed into somebody else's files. */
+    private fun expire(path: Path) {
+        if (Files.isSymbolicLink(path)) return
+        if (Files.getLastModifiedTime(path).toInstant().isBefore(cutoff)) path.toFile().deleteRecursively()
+    }
 }

@@ -100,6 +100,13 @@ class FactsCommandTest {
     }
 
     @Test
+    fun `facts says which addresses it supports when the repo is in another scheme`() {
+        val result = anubis("facts", "--repo", "ssh://git@github.com/acme/x.git")
+        assertEquals(ExitCode.USAGE, result.code)
+        assertTrue(result.err.contains("only https:// repository addresses are supported"), result.err)
+    }
+
+    @Test
     fun `facts needs a repo`() {
         val result = anubis("facts")
         assertEquals(ExitCode.USAGE, result.code)

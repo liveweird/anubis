@@ -120,12 +120,14 @@ object PackManifests {
         }
         val checkIds = checks.map { requireNotNull(CheckId.parse(it.id)) { "'${it.id}' is not a check id" } }
         val thresholds = checks.zip(checkIds).flatMap { (check, checkId) -> check.thresholds.map { it.toThreshold(checkId) } }
-        val appliesTo = checks.zip(checkIds).mapNotNull { (check, checkId) -> check.appliesTo?.let { checkId to traitsOf(check.id, it) } }
+        val appliesTo = checks.zip(checkIds).filter { (check, _) -> check.appliesTo !== NO_APPLIES_TO }
+            .map { (check, checkId) -> checkId to traitsOf(check.id, check.appliesTo) }
         return Pack(packId, dimension, packStatus, checkIds, thresholds, appliesTo.toMap())
     }
 
     /** The traits a check's `appliesTo` names: at least one, each once, each one Anubis knows. */
-    private fun traitsOf(check: String, ids: List<String>): Set<Trait> {
+    private fun traitsOf(check: String, ids: List<String>?): Set<Trait> {
+        requireNotNull(ids) { "check $check: appliesTo needs at least one trait" }
         require(ids.isNotEmpty()) { "check $check has an empty appliesTo: omit it to apply to every repo" }
         ids.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let {
             throw IllegalArgumentException("check $check names the trait ${it.key} twice in appliesTo")
@@ -157,10 +159,16 @@ private data class PackDocument(
     val changelog: List<String>,
 )
 
+/**
+ * What `appliesTo` is when the key is absent, compared by identity: `appliesTo:` with no value, or `~`, decodes to null, which must
+ * not read as "every repo" (a decoded list is always a new object, so none is this one).
+ */
+private val NO_APPLIES_TO: List<String> = ArrayList()
+
 @Serializable
 private data class CheckDocument(
     val id: String,
-    val appliesTo: List<String>? = null,
+    val appliesTo: List<String>? = NO_APPLIES_TO,
     val thresholds: List<ThresholdDocument> = emptyList(),
 )
 

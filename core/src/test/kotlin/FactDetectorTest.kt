@@ -108,6 +108,56 @@ class FactDetectorTest {
         assertEquals(emptyFacts, found)
     }
 
+    /** One file of every kind of evidence under [dir]: a language, gradle, ktor, npm, react, vite, e2e, a spec and markdown. */
+    private fun evidenceUnder(dir: String) = arrayOf(
+        "$dir/A.kt" to "", "$dir/b.ts" to "", "$dir/build.gradle.kts" to "io.ktor", "$dir/settings.gradle" to "",
+        "$dir/package.json" to """{"dependencies":{"react":"1","vite":"1"}}""", "$dir/playwright.config.ts" to "",
+        "$dir/openapi.yaml" to "openapi: 3.0.0", "$dir/README.md" to "", "$dir/CLAUDE.md" to "",
+    )
+
+    @Test
+    fun `the files of a fixture, sample or test-data directory are nobody's evidence, whatever the rule`() {
+        listOf("fixtures", "samples", "sample-data", "examples", "testdata").forEach { segment ->
+            assertEquals(emptyFacts, facts(*evidenceUnder(segment)), segment)
+            assertEquals(emptyFacts, facts(*evidenceUnder("deep/$segment/repo")), segment)
+        }
+        assertEquals(emptyFacts, facts(*evidenceUnder("fixtures/repos/kotlin-service/web")))
+        // A segment is a whole directory name, not a part of one.
+        val own = facts("fixture/A.kt" to "", "sample/b.kt" to "", "example-app/c.kt" to "", "mytestdata/d.kt" to "")
+        assertEquals(4, own.languages[Trait.KOTLIN])
+    }
+
+    @Test
+    fun `test resources are nobody's evidence, but test code, e2e code and other resources are`() {
+        listOf("src/test/resources", "core/src/test/resources/deep", "app/src/integrationTest/resources", "src/functionalTest/resources")
+            .forEach { assertEquals(emptyFacts, facts(*evidenceUnder(it)), it) }
+        val own = facts(
+            "src/test/kotlin/A.kt" to "", "test/B.kt" to "", "tests/c.ts" to "", "e2e/d.ts" to "", "src/main/resources/E.kt" to "",
+            "src/mytest/resources/F.kt" to "", "resources/test/G.kt" to "", "src/resources/H.kt" to "", "app/test/resources/I.kt" to "",
+        )
+        assertEquals(mapOf(Trait.KOTLIN to 7, Trait.TYPESCRIPT to 2), own.languages)
+        assertEquals(listOf("e2e", "tests"), facts("e2e/package.json" to "{}", "tests/package.json" to "{}").npm.map { it.dir }.sorted())
+    }
+
+    @Test
+    fun `the facts of a tree with a copy of a fixture under fixtures are those of the tree without it`() {
+        val fixture = DirectoryTree(TestGit.fixture("kotlin-service"))
+        val own = fixture.files.associate { it.path to fixture.head(it.path, Int.MAX_VALUE).orEmpty() }
+        val copied = own + own.mapKeys { "fixtures/repos/kotlin-service/${it.key}" } + own.mapKeys { "src/test/resources/${it.key}" }
+        assertEquals(FactDetector.detect(MemoryTree(own)), FactDetector.detect(MemoryTree(copied)))
+        assertEquals(fixtureFacts("kotlin-service"), FactDetector.detect(MemoryTree(copied)))
+    }
+
+    @Test
+    fun `build output, gradle caches and dependencies are nobody's evidence in any tree`() {
+        listOf("build", ".gradle", "node_modules", "core/build/generated", "web/node_modules/x", "app/.gradle/caches").forEach {
+            assertEquals(emptyFacts, facts(*evidenceUnder(it)), it)
+        }
+        // A file may be named like one of them: it is a file, not a directory.
+        val named = facts("build" to "", "sub/build.gradle.kts" to "", "src/Build.kt" to "", "src/node_modules.kt" to "")
+        assertEquals(2, named.languages[Trait.KOTLIN])
+    }
+
     @Test
     fun `gradle is any settings or build script, and a module is a directory with a build script`() {
         assertEquals(setOf(Trait.GRADLE), facts("settings.gradle" to "").traits)

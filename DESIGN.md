@@ -630,6 +630,9 @@ Not before M5.
 - **Q5** (2026-12-06): a **dedicated read-only Anubis app** (§4.3), ported from the family's foundation, linkable from Toadie
   and Hammurabi. Still open: how its evidence links meet 6.9's https rule (recommended: https on loopback with a local
   certificate, mkcert; or a contract change), and its sign-in (default: the family's).
+- **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
+  `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
+  git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
 - **A-CR-1** (2026-12-06): the `NOT_APPLICABLE` verdict and status, approved for Hammurabi (1.9.3) and Toadie (2.52.0) as a
   v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). Until both ship, a pack that applies to none of a
   repo's thresholds is reported to Toadie as nothing (the record stays `UNKNOWN`).

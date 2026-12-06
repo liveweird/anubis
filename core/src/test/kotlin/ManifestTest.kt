@@ -322,6 +322,10 @@ class ManifestTest {
             withApplies("[Kotlin]") to "check coverage names the unknown trait 'Kotlin' in appliesTo; the traits are $traits",
         ).forEach { (text, message) -> assertEquals("$path: $message", refused(text), text) }
         assertTrue(refused(withApplies("kotlin")).startsWith("$path: "), refused(withApplies("kotlin")))
+        // The key with no value, or a null, is not "every repo": that is what leaving the key out says.
+        listOf("", "~", "null").forEach {
+            assertEquals("$path: check coverage: appliesTo needs at least one trait", refused(withApplies(it)), it)
+        }
         assertTrue(refused(withApplies("{ a: b }")).startsWith("$path: "))
     }
 

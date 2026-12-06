@@ -93,4 +93,29 @@ class GitTest {
         val https = assertFailsWith<GitException> { Git.hermetic().text(tmp, listOf("ls-remote", "--", "file://$repo", "HEAD")) }
         assertTrue(https.message.orEmpty().contains("not allowed"), https.message)
     }
+
+    private val parent = mapOf(
+        "PATH" to System.getenv("PATH").orEmpty(), "ANUBIS_KEPT" to "yes", "GIT_DIR" to "/nonexistent", "GIT_CONFIG_COUNT" to "1",
+        "GIT_CONFIG_KEY_0" to "core.sshCommand", "GIT_CONFIG_VALUE_0" to "evil", "GIT_SSH_COMMAND" to "evil", "GIT_ASKPASS" to "evil",
+    )
+
+    private fun printing(body: String) = TestGit.script(tmp.resolve("env-git-${System.nanoTime()}"), body).toString()
+
+    @Test
+    fun `no GIT variable of the parent reaches git, and the given environment is the only way to set one`() {
+        val gitVariables = "env | grep '^GIT_' | sort"
+        val plain = Git(printing(gitVariables), Duration.ofSeconds(10), mapOf("GIT_X" to "given"), parent)
+        assertEquals("GIT_X=given\n", plain.text(tmp, listOf("anything")))
+        val other = Git(printing("printf '%s' \"\$ANUBIS_KEPT\""), Duration.ofSeconds(10), inherited = parent)
+        assertEquals("yes", other.text(tmp, listOf("anything")))
+    }
+
+    @Test
+    fun `a hermetic git gets only its own GIT variables, and never fetches lazily`() {
+        val hermetic = Git.hermetic(inherited = parent, executable = printing("env | grep '^GIT_' | sort"))
+        assertEquals(
+            "GIT_ALLOW_PROTOCOL=https\nGIT_CONFIG_GLOBAL=/dev/null\nGIT_CONFIG_NOSYSTEM=1\nGIT_NO_LAZY_FETCH=1\nGIT_TERMINAL_PROMPT=0\n",
+            hermetic.text(tmp, listOf("anything")),
+        )
+    }
 }

@@ -32,6 +32,17 @@ class RepoAndPackTest {
     }
 
     @Test
+    fun `an address in a scheme other than https is refused, never read as a path`() {
+        listOf("ssh://git@github.com/acme/x.git", "git://github.com/acme/x", "file:///tmp/x", "FTP://host/x", "svn+ssh://host/x").forEach {
+            assertEquals("only https:// repository addresses are supported, not '$it'", refused { RepoRef.of(it) }, it)
+        }
+        assertEquals("only https:// repository addresses are supported, not 'ssh://h/x'", refused { RepoRef.of("  ssh://h/x ") })
+        // Not schemes: a scp form, a path with a colon, a relative path.
+        assertEquals("x", RepoRef.of("git@github.com:acme/x").name)
+        assertEquals("a:b", RepoRef.of("a:b").name)
+    }
+
+    @Test
     fun `an address with nothing to name the repo by is refused`() {
         assertEquals("a repo address must not be blank", refused { RepoRef.of("  ") })
         assertEquals("the repo address '/' has no last path segment to name it by", refused { RepoRef.of("/") })
