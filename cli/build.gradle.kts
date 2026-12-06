@@ -25,6 +25,12 @@ detekt {
 application {
     applicationName = "anubis"
     mainClass = "ch.nokillswit.anubis.cli.MainKt"
+    // Ktor logs through SLF4J and no backend ships: choose the no-op one, so a run's stderr carries no "no providers" warning.
+    // `slf4j.internal.verbosity` keeps SLF4J's own note about the explicit choice off stderr too.
+    applicationDefaultJvmArgs = listOf(
+        "-Dslf4j.provider=org.slf4j.helpers.NOP_FallbackServiceProvider",
+        "-Dslf4j.internal.verbosity=WARN",
+    )
 }
 
 dependencies {

@@ -165,7 +165,7 @@ it is fenced (§4.4).
 **Where it runs:** on the user's Mac. Toadie (`127.0.0.1:8081`) and Hammurabi (`127.0.0.1:8090`) listen on loopback only, so a
 GitHub-hosted runner cannot reach them. The schedule is a **launchd agent** running the CLI; a self-hosted GitHub runner was
 rejected (registering one is a repo setting the user must approve, and riskier with public repos). Caveats: the Mac must be awake
-(launchd runs a missed calendar interval after wake), and the GitHub API checks need a GitHub token on the Mac (`gh auth`).
+(launchd runs a missed calendar interval after wake), and the GitHub API checks read a GitHub token on the Mac (`~/.config/anubis/github.token`, §12).
 GitHub-hosted CI may still run the **advisory sweep** (§5.5), which only produces a report and never talks to Toadie.
 
 | Trigger | Runs | Typical scope |
@@ -585,8 +585,10 @@ Not before M5.
 - **Q12** (2026-12-06): a repo without `scripts/timings/budgets.json` is a `FAIL` for `buildtime.v0`, with the message "no budget
   declared": the gap shows red, so the repo adds a budget by a reviewed PR (M1-4).
 - **GitHub token** (2026-12-06): `buildtime.v0` reads the Actions API with a read-only token from the start, not anonymously
-  (60 requests an hour is too tight for eight repos). The user creates it and saves it to a `chmod 600` file whose path Anubis is
-  given; Anubis never prints it (M1-2a, M1-4).
+  (60 requests an hour is too tight for eight repos: a repo takes about 45). The user creates it (a fine-grained token, public
+  repositories read-only) and saves it to `~/.config/anubis/github.token`, `chmod 600`. Anubis refuses a file others may read
+  or one that does not hold one printable token, and never prints it. Without the file a run still works, anonymously, and says
+  so on stderr (M1-2a, M1-4).
 - **Q13** (2026-12-06): the user OKs the M1-2 changes to the running stacks. The `report` and `rules` keys stay minted by the
   user (M1-2 step 3); the other steps are made by the owning session or by Anubis with that OK.
 - **Q14** (2026-12-06): Anubis may smoke-test against `toadie-sandbox` (`:18081`), with prefixed fixtures and no reliance on its
@@ -634,7 +636,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 ### M1 Walking skeleton (one check, the eight repos, end to end)
 
 - **M1-1** Scaffold the assessor repo in the family's shape (gates, CI, CLAUDE.md, docs) ← M0-1.
-- **M1-2** Toadie and Hammurabi prerequisites on the running stacks, each made by the user or with the user's explicit OK
+- **M1-2** (done 2026-12-06: the Toadie session imported the eight entities, ids 21–28, from `ops/toadie/m1-2-entities.json`
+  and wrote both keys to `0600` files, `~/.config/anubis/toadie-report.key` for client `anubis-runner`, bound to
+  `buildtime.v0`; the Hammurabi session backed up and switched on `TOADIE_ENABLED`, until the next plain `docker compose up`
+  unless the user moves the settings into Hammurabi's `.env`.)
+  Toadie and Hammurabi prerequisites on the running stacks, each made by the user or with the user's explicit OK
   (proposed by the Toadie session, 2026-12-06; the user's OK 2026-12-06, Q13):
   1. ~~Turn conformance on in Toadie `:8081`~~: done 2026-12-06 (`CONFORMANCE_ENABLED=true` in Toadie's local `.env`).
   2. Create one `service` entity per repo, identifier = the repo name, `repository` = `https://github.com/liveweird/<name>` (bare,
@@ -659,6 +665,15 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   2026-12-06). Port the logic of the repos' `scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
   recorded as a measurement, so a raised budget shows in the trend. Only Flow, Astrolabe, Adder and Hammurabi have `budgets.json`;
   Lettuce, Toadie, Covenant and Astrid have no budgets file yet: `FAIL`, "no budget declared" (Q12).
+  **Built (0.3.0)** as the check `ci-durations`:
+  - It reads `ci.yml`, the nightly `e2e.yml` and Lettuce's `quality.yml` on the default branch, and the newest 20 successful
+    runs of each. A job's median covers its last `trend.window` (default 5) successful runs, as `ci-times.mjs` computes it.
+  - Because the bar is each repo's own budget, the pack's two thresholds are counts:
+    - `budget_declared >= 1`;
+    - `jobs_over_alarm <= 0`.
+  - Each job's `<job>_median_s` and `<job>_alarm_s` are kept as measurements, for trends.
+  - Over-target jobs and budget rows no job matched are low-severity findings, not failures.
+  - Not a github.com address, an invalid `budgets.json`, no workflow, or a GitHub refusal is an `ERROR`.
 - **M1-5** The Toadie client: 6.8 due work, 6.9 results (one `runId` per run, entities by `id`), per-row statuses handled (`DUPLICATE` = success,
   `NOT_IN_SCOPE`/`MODE_MISMATCH` logged). Contract fixtures reused verbatim from `conformance-contract/v1` (`due.json`,
   `results-request.json`, `results-response.json`), behind an in-process fake Toadie of Anubis's own: Toadie has no runner-side
