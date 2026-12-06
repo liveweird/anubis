@@ -1,0 +1,129 @@
+package ch.nokillswit.anubis.github
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import java.time.Instant
+
+/**
+ * [GitHub] over its REST API with Ktor. Sends the token as `Authorization: Bearer`, when there is one, and only to [baseUrl]
+ * (outside tests, always [API], through [connect]): the client follows no redirect, so the token cannot be carried to another
+ * host. The client is never closed: the CLI's process ends with its run (a long-lived poll, M1-5, must close it).
+ */
+class KtorGitHub internal constructor(
+    private val client: HttpClient,
+    private val token: String?,
+    private val baseUrl: String = API,
+) : GitHub {
+    override fun defaultBranch(repo: GitHubRepo): String {
+        val body = getOrNull("/repos/$repo") ?: throw GitHubException("GitHub has no repository $repo, or it is private")
+        return json.decodeFromString(RepoDto.serializer(), body).defaultBranch
+    }
+
+    override fun file(repo: GitHubRepo, path: String, ref: String): String? =
+        getOrNull("/repos/$repo/contents/$path", mapOf("ref" to ref), accept = RAW)
+
+    override fun successfulRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<WorkflowRun>? =
+        getOrNull(
+            "/repos/$repo/actions/workflows/$workflow/runs",
+            mapOf("branch" to branch, "status" to "success", "per_page" to limit.toString()),
+        )?.let { body ->
+            json.decodeFromString(RunsDto.serializer(), body).runs.map { WorkflowRun(it.id, Instant.parse(it.createdAt)) }
+        }
+
+    override fun jobs(repo: GitHubRepo, runId: Long): List<Job> =
+        json.decodeFromString(JobsDto.serializer(), get("/repos/$repo/actions/runs/$runId/jobs", mapOf("per_page" to "100")))
+            .jobs.map { Job(it.name, it.conclusion, it.startedAt?.let(Instant::parse), it.completedAt?.let(Instant::parse)) }
+
+    /** The body of a GET of a resource that must exist. */
+    private fun get(path: String, query: Map<String, String>): String =
+        getOrNull(path, query) ?: throw GitHubException("GitHub answered 404 for $path")
+
+    /** The body of a GET, or null on a 404; any other refusal throws [GitHubException]. */
+    private fun getOrNull(path: String, query: Map<String, String> = emptyMap(), accept: String = JSON): String? =
+        runBlocking {
+            val response = client.get(baseUrl + path) {
+                query.forEach { (name, value) -> parameter(name, value) }
+                header("Accept", accept)
+                header("X-GitHub-Api-Version", API_VERSION)
+                header("User-Agent", USER_AGENT)
+                token?.let { header("Authorization", "Bearer $it") }
+            }
+            when {
+                response.status.isSuccess() -> response.bodyAsText()
+                response.status == HttpStatusCode.NotFound -> null
+                else -> throw GitHubException(refusal(path, response))
+            }
+        }
+
+    private fun refusal(path: String, response: HttpResponse): String =
+        if (response.headers["x-ratelimit-remaining"] == "0") {
+            "GitHub's API rate limit is used up (${response.status.value} for $path); a token raises it to 5000 requests an hour"
+        } else {
+            "GitHub answered ${response.status.value} for $path"
+        }
+
+    companion object {
+        const val API = "https://api.github.com"
+
+        /** The REST API version the DTOs below follow; it is also each result's provenance. */
+        const val API_VERSION = "2022-11-28"
+        private const val JSON = "application/vnd.github+json"
+        private const val RAW = "application/vnd.github.raw+json"
+        private const val USER_AGENT = "anubis"
+        private const val CONNECT_TIMEOUT_MS = 5_000L
+        private const val REQUEST_TIMEOUT_MS = 30_000L
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** The production [GitHub]: [httpClient] with [token], or anonymous when there is none. */
+        fun connect(token: String?): GitHub = KtorGitHub(httpClient(), token)
+
+        /** The production client: OkHttp, no redirects, no retries, bounded times. */
+        internal fun httpClient(): HttpClient = HttpClient(OkHttp) {
+            followRedirects = false
+            engine {
+                preconfigured = OkHttpClient.Builder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .retryOnConnectionFailure(false)
+                    .build()
+            }
+            install(HttpTimeout) {
+                connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                requestTimeoutMillis = REQUEST_TIMEOUT_MS
+            }
+        }
+    }
+}
+
+@Serializable
+private data class RepoDto(@SerialName("default_branch") val defaultBranch: String)
+
+@Serializable
+private data class RunsDto(@SerialName("workflow_runs") val runs: List<RunDto>)
+
+@Serializable
+private data class RunDto(val id: Long, @SerialName("created_at") val createdAt: String)
+
+@Serializable
+private data class JobsDto(val jobs: List<JobDto>)
+
+@Serializable
+private data class JobDto(
+    val name: String,
+    val conclusion: String? = null,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
+)

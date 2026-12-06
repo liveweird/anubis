@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.2.0**: the engine and `anubis run` with local output; no packs yet. The design and the plan are in [`DESIGN.md`](DESIGN.md).
+Status: **0.3.0**: `anubis run` with the first pack, `buildtime.v0` (CI times against each repo's own budgets), local output only. The design and the plan are in [`DESIGN.md`](DESIGN.md).
 
 ## Build
 

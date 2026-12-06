@@ -21,6 +21,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -166,6 +169,49 @@ class CliTest {
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals("", result.out)
         assertEquals("anubis: internal error: java.lang.UnsupportedOperationException: no clock\n", result.err)
+    }
+
+    @Test
+    fun `the production catalog ships buildtime-v0, and without a token the run says it goes anonymous`() {
+        val absent = Files.createTempDirectory("anubis-env").resolve("absent.token")
+        val env = Environment.production(absent)
+        // Not a GitHub repo, so nothing is fetched: the check reports an ERROR without a call.
+        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = env)
+        assertEquals(ExitCode.ERROR, result.code)
+        assertTrue(result.out.contains("check ci-durations could not measure: /src/abc is not a github.com repository"), result.out)
+        assertEquals("anubis: no GitHub token at $absent: the API is called anonymously, 60 requests an hour\n", result.err)
+        assertEquals(listOf("buildtime.v0"), env.catalog.packs.map { it.id.value })
+        assertTrue(Environment.DEFAULT_GITHUB_TOKEN_FILE.endsWith(Path.of(".config", "anubis", "github.token")))
+    }
+
+    @Test
+    fun `with a token the run says nothing about it`() {
+        val token = Files.createTempDirectory("anubis-env").resolve("github.token").also {
+            Files.writeString(it, "github_pat_test")
+            Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
+        }
+        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = Environment.production(token))
+        assertEquals(ExitCode.ERROR, result.code)
+        assertEquals("", result.err)
+    }
+
+    @Test
+    fun `--help and --version never read the token file`() {
+        val broken = Files.createTempDirectory("anubis-env").resolve("github.token").also { Files.writeString(it, "") }
+        assertEquals(ExitCode.OK, anubis("--version", env = Environment.production(broken)).code)
+        assertEquals(ExitCode.OK, anubis("run", "--help", env = Environment.production(broken)).code)
+    }
+
+    @Test
+    fun `a token file that holds no token is an error that names the file, never a crash`() {
+        val token = Files.createTempDirectory("anubis-env").resolve("github.token").also {
+            Files.writeString(it, "")
+            Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
+        }
+        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = Environment.production(token))
+        assertEquals(ExitCode.ERROR, result.code)
+        assertEquals("", result.out)
+        assertEquals("anubis: the GitHub token file $token does not hold one token\n", result.err)
     }
 
     @Test

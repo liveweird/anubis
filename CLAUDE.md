@@ -10,9 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.2.0** = M1-3: the core model (C1–C8), the engine (planner, check runtime, evaluator) and
-`anubis run --repo … --pack … [--format text|json]` with local output only. The catalog is still empty: `buildtime.v0` is M1-4.
-0.1.0 was the M1-1 scaffold.
+**Current release: 0.3.0** = M1-4: the first pack, `buildtime.v0` (the `ci-durations` check: CI job medians from the GitHub
+Actions API against each repo's own `scripts/timings/budgets.json`), on top of 0.2.0's engine and
+`anubis run --repo … --pack … [--format text|json]`, still with local output only. The GitHub token is read from
+`~/.config/anubis/github.token` (anonymous without it). 0.2.0 was M1-3, 0.1.0 the M1-1 scaffold.
 
 ## Donors
 
@@ -41,7 +42,9 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
 
 - **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C8; C9 with M2-2), `engine/` (`Catalog`,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
-  `report/` (`TextReport`, `JsonReport`). The workspace, fact detector and store come later. It knows nothing about the command line.
+  `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, the token file),
+  `checks/` (the built-in checks and packs: `CiDurations`, `Budgets`, `BuildTime`). The workspace, fact detector and store come
+  later. It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root command
   and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3 ERROR),
   and `Environment.kt` what a command runs with (tests swap the catalog, clock and run ids).

@@ -26,7 +26,12 @@ detekt {
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
+    // The GitHub Actions API (M1-4) and, from M1-5, Toadie: Ktor's client with the family's OkHttp engine.
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
     testImplementation(kotlin("test"))
+    // In-process HTTP answers for the Ktor clients' tests (no network in a unit test).
+    testImplementation(libs.ktor.client.mock)
 }
 
 tasks.withType<Test> {

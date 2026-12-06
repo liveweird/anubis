@@ -11,12 +11,19 @@ detekt = "1.23.8"
 # The family's newest line (Astrolabe, 2026-12-06).
 kotlin = "2.5.0"
 kover = "0.9.11"
+# The HTTP client (M1-4: the GitHub Actions API; M1-5: the Toadie client ported from Hammurabi's `toadie/`). Astrolabe's line
+# (2026-12-06), with the OkHttp engine both siblings use; built on kotlinx-serialization 1.11.0 and kotlinx-coroutines 1.11.0.
+# Bump together with kotlinx-serialization.
+ktor = "3.6.2"
 # JSON for the local `--format json` output (M1-3) and, from M1-5, the Toadie wire DTOs. 1.11.0 is the line Ktor 3.6.x is built on
 # and the siblings resolve; move it together with the Ktor client once that arrives.
 kotlinx-serialization = "1.11.0"
 
 [libraries]
 clikt-core = { module = "com.github.ajalt.clikt:clikt-core", version.ref = "clikt" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 
 [plugins]

@@ -1,5 +1,8 @@
 package ch.nokillswit.anubis.engine
 
+import ch.nokillswit.anubis.checks.BuildTime
+import ch.nokillswit.anubis.checks.CiDurations
+import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.Pack
@@ -29,7 +32,7 @@ class Catalog(packs: List<Pack>, checks: List<Check>) {
     fun check(id: CheckId): Check = checksById.getValue(id)
 
     companion object {
-        /** No packs yet: `buildtime.v0` arrives with M1-4. */
-        val BUILT_IN = Catalog(emptyList(), emptyList())
+        /** The packs and checks Anubis ships, with the GitHub client their checks read through. */
+        fun builtIn(github: GitHub): Catalog = Catalog(listOf(BuildTime.PACK), listOf(CiDurations(github)))
     }
 }

@@ -7,6 +7,7 @@ import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.report.JsonReport
 import ch.nokillswit.anubis.report.TextReport
+import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.ProgramResult
@@ -41,8 +42,15 @@ internal class RunCommand(private val environment: Environment, private val vers
     override fun help(context: Context) = "Run packs over repos and print the results. Nothing is reported to Toadie or stored yet."
 
     override fun run() {
+        val catalog = try {
+            environment.catalog
+        } catch (e: IllegalArgumentException) {
+            // The catalog's setup refused (an unreadable token file): nothing could be measured.
+            throw CliktError("anubis: ${e.message}", e, statusCode = ExitCode.ERROR)
+        }
+        environment.notes.forEach { echo("anubis: $it", err = true) }
         val plan = try {
-            Planner(environment.catalog).plan(repos, packs)
+            Planner(catalog).plan(repos, packs)
         } catch (expected: PlanException) {
             // A plan error is a usage error, fully described by its message: there is no cause to keep.
             throw UsageError(expected.message)

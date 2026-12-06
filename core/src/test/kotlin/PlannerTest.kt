@@ -9,7 +9,6 @@ import ch.nokillswit.anubis.model.RepoRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 
 class PlannerTest {
     private val coverage = FakeCheck.measuring("coverage", "line_pct" to 95.0)
@@ -48,7 +47,8 @@ class PlannerTest {
     @Test
     fun `an unknown pack is refused with the list of known ones`() {
         assertEquals("unknown pack docs.v1; known: strict.v1, tests.v1", refused { planner.plan(listOf(a), listOf(PackId("docs.v1"))) })
-        assertEquals("unknown pack docs.v1; known: none", refused { Planner(Catalog.BUILT_IN).plan(listOf(a), listOf(PackId("docs.v1"))) })
+        val empty = Planner(Catalog(emptyList(), emptyList()))
+        assertEquals("unknown pack docs.v1; known: none", refused { empty.plan(listOf(a), listOf(PackId("docs.v1"))) })
     }
 
     @Test
@@ -60,6 +60,5 @@ class PlannerTest {
             "pack tests.v1 lists checks the catalog does not have: flakes",
             refusedCatalog { Catalog(listOf(tests), listOf(coverage)) },
         )
-        assertTrue(Catalog.BUILT_IN.packs.isEmpty())
     }
 }

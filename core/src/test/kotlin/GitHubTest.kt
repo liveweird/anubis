@@ -1,0 +1,193 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.github.GitHubException
+import ch.nokillswit.anubis.github.GitHubRepo
+import ch.nokillswit.anubis.github.GitHubToken
+import ch.nokillswit.anubis.github.Job
+import ch.nokillswit.anubis.github.KtorGitHub
+import ch.nokillswit.anubis.github.WorkflowRun
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.client.engine.okhttp.OkHttpConfig
+import io.ktor.client.plugins.HttpRedirect
+import io.ktor.client.plugins.pluginOrNull
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class GitHubTest {
+    private val repo = GitHubRepo("liveweird", "hammurabi")
+    private val requests = mutableListOf<HttpRequestData>()
+
+    /** A client whose every answer comes from [answers], by request path; an unknown path is a 404. */
+    private fun gitHub(
+        token: String? = "t0ken",
+        status: HttpStatusCode = HttpStatusCode.OK,
+        headers: Map<String, String> = emptyMap(),
+        answers: Map<String, String> = emptyMap(),
+    ): KtorGitHub {
+        val engine = MockEngine { request ->
+            requests += request
+            val body = answers[request.url.encodedPath]
+            val responseHeaders = headersOf(*headers.map { (k, v) -> k to listOf(v) }.toTypedArray())
+            if (body == null) respond("{}", HttpStatusCode.NotFound, responseHeaders) else respond(body, status, responseHeaders)
+        }
+        return KtorGitHub(HttpClient(engine), token, "https://api.test")
+    }
+
+    @Test
+    fun `a github repo is read from a canonical https address only`() {
+        assertEquals(repo, GitHubRepo.of("https://github.com/liveweird/hammurabi"))
+        assertEquals("liveweird/hammurabi", repo.toString())
+        assertNull(GitHubRepo.of("https://gitlab.com/liveweird/hammurabi"))
+        assertNull(GitHubRepo.of("https://github.com/liveweird"))
+        assertNull(GitHubRepo.of("/Users/me/Sources/hammurabi"))
+    }
+
+    @Test
+    fun `the token is read from its owner-only file, and a missing file means anonymous`() {
+        val dir = Files.createTempDirectory("anubis-token")
+        val file = dir.resolve("github.token")
+        assertNull(GitHubToken.read(file))
+        Files.writeString(file, "github_pat_abc\n")
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"))
+        assertEquals("github_pat_abc", GitHubToken.read(file))
+        // A control character would reach an HTTP library's error message, the token with it.
+        listOf("", " \n", "two tokens", "github_pat_abc\u0000", "\u001bgithub_pat_abc", "\uFEFFgithub_pat_abc").forEach { content ->
+            Files.writeString(file, content)
+            assertEquals(
+                "the GitHub token file $file does not hold one token",
+                assertFailsWith<IllegalArgumentException> { GitHubToken.read(file) }.message,
+            )
+        }
+    }
+
+    @Test
+    fun `a token file others may read, or one that cannot be read, is refused without its content`() {
+        val dir = Files.createTempDirectory("anubis-token")
+        val shared = dir.resolve("shared.token")
+        Files.writeString(shared, "github_pat_abc")
+        listOf("rw-r--r--", "rw----r--", "rw--w----", "rwx-----x").forEach { mode ->
+            Files.setPosixFilePermissions(shared, PosixFilePermissions.fromString(mode))
+            assertEquals(
+                "the GitHub token file $shared may be read by others: chmod 600 it",
+                assertFailsWith<IllegalArgumentException> { GitHubToken.read(shared) }.message,
+                mode,
+            )
+        }
+        val ownerOnly = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
+        val directory = Files.createDirectory(dir.resolve("dir.token"), ownerOnly)
+        assertEquals(
+            "the GitHub token file $directory cannot be read (IOException)",
+            assertFailsWith<IllegalArgumentException> { GitHubToken.read(directory) }.message,
+        )
+    }
+
+    @Test
+    fun `every call asks the api version with the token, and an anonymous client sends none`() {
+        gitHub(answers = mapOf("/repos/liveweird/hammurabi" to """{"default_branch":"master","name":"hammurabi"}""")).defaultBranch(repo)
+        gitHub(token = null, answers = mapOf("/repos/liveweird/hammurabi" to """{"default_branch":"main"}""")).defaultBranch(repo)
+        val (withToken, anonymous) = requests
+        assertEquals("https://api.test/repos/liveweird/hammurabi", withToken.url.toString())
+        assertEquals("Bearer t0ken", withToken.headers["Authorization"])
+        assertEquals("application/vnd.github+json", withToken.headers["Accept"])
+        assertEquals("2022-11-28", withToken.headers["X-GitHub-Api-Version"])
+        assertEquals("anubis", withToken.headers["User-Agent"])
+        assertNull(anonymous.headers["Authorization"])
+    }
+
+    @Test
+    fun `the default branch, and a repo that does not exist`() {
+        val found = gitHub(answers = mapOf("/repos/liveweird/hammurabi" to """{"default_branch":"master"}"""))
+        assertEquals("master", found.defaultBranch(repo))
+        assertEquals(
+            "GitHub has no repository liveweird/hammurabi, or it is private",
+            assertFailsWith<GitHubException> { gitHub().defaultBranch(repo) }.message,
+        )
+    }
+
+    @Test
+    fun `a file is read raw on a ref, and a missing file is null`() {
+        val path = "/repos/liveweird/hammurabi/contents/scripts/timings/budgets.json"
+        assertEquals("{ raw }", gitHub(answers = mapOf(path to "{ raw }")).file(repo, "scripts/timings/budgets.json", "master"))
+        assertEquals("ref=master", requests.single().url.encodedQuery)
+        assertEquals("application/vnd.github.raw+json", requests.single().headers["Accept"])
+        assertNull(gitHub().file(repo, "scripts/timings/budgets.json", "master"))
+    }
+
+    @Test
+    fun `successful runs of a workflow on a branch, and a workflow that does not exist`() {
+        val path = "/repos/liveweird/hammurabi/actions/workflows/ci.yml/runs"
+        val body = """{"total_count":2,"workflow_runs":[{"id":7,"created_at":"2026-12-06T10:00:00Z","status":"completed"},
+            {"id":6,"created_at":"2026-12-05T10:00:00Z"}]}"""
+        assertEquals(
+            listOf(WorkflowRun(7, Instant.parse("2026-12-06T10:00:00Z")), WorkflowRun(6, Instant.parse("2026-12-05T10:00:00Z"))),
+            gitHub(answers = mapOf(path to body)).successfulRuns(repo, "ci.yml", "master", 20),
+        )
+        assertEquals("branch=master&status=success&per_page=20", requests.single().url.encodedQuery)
+        assertNull(gitHub().successfulRuns(repo, "quality.yml", "master", 20))
+    }
+
+    @Test
+    fun `the jobs of a run, unfinished ones included`() {
+        val body = """{"jobs":[{"name":"server","conclusion":"success","started_at":"2026-12-06T10:00:00Z",
+            "completed_at":"2026-12-06T10:05:00Z"},{"name":"alert","conclusion":"skipped","started_at":null},{"name":"web"}]}"""
+        val jobs = gitHub(answers = mapOf("/repos/liveweird/hammurabi/actions/runs/7/jobs" to body)).jobs(repo, 7)
+        assertEquals(
+            listOf(
+                Job("server", "success", Instant.parse("2026-12-06T10:00:00Z"), Instant.parse("2026-12-06T10:05:00Z")),
+                Job("alert", "skipped", null, null),
+                Job("web", null, null, null),
+            ),
+            jobs,
+        )
+        assertEquals("per_page=100", requests.single().url.encodedQuery)
+        assertEquals("GitHub answered 404 for /repos/liveweird/hammurabi/actions/runs/8/jobs", assertFailsWith<GitHubException> {
+            gitHub().jobs(repo, 8)
+        }.message)
+    }
+
+    @Test
+    fun `a refusal names the status and the path, and a used-up rate limit says so without echoing the answer`() {
+        val path = "/repos/liveweird/hammurabi"
+        val forbidden = gitHub(status = HttpStatusCode.Forbidden, answers = mapOf(path to """{"message":"nope"}"""))
+        assertEquals("GitHub answered 403 for $path", assertFailsWith<GitHubException> { forbidden.defaultBranch(repo) }.message)
+        val limited = gitHub(
+            status = HttpStatusCode.Forbidden,
+            headers = mapOf("x-ratelimit-remaining" to "0"),
+            answers = mapOf(path to """{"message":"API rate limit exceeded for 192.0.2.1."}"""),
+        )
+        assertEquals(
+            "GitHub's API rate limit is used up (403 for $path); a token raises it to 5000 requests an hour",
+            assertFailsWith<GitHubException> { limited.defaultBranch(repo) }.message,
+        )
+        val busy = gitHub(
+            status = HttpStatusCode.ServiceUnavailable,
+            headers = mapOf("x-ratelimit-remaining" to "4999"),
+            answers = mapOf(path to "{}"),
+        )
+        assertEquals("GitHub answered 503 for $path", assertFailsWith<GitHubException> { busy.defaultBranch(repo) }.message)
+    }
+
+    @Test
+    fun `the production client follows no redirect, so the token never leaves api-github-com`() {
+        assertNotNull(KtorGitHub.connect(null))
+        val client = KtorGitHub.httpClient()
+        assertNull(client.pluginOrNull(HttpRedirect))
+        val okHttp = assertNotNull((client.engine.config as OkHttpConfig).preconfigured)
+        assertFalse(okHttp.followRedirects)
+        assertFalse(okHttp.followSslRedirects)
+        assertFalse(okHttp.retryOnConnectionFailure)
+        client.close()
+    }
+}
