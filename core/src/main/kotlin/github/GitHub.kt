@@ -1,9 +1,7 @@
 package ch.nokillswit.anubis.github
 
-import java.io.IOException
-import java.nio.file.Files
+import ch.nokillswit.anubis.secrets.SecretFile
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermission
 import java.time.Instant
 
 /** A repository on github.com, as the API names it (`owner/name`). */
@@ -47,29 +45,6 @@ class GitHubException(message: String) : RuntimeException(message)
 
 /** The read-only GitHub token, kept in a file only its owner reads (DESIGN.md §12, "GitHub token"). */
 object GitHubToken {
-    private val GROUP_OR_OTHERS = setOf(
-        PosixFilePermission.GROUP_READ, PosixFilePermission.GROUP_WRITE, PosixFilePermission.GROUP_EXECUTE,
-        PosixFilePermission.OTHERS_READ, PosixFilePermission.OTHERS_WRITE, PosixFilePermission.OTHERS_EXECUTE,
-    )
-
-    /**
-     * The token in [file], or null when there is no such file (the API is then called anonymously, at 60 requests an hour).
-     * A file that others may read, cannot be read, or does not hold one printable token is refused with an
-     * [IllegalArgumentException] whose message never carries the file's content.
-     */
-    fun read(file: Path): String? {
-        if (!Files.exists(file)) return null
-        val content = try {
-            require(Files.getPosixFilePermissions(file).none { it in GROUP_OR_OTHERS }) {
-                "the GitHub token file $file may be read by others: chmod 600 it"
-            }
-            Files.readString(file)
-        } catch (e: IOException) {
-            throw IllegalArgumentException("the GitHub token file $file cannot be read (${e.javaClass.simpleName})", e)
-        }
-        val token = content.trim()
-        // Printable ASCII only: a control character would end up in an HTTP library's error message, the token with it.
-        require(token.isNotEmpty() && token.all { it in '!'..'~' }) { "the GitHub token file $file does not hold one token" }
-        return token
-    }
+    /** The token in [file], or null when there is no such file (the API is then called anonymously, at 60 requests an hour). */
+    fun read(file: Path): String? = SecretFile.read(file, "GitHub token")
 }

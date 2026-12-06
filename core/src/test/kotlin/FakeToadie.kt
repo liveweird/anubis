@@ -1,0 +1,217 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.toadie.KtorToadie
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.io.File
+
+/** A `conformance/v1` fixture, verbatim (`core/src/test/resources/conformance-contract/v1/`). */
+fun fixture(name: String): String =
+    File(System.getProperty("repo.root"), "core/src/test/resources/conformance-contract/v1/$name").readText()
+
+/**
+ * Anubis's in-process fake Toadie for 6.8 and 6.9 (DESIGN.md M1-5: Toadie has no runner-side fake). It holds entities and
+ * rules, answers due work from them (or from a fixture), judges every result row by the contract's row statuses, and keeps
+ * the request-level order of 6.9: a key bound to check ids gets `403` for a foreign check id before the row-count `400`.
+ */
+class FakeToadie(
+    private val key: String = "report-key",
+    private val boundCheckIds: Set<String>,
+    private val entities: List<Entity> = emptyList(),
+    private val rules: Map<String, Rule> = emptyMap(),
+    /** "Now" for the `checkedAt` bounds, epoch milliseconds. */
+    private val now: Long = 1_795_900_000_000L + HOUR,
+) {
+    data class Entity(val id: Long, val blueprint: String, val identifier: String, val repository: String?)
+
+    data class Rule(val checkId: String, val scope: Set<Long>, val active: Boolean = true, val manual: Set<Long> = emptySet())
+
+    /** A raw 6.8 answer per check id, which replaces the one built from the rules (the `due.json` fixture). */
+    val dueAnswers = mutableMapOf<String, String>()
+
+    /** Every request body received, in order. */
+    val bodies = mutableListOf<String>()
+
+    /** The stored results: (rule, entity id) to the run ids that reported them. */
+    val stored = mutableMapOf<Pair<String, Long>, MutableList<String>>()
+
+    val engine = MockEngine { request ->
+        val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+        bodies += body
+        when {
+            request.headers["Authorization"] != "Bearer $key" -> problem(HttpStatusCode.Unauthorized, "The key is missing or unknown.")
+            request.method == HttpMethod.Get && request.url.encodedPath == "/integration/conformance/v1/due" -> due(request)
+            request.method == HttpMethod.Post && request.url.encodedPath == "/integration/conformance/v1/results" -> results(body)
+            else -> problem(HttpStatusCode.NotFound, "Not found.")
+        }
+    }
+
+    fun client(): KtorToadie = KtorToadie(HttpClient(engine), key, BASE)
+
+    private fun MockRequestHandleScope.due(request: HttpRequestData): HttpResponseData {
+        val checkId = request.url.parameters["checkId"]
+        return when {
+            checkId == null -> problem(HttpStatusCode.BadRequest, "checkId is required.")
+            checkId !in boundCheckIds -> problem(HttpStatusCode.Forbidden, "The key is not bound to this check id.")
+            else -> json(dueAnswers[checkId] ?: dueFromRules(checkId))
+        }
+    }
+
+    /** The records of active rules with [checkId] whose entities are automated and have no result yet. */
+    private fun dueFromRules(checkId: String): String {
+        val items = buildJsonArray {
+            rules.filter { (_, rule) -> rule.active && rule.checkId == checkId }.forEach { (ruleKey, rule) ->
+                entities.filter { it.id in rule.scope && it.id !in rule.manual && (ruleKey to it.id) !in stored }.forEach { entity ->
+                    add(
+                        buildJsonObject {
+                            put("rule", ruleKey)
+                            put("entity", entityJson(entity, withRepository = true))
+                            put("reason", "UNKNOWN")
+                        },
+                    )
+                }
+            }
+        }
+        return buildJsonObject { put("items", items) }.toString()
+    }
+
+    private fun MockRequestHandleScope.results(body: String): HttpResponseData {
+        val request = runCatching { Json.parseToJsonElement(body) as JsonObject }.getOrNull()
+        val rows = request?.get("results") as? JsonArray
+        val runId = (request?.get("runId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return when {
+            rows == null || runId == null -> problem(HttpStatusCode.BadRequest, "The body cannot be read.")
+            rows.any { row -> row.text("checkId")?.let { it !in boundCheckIds } ?: false } ->
+                problem(HttpStatusCode.Forbidden, "A row names a check id this key is not bound to.")
+            rows.size !in 1..MAX_ROWS -> problem(HttpStatusCode.BadRequest, "A report carries 1 to 200 rows.")
+            else -> {
+                val answers = rows.mapIndexed { index, row -> judge(index, runId, row) }
+                json(buildJsonObject { put("results", JsonArray(answers)) }.toString())
+            }
+        }
+    }
+
+    /** One row's answer: its status, the entity it resolved to when stored, and Toadie's fixed sentence for the status. */
+    private fun judge(index: Int, runId: String, row: JsonElement): JsonObject {
+        val (status, resolved) = statusOf(runId, row)
+        return buildJsonObject {
+            put("index", index)
+            put("status", status)
+            put("entity", resolved?.let { entityJson(it, withRepository = false) } ?: JsonNull)
+            DETAILS[status]?.let { put("detail", it) }
+        }
+    }
+
+    /** The row's status, in the order a real Toadie finds the problem. */
+    private fun statusOf(runId: String, row: JsonElement): Pair<String, Entity?> {
+        val ruleKey = row.text("rule")
+        val rule = rules[ruleKey]
+        val entity = row.member("entity") as? JsonObject
+        return when {
+            ruleKey == null || entity == null || entity.size != 1 || !rowIsValid(row) -> "INVALID" to null
+            rule == null -> "UNKNOWN_RULE" to null
+            !rule.active -> "RULE_NOT_ACTIVE" to null
+            else -> store(runId, ruleKey, rule, row, resolve(entity))
+        }
+    }
+
+    /** Stores the result of a resolved row unless its scope, mode or check id says otherwise, or it is a retry. */
+    private fun store(runId: String, ruleKey: String, rule: Rule, row: JsonElement, match: Any): Pair<String, Entity?> = when {
+        match !is Entity -> "$match" to null
+        match.id !in rule.scope -> "NOT_IN_SCOPE" to null
+        match.id in rule.manual || row.text("checkId") != rule.checkId -> "MODE_MISMATCH" to null
+        stored[ruleKey to match.id]?.contains(runId) == true -> "DUPLICATE" to match
+        else -> {
+            stored.getOrPut(ruleKey to match.id) { mutableListOf() } += runId
+            "ACCEPTED" to match
+        }
+    }
+
+    private fun rowIsValid(row: JsonElement): Boolean {
+        val verdict = row.text("verdict")
+        val checkedAt = (row.member("checkedAt") as? JsonPrimitive)?.longOrNull
+        val message = row.text("message")
+        return verdict in setOf("PASS", "FAIL", "ERROR") &&
+            checkedAt != null && checkedAt in (now - THIRTY_DAYS)..(now + FIVE_MINUTES) &&
+            (message == null || (message.length <= MAX_MESSAGE && message.none { it.isISOControl() }))
+    }
+
+    /** The entity a row names, by id or by repository, or the status when zero or several match. */
+    private fun resolve(entity: JsonObject): Any {
+        val id = (entity["id"] as? JsonPrimitive)?.longOrNull
+        val repository = entity.text("repository")
+        val matches = when {
+            id != null -> entities.filter { it.id == id }
+            repository != null -> entities.filter { it.repository == repository }
+            else -> emptyList()
+        }
+        return when (matches.size) {
+            0 -> "UNKNOWN_ENTITY"
+            1 -> matches.single()
+            else -> "AMBIGUOUS_ENTITY"
+        }
+    }
+
+    private fun entityJson(entity: Entity, withRepository: Boolean) = buildJsonObject {
+        put("id", entity.id)
+        put("blueprint", entity.blueprint)
+        put("identifier", entity.identifier)
+        if (withRepository) put("repository", entity.repository?.let(::JsonPrimitive) ?: JsonNull)
+    }
+
+    private fun JsonElement.member(name: String): JsonElement? = (this as? JsonObject)?.get(name)
+
+    private fun JsonElement.text(name: String): String? = (member(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+    private fun MockRequestHandleScope.json(body: String) =
+        respond(body, HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
+
+    private fun MockRequestHandleScope.problem(status: HttpStatusCode, detail: String) =
+        respond(
+            buildJsonObject {
+                put("title", status.description)
+                put("status", status.value)
+                put("detail", detail)
+            }.toString(),
+            status,
+            headersOf("Content-Type", "application/problem+json"),
+        )
+
+    companion object {
+        const val BASE = "https://toadie.test"
+        private const val MAX_ROWS = 200
+        private val DETAILS = mapOf(
+            "INVALID" to "The row's shape is wrong.",
+            "UNKNOWN_RULE" to "No rule with that key has been pushed.",
+            "RULE_NOT_ACTIVE" to "The rule is not active.",
+            "UNKNOWN_ENTITY" to "The entity cannot be resolved.",
+            "AMBIGUOUS_ENTITY" to "The entity cannot be resolved.",
+            "NOT_IN_SCOPE" to "The entity is not in the rule's scope.",
+            "MODE_MISMATCH" to "The entity's mode or check id differs.",
+            "DUPLICATE" to "Already stored for this run.",
+        )
+        private const val MAX_MESSAGE = 500
+        private const val HOUR = 3_600_000L
+        private const val FIVE_MINUTES = 300_000L
+        private const val THIRTY_DAYS = 30L * 24 * HOUR
+    }
+}

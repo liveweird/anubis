@@ -15,6 +15,7 @@ import io.ktor.http.headersOf
 import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.pluginOrNull
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
@@ -91,6 +92,27 @@ class GitHubTest {
             "the GitHub token file $directory cannot be read (IOException)",
             assertFailsWith<IllegalArgumentException> { GitHubToken.read(directory) }.message,
         )
+        // A file whose existence cannot be checked is not "no file" (which would mean anonymous): it cannot be read.
+        val locked = Files.createDirectory(dir.resolve("locked"), ownerOnly)
+        val hidden = Files.writeString(locked.resolve("github.token"), "github_pat_abc")
+        Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"))
+        try {
+            assertEquals(
+                "the GitHub token file $hidden cannot be read (AccessDeniedException)",
+                assertFailsWith<IllegalArgumentException> { GitHubToken.read(hidden) }.message,
+            )
+        } finally {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"))
+        }
+        // A file system without POSIX permissions (a zip file system here) cannot show the file is owner-only.
+        val zip = dir.resolve("secrets.zip")
+        FileSystems.newFileSystem(zip, mapOf("create" to "true")).use { zipFs ->
+            val inZip = Files.writeString(zipFs.getPath("/github.token"), "github_pat_abc")
+            assertEquals(
+                "the GitHub token file $inZip is on a file system without owner-only permissions",
+                assertFailsWith<IllegalArgumentException> { GitHubToken.read(inZip) }.message,
+            )
+        }
     }
 
     @Test

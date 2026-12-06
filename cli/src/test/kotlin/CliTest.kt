@@ -20,6 +20,15 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import ch.nokillswit.anubis.toadie.DueEntity
+import ch.nokillswit.anubis.toadie.DueItem
+import ch.nokillswit.anubis.toadie.EntityRef
+import ch.nokillswit.anubis.toadie.KtorToadie
+import ch.nokillswit.anubis.toadie.ResultRow
+import ch.nokillswit.anubis.toadie.RowOutcome
+import ch.nokillswit.anubis.toadie.RowStatus
+import ch.nokillswit.anubis.toadie.Toadie
+import ch.nokillswit.anubis.toadie.ToadieException
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -56,12 +65,38 @@ class CliTest {
         listOf(CheckId("name-length")),
         listOf(Threshold(MeasurementRef(CheckId("name-length"), "chars"), Bound.AtMost(5.0))),
     )
+    /** Toadie as the CLI sees it: due items per check id, and every report it was sent. */
+    private class StubToadie(
+        val due: Map<String, List<DueItem>> = emptyMap(),
+        val answer: (ResultRow) -> RowStatus = { RowStatus.ACCEPTED },
+        val failure: String? = null,
+    ) : Toadie {
+        val reports = mutableListOf<Pair<RunId, List<ResultRow>>>()
+        var connectedTo: Pair<String, Path>? = null
+
+        override fun due(checkId: PackId, limit: Int): List<DueItem> {
+            failure?.let { throw ToadieException(it) }
+            return due[checkId.value].orEmpty()
+        }
+
+        override fun report(runId: RunId, rows: List<ResultRow>): List<RowOutcome> {
+            reports += runId to rows
+            return rows.mapIndexed { index, row -> RowOutcome(index, answer(row), null) }
+        }
+    }
+
+    private var toadie = StubToadie()
+
     private val environment = Environment(
         catalog = Catalog(listOf(shortNames), listOf(NameLength())),
         runtime = CheckRuntime(Duration.ofSeconds(5)),
         clock = Clock.fixed(Instant.parse("2026-12-06T18:00:00Z"), ZoneOffset.UTC),
         newRunId = { RunId("test-run") },
+        toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } },
     )
+
+    private fun item(rule: String, id: Long, repository: String?) =
+        DueItem(rule, DueEntity(id, "service", repository?.substringAfterLast('/') ?: "x$id", repository), "UNKNOWN")
 
     private fun anubis(vararg args: String, env: Environment = environment): Result {
         val out = StringBuilder()
@@ -149,6 +184,12 @@ class CliTest {
             listOf("run", "--repo", "/a", "--pack", "Names") to "invalid value for --pack: 'Names' is not a pack id",
             listOf("run", "--repo", "/a", "--pack", "docs.v1") to "unknown pack docs.v1; known: names.v1",
             listOf("run", "--repo", "/a", "--pack", "names.v1", "--format", "xml") to "invalid value for --format",
+            listOf("run", "--due", "--repo", "/a") to "--due takes its repos from Toadie: name no --repo",
+            listOf("run", "--due", "--pack", "docs.v1") to "unknown pack docs.v1; known: names.v1",
+            listOf("run", "--due", "--pack", "names.v1", "--pack", "names.v1") to "pack names.v1 is named twice",
+            listOf("run", "--repo", "/a", "--pack", "names.v1", "--no-report-to-toadie") to "--no-report-to-toadie goes with --due",
+            listOf("run", "--due", "--toadie-url", "http://toadie.example.com") to
+                "invalid value for --toadie-url: the Toadie URL must be https, or http on localhost or 127.0.0.1",
         ).forEach { (args, message) ->
             val result = anubis(*args.toTypedArray())
             assertEquals(ExitCode.USAGE, result.code, "$args")
@@ -158,13 +199,113 @@ class CliTest {
     }
 
     @Test
+    fun `--due runs what Toadie says is due and reports each result to its records`() {
+        toadie = StubToadie(
+            due = mapOf(
+                "names.v1" to listOf(
+                    item("ADR-1", 21, "https://github.com/liveweird/abc"),
+                    item("ADR-2", 21, "https://github.com/liveweird/abc"),
+                    item("ADR-1", 22, "https://github.com/liveweird/toadie"),
+                ),
+            ),
+        )
+        val result = anubis("run", "--due", "--toadie-url", "http://127.0.0.1:18081", "--toadie-key-file", "/keys/report.key")
+        assertEquals(ExitCode.FAIL, result.code, result.err)
+        assertEquals("http://127.0.0.1:18081" to Path.of("/keys/report.key"), toadie.connectedTo)
+        assertTrue(result.out.contains("abc  names.v1  PASS  score 100"), result.out)
+        assertTrue(result.out.contains("toadie  names.v1  FAIL  score 0"), result.out)
+        val (runId, rows) = toadie.reports.single()
+        assertEquals(RunId("test-run"), runId)
+        assertEquals(
+            listOf("ADR-1 21 PASS", "ADR-2 21 PASS", "ADR-1 22 FAIL"),
+            rows.map { "${it.rule} ${(it.entity as EntityRef.ById).id} ${it.verdict}" },
+        )
+        assertEquals(Instant.parse("2026-12-06T18:00:00Z"), rows.first().checkedAt)
+        assertEquals("score 100 · all 1 thresholds hold", rows.first().message)
+        assertEquals("anubis: toadie: 3 result(s) stored\n", result.err)
+    }
+
+    @Test
+    fun `--due with nothing due, or with --no-report-to-toadie, reports nothing`() {
+        val nothing = anubis("run", "--due", "--format", "json")
+        assertEquals(ExitCode.OK, nothing.code)
+        assertTrue(nothing.out.contains("\"results\": []"), nothing.out)
+        assertEquals("anubis: toadie: nothing is due for names.v1\n", nothing.err)
+        assertEquals(Environment.DEFAULT_TOADIE_KEY_FILE, toadie.connectedTo?.second)
+        assertEquals(RunCommand.DEFAULT_TOADIE_URL, toadie.connectedTo?.first)
+
+        toadie = StubToadie(due = mapOf("names.v1" to listOf(item("ADR-1", 21, "https://github.com/liveweird/abc"))))
+        val dry = anubis("run", "--due", "--pack", "names.v1", "--no-report-to-toadie")
+        assertEquals(ExitCode.OK, dry.code)
+        assertTrue(toadie.reports.isEmpty())
+        assertEquals("", dry.err)
+    }
+
+    @Test
+    fun `--due is an ERROR when an item cannot be assessed or Toadie refuses a row, and says why`() {
+        toadie = StubToadie(
+            due = mapOf("names.v1" to listOf(item("ADR-1", 21, "https://github.com/liveweird/abc"), item("ADR-1", 25, null))),
+            answer = { RowStatus.UNKNOWN_RULE },
+        )
+        val result = anubis("run", "--due")
+        assertEquals(ExitCode.ERROR, result.code)
+        assertEquals(
+            "anubis: toadie: ADR-1: service:x25 (id 25) has no repository, so it cannot be assessed\n" +
+                "anubis: toadie: 0 result(s) stored\n" +
+                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n",
+            result.err,
+        )
+
+        // A refused row alone is enough: the result is not where it belongs.
+        val abc = mapOf("names.v1" to listOf(item("ADR-1", 21, "https://github.com/liveweird/abc")))
+        toadie = StubToadie(due = abc, answer = { RowStatus.INVALID })
+        assertEquals(ExitCode.ERROR, anubis("run", "--due").code)
+        // A skipped row is logged, not an error.
+        toadie = StubToadie(due = abc, answer = { RowStatus.NOT_IN_SCOPE })
+        val skipped = anubis("run", "--due")
+        assertEquals(ExitCode.OK, skipped.code)
+        assertEquals("anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n", skipped.err)
+    }
+
+    @Test
+    fun `--due when Toadie cannot be asked, or its key cannot be read, is an ERROR naming the cause`() {
+        val unauthorised = "Toadie answered 401 for /integration/conformance/v1/due (the key is missing, unknown or revoked)"
+        toadie = StubToadie(failure = unauthorised)
+        val refused = anubis("run", "--due")
+        assertEquals(ExitCode.ERROR, refused.code)
+        assertEquals("anubis: toadie: names.v1: $unauthorised\nanubis: toadie: nothing is due for names.v1\n", refused.err)
+
+        // Two due repos with one name: the first is assessed, the second is a note (and the run an ERROR).
+        val twins = listOf(item("ADR-1", 21, "https://github.com/a/same"), item("ADR-1", 22, "https://github.com/b/same"))
+        toadie = StubToadie(due = mapOf("names.v1" to twins))
+        val namesake = anubis("run", "--due")
+        assertEquals(ExitCode.ERROR, namesake.code)
+        val sent = toadie.reports.single().second
+        assertEquals(listOf("ADR-1 21 PASS"), sent.map { "${it.rule} ${(it.entity as EntityRef.ById).id} ${it.verdict}" })
+        assertTrue(namesake.err.startsWith("anubis: toadie: ADR-1: service:same (id 22) has the repository https://github.com/b/same"))
+
+        val dir = Files.createTempDirectory("anubis-env")
+        val absent = dir.resolve("absent.key")
+        val production = Environment.production(dir.resolve("absent.token"))
+        val noKey = anubis("run", "--due", "--pack", "buildtime.v0", "--toadie-key-file", "$absent", env = production)
+        assertEquals(ExitCode.ERROR, noKey.code)
+        assertTrue(noKey.err.endsWith("anubis: there is no Toadie report key file at $absent\n"), noKey.err)
+
+        val key = dir.resolve("report.key").also {
+            Files.writeString(it, "toadie-key")
+            Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
+        }
+        assertTrue(Environment.production().toadie("http://localhost:1", key) is KtorToadie)
+    }
+
+    @Test
     fun `a crash exits 3 with the cause on stderr, never with the 1 that means FAIL`() {
         val broken = object : Clock() {
             override fun getZone(): ZoneOffset = ZoneOffset.UTC
             override fun withZone(zone: java.time.ZoneId): Clock = this
             override fun instant(): Instant = throw UnsupportedOperationException("no clock")
         }
-        val env = Environment(environment.catalog, environment.runtime, broken, environment.newRunId)
+        val env = Environment(environment.catalog, environment.runtime, broken, environment.newRunId, environment.toadie)
         val result = anubis("run", "--repo", "/src/abc", "--pack", "names.v1", env = env)
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals("", result.out)

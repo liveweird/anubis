@@ -8,5 +8,4 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a read-only GitHub token on the Mac
   (`~/.config/anubis/github.token`, which `anubis run` already reads).
 - [new] **M1-3a** The manifest schemas, `anubis validate` and `anubis try`.
-- [new] **M1-5** The Toadie client (6.8, 6.9) behind an in-process fake answering from the contract fixtures.
 - [new] **M1-6** The `buildtime.v0` ADR in Hammurabi, created and activated by the user.
