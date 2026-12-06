@@ -49,6 +49,7 @@ class CliTest {
     private class NameLength : Check {
         override val id = CheckId("name-length")
         override val kind = CheckKind.SCRIPT
+        override val measures = setOf("chars")
 
         override fun run(context: CheckContext): CheckOutcome =
             if (context.repo.name == "broken") {
@@ -110,11 +111,13 @@ class CliTest {
         ?.groupValues?.get(1)
 
     @Test
-    fun `--help prints the usage with the run command and succeeds`() {
+    fun `--help prints the usage with the commands and succeeds`() {
         val result = anubis("--help")
         assertEquals(ExitCode.OK, result.code)
         assertTrue(result.out.startsWith("Usage: anubis [<options>] <command> [<args>]..."), result.out)
-        assertTrue(result.out.contains("  run  Run packs over repos"), result.out)
+        listOf("run", "try", "validate").forEach { command ->
+            assertTrue(Regex("""\n  $command +[A-Z]""").containsMatchIn(result.out), "$command: ${result.out}")
+        }
         assertEquals("", result.err)
     }
 

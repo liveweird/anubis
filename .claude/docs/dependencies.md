@@ -6,7 +6,8 @@
   a YAML parser and a CLI parser. Anything else (SQLite JDBC for Q3, the Anthropic SDK for M4, …) is asked for first. Approved
   does not mean added: a dependency enters with the work item that uses it. Added so far: clikt-core 5.2.1 and
   kotlinx-serialization-json 1.11.0 (M1-3); the Ktor client 3.6.2 with the OkHttp engine, and ktor-client-mock for tests
-  (M1-4).
+  (M1-4); kaml 0.79.0 for the pack manifests (M1-3a), the version and checksums Hammurabi and Astrolabe already verified (it
+  brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine).

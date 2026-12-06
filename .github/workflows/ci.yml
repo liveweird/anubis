@@ -24,6 +24,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history with its tags: `anubis validate --since` reads the last release's packs from git.
+          fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -40,6 +43,10 @@ jobs:
       - name: Resolve Gradle dependencies (bounded retry)
         run: scripts/gradle-retry.sh ./gradlew --dependency-verification strict --no-daemon --console=plain resolveAllDependencies
       - run: ./gradlew --dependency-verification strict check :cli:installDist --no-daemon --stacktrace
+      # The pack manifests (DESIGN.md §6.1): schema, checks, declared measurements, and the material-change rule against the
+      # nearest release tag (§5.3).
+      - name: Validate the pack manifests against the last release
+        run: cli/build/install/anubis/bin/anubis validate --since "$(git describe --tags --abbrev=0 --match 'v*')"
       - name: Confirm lockfiles and verification metadata match the committed graph
         run: git diff --exit-code -- gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -10,7 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.5.0** = M1-2a: the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client:
+**Current release: 0.6.0** = M1-3a: packs are YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in
+the jar), `anubis validate [--since TAG]` (CI runs it against the nearest tag) and `anubis try <pack|check> --repo X`. 0.5.0 was
+M1-2a, the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client:
 `anubis run --due` asks Toadie (6.8) what is due per pack, runs it and reports each result (6.9) to the records it is due to;
 the key is read from `~/.config/anubis/toadie-report.key`, Toadie is `http://localhost:8081` unless `--toadie-url`.
 `anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in
@@ -47,12 +49,13 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, the token file),
   `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan, `ToadieReport`: a run to rows),
-  `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks and packs: `CiDurations`, `Budgets`,
-  `BuildTime`). The workspace, fact detector and store come
-  later. It knows nothing about the command line.
+  `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`; each declares
+  its `measures`), `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a
+  release's packs read from git). The workspace, fact detector and store come later. It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root command
-  and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3 ERROR),
-  and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids and Toadie).
+  and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt` and `ValidateCommand.kt` the authoring
+  commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt`
+  what a command runs with (tests swap the catalog, clock, run ids and Toadie).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in

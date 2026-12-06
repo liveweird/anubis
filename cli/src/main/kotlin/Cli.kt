@@ -23,7 +23,7 @@ internal fun appVersion(resource: String = "/anubis.properties"): String {
 internal class AnubisCommand(environment: Environment, version: String) : CoreCliktCommand(name = "anubis") {
     init {
         versionOption(version, names = setOf("--version"), message = { "anubis $it" })
-        subcommands(RunCommand(environment, version))
+        subcommands(RunCommand(environment, version), TryCommand(environment, version), ValidateCommand(environment))
     }
 
     override fun help(context: Context) =

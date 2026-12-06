@@ -2,6 +2,7 @@ package ch.nokillswit.anubis.report
 
 import ch.nokillswit.anubis.model.CheckResult
 import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.ThresholdResult
@@ -28,6 +29,17 @@ object TextReport {
         appendLine()
         val counts = Verdict.entries.joinToString(" · ") { verdict -> "${run.results.count { it.verdict == verdict }} $verdict" }
         appendLine("${run.results.size} result(s): $counts")
+    }
+
+    /** One check tried on its own (`anubis try <check>`): every measurement it reported, its error, and all its findings. */
+    fun renderCheck(repo: RepoRef, result: CheckResult): String = buildString {
+        appendLine("${repo.name}  check ${result.check}  ${result.durationMs} ms")
+        result.outcome.error?.let { appendLine("  could not measure: $it") }
+        if (!result.failed) {
+            result.outcome.measurements.forEach { appendLine("  ${it.name} = ${it.value.plain()} ${it.unit}") }
+        }
+        result.outcome.findings.forEach { appendLine("  $it") }
+        result.outcome.provenance?.let { appendLine("  measured by ${it.source} ${it.version}") }
     }
 
     private fun StringBuilder.renderPack(result: PackResult) {

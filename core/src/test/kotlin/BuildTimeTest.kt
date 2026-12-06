@@ -2,7 +2,7 @@ package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.Budget
 import ch.nokillswit.anubis.checks.Budgets
-import ch.nokillswit.anubis.checks.BuildTime
+import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.Evaluator
@@ -21,9 +21,10 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** GitHub as a map: the budgets file, each workflow's successful runs (in the API's newest-first order), each run's jobs. */
-private class FakeGitHub(
+internal class FakeGitHub(
     val budgets: String? = null,
     val runs: Map<String, List<WorkflowRun>> = emptyMap(),
     val jobs: Map<Long, List<Job>> = emptyMap(),
@@ -46,6 +47,8 @@ private class FakeGitHub(
 }
 
 class BuildTimeTest {
+    private val buildTime = PackManifests.builtIn().single { it.id.value == "buildtime.v0" }
+
     private val repo = CheckContext(RepoRef.of("https://github.com/liveweird/flow"))
     private val start: Instant = Instant.parse("2026-12-01T00:00:00Z")
 
@@ -142,7 +145,7 @@ class BuildTimeTest {
             github.asked,
         )
 
-        val result = Evaluator.evaluate(repo.repo, BuildTime.PACK, listOf(CheckResult(CiDurations.ID, outcome, 1)))
+        val result = Evaluator.evaluate(repo.repo, buildTime, listOf(CheckResult(CiDurations.ID, outcome, 1)))
         assertEquals(Verdict.FAIL, result.verdict)
         assertEquals(50, result.score)
     }
@@ -159,7 +162,7 @@ class BuildTimeTest {
             listOf("scripts/timings/budgets.json: no budget declared: the repo has no scripts/timings/budgets.json"),
             outcome.findings.map { it.toString() },
         )
-        val result = Evaluator.evaluate(repo.repo, BuildTime.PACK, listOf(CheckResult(CiDurations.ID, outcome, 1)))
+        val result = Evaluator.evaluate(repo.repo, buildTime, listOf(CheckResult(CiDurations.ID, outcome, 1)))
         assertEquals(Verdict.FAIL, result.verdict)
     }
 
@@ -170,9 +173,11 @@ class BuildTimeTest {
             runs = mapOf("ci.yml" to listOf(run(1))),
             jobs = mapOf(1L to listOf(ok("server", 500))),
         )
-        val outcome = CiDurations(github).run(repo)
+        val check = CiDurations(github)
+        val outcome = check.run(repo)
         assertEquals(emptyList(), outcome.findings)
-        assertEquals(Verdict.PASS, Evaluator.evaluate(repo.repo, BuildTime.PACK, listOf(CheckResult(CiDurations.ID, outcome, 1))).verdict)
+        assertTrue(outcome.measurements.map { it.name }.containsAll(check.measures), "every declared measurement is reported")
+        assertEquals(Verdict.PASS, Evaluator.evaluate(repo.repo, buildTime, listOf(CheckResult(CiDurations.ID, outcome, 1))).verdict)
     }
 
     @Test
