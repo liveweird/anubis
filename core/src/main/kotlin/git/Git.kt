@@ -1,0 +1,108 @@
+package ch.nokillswit.anubis.git
+
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+/** git could not answer: the ref is unknown, the directory is not in a repository, git is missing or too slow. */
+class GitException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/** How long one git command may take by default. */
+private const val TIMEOUT_SECONDS = 30L
+
+/** How often a running command's output is measured against its byte limit. */
+private const val POLL_MILLIS = 20L
+
+/** The environment variables that keep the user's and the system's git configuration out of a command. */
+private const val NO_USER_CONFIG = "/dev/null"
+
+/**
+ * The one way Anubis runs git: a process per command, in [environment] on top of the inherited one, with a [timeout].
+ * The output goes to a file, not a pipe: a full pipe would stall git, and the time-out could never fire. Standard error stays
+ * apart, so a warning never ends up inside the answer.
+ */
+class Git(
+    private val executable: String = "git",
+    private val timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS),
+    private val environment: Map<String, String> = emptyMap(),
+) {
+    /** The output of `git -C [dir] [args]` as UTF-8; a malformed byte becomes U+FFFD, never an exception. */
+    fun text(dir: Path, args: List<String>, timeout: Duration = this.timeout): String =
+        String(capture(dir, args, Long.MAX_VALUE, timeout).bytes, Charsets.UTF_8)
+
+    /** The output as bytes; more than [maxBytes] of it is a [GitException] (git is stopped as soon as the limit is passed). */
+    fun bytes(dir: Path, args: List<String>, maxBytes: Long): ByteArray {
+        val captured = capture(dir, args, maxBytes, timeout)
+        if (captured.truncated) throw GitException("git ${args.joinToString(" ")} printed more than $maxBytes bytes")
+        return captured.bytes
+    }
+
+    /** The first [maxBytes] of the output (all of it when shorter); git is stopped once it has printed more. */
+    fun head(dir: Path, args: List<String>, maxBytes: Long): ByteArray = capture(dir, args, maxBytes, timeout).bytes
+
+    private class Captured(val bytes: ByteArray, val truncated: Boolean)
+
+    private fun capture(dir: Path, args: List<String>, maxBytes: Long, timeout: Duration): Captured {
+        val output = Files.createTempFile("anubis-git", ".out")
+        val errors = Files.createTempFile("anubis-git", ".err")
+        try {
+            val process = start(listOf(executable, "-C", dir.toString()) + args, output, errors)
+            if (!finish(process, output, maxBytes, timeout)) {
+                throw GitException("git ${args.first()} did not finish in ${timeout.toMillis()} ms")
+            }
+            val size = Files.size(output)
+            if (size > maxBytes) return Captured(read(output, maxBytes), true)
+            if (process.exitValue() != 0) {
+                val reason = String(Files.readAllBytes(errors), Charsets.UTF_8).lines().firstOrNull { it.isNotBlank() }.orEmpty()
+                throw GitException("git ${args.joinToString(" ")} failed: $reason")
+            }
+            return Captured(read(output, maxBytes), false)
+        } finally {
+            Files.deleteIfExists(output)
+            Files.deleteIfExists(errors)
+        }
+    }
+
+    private fun read(file: Path, maxBytes: Long): ByteArray =
+        Files.newInputStream(file).use { it.readNBytes(minOf(Files.size(file), maxBytes).toInt()) }
+
+    private fun start(command: List<String>, output: Path, errors: Path): Process = try {
+        ProcessBuilder(command).redirectOutput(output.toFile()).redirectError(errors.toFile())
+            .apply { environment().putAll(this@Git.environment) }
+            .start()
+    } catch (e: IOException) {
+        throw GitException("git cannot be started (${e.message})", e)
+    }
+
+    /**
+     * True once git has exited, or has been stopped for printing more than [maxBytes]; false when it ran out of [timeout]
+     * (and has been stopped).
+     */
+    private fun finish(process: Process, output: Path, maxBytes: Long, timeout: Duration): Boolean {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        var exited = process.waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS)
+        while (!exited && Files.size(output) <= maxBytes && System.nanoTime() < deadline) {
+            exited = process.waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS)
+        }
+        if (!exited) process.destroyForcibly().waitFor()
+        return exited || Files.size(output) > maxBytes
+    }
+
+    companion object {
+        /**
+         * A git that reads no user or system configuration, never prompts and speaks only [protocols] (production: https;
+         * a test with a `file://` remote adds `file`).
+         */
+        fun hermetic(timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS), protocols: String = "https"): Git = Git(
+            timeout = timeout,
+            environment = mapOf(
+                "GIT_CONFIG_GLOBAL" to NO_USER_CONFIG,
+                "GIT_CONFIG_NOSYSTEM" to "1",
+                "GIT_TERMINAL_PROMPT" to "0",
+                "GIT_ALLOW_PROTOCOL" to protocols,
+            ),
+        )
+    }
+}

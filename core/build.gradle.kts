@@ -58,4 +58,6 @@ tasks.withType<Test> {
     inputs.dir(rootDir.resolve(".claude/docs")).withPropertyName("claudeDocs")
     // ManifestTest validates the repo's own packs/ (the built-in ones reach the tests through the jar's resources anyway).
     inputs.dir(rootDir.resolve("packs")).withPropertyName("packs")
+    // The fixture repos (M2-1) are read through `repo.root`: an edit to one alone must re-run the tests that read it.
+    inputs.dir(rootDir.resolve("fixtures")).withPropertyName("fixtures")
 }

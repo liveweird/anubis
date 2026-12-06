@@ -1,6 +1,6 @@
 package ch.nokillswit.anubis.cli
 
-import ch.nokillswit.anubis.manifest.GitException
+import ch.nokillswit.anubis.git.GitException
 import ch.nokillswit.anubis.manifest.GitPacks
 import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.manifest.PackValidator

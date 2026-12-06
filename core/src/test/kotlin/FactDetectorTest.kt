@@ -1,0 +1,338 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.facts.FactDetector
+import ch.nokillswit.anubis.model.CiFacts
+import ch.nokillswit.anubis.model.DocsFacts
+import ch.nokillswit.anubis.model.GradleFacts
+import ch.nokillswit.anubis.model.Limits
+import ch.nokillswit.anubis.model.NpmPackage
+import ch.nokillswit.anubis.model.RepoFacts
+import ch.nokillswit.anubis.model.RepoFile
+import ch.nokillswit.anubis.model.RepoTree
+import ch.nokillswit.anubis.model.RepoUnreadable
+import ch.nokillswit.anubis.model.Trait
+import ch.nokillswit.anubis.workspace.DirectoryTree
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class FactDetectorTest {
+    private fun facts(vararg files: Pair<String, String>, limits: Limits = Limits()) =
+        FactDetector.detect(MemoryTree(mapOf(*files)), limits)
+
+    private fun fixtureFacts(name: String) = FactDetector.detect(DirectoryTree(TestGit.fixture(name)))
+
+    private val noDocs = DocsFacts(claudeMd = false, readme = false, claudeDocs = emptyList(), markdownFiles = 0)
+    private val noCi = CiFacts(emptyList(), budgets = false, dependabot = false)
+    private val emptyFacts =
+        RepoFacts(emptySet(), emptyMap(), GradleFacts(emptyList(), null), emptyList(), emptyList(), emptyList(), noDocs, noCi)
+
+    @Test
+    fun `the facts of the kotlin-service fixture are the golden ones`() {
+        assertEquals(
+            RepoFacts(
+                traits = setOf(Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE),
+                languages = mapOf(Trait.KOTLIN to 1, Trait.TYPESCRIPT to 2),
+                gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
+                npm = listOf(NpmPackage("web", null, listOf("@playwright/test", "react", "react-dom", "typescript", "vite"))),
+                openApiSpecs = listOf("src/main/resources/openapi/documentation.yaml"),
+                e2e = listOf("web"),
+                docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = listOf(".claude/docs/testing.md"), markdownFiles = 4),
+                ci = CiFacts(listOf(".github/workflows/ci.yml"), budgets = true, dependabot = true),
+            ),
+            fixtureFacts("kotlin-service"),
+        )
+    }
+
+    @Test
+    fun `the facts of the kotlin-cli fixture are the golden ones`() {
+        assertEquals(
+            RepoFacts(
+                traits = setOf(Trait.KOTLIN, Trait.GRADLE),
+                languages = mapOf(Trait.KOTLIN to 1),
+                gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
+                npm = emptyList(),
+                openApiSpecs = emptyList(),
+                e2e = emptyList(),
+                docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = emptyList(), markdownFiles = 2),
+                ci = noCi,
+            ),
+            fixtureFacts("kotlin-cli"),
+        )
+    }
+
+    @Test
+    fun `the facts of the docs-only fixture are the golden ones`() {
+        assertEquals(
+            RepoFacts(
+                traits = emptySet(),
+                languages = emptyMap(),
+                gradle = GradleFacts(emptyList(), null),
+                npm = emptyList(),
+                openApiSpecs = emptyList(),
+                e2e = emptyList(),
+                docs = DocsFacts(claudeMd = false, readme = true, claudeDocs = emptyList(), markdownFiles = 3),
+                ci = noCi,
+            ),
+            fixtureFacts("docs-only"),
+        )
+    }
+
+    @Test
+    fun `an empty tree has no facts`() {
+        assertEquals(emptyFacts, facts())
+    }
+
+    @Test
+    fun `a language trait is the extensions of its files, counted`() {
+        val found = facts(
+            "a.kt" to "", "b/c.kt" to "", "x.ts" to "", "y.tsx" to "", "z.js" to "", "z.jsx" to "", "z.mjs" to "", "z.cjs" to "",
+            "p.py" to "", "notes.txt" to "", "kt" to "", "Makefile" to "",
+        )
+        assertEquals(
+            mapOf(Trait.KOTLIN to 2, Trait.TYPESCRIPT to 2, Trait.JAVASCRIPT to 4, Trait.PYTHON to 1),
+            found.languages,
+        )
+        assertEquals(setOf(Trait.KOTLIN, Trait.TYPESCRIPT, Trait.JAVASCRIPT, Trait.PYTHON), found.traits)
+    }
+
+    @Test
+    fun `the files under node_modules are nobody's evidence`() {
+        val found = facts(
+            "node_modules/x/a.kt" to "", "web/node_modules/y/package.json" to """{"dependencies":{"react":"1"}}""",
+            "node_modules/z/README.md" to "", "node_modules/openapi.yaml" to "openapi: 3.0.0",
+        )
+        assertEquals(emptyFacts, found)
+    }
+
+    @Test
+    fun `gradle is any settings or build script, and a module is a directory with a build script`() {
+        assertEquals(setOf(Trait.GRADLE), facts("settings.gradle" to "").traits)
+        assertEquals(GradleFacts(emptyList(), null), facts("settings.gradle.kts" to "").gradle)
+        val found = facts(
+            "build.gradle" to "", "core/build.gradle.kts" to "", "core/sub/build.gradle.kts" to "", "gradle/libs.versions.toml" to "",
+        )
+        assertEquals(setOf(Trait.GRADLE), found.traits)
+        assertEquals(GradleFacts(listOf(".", "core", "core/sub"), "gradle/libs.versions.toml"), found.gradle)
+        assertEquals(GradleFacts(emptyList(), null), facts("other/gradle/libs.versions.toml" to "").gradle)
+    }
+
+    @Test
+    fun `ktor is io dot ktor in the version catalog or in a build script`() {
+        assertTrue(Trait.KTOR in facts("gradle/libs.versions.toml" to "ktor = { module = \"io.ktor:ktor-server-core\" }").traits)
+        assertTrue(Trait.KTOR in facts("app/build.gradle.kts" to "implementation(\"io.ktor:ktor-client-core:3.0.0\")").traits)
+        assertTrue(Trait.KTOR in facts("build.gradle" to "implementation 'io.ktor:ktor-client-core:3.0.0'").traits)
+        val neither = facts("gradle/libs.versions.toml" to "clikt = 1", "build.gradle.kts" to "plugins {}", "notes.md" to "io.ktor")
+        assertFalse(Trait.KTOR in neither.traits)
+        assertFalse(Trait.KTOR in facts("settings.gradle.kts" to "io.ktor", "app/Main.kt" to "import io.ktor.server").traits)
+    }
+
+    @Test
+    fun `a package json is an npm package with its lockfile and the names it depends on`() {
+        val found = facts(
+            "package.json" to """{"dependencies":{"b":"1","a":"1"},"devDependencies":{"c":"1"},"peerDependencies":{"d":"1"},""" +
+                """"optionalDependencies":{"e":"1"},"scripts":{"f":"x"}}""",
+            "package-lock.json" to "{}",
+            "yarn.lock" to "",
+            "web/package.json" to "{}",
+            "web/pnpm-lock.yaml" to "",
+            "app/package.json" to "{}",
+            "app/bun.lock" to "",
+            "tool/package.json" to "{}",
+            "tool/bun.lockb" to "",
+            "old/package.json" to "{}",
+            "old/yarn.lock" to "",
+            "lockless/package.json" to """{"dependencies":[],"devDependencies":"no"}""",
+            "other/package-lock.json" to "{}",
+        )
+        assertEquals(
+            listOf(
+                NpmPackage(".", "package-lock.json", listOf("a", "b", "c", "d", "e")),
+                NpmPackage("app", "bun.lock", emptyList()),
+                NpmPackage("lockless", null, emptyList()),
+                NpmPackage("old", "yarn.lock", emptyList()),
+                NpmPackage("tool", "bun.lockb", emptyList()),
+                NpmPackage("web", "pnpm-lock.yaml", emptyList()),
+            ),
+            found.npm,
+        )
+        assertEquals(setOf(Trait.NPM), found.traits)
+    }
+
+    @Test
+    fun `react and vite are dependencies of any package, in any section`() {
+        assertEquals(
+            setOf(Trait.NPM, Trait.REACT, Trait.VITE),
+            facts(
+                "a/package.json" to """{"peerDependencies":{"react":"^19"}}""",
+                "b/package.json" to """{"devDependencies":{"vite":"^8"}}""",
+            ).traits,
+        )
+        assertEquals(setOf(Trait.NPM), facts("package.json" to """{"dependencies":{"react-dom":"^19","vitest":"^3"}}""").traits)
+    }
+
+    @Test
+    fun `a package json that is not a JSON object is RepoUnreadable, never a package without dependencies`() {
+        assertEquals("web/package.json is not valid JSON", assertFailsWith<RepoUnreadable> { facts("web/package.json" to "{") }.message)
+        assertEquals("package.json is not a JSON object", assertFailsWith<RepoUnreadable> { facts("package.json" to "[]") }.message)
+    }
+
+    @Test
+    fun `an OpenAPI spec is a yaml or json file named like one whose head has the top-level key`() {
+        val found = facts(
+            "api/openapi.yaml" to "openapi: 3.0.3\ninfo: {}\n",
+            "api/swagger.yml" to "swagger: '2.0'\n",
+            "docs/Quoted-OpenAPI.yaml" to "\"openapi\": 3.1.0\n",
+            "api/openapi.json" to "{\"openapi\": \"3.0.0\"}",
+            "api/swagger.json" to "{\n  \"swagger\": \"2.0\"\n}",
+            "api/min-openapi.json" to "{\"openapi\":\"3.0.0\"}",
+            "api/tabbed-openapi.json" to "{\n\t\"swagger\": \"2.0\"\n}",
+            "api/nested-openapi.yaml" to "components:\n  openapi: 3\n",
+            "api/nested-swagger.json" to "{\n  \"info\": {\n      \"swagger\": \"2.0\"\n  }\n}",
+            "api/openapi-notes.yaml" to "# the openapi spec is elsewhere\n",
+            "api/openapi.md" to "openapi: 3.0.0",
+            "api/spec.yaml" to "openapi: 3.0.0",
+            "api/late-openapi.yaml" to "# ${"x".repeat(5000)}\nopenapi: 3.0.0\n",
+        )
+        assertEquals(
+            listOf(
+                "api/min-openapi.json", "api/openapi.json", "api/openapi.yaml", "api/swagger.json", "api/swagger.yml",
+                "api/tabbed-openapi.json", "docs/Quoted-OpenAPI.yaml",
+            ),
+            found.openApiSpecs,
+        )
+    }
+
+    @Test
+    fun `a spec in a test, fixture, sample or example directory is no API of the repo`() {
+        val spec = "openapi: 3.0.0"
+        val found = facts(
+            "test/openapi.yaml" to spec, "tests/openapi.yaml" to spec, "src/test/resources/openapi.yaml" to spec,
+            "fixtures/openapi.yaml" to spec, "samples/openapi.yaml" to spec, "sample-data/openapi.yaml" to spec,
+            "examples/openapi.yaml" to spec, "web/e2e/openapi.yaml" to spec, "testing/openapi.yaml" to spec, "latest/openapi.yaml" to spec,
+        )
+        assertEquals(listOf("latest/openapi.yaml", "testing/openapi.yaml"), found.openApiSpecs)
+    }
+
+    @Test
+    fun `a spec is read through the head, bounded by the read limit`() {
+        val files = arrayOf("openapi.yaml" to "openapi: 3.0.0")
+        assertEquals(listOf("openapi.yaml"), facts(*files).openApiSpecs)
+        assertEquals(emptyList(), facts(*files, limits = Limits(maxReadBytes = 5)).openApiSpecs)
+    }
+
+    @Test
+    fun `an e2e directory holds a playwright or cypress configuration`() {
+        val found = facts(
+            "playwright.config.ts" to "", "web/playwright.ci.config.js" to "", "web/playwright.config.ts" to "",
+            "app/cypress.config.mjs" to "", "app/cypress/support.ts" to "", "docs/playwright.config" to "",
+            "docs/my-playwright.config.ts" to "",
+            "docs/cypress.json" to "", "node_modules/playwright.config.ts" to "",
+        )
+        assertEquals(listOf(".", "app", "web"), found.e2e)
+    }
+
+    @Test
+    fun `docs are the root CLAUDE and README, the claude docs and the markdown files`() {
+        val found = facts(
+            "CLAUDE.md" to "", "README.md" to "", ".claude/docs/testing.md" to "", ".claude/docs/api.md" to "",
+            ".claude/docs/sub/deep.md" to "", ".claude/docs/notes.txt" to "", "docs/CLAUDE.md" to "", "docs/README.md" to "", "a.MD" to "",
+        )
+        assertEquals(
+            DocsFacts(
+                claudeMd = true, readme = true, claudeDocs = listOf(".claude/docs/api.md", ".claude/docs/testing.md"), markdownFiles = 7,
+            ),
+            found.docs,
+        )
+        assertEquals(
+            DocsFacts(claudeMd = false, readme = false, claudeDocs = emptyList(), markdownFiles = 2),
+            facts("docs/CLAUDE.md" to "", "docs/README.md" to "").docs,
+        )
+    }
+
+    @Test
+    fun `ci is the workflows, the budgets file and dependabot`() {
+        val found = facts(
+            ".github/workflows/ci.yml" to "", ".github/workflows/release.yaml" to "", ".github/workflows/README.md" to "",
+            ".github/workflows/sub/x.yml" to "", "web/.github/workflows/y.yml" to "", "scripts/timings/budgets.json" to "{}",
+            ".github/dependabot.yaml" to "",
+        )
+        val workflows = listOf(".github/workflows/ci.yml", ".github/workflows/release.yaml")
+        assertEquals(CiFacts(workflows, budgets = true, dependabot = true), found.ci)
+        assertEquals(CiFacts(emptyList(), budgets = false, dependabot = true), facts(".github/dependabot.yml" to "").ci)
+        assertEquals(noCi, facts("web/scripts/timings/budgets.json" to "{}", "dependabot.yml" to "").ci)
+    }
+
+    @Test
+    fun `the facts do not depend on the order a tree lists its files in`() {
+        val tree = object : RepoTree {
+            override val commit: String? = null
+            override val files =
+                listOf(RepoFile("web/package.json", 2), RepoFile("b.kt", 0), RepoFile("package.json", 2), RepoFile("a.kt", 0))
+            override fun head(path: String, maxBytes: Int): String? = "{}"
+        }
+        assertEquals(
+            FactDetector.detect(MemoryTree(mapOf("a.kt" to "", "b.kt" to "", "package.json" to "{}", "web/package.json" to "{}"))),
+            FactDetector.detect(tree),
+        )
+        assertEquals(listOf(".", "web"), FactDetector.detect(tree).npm.map { it.dir })
+    }
+
+    @Test
+    fun `a file over the read limit that must be read whole is RepoUnreadable`() {
+        val json = """{"dependencies":{"react":"1"}}"""
+        assertEquals(setOf(Trait.NPM, Trait.REACT), facts("package.json" to json, limits = Limits(maxReadBytes = json.length)).traits)
+        assertEquals(
+            "package.json is larger than ${json.length - 1} bytes",
+            assertFailsWith<RepoUnreadable> { facts("package.json" to json, limits = Limits(maxReadBytes = json.length - 1)) }.message,
+        )
+        assertEquals(
+            "build.gradle.kts is larger than 4 bytes",
+            assertFailsWith<RepoUnreadable> { facts("build.gradle.kts" to "plugins", limits = Limits(maxReadBytes = 4)) }.message,
+        )
+    }
+
+    @Test
+    fun `more file reads than the limit is RepoUnreadable`() {
+        val files = arrayOf("a/package.json" to "{}", "b/package.json" to "{}", "c/package.json" to "{}")
+        val tree = MemoryTree(mapOf(*files))
+        FactDetector.detect(tree, Limits(maxReads = 3))
+        assertEquals(3, tree.reads)
+        assertEquals(
+            "reading the repo takes more than 2 file reads",
+            assertFailsWith<RepoUnreadable> { facts(*files, limits = Limits(maxReads = 2)) }.message,
+        )
+    }
+
+    @Test
+    fun `a listed file that cannot be read is RepoUnreadable`() {
+        val tree = object : RepoTree {
+            override val commit: String? = null
+            override val files = listOf(RepoFile("package.json", 2))
+            override fun head(path: String, maxBytes: Int): String? = null
+        }
+        assertEquals("package.json is listed but cannot be read", assertFailsWith<RepoUnreadable> { FactDetector.detect(tree) }.message)
+    }
+
+    @Test
+    fun `limits are at least one each`() {
+        assertEquals(Limits(100_000, 1024 * 1024, 200), Limits())
+        listOf({ Limits(maxFiles = 0) }, { Limits(maxReadBytes = 0) }, { Limits(maxReads = 0) }).forEach { make ->
+            assertEquals("a limit is at least 1", assertFailsWith<IllegalArgumentException> { make() }.message)
+        }
+    }
+
+    @Test
+    fun `a trait is named by its id`() {
+        Trait.entries.forEach { assertEquals(it, Trait.of(it.id)) }
+        assertEquals(
+            listOf("kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite"),
+            Trait.entries.map { it.id },
+        )
+        assertNull(Trait.of("kover"))
+        assertNull(Trait.of("Kotlin"))
+    }
+}

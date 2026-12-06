@@ -1,0 +1,4 @@
+{
+  "trend": { "window": 5 },
+  "budgets": { "ci": { "build": { "target": 300, "alarm": 600 } } }
+}

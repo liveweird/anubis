@@ -48,6 +48,8 @@ tasks.withType<Test> {
     // ScheduleTest runs the schedule's install script and the wrapper launchd runs: an edit to either alone re-runs it.
     inputs.file(rootDir.resolve("scripts/schedule.sh")).withPropertyName("scheduleScript")
     inputs.file(rootDir.resolve("ops/launchd/anubis-due")).withPropertyName("scheduleWrapper")
+    // The fixture repos (M2-1) are read through `repo.root`: an edit to one alone must re-run the tests that read it.
+    inputs.dir(rootDir.resolve("fixtures")).withPropertyName("fixtures")
 }
 
 // The version reaches the CLI as a generated resource, so `anubis --version` and the build can never disagree.

@@ -1,7 +1,7 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.engine.Catalog
-import ch.nokillswit.anubis.manifest.GitException
+import ch.nokillswit.anubis.git.GitException
 import ch.nokillswit.anubis.manifest.GitPacks
 import ch.nokillswit.anubis.manifest.ManifestException
 import ch.nokillswit.anubis.manifest.PackManifests
@@ -19,7 +19,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -241,25 +240,16 @@ class ManifestTest {
         )
     }
 
-    private fun git(dir: Path, vararg args: String) {
-        // The user's git configuration (signing, hooks) stays out of the test.
-        val process = ProcessBuilder("git", "-C", dir.toString(), *args).redirectErrorStream(true)
-            .apply { environment().putAll(mapOf("GIT_CONFIG_GLOBAL" to "/dev/null", "GIT_CONFIG_NOSYSTEM" to "1")) }
-            .start()
-        val output = process.inputStream.bufferedReader().readText()
-        assertTrue(process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0, "git ${args.toList()}: $output")
-    }
-
     @Test
     fun `a released version's packs are read from git, not from the work tree`() {
-        git(tmp, "init", "-q")
-        git(tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "before packs")
-        git(tmp, "tag", "v0.5.0")
+        TestGit.run(tmp, "init", "-q")
+        TestGit.run(tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "before packs")
+        TestGit.run(tmp, "tag", "v0.5.0")
         write(tmp, "packs/tests/v1/pack.yaml", manifest())
         write(tmp, "packs/tests/v1/notes.md", "notes")
-        git(tmp, "add", "packs")
-        git(tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "packs")
-        git(tmp, "tag", "v0.6.0")
+        TestGit.run(tmp, "add", "packs")
+        TestGit.run(tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "packs")
+        TestGit.run(tmp, "tag", "v0.6.0")
         write(tmp, "packs/tests/v1/pack.yaml", manifest().replace("min: 90", "min: 80"))
 
         val packs = tmp.resolve("packs")
