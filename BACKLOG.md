@@ -12,10 +12,20 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 ## Next
 
 - [new] **A-CR-1 in Anubis** Send `NOT_APPLICABLE` for a pack that applies to none of a repo's thresholds: copy the amended
-  contract file and fixtures (Hammurabi 1.9.3) verbatim, then switch `ToadieReport`. Blocked until Toadie confirms 2.52.0 is
-  released and `:8081` rebuilt (`ops/contract-requests/A-CR-1-not-applicable.md`).
+  contract file and fixtures (Hammurabi 1.9.3, contract commit `ce05360`; live on `:8090` since 2026-12-07) verbatim, then
+  switch `ToadieReport`. Blocked until Toadie confirms 2.52.0 is released and `:8081` rebuilt
+  (`ops/contract-requests/A-CR-1-not-applicable.md`).
 - [new] **The schedule off macOS** A systemd timer around `ops/launchd/anubis-due` for a Linux host (today launchd only).
-- [new] **Version catalogs for M2-3** `deps.v1` needs the versions in `gradle/libs.versions.toml`, and Anubis has no TOML parser:
-  read the few keys by hand, or ask for a dependency.
+- [new] **deps.v1 thresholds** The user sets the bars (provisional: libyears 3 Gradle / 6 npm, majors behind 2 / 5, oldest
+  Dependabot bump 30 days; 6 PASS, Covenant and Lettuce FAIL on 2026-12-07) and confirms the overnight defaults (DESIGN §12);
+  then `deps.v1` can become `available` and an ADR can adopt it.
+- [new] **Bounded GitHub and Toadie bodies** `KtorGitHub` and `KtorToadie` read whole bodies (`bodyAsText()`); bound them as
+  the registry clients do.
+- [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
+  store exists.
+- [new] **Not measured by deps.v1 yet** the Gradle wrapper, build-script constraints, GitHub Actions versions, Docker base
+  images, yarn and pnpm lockfiles.
+- [new] **Rounded values in reports** fractional measurements print at full precision (`libyears 10.17320987654321`); round
+  them for display (text report, Toadie message), keep them exact in JSON.
 - [new] **git on the schedule's PATH** `scripts/schedule.sh install` should check for git once a file-reading pack ships.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.

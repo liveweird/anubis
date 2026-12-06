@@ -10,7 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.7.0** = M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits
+**Current release: 0.8.0** = M2-3: `deps.v1` (incubating), the dependency update gap: libyears and majors behind for the
+Gradle catalog (Maven Central) and npm (the registry), and the oldest open Dependabot bump; `--due` skips incubating packs.
+0.7.0 was M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits
 (`appliesTo: [gradle, kotlin]`), the verdict leaves the rest out (`NOT_APPLICABLE`), repos are read from a cached shallow git
 snapshot in `~/.local/share/anubis/workspace` only when a pack needs facts, and `anubis facts --repo X` prints them. 0.6.0 was
 M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in the jar), `anubis validate
@@ -55,8 +57,9 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`; each declares
   its `measures`), `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a
   release's packs read from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/` (`GitWorkspace`,
-  `GitTree`, `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`). The store comes later.
-  It knows nothing about the command line.
+  `GitTree`, `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`), `registry/` (Maven
+  Central and the npm registry: two fixed hosts, bounded, memoised, a request budget; Maven and semver ordering). The store
+  comes later. It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt`, `ValidateCommand.kt` and
   `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3

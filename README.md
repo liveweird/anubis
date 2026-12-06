@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.7.0**: `anubis run` with the first pack, `buildtime.v0` (CI times against each repo's own budgets). `--repo … --pack …`
+Status: **0.8.0**: `anubis run` with the first pack, `buildtime.v0` (CI times against each repo's own budgets). `--repo … --pack …`
 prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML manifests under
 [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to repos with
 given traits (`appliesTo`), which `anubis facts` shows. The design and the plan are in
@@ -22,6 +22,7 @@ anubis validate --since v0.6.0                      # the pack manifests, and no
 anubis try buildtime.v0 --repo ../hammurabi         # one pack (or one check, e.g. ci-durations) on one repo
 anubis try buildtime.v0 --repo ../hammurabi --packs packs   # with edited manifests, before they are built in
 anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detects in a repo (the traits appliesTo uses)
+anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap (incubating)
 ```
 
 On the Mac, `scripts/schedule.sh install` sets up a launchd agent that runs `anubis run --due` every hour (logs in
