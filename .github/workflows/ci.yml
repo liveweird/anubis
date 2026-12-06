@@ -1,0 +1,112 @@
+name: ci
+
+# The push/PR gate: every local gate (`scripts/gates.sh`) re-run on a clean runner — compile, detekt, tests, the Kover
+# floors and strict Gradle dependency verification — plus the Gradle lockfile vulnerability scan. Ported from Hammurabi's
+# `ci.yml` (`.claude/docs/ci.md`). Actions are pinned by SHA; Dependabot bumps them.
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A newer push to a pull request supersedes its older run; a push to master never cancels (every master commit is fully
+# verified). A master run gets a group of its own (the run id), so queued master commits are never dropped.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Headroom for runner variance, not a target (`.claude/docs/build-times.md`).
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          # The exact patch of mise.toml's pin, so CI compiles and tests on the JDK the repo was verified on.
+          java-version: 21.0.13
+          cache: gradle
+      - name: Check lockfiles and verification metadata are present
+        run: |
+          for state in gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile; do
+            test -s "$state"
+          done
+      # Resolve every configuration first, behind the bounded retry (only a transient Maven Central / plugin-portal miss is
+      # retried; strict verification stays on).
+      - name: Resolve Gradle dependencies (bounded retry)
+        run: scripts/gradle-retry.sh ./gradlew --dependency-verification strict --no-daemon --console=plain resolveAllDependencies
+      - run: ./gradlew --dependency-verification strict check :cli:installDist --no-daemon --stacktrace
+      - name: Confirm lockfiles and verification metadata match the committed graph
+        run: git diff --exit-code -- gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: build-reports
+          path: |
+            build/reports/
+            core/build/reports/
+            cli/build/reports/
+          retention-days: 7
+
+  gradle-vulnerability-scan:
+    # Scan resolved project and plugin classpaths, including build and test dependencies.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21.0.13
+          cache: gradle
+      - run: scripts/gradle-retry.sh ./gradlew :verifySettingsPluginAudit --no-daemon
+      - name: Scan Gradle lockfiles
+        run: |
+          mkdir -p "$RUNNER_TEMP/gradle-locks/core" "$RUNNER_TEMP/gradle-locks/cli" "$RUNNER_TEMP/trivy-cache"
+          cp gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/"
+          cp core/gradle.lockfile core/buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/core/"
+          cp cli/gradle.lockfile cli/buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/cli/"
+          docker run --rm \
+            -v "$RUNNER_TEMP/gradle-locks:/scan:ro" \
+            -v "$RUNNER_TEMP/trivy-cache:/cache" \
+            -v "$RUNNER_TEMP:/out" \
+            ghcr.io/aquasecurity/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            fs --scanners vuln --include-dev-deps --format json \
+            --output /out/gradle-vulnerabilities.json --cache-dir /cache --no-progress /scan
+          python3 - <<'PY'
+          import collections
+          import json
+          import os
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "gradle-vulnerabilities.json")) as report:
+              results = json.load(report)["Results"]
+          counts = collections.Counter(
+              vulnerability["Severity"]
+              for result in results
+              for vulnerability in result.get("Vulnerabilities") or []
+          )
+          print("Gradle dependency advisories:", dict(counts))
+          if counts["CRITICAL"] or counts["HIGH"]:
+              raise SystemExit("HIGH or CRITICAL Gradle dependency advisory")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: gradle-vulnerabilities
+          path: ${{ runner.temp }}/gradle-vulnerabilities.json
+          retention-days: 7
+
+  # Any red job on a master push opens (or comments on) the one "master CI is failing" issue (`ci-alert.yml`; closing it is
+  # manual). Keep the `needs` list complete when a job is added.
+  alert:
+    needs: [build, gradle-vulnerability-scan]
+    if: ${{ failure() && github.ref == 'refs/heads/master' }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/ci-alert.yml
+    with:
+      title: master CI is failing

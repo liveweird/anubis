@@ -1,0 +1,48 @@
+// The thin command-line shell over :core (DESIGN.md §4.2). `./gradlew :cli:installDist` builds the launcher
+// `cli/build/install/anubis/bin/anubis`, which the launchd agents run (§4.2 "Where it runs").
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kover)
+    alias(libs.plugins.detekt)
+    application
+}
+
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+}
+
+application {
+    applicationName = "anubis"
+    mainClass = "ch.nokillswit.anubis.cli.MainKt"
+}
+
+dependencies {
+    implementation(project(":core"))
+    testImplementation(kotlin("test"))
+}
+
+tasks.withType<Test> {
+    // The repo root, so tests that read repo files (CliTest reads the declared version) do not depend on the test cwd.
+    systemProperty("repo.root", rootDir.absolutePath)
+    inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
+}
+
+// The version reaches the CLI as a generated resource, so `anubis --version` and the build can never disagree.
+tasks.processResources {
+    val appVersion = project.version.toString()
+    inputs.property("appVersion", appVersion)
+    filesMatching("anubis.properties") {
+        expand("version" to appVersion)
+    }
+}

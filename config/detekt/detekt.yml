@@ -1,0 +1,28 @@
+# Repo-specific detekt tuning, layered on top of the bundled defaults (buildUponDefaultConfig).
+# Policy (the family's): fix findings in code first; add a rule override here ONLY for a deliberate repo idiom,
+# and give every override a one-line comment naming that idiom. No baseline file.
+
+# The zero-findings gate, stated rather than inherited: detekt's bundled default is already 0, but a
+# major bump or a `buildUponDefaultConfig = false` must never be able to relax it silently.
+build:
+  maxIssues: 0
+
+complexity:
+  # Tests are named sentences and read top-to-bottom; a scenario test may run long.
+  LongMethod:
+    excludes: ['**/src/test/**']
+
+naming:
+  # The source layout is area-first under src/main/kotlin/<area>/ without the ch/nokillswit/anubis prefix
+  # directories (the family's idiom, from Hammurabi) — deliberate, repo-wide.
+  InvalidPackageDeclaration:
+    active: false
+
+style:
+  # De-facto wrap is ~120, but assertion lines run longer; 140 is the family's gate.
+  MaxLineLength:
+    maxLineLength: 140
+  # Unused imports are off in detekt's defaults (deprecated in favour of the ktlint wrapper,
+  # which is not installed); enabled so helper-extraction leftovers can't accumulate.
+  UnusedImports:
+    active: true

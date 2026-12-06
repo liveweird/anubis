@@ -1,0 +1,50 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/**/build/
+!**/src/**/out/
+
+# Kotlin
+*.kotlin_module
+.kotlin/
+
+# IntelliJ IDEA / JetBrains
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse
+.classpath
+.project
+.settings/
+bin/
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Logs
+*.log
+logs/
+
+# Local environment / secrets
+.env
+.env.local
+*.local
+local.properties
+
+# Claude Code agent worktrees (isolated parallel checkouts)
+.claude/worktrees/
+
+# Anubis's local state when run on this machine (history, reports, checkouts) lives outside the repo (DESIGN.md §10.2);
+# a stray run from the repo root must not commit it.
+/.anubis/

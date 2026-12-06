@@ -1,0 +1,82 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Product
+
+Anubis is the family's **quality assessor**: a batch job that measures project quality (docs, conventions, complexity,
+dependency gap, API, design, tests, build times) across the sibling repos, and reports verdicts to Toadie as a **conformance
+runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR per pack), Toadie the assets and statuses, Anubis
+the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
+milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
+
+**Current release: 0.1.0** = the M1-1 scaffold (build, gates, CI, docs; the CLI knows only `help` and `--version`).
+
+## Donors
+
+Hammurabi is the primary donor for the build, gates, CI and docs shape (`~/Sources/hammurabi`, 2026-12-06); the versions
+follow the family's newest line (Astrolabe: Gradle 9.9.3, Kotlin 2.5.0). **Port, don't reinvent**: when Anubis needs a
+capability a sibling already has (the Toadie client transport, `ci-times.mjs`'s logic), port it.
+
+## Commands
+
+Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.toml`: `temurin-21.0.13+9.0.LTS`). Run
+`mise install`, then `mise exec -- <command>`, or point Gradle at it: `JAVA_HOME=$(mise where java) ./gradlew build`.
+
+- All local gates, the way CI's `build` job runs them: `scripts/gates.sh` (stops at the first failure; the CI-only steps:
+  `.claude/docs/ci.md`).
+- Build and test: `./gradlew check`; a single test: `./gradlew :core:test --tests "ch.nokillswit.anubis.CheckIdTest"`.
+- Static analysis: `./gradlew detekt` — rides `check`, zero findings, no baseline; rule tuning lives in
+  `config/detekt/detekt.yml` ONLY; never add an uncommented `@Suppress`.
+- Coverage: `./gradlew koverXmlReport` (actuals), `koverVerify` rides `check` (the floors in `build.gradle.kts`).
+- Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
+- CI: `.github/workflows/ci.yml` re-runs the gates on push/PR and scans the lockfiles (`.claude/docs/ci.md`); Dependabot
+  checks Gradle and Actions weekly.
+
+## Architecture
+
+Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
+
+- **`core`** — the engine as a library (DESIGN.md §4.2): the model (C1–C8 with M1-3, C9 with M2-2), and from M1-3 on the planner, workspace, fact
+  detector, check runtime, evaluator, store and reporters. It knows nothing about the command line.
+- **`cli`** — the thin shell over `core`: `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` holds the commands.
+
+Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
+no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in
+`cli/src/main/kotlin/` (package `ch.nokillswit.anubis.cli`). Tests live flat in `<module>/src/test/kotlin/`.
+Dependency versions are centralised in `gradle/libs.versions.toml`, each pin with its reason. Resolved Gradle dependencies use
+strict locking and SHA-256 verification (`.claude/docs/dependency-reproducibility.md`).
+
+## Working with the other agents
+
+Hammurabi and Toadie have their own Claude Code sessions (DESIGN.md §15). **Ask, don't edit** their repos; contract changes go
+through the user. **The running stacks are the user's data**: Toadie `:8081` and Hammurabi `:8090` are never wiped or used for
+tests, and any change to them (entities, keys, rules, flags) is made by the user or with the user's explicit OK. Toadie's
+`toadie-sandbox` (`:18081`) is disposable and its session's own: use it only with the user's OK. **Keys travel by file path**,
+never in a message body; never echo or print a key file.
+
+## Cross-cutting conventions
+
+One doc applies to nearly every change and is always loaded:
+
+@.claude/docs/testing.md
+
+Every other convention doc is **read on demand, not imported**, but binding: before touching an area, read its doc in full.
+When a doc and this file disagree, the doc wins; when a doc and the executable configuration disagree, the configuration wins
+and the doc is fixed in the same change. The always-loaded set (this file plus the import) stays under 24,000 bytes
+(`AlwaysLoadedDocsBudgetTest`).
+
+| Doc | Read before you touch |
+|---|---|
+| `DESIGN.md` | scope, architecture, a pack or check, the Toadie client, the report, the schedule |
+| `.claude/docs/ci.md` | a CI job, Dependabot or the static-analysis config |
+| `.claude/docs/dependencies.md` | any dependency or toolchain pin (adding one needs the user's OK) |
+| `.claude/docs/dependency-reproducibility.md` | lockfiles or `gradle/verification-metadata.xml` (the empty-`GRADLE_USER_HOME` rule) |
+| `.claude/docs/build-times.md` | any build/test-time change |
+
+A new doc under `.claude/docs/` gets a row here, not an `@` import.
+
+## Commits
+
+Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `build:`, `test:`). Work on a branch and open a PR to
+`master`; CI must be green before merge.

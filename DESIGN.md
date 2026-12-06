@@ -1,0 +1,752 @@
+# Quality assessor: design note
+
+Status: **draft for discussion** (2026-12-06). Nothing here is decided until the user settles the open questions in §12.
+Revised 2026-12-06 by Anubis's session with the Hammurabi session's answers (§12 "Answered by the Hammurabi session").
+Name: **Anubis** (`~/Sources/anubis`; the user's choice, 2026-12-06). "The assessor" below means Anubis, and the CLI is
+`anubis` (`assessor run` below is `anubis run`).
+
+Purpose of this note: to be broken down into work later. Concepts get IDs, decisions are numbered (D*, Q*), and milestones
+list work items (M*-*) with what each depends on and how it is accepted.
+
+---
+
+## 1. Problem
+
+The user wants to keep **project** quality (not only code quality) under control across the sibling apps (Lettuce, Toadie,
+Covenant, Flow, Astrolabe, Astrid, Adder, Hammurabi). The concerns:
+
+1. documentation quality, and docs that match the code;
+2. conformance to the ground rules and conventions each repo has written down;
+3. minimal accidental complexity;
+4. a bounded dependency update gap (it must not get out of control);
+5. API quality, and the quality of its spec;
+6. design principles: SRP, DRY, SOLID;
+7. test coverage and a proper test pyramid;
+8. build and check times kept in bounds (for example, no creeping test time-outs).
+
+Wanted capabilities:
+
+- pluggable checks: some universal, some specific to a language or framework;
+- some checks run existing tools (linters and the like), some need an LLM through an API key;
+- run on demand and on a schedule;
+- a quantified result, so it is visible whether quality improves or degrades;
+- exceptions, permanent or temporary.
+
+## 2. Non-goals
+
+- **Not a merge gate.** Each repo's own gates (`scripts/gates.sh`, CI) keep blocking merges per commit. The assessor measures
+  drift, judgement-based qualities and the differences between repos, on a schedule. It never duplicates a gate that already
+  blocks; it may *read* a gate's output (coverage, timings) as a measurement.
+- **Not a new decision registry.** Decisions live in Hammurabi.
+- **Not a new asset catalogue.** Assets live in Toadie.
+- **Not an exceptions workflow.** Waivers and overrides live in Hammurabi and Toadie.
+- **Not one ADR per industry practice** (§5.2).
+
+## 3. What already exists (the foundation this builds on)
+
+The Hammurabi–Toadie conformance contract is `server/src/test/resources/conformance-contract/v1/CONTRACT.md` in
+`~/Sources/hammurabi` and `~/Sources/toadie`, mirrored byte-for-byte. Read it in full before M1-5; every `§6.x` below refers to it.
+
+| Capability | Where | Contract § |
+|---|---|---|
+| A rule = an ADR with *Applies to*: `scopeQuery`, mode `AUTOMATED` (`checkId`, `freshnessDays` 1–365) or `MANUAL` (`cadenceDays`, `instructions`), `complyBy`, ≤ 200 per-asset overrides | Hammurabi 1.4.0+ | 5.1 |
+| The rule is pushed to Toadie through an outbox; Toadie reconciles the scope into one record per asset | Hammurabi → Toadie | 5.2, 5.3, 6.4 |
+| **Runner role**: a process with a `report` key (bound to its check ids, T-CR-9) polls due work and reports `PASS`/`FAIL`/`ERROR` | Toadie (**no runner exists yet**) | 6.8, 6.9 |
+| A result row: `verdict`, `checkedAt`, optional `evidenceUrl` (https, never fetched), optional `message` (≤ 500 chars, one line); `runId` is per request, not per row (a retry is `DUPLICATE` per record) | Toadie | 6.9 |
+| An entity is named by Toadie's `id` (from 6.8; survives renames, matched as of the request) or, as a fallback, by its repository address (matched as of the last reconciliation; `AMBIGUOUS_ENTITY` when two entities share it) | Toadie | 6.2 |
+| Status derivation: `UNKNOWN`/`ADOPTING`/`COMPLIANT`/`NON_COMPLIANT`/`STALE`/`EXEMPT` | Toadie | 5.4 |
+| Temporary exceptions: waivers per asset with a last day; no self-approval; extension and reminder | Hammurabi 1.7.0–1.8.0, Toadie 2.42+ | 6.5 |
+| The view per decision: the Conformance panel, the weekly report, My work | Hammurabi 1.5.0–1.8.0 | 6.6, 6.7 |
+| The view per asset: the entity page and the conformance rule pages | Toadie (`ViewEntity.tsx`, `ConformanceRule*.tsx`) | 6.10 |
+| Manual, LLM-driven checkups across 9 dimensions | `~/.claude/agents/checkup-lead.md`, `auditor.md`; `audit-status.md` per repo | — |
+
+**Consequence:** the assessor is a **runner** in the sense of contract 6.8–6.9. It adds what is missing: the check engine,
+the packs of checks, a history of measurements, and a detailed report.
+
+## 4. Architecture
+
+```
+                         ┌──────────────────────────┐
+  decision (why, bar,    │        HAMMURABI         │  per-decision view: Conformance panel,
+  scope, checkId,        │  ADR + Applies to        │  weekly report, waivers, My work
+  waivers, overrides)    └────────────┬─────────────┘
+                                      │ rule push / waiver set (6.4, 6.5)
+                                      ▼
+                         ┌──────────────────────────┐
+  assets (repos) +       │          TOADIE          │  per-repo view: entity page,
+  records + results      │  catalogue, records      │  conformance rules
+                         └───────▲──────────┬───────┘
+                 results (6.9)   │          │ due work (6.8)
+                                 │          ▼
+                         ┌──────────────────────────┐
+  how it is checked      │        ASSESSOR          │  detail + trend: HTML report per run,
+  (packs, checks,        │  CLI / scheduled job     │  measurement history
+  thresholds)            └────────────┬─────────────┘
+                                      │ clone / checkout, run tools, call LLM
+                                      ▼
+                             the sibling repos
+```
+
+### 4.0 Communication (who talks to whom)
+
+**The assessor talks to Toadie only, and only by polling. It never talks to Hammurabi.** Every arrow already exists in
+`conformance/v1`, and none needs a contract change.
+
+| From → To | Call | Key (contract 6.1) | What travels |
+|---|---|---|---|
+| Hammurabi → Toadie | 6.4 push rule, 6.5 waiver set | `rules` (one per deployment) | scope, `checkId` (= pack id), freshness, overrides, waivers |
+| Assessor → Toadie | 6.8 `GET …/due?checkId=<pack>` | `report`, **bound to the pack ids** (1–50, T-CR-9) | which (rule, repo) records are due: `rule` key, entity id, canonical `repository` |
+| Assessor → Toadie | 6.9 `POST …/results` (1–200 rows, one `runId` per request) | same `report` key | per row: `rule`, `checkId`, `entity: {id}`, `verdict`, `checkedAt`, `message` (score + delta), `evidenceUrl` (report link) |
+| Hammurabi → Toadie | 6.6 summary, 6.7 records | `rules` | the statuses and latest results, which the Conformance panel and weekly report render |
+| Toadie → anyone | — | — | **nothing**: Toadie never calls out (6.8) |
+| People → assessor report | browser | — | the `evidenceUrl` link from Hammurabi or Toadie |
+
+A run, step by step:
+
+1. An Approver activates the dimension ADR. Hammurabi pushes the rule (6.4), and Toadie reconciles the scope into one record
+   per repo.
+2. The scheduled assessor polls 6.8 once per pack id it holds. Each item gives it the `rule` key, the entity `id` and the repository
+   to check out. It remembers the (rule, entity id, repository) triple as a known pair (§7.2).
+3. It runs the pack and reports one row per (rule, repo) to 6.9, naming the entity by the `id` from 6.8 (6.2 recommends it: the id
+   survives renames and address changes, and repository matching can answer `AMBIGUOUS_ENTITY`). The repository form is only a
+   fallback for a pair that never came from 6.8. `DUPLICATE` counts as success (a retry), and `NOT_IN_SCOPE`,
+   `RULE_NOT_ACTIVE` and `MODE_MISMATCH` are logged and skipped (the scope or an override changed between poll and report).
+4. Toadie derives the status (5.4). Hammurabi reads it through 6.6 and 6.7 on its own schedule (cached 10 s), so the panel,
+   the weekly report and My work pick it up without either side knowing about the assessor.
+
+Consequences to plan for:
+
+- **The rule key comes from due work.** A 6.9 row needs `rule` (the ADR key). The `report` key cannot read 6.6/6.7, so the
+  assessor learns which ADR carries its pack id only through 6.8. An on-demand run that reports to Toadie therefore starts with a
+  6.8 poll; a local run with `--no-report-to-toadie` needs neither.
+- **A new pack version means rebinding the key.** `tests.v2` is outside a key bound to `tests.v1` (403). Toadie's
+  administrator adds the new id when the superseding ADR is activated, and removes the old one after the old rule closes
+  (an operational step per version bump, M5-4).
+- **Evidence links are off by default in Hammurabi.** Hammurabi shows `evidenceUrl` as a link only when its host is in
+  `TOADIE_EVIDENCE_HOSTS` (otherwise just the host as text). The report's host must be added there (M3-4).
+- **Results must be recent.** `checkedAt` is accepted only within the last 30 days, so a backfill of older history goes to the
+  assessor's own store, never to Toadie.
+- **Hammurabi needs no new outbound target and no new key.** Its SSRF guard keeps allowing Toadie only.
+
+### 4.1 Responsibilities
+
+| Component | Owns | Never does |
+|---|---|---|
+| Hammurabi | The decision: why, the bar in prose, scope, `checkId`, freshness, comply-by, waivers, overrides, approval, history | Run code, hold LLM keys, store measurements |
+| Toadie | Assets, records, the latest verdicts, status derivation, the view per repo | Trigger runs (contract 6.8: Toadie never calls out) |
+| Assessor | Packs and checks (code), thresholds, running them, measurements, findings, history, the detailed report | Decide what the bar is without a matching ADR (§5.3); grant exceptions |
+| Each repo | Its own gates; file-level justified suppressions; optional applicability declarations (§7, tier 0) | Lower a pack threshold for itself |
+
+### 4.2 Components and how they run
+
+**Shape: a batch job, not a service.** One short-lived process per run, started by a schedule (a launchd agent on the user's
+Mac, see "Where it runs"), by hand (a local CLI call), or by a frequent cheap poll. There is **no inbound API** in M1–M5: the contract is
+pull-only (Toadie never calls out), and the results surface in Hammurabi and Toadie. The core is a library and the CLI is a thin
+shell over it, so a service can wrap the same core later (§4.3) without a rewrite.
+
+```
+assessor run [--due | --repo X --pack P | --all]
+  │
+  ├─ 1 Planner ─────────── what to run: 6.8 due work per pack id, or the explicit repo/pack; dedupes; orders; applies the budgets
+  ├─ 2 Workspace ───────── checkout per repo at its default-branch sha (cached clone, shallow when the pack allows), isolated dir
+  ├─ 3 Fact detector ───── RepoFacts once per repo (languages, frameworks, spec paths, test layers, docs)
+  ├─ 4 Check runtime ───── runs the applicable checks, bounded parallelism, per-check time-out → ERROR
+  │     ├─ tool adapters ─ run a tool or read an artifact the repo's CI already produced (coverage, timings), parse to measurements
+  │     ├─ script checks ─ plain code over the checkout or the GitHub API
+  │     └─ LLM runtime ─── single-shot judges and bounded agents (§9, §4.4)
+  ├─ 5 Evaluator ───────── thresholds and ratchets against the baselines → verdict + score per (pack, repo); deterministic
+  ├─ 6 Store ───────────── appends the measurements, advances the baselines (Q3)
+  └─ 7 Reporters ───────── Toadie client (6.9) · HTML report + overview, then publish (Q5) · console/JSON for local runs
+```
+
+Every arrow is in-process. Components 1–3 and 5–7 are plain deterministic code. Only the LLM part of 4 is non-deterministic, and
+it is fenced (§4.4).
+
+**Where it runs:** on the user's Mac. Toadie (`127.0.0.1:8081`) and Hammurabi (`127.0.0.1:8090`) listen on loopback only, so a
+GitHub-hosted runner cannot reach them. The schedule is a **launchd agent** running the CLI; a self-hosted GitHub runner was
+rejected (registering one is a repo setting the user must approve, and riskier with public repos). Caveats: the Mac must be awake
+(launchd runs a missed calendar interval after wake), and the GitHub API checks need a GitHub token on the Mac (`gh auth`).
+GitHub-hosted CI may still run the **advisory sweep** (§5.5), which only produces a report and never talks to Toadie.
+
+| Trigger | Runs | Typical scope |
+|---|---|---|
+| Weekly schedule (launchd) | the **known pairs** (§7.2) for every pack, plus whatever 6.8 returns | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
+| Frequent poll (launchd, for example hourly) | `--due` only; exits in seconds when 6.8 returns nothing | new and unknown records, and **on-demand from the UI**: a person flags a record for re-check in Toadie (6.10), and the next poll picks it up as `RECHECK` |
+| Local CLI | `--repo X [--pack P]`, report to Toadie optional | a developer checking before a release; also callable from a Claude Code session the way `gate-runner` is |
+
+Why the weekly run is not `--due` only: 6.8 returns only `UNKNOWN`, `STALE`, `ADOPTING` without a fresh result, and `RECHECK`. With
+a weekly `--due` and `freshnessDays` 8, a record is still fresh on day 7, so it is skipped and sits `STALE` from day 8 until day 14.
+(A `--due`-only weekly run would need `freshnessDays` ≥ 2× the interval and would still leave records `STALE` part of the time.)
+
+The re-check flag already exists in Toadie, so the poll gives the "run now" button without the assessor exposing an API.
+
+### 4.3 When a service with an API would be justified (not before M5)
+
+- A UI of its own (the trend dashboard) that needs live queries rather than static HTML: serve the store read-only.
+- Push triggers (a webhook on merge to re-assess one repo right away) when an hourly poll is too slow.
+- Many concurrent runs that need a queue.
+
+Then: the same core behind a small Ktor service built from the family template, with the CLI kept for local runs.
+
+### 4.4 Agentic? Only at the leaves
+
+**The orchestrator is deterministic code, never an agent.** An agent as orchestrator would make the plan, the cost and the
+verdicts vary from run to run, which defeats the goal of quantifying quality over time. Agents are allowed **only inside an
+`llm` check**, in one of two forms:
+
+| Form | Use for | Bounds |
+|---|---|---|
+| **Judge** (one call) | a question answerable from a given excerpt: is this endpoint's error model consistent; does this doc section match this code | the input is sampled by code; output is a JSON schema; pinned model and prompt |
+| **Bounded agent** (a tool-use loop) | a question that needs exploration: docs-vs-code drift, convention conformance, SRP across files (the `auditor` dimensions) | read-only tools over the checkout only (read, grep, list; **no shell, no network, no writes**); max turns, max tokens, wall-clock limit; output is a JSON schema of claims with `path:line` |
+
+For both forms:
+- **Re-verification:** every claim with severity medium or higher is checked again by an independent judge call, given only the
+  claim and the cited lines. An unconfirmed claim is dropped and counted (a measurement of the check's noise).
+- **Only measurements leave the check:** for example "confirmed violations: 3". The evaluator applies thresholds to that count
+  exactly as for a tool check, so an LLM never writes the verdict itself.
+- **Prototype path (M4):** run the existing `auditor` agent definitions headless to learn what the prompts need, then harden each
+  into a judge or bounded agent on the provider's API (Q8). The prototype does not report to Toadie.
+
+## 5. Concepts
+
+### 5.1 Vocabulary (IDs used in the work items)
+
+| ID | Term | Meaning |
+|---|---|---|
+| C1 | **Check** | One executable unit with an id (`doc.links-resolve`), an applicability predicate and a `run` that yields measurements and findings. Kind: `tool`, `script` or `llm`. |
+| C2 | **Measurement** | A named number with a unit and a direction (`higher-is-better` / `lower-is-better`): `kover.line_pct = 98.85`. Raw and lossless; trends are computed on these. |
+| C3 | **Finding** | A located observation (`path:line`, severity, message). It explains a measurement; it is not the verdict. |
+| C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`≥ 98`) or a **ratchet** (no worse than the accepted baseline, which only moves in the good direction; the repos' "floors only go up" rule, generalised). |
+| C5 | **Pack** | A versioned set of checks and thresholds for one quality dimension: `tests.v1`. **The pack id is the contract's `checkId`.** |
+| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` otherwise, `ERROR` when a required check could not run. This is what Toadie receives. |
+| C7 | **Score** | A 0–100 convenience number per (pack, repo), derived from the thresholds' margins. Shown, never the source of truth; trends use C2. |
+| C8 | **Run** | One execution of one or more packs over one or more repos; it has a `runId` (6.9 idempotency) and produces one report. |
+| C9 | **Baseline** | The accepted value per (ratchet threshold, repo); it advances automatically when a run improves on it. |
+
+### 5.2 The decision layer: one ADR per dimension, not per practice
+
+An ADR records the decision **to adopt a pack** for a scope, with the reasoning, for example: *"ADR-00xx: we hold test quality to
+the `tests.v1` pack in all services."* The industry knowledge lives in the pack's code and documentation, and the ADR links to it.
+That gives about 8–10 ADRs (§8), not hundreds. Project-specific ground rules (the conventions under a repo's `.claude/docs`) can
+become their own ADRs where a status per repo is useful.
+
+### 5.3 Binding the two layers: versioned check ids (D-proposal)
+
+Contract v1 carries no check parameters on a rule, only a `checkId`. So **a material change of thresholds or check set bumps
+the pack version**: `tests.v1` → `tests.v2`. The new id needs a new or amended ADR (an amendment of a rule in force needs the
+Approver and a reason). As a result, nobody can lower the bar in the assessor repo without the decision changing too.
+
+- Non-material changes (a bug fix in a check, a message wording) keep the version.
+- What counts as material: anything that can turn a `PASS` into a `FAIL` or the reverse with the code unchanged. The pack's
+  changelog states which kind each change is.
+- The alternative (Q6): a contract change that lets a rule carry check parameters. Rejected for now: the pack would only make
+  sense together with the ADR, and the contract would grow.
+
+### 5.4 ADR, pack and check: the relationships
+
+```
+ADR ──(0..1 rule)── checkId ═══ Pack@version ──(1..N)── Check
+ │                     ▲            (immutable)           (reusable across packs)
+ │ overrides (≤ 200)   │
+ └── per repo: a different checkId (a pack variant) or MANUAL
+ │ waivers
+ └── per repo: Exempt until a day
+```
+
+| Relationship | Cardinality | Notes |
+|---|---|---|
+| ADR → rule | 0..1 | An ADR without *Applies to* is an ordinary decision (contract 5.1). |
+| Rule → pack | exactly 1 (`checkId` = pack id with version) | Per-repo overrides may name another pack id, typically a variant (`tests.v1-legacy`). |
+| Pack id → ADRs | 1..N allowed | Two decisions may adopt the same pack for different scopes (services vs libraries). Overlapping scopes would assess a repo twice, so the scope queries should not overlap. |
+| Pack version | immutable once an ADR in force names it | A material change is a new version and a new or amended ADR (§5.3). |
+| Pack → checks | 1..N | A check (for example `suppressions.count`) can sit in several packs, each with its own threshold. |
+| Check → ADR | none directly | A check never knows which ADR uses it; the binding is only through the pack id. |
+
+**The pack is the unit of decision, status and exception.** One ADR, one status per repo in Toadie, one waiver per repo. So pack
+boundaries follow the question *"would someone want to decide or waive this separately?"*:
+
+- Most checks sit in a dimension pack (`tests.v1` holds coverage, pyramid shape and flake rate).
+- A check that deserves its own decision or its own waivers gets a **single-check pack** and so its own ADR (for example
+  `buildtime.no-timeouts.v1`).
+- The verdict of a pack is FAIL when any of its thresholds fails, so a pack that grows too wide makes the status less specific.
+  That is the signal to split it.
+
+**Keeping the two texts from diverging.** The ADR states the intent and the reasoning in prose and links the **published page of
+that pack version** (generated from the pack definition: checks, thresholds, applicability, changelog). The pack definition is the
+source of truth for numbers; the ADR does not copy them. Because a pack version is immutable, the link stays correct for the ADR's
+whole life.
+
+**MANUAL-mode ADRs need no pack.** A quality rule a person attests (for example "the architecture overview was reviewed this
+quarter") stays a plain manual rule, and the assessor is not involved.
+
+### 5.5 Rules and checks outside ADRs
+
+Not every rule is a decision. Three homes, by kind:
+
+| Kind | Defined in | Enforced by | Reaches Toadie/Hammurabi? |
+|---|---|---|---|
+| **The catalogue**: every check and pack, the industry knowledge (SRP, libyears, pyramid shape…) | **the assessor repo**, as code plus a generated catalogue page per pack version | the assessor, when run | only when an ADR adopts the pack |
+| **A repo's own ground rules**: the conventions in its `CLAUDE.md` and `.claude/docs`, its budgets and floors | **that repo** (docs, convention tests, gates), as today | the repo's gates, on every commit | no; the generic `conventions.v1` pack may *measure* them (§8) |
+| **Advisory measurements**: catalogue packs nobody has adopted yet | the assessor's **targets file** (which repos, which packs) | nobody: they inform only | no; report and history only |
+
+**A pack's life cycle in the catalogue:**
+
+```
+incubating ──► available ──► adopted (by ≥ 1 ADR) ──► deprecated
+ report only     report only    report + Toadie          no new adoptions; runs while an ADR in force names it
+```
+
+- **incubating:** new or still noisy (every new LLM check starts here, R2); runs in the advisory sweep; never adoptable.
+- **available:** shown stable (for example the same measurements on the same sha, within tolerance, over N runs); an ADR may adopt it.
+- **adopted:** derived, never declared: the assessor sees the pack id in 6.8 due work and lists the rule keys on the catalogue page
+  ("adopted by ADR-0031").
+- **deprecated:** replaced by a newer version; kept runnable while any ADR in force still names it.
+
+**The advisory sweep** runs every catalogue pack (incubating and available) over the repos in the targets file, on the same
+schedule, into the history and the report, under an "advisory" heading. It needs no ADR and so no exceptions: nothing is
+enforced, so there is nothing to waive (tier-1 suppressions are still counted). This is how a pack proves itself before someone
+proposes an ADR for it, and how the cross-repo trend covers dimensions nobody has decided on yet.
+
+**The targets file** (`targets.yaml` in the assessor repo, reviewed in PRs) lists the repos the assessor knows outside Toadie: the
+clone address and optional per-repo hints for the fact detector. Toadie stays the authority for scope; the file is only for the
+advisory sweep and local runs.
+
+## 6. The check interface (sketch, language-neutral)
+
+```
+Check {
+  id:          "tests.pyramid-ratio"              // ^[a-z0-9][a-z0-9._-]{0,63}$
+  kind:        tool | script | llm
+  appliesTo:   (RepoFacts) -> Applicable | NotApplicable(reason)
+  requires:    [tool versions, env, network?]     // declared, so a run can be sandboxed
+  run:         (RepoCheckout, Context) -> CheckOutcome
+}
+CheckOutcome {
+  measurements: [Measurement]                     // C2
+  findings:     [Finding]                         // C3, capped per check
+  status:       OK | ERROR(reason)                // ERROR ≠ FAIL
+  provenance:   { tool+version | model+promptVersion, durationMs }
+}
+Pack {
+  id: "tests.v1", dimension, checks: [checkId], thresholds: [Threshold], changelog
+}
+RepoFacts {                                       // detected once per repo per run
+  languages, frameworks (Ktor, React, Vite, Gradle, npm…), has OpenAPI spec at…, has e2e…, conventions docs at…
+}
+```
+
+Rules for checks:
+
+- **Idempotent and read-only** against the checkout. A check may run the repo's own tooling (for example the Gradle tasks that
+  produce coverage) but never pushes, commits or calls the repo's deployed services.
+- **Tool first, LLM last:** a check is `llm` only when no tool can measure the quality (§9).
+- **Universal vs stack-specific** is expressed only through `appliesTo`. There is no separate plugin type.
+
+### 6.1 Authoring: files in the assessor repo, no editing GUI
+
+Packs and checks are **files**, changed by pull request. The PR is the editor, the review is the approval, git is the history, and
+a tag is the immutable pack version. A GUI would have to rebuild all four. Viewing gets a GUI (the generated catalogue pages,
+§5.5); editing does not.
+
+Layout:
+
+```
+packs/
+  tests/v1/pack.yaml          # the pack: status, checks, thresholds, applicability, changelog
+checks/
+  coverage-line/check.yaml    # a configured tool adapter: no code
+  pyramid-shape/Check.kt      # a script check: code (or .ts, per Q2)
+  docs-drift/
+    check.yaml                # an llm check: model, form (judge | agent), sampling, budgets, output schema
+    prompt.md                 # the prompt, versioned with the check
+    schema.json               # the claim schema the answer must match
+fixtures/
+  repos/<name>/               # small sample repos with known flaws
+  expected/<check>/<repo>.json   # golden measurements
+targets.yaml                  # §5.5
+```
+
+A pack is data:
+
+```yaml
+id: tests.v1
+dimension: tests
+status: available            # incubating | available | deprecated
+appliesTo: { languages: [kotlin, typescript] }
+checks:
+  - id: coverage-line
+    threshold: { measurement: line_pct, min: 90 }
+  - id: pyramid-shape
+    threshold: { measurement: e2e_share_pct, max: 15 }
+  - id: suppressions-count
+    threshold: { measurement: count, ratchet: down }
+changelog:
+  - "v1: initial (material)"
+```
+
+Three kinds of check, from cheapest to write:
+
+1. **A configured tool adapter** (`check.yaml` only): "read this report, extract this number". Adapters are written once per tool
+   (Kover XML, vitest JSON, detekt, Spectral, `npm outdated`, the GitHub runs API), so most new checks need no code.
+2. **A script check** (code): when no adapter fits (the pyramid shape, libyears).
+3. **An LLM check** (`check.yaml` + `prompt.md` + `schema.json`): the prompt is a file reviewed like code; changing it can be a
+   material change (§5.3).
+
+The authoring loop runs locally with the CLI:
+
+- `assessor new check|pack <id>` writes the skeleton;
+- `assessor try <check|pack> --repo <path>` runs it against one repo and prints the measurements, findings and verdict, without
+  storing or reporting anything;
+- `assessor validate` checks every manifest against its schema, every threshold against a measurement the check declares, and the
+  material-change rule (a changed threshold in a pack whose version already has a tag fails);
+- the assessor's CI runs every check against `fixtures/` and diffs the result against the golden measurements; an LLM check is
+  compared within its tolerance;
+- on merge, the catalogue pages are regenerated and published (Q5).
+
+**In practice the conversation is the GUI.** You describe the rule in a Claude Code session in the assessor repo ("flag any
+test class whose slowest test is over half its time-out"); the agent writes the manifest or the prompt, runs `assessor try`
+against a real repo, shows you the numbers, and opens the PR. Writing a check becomes the same loop as any other change.
+
+**Where a non-developer starts:** a Hammurabi ADR. "We want X measured" is raised as a problem there (`PROBLEM_RAISED`), discussed,
+and decided. The pack is written to match, and the decided ADR adopts it. Hammurabi is already the GUI for the decision half.
+
+## 7. Exceptions: four tiers, from finest to coarsest
+
+| Tier | Granularity | Mechanism | Where it lives | Visible as |
+|---|---|---|---|---|
+| 0 | A check is irrelevant to this repo (no UI, so no UI checks) | Applicability detection; failing that, a declared *not applicable* with a reason in a repo-local file (Q4) | Assessor / repo | Listed in the report; never silently |
+| 1 | One line or file | A justified suppression (`@Suppress` with a comment, an eslint override with its idiom comment, a grandfathered ceiling) | Each repo, as today | **Counted as a measurement** (`suppressions.count`, ratcheted), so suppression creep shows |
+| 2 | One repo × one rule, **temporary** | A Hammurabi waiver with a last day (asset shows `EXEMPT`) | Hammurabi → Toadie | Waiver card; "Exempt until <day>" |
+| 3 | One repo × one rule, **permanent** difference | A per-asset override on the rule: a different `checkId` (for example `tests.v1-legacy`) or `MANUAL` mode | Hammurabi (rule overrides) → Toadie | The override on the ADR, under its history |
+
+A repo can never lower a threshold for itself in a repo-local file. That is tier 3, which goes through the ADR.
+
+### 7.1 Who approves, how long it lasts, and how the assessor learns of it
+
+| Tier | Registered by / approved by | Lifetime | How the assessor sees it |
+|---|---|---|---|
+| 0 | a repo PR, reviewed like code | permanent until removed | reads the file in the checkout; listed in the report |
+| 1 | a repo PR, reviewed like code (the comment is the justification) | permanent, but the count is ratcheted | counts them during the run |
+| 2 | anyone signed in requests it in Hammurabi; the ADR's Approver or an ADMIN approves it, **never their own request**; extendable, with a reminder before the last day | temporary: a last day no later than the ADR's expiry | **indirectly:** Toadie derives `EXEMPT` before looking at any result (contract 5.4), so the record is never in 6.8 due work |
+| 3 | the Approver or an ADMIN amends the ADR's overrides, with a required reason, recorded in its history | permanent while the ADR is in force | **indirectly:** 6.8 returns the record under the override's pack id (the key must be bound to it), or never when the override is `MANUAL` |
+
+The assessor never reads waivers or overrides itself: a `report` key cannot, and it does not need to. The due work already reflects
+them.
+
+### 7.2 Keep measuring what is waived (proposal)
+
+A waived repo drops out of due work, so its numbers would stop. That hides the debt the waiver is for, and when the waiver ends the
+record falls back to `UNKNOWN` until the next run. So:
+
+- The assessor remembers every (rule, repo) pair it has seen in 6.8, with the entity `id` it came with, and re-assesses all of them
+  in the weekly sweep, waived or not (this sweep is also what keeps non-waived records fresh, §4.2).
+- It reports them to 6.9 like any other record. Toadie still shows `EXEMPT` while the waiver lasts, and the day it ends the latest
+  result is already there.
+- A pair is forgotten when 6.9 answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE`.
+- The report shows a waived repo's real numbers marked "waived" (the waiver itself is in Hammurabi, linked from Toadie's entity page).
+
+### 7.3 Gap: no single list of every exception
+
+Tiers 0–1 are visible in the assessor's report, tiers 2–3 per ADR in Hammurabi (waiver cards, overrides) and per repo in Toadie.
+Nothing lists all of them across ADRs. Candidates, for the user to decide (Q10):
+
+- a cross-ADR "Waivers and overrides" page in Hammurabi (ADMIN, possibly everyone), a Hammurabi feature on its own data, no
+  contract change;
+- or a contract CR letting a `report` key read the waivers and overrides of its own check ids, so the assessor's report can show
+  all four tiers in one place.
+
+## 8. Initial packs (one per dimension; the candidate checks are a starting list, not commitments)
+
+Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gradle, React/TS/Vite) and by kind.
+
+| Pack | Candidate checks | Main measurements |
+|---|---|---|
+| `docs.v1` | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
+| `conventions.v1` | U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | violations confirmed per rule |
+| `complexity.v1` | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
+| `deps.v1` (the update gap) | S-tool: outdated dependencies per ecosystem (Gradle catalog, npm); U-script: **libyears** (total age gap behind latest), count behind a major; open Dependabot PR age | libyears, majors behind, oldest open bump (days) |
+| `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
+| `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
+| `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
+| `buildtime.v1` | U-script: CI durations per job from the GitHub API (median and p90 over the last N runs on master); S-script: the slowest test classes and any test near its time-out | median/p90 minutes, tests over 50% of their time-out |
+
+The checkup dimensions 6 (UI consistency), 7 (authn/authz) and 9 (infrastructure) can become packs later. Authn/authz stays
+with `security-auditor` until then.
+
+## 9. LLM checks
+
+- **Pinned:** model id and prompt version are part of the check; both go into `provenance`. Changing either is a pack version
+  bump when it can flip a verdict (§5.3).
+- **Bounded:** each LLM check samples (the N largest or most-changed files, or N doc claims) under a token budget per run; the
+  sample and its seed are in the report.
+- **Verified:** a finding an LLM raises is re-checked once (an independent second pass, the `checkup-lead` "re-verify every
+  high/medium claim" pattern) before it counts.
+- **Failure is `ERROR`,** never `FAIL`: no key, quota exhausted, timeout or an unparseable answer.
+- **Keys:** an API key in the runner's secret store only (a CI secret or a local env var); never in a repo or a report.
+- **Privacy:** source code is sent to the LLM provider. Acceptable for the user's own repos; the report states which files were
+  sent.
+
+## 10. Results: where they are seen
+
+| Question | Audience | Where |
+|---|---|---|
+| Is this decision followed? | the rule's Approver, Driver | **Hammurabi**, the ADR's Conformance panel and weekly report (exists) |
+| How does my repo do across all rules? | the team | **Toadie**, the entity page (exists) |
+| Why did it fail, and is it getting better? | whoever fixes it | **The assessor's report**, linked from every result through `evidenceUrl` (new) |
+
+### 10.1 What goes to Toadie per (pack, repo)
+
+- `verdict`: C6.
+- `message` (≤ 500 chars, one line): `score 82 (−3 since last) · 2 of 9 thresholds fail: tests.flake_pct, tests.pyramid_e2e_share`.
+- `evidenceUrl`: the run report's anchor for that repo and pack (https).
+- `entity`: `{ "id": <from 6.8> }` (6.2); the repository form only for a pair that never came from 6.8.
+- `runId`: one per request, not per row: `assessor-<run>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
+  record for the rule), so a retried POST is safe, and reusing one `runId` across all the POSTs of a run is safe too (each record
+  appears once per run).
+- **Freshness:** the ADR's `freshnessDays` should exceed the weekly sweep's interval with some slack (8 or 10). This holds because
+  the weekly sweep re-assesses every known pair, not only due work (§4.2).
+
+### 10.2 The assessor's own report and history
+
+- **History store:** append-only measurements `(runAt, repo, pack, measurement, value, packVersion, provenance)` plus the
+  baselines (C9). Start small: a SQLite or JSON-lines file kept in the assessor's storage (Q3).
+- **Report per run:** static HTML, published where `evidenceUrl` can reach it over https (Q5). It contains, per repo and pack: the
+  verdict, the score, each threshold with its margin, findings, a sparkline per measurement over the last N runs, the exceptions
+  in effect (tiers 0–3), and the provenance.
+- **A cross-repo overview page:** a matrix of repos × packs with the score and the trend arrow. This is the "is quality
+  improving" view.
+
+### 10.3 Later: trends inside the apps (contract change, through the user)
+
+When trends should show in Toadie or Hammurabi: a CR adding an optional `measurements: [{name, value, unit, direction}]` (bounded)
+to a 6.9 result row. The view per repo with trends would belong in **Toadie**, which is organised around assets, not Hammurabi.
+Not before M5.
+
+## 11. Running it
+
+- **On demand:** `assessor run --repo <path|url> [--pack tests.v1] [--no-report-to-toadie]`. Locally, nothing goes to Toadie
+  unless asked.
+- **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
+  per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
+  runs, reports (6.9), and publishes the report.
+- **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
+  known pairs; a full sweep of the targets file is `--all`.
+- **Secrets:** the Toadie `report` key, a GitHub token (read-only; the GitHub API checks such as `buildtime.v0`), and from M4 the LLM
+  key. Each scoped and revocable, read from a file path or the environment, never printed.
+- **Sandboxing:** running a repo's build means running its code, and on the Mac nothing isolates it. The M1 check needs no build.
+  Before the first pack that builds a repo (M2), decide where builds run (Q11). Checks declare network needs (`requires`).
+- **Cost and time budget** per run (wall clock, LLM tokens), reported and itself measured (`buildtime` for the assessor).
+
+## 12. Decisions
+
+### Proposed (accepted unless the user objects)
+
+- **D1** The assessor is a separate component acting as a contract runner; Hammurabi and Toadie need no code change for M1–M4.
+- **D2** One ADR per dimension adopting a versioned pack; the pack id is the `checkId`.
+- **D3** A material threshold change bumps the pack version (§5.3).
+- **D4** Trends are computed on raw measurements; the score is a convenience.
+- **D5** Exceptions use the four tiers of §7; no repo-local threshold lowering (one deliberate exception: a pack may adopt a repo's own declared budget as its bar, as `buildtime.v0` does, §12).
+- **D6** Tool first, LLM last; an LLM failure is `ERROR`.
+- **D7** A batch job (library + CLI), no inbound API until §4.3 applies; "run now" uses Toadie's re-check flag and a frequent poll.
+- **D9** Rules that are not decisions live in the assessor's catalogue (packs as code) or in each repo's own docs and gates; unadopted packs run only in the advisory sweep and never reach Toadie (§5.5).
+- **D10** Packs and checks are files in the assessor repo, changed by PR: pack manifests as data (YAML), tool adapters configured by manifest, script checks as code, LLM prompts as Markdown; no editing GUI; the catalogue pages are the read-only view (§6.1).
+- **D8** A deterministic orchestrator; agents only inside `llm` checks, read-only and bounded, and they emit measurements, never verdicts (§4.4).
+
+### Answered by the user (2026-12-06)
+
+- **Q1** Name: **Anubis**, repository `~/Sources/anubis`.
+- **Q2** Stack: **Kotlin/JVM** (library + CLI), the family's conventions and gates; the Toadie client is ported from Hammurabi's `toadie/`.
+- **Q7 + M1 target:** M1 reports to the user's **running** Toadie (`:8081`) and Hammurabi (`:8090`), not throwaway stacks.
+  Found on 2026-12-06 (the Toadie session, read-only):
+  - Toadie `:8081` had `INTEGRATION_ENABLED=true` but `CONFORMANCE_ENABLED=false`. **Conformance is ON since 2026-12-06** (the
+    user's request, kept in Toadie's local `.env`, so it survives rebuilds): 6.8 answers `401` without a key.
+  - No rules have been pushed (`conformance_rules` is empty). The only integration key is the user's MCP key (scope `write`), so
+    there is no `rules` key for Hammurabi and no `report` key for Anubis yet.
+  - `CONFORMANCE_REPOSITORY_PROPERTY` is unset (default `repository`) and should stay unset. The `service` and `library`
+    blueprints declare a property **named** `repository` whose **format** is `url`; no blueprint has a property named `url`.
+  - Of the eight siblings only Lettuce is described: product, system `lettuce`, services `lettuce-server`/`lettuce-web`, library
+    `lettuce-core`, whose `repository` values are monorepo subpaths (`…/lettuce/tree/master/server`). These canonicalise
+    differently from the bare `https://github.com/liveweird/lettuce`, so they would not collide with a repo-level entity. The
+    other seven have no entity.
+  - Hammurabi has `TOADIE_ENABLED=false`, so its integration must be switched on first (M1-2).
+  - `toadie-sandbox` (`:18081`, postgres `:15433`, mailpit `:18026`; formerly `toadie-check`) is the Toadie session's
+    **disposable** verification stack, rebuilt from master on every Toadie release, with conformance on; it starts empty. It is not a runner target. Anubis may
+    smoke-test against it only with the user's OK, with prefixed fixtures and no reliance on its state between runs.
+- **Q9** First scope: **all eight siblings** (Lettuce, Toadie, Covenant, Flow, Astrolabe, Astrid, Adder, Hammurabi); all are on
+  GitHub under one owner and all use Kover. Only Toadie's CI uploads a coverage artifact, so M1's check must not need a build
+  (M1-4).
+- **Build-time bar** (2026-12-06): each repo's own budgets (`scripts/timings/budgets.json`), not one shared threshold (M1-4). This
+  is a deliberate exception to D5. The pack decides that a repo's declared budget is the bar, and the repo changes its budget by a
+  reviewed PR (the files already say "never raise a number here silently"). Because the budget values are measured too, a raise
+  shows in the trend.
+- **Dependencies for M1** (2026-12-06): approved: Ktor client, kotlinx.serialization, a YAML parser and a CLI parser. Anything else,
+  such as SQLite JDBC for Q3 or the Anthropic SDK for M4, still needs the user's OK.
+
+### Answered by the Hammurabi session (2026-12-06)
+
+- **H1** `runId` is per request (contract 6.9), not per row; one `runId` per run, reused across its POSTs, is safe (§10.1). The
+  earlier per-row `assessor-<run>-<repo>-<pack>` was a mistake.
+- **H2** Results name the entity by the `id` from 6.8; the repository form is a fallback for pairs that never came from 6.8
+  (§4.0, §7.2, §10.1).
+- **H3** The weekly run assesses every known pair (§7.2) plus whatever 6.8 returns; the hourly poll stays `--due` only (§4.2, §11).
+- **H4** The scheduler runs on the user's Mac as a launchd agent, because both stacks are loopback-only; not a self-hosted GitHub
+  runner. GitHub-hosted CI may run the report-only advisory sweep (§4.2).
+
+### Open questions (for the user)
+
+- **Q1** Name and repository (`~/Sources/<name>`).
+- **Q2** Stack. Recommendation: Kotlin/JVM CLI, for the family's conventions, detekt and the gates; the alternative is a
+  TypeScript/Node CLI, which suits the `scripts/*.mjs` style and the JS-ecosystem tools. Adding any dependency needs the user's
+  OK.
+- **Q3** Where history and reports live: an artifact branch in the assessor repo, object storage, or a small Postgres.
+- **Q4** Whether tier-0 "not applicable" declarations in a repo-local file are allowed, or only detection.
+- **Q5** Where the HTML report is served over https (GitHub Pages of the assessor repo is the cheapest).
+- **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
+- **Q7** Are the sibling repos already entities in Toadie with the repository property set (needed for 6.2 matching)? If not,
+  importing them is a prerequisite (M1-2).
+- **Q8** The LLM provider and budget per run.
+- **Q9** The first scope: only Hammurabi, or all eight siblings at once.
+- **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
+  for now (§7.3).
+- **Q11** Where packs that build a repo run (M2 onward): on the Mac without isolation, in a container on the Mac, or in GitHub-hosted
+  CI with the measurements carried back to the Mac for reporting (§11).
+- **Q12** `buildtime.v0` for a repo without `scripts/timings/budgets.json` (Lettuce, Toadie, Covenant, Astrid): `FAIL` ("no budget
+  declared"), out of scope until the repo adds one, or `ERROR` (Toadie then shows `UNKNOWN`).
+- **Q13** The M1-2 changes to the running stacks: turning conformance on in Toadie `:8081`; the eight entities, with `type` and
+  `lifecycle` per repo; for Lettuce, a new repo-level `service:lettuce` beside its existing subpath entities, or Anubis assessing
+  `lettuce-server`/`lettuce-web` individually; the `rules` and `report` keys; switching on Hammurabi's integration.
+- **Q14** Whether Anubis may smoke-test against Toadie's disposable `toadie-sandbox` stack (`:18081`) before M1-2 is done.
+
+## 13. Milestones and work items
+
+Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
+
+### M0 Decisions
+
+- **M0-1** The user settles Q1–Q9 (at least Q1, Q2, Q7, Q9 before M1).
+- **M0-2** Record D1–D6 and the answers in the assessor repo's product doc.
+
+### M1 Walking skeleton (one check, the eight repos, end to end)
+
+- **M1-1** Scaffold the assessor repo in the family's shape (gates, CI, CLAUDE.md, docs) ← M0-1.
+- **M1-2** Toadie and Hammurabi prerequisites on the running stacks, each made by the user or with the user's explicit OK
+  (proposed by the Toadie session, 2026-12-06) ← Q7, Q13:
+  1. ~~Turn conformance on in Toadie `:8081`~~: done 2026-12-06 (`CONFORMANCE_ENABLED=true` in Toadie's local `.env`).
+  2. Create one `service` entity per repo, identifier = the repo name, `repository` = `https://github.com/liveweird/<name>` (bare,
+     no `.git`, no `/tree/…`), the required `type` and `lifecycle` chosen by the user per repo, and for Lettuce the optional
+     `system` relation to `lettuce`. Dry-run first (Ontology → Import, or `POST /api/v1/entities/import/check`), then
+     `POST /api/v1/entities/import`. Every bare URL is unique, so repository matching never answers `AMBIGUOUS_ENTITY`. Let one
+     reconciler cycle run before the first report (any entity write wakes it).
+  3. Create the keys in Toadie, ADMIN only: a `rules` key for Hammurabi, and a `report` key for Anubis bound to `buildtime.v0`
+     (Integration clients → New → scope Report, or `POST /api/v1/integration-clients {name, scope: "report", checkIds: [...]}`;
+     later changes through `PUT …/{id}/check-ids`). The plaintext key is shown once; the user saves it straight into a
+     `chmod 600` file only Anubis reads (for example under `~/.config/anubis/`) and gives Anubis the path. No agent mints, handles
+     or relays a key.
+  4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `scripts/db-backup.sh`.
+  - Toadie's per-key result limits: `CONFORMANCE_RESULT_ROWS_PER_MINUTE` 1200, `CONFORMANCE_RESULT_ROWS_PER_DAY` 20000 (defaults).
+- **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a GitHub read-only token on the Mac (§4.2, §11).
+- **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
+- **M1-3a** The manifest schemas and `assessor validate`, `assessor try` (§6.1).
+- **M1-4** One check plus one pack that needs no build, since seven of the eight CIs keep no coverage artifact: `buildtime.v0`. For
+  each job in the repo's main workflow on master (`ci.yml`; Lettuce's is `quality.yml`), take the median duration of the recent
+  **successful** runs from the GitHub API (cancelled and failed runs are skipped: 10 of Covenant's last 20 were cancelled). Compare
+  each median with **the repo's own budget**, `alarm` in `scripts/timings/budgets.json` under `budgets.ci.<job>` (the user,
+  2026-12-06). Port the logic of the repos' `scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
+  recorded as a measurement, so a raised budget shows in the trend. Only Flow, Astrolabe, Adder and Hammurabi have `budgets.json`;
+  what the check does for Lettuce, Toadie, Covenant and Astrid is open (Q12).
+- **M1-5** The Toadie client: 6.8 due work, 6.9 results (one `runId` per run, entities by `id`), per-row statuses handled (`DUPLICATE` = success,
+  `NOT_IN_SCOPE`/`MODE_MISMATCH` logged). Contract fixtures reused verbatim from `conformance-contract/v1` (`due.json`,
+  `results-request.json`, `results-response.json`), behind an in-process fake Toadie of Anubis's own: Toadie has no runner-side
+  fake. The fake must honour the row statuses and 6.9's request-level `403`-before-`400` order. References to read: Toadie's
+  `tools/conformance-report/` (`report.sh`, the reference POSIX runner: headers, batch shape, error handling) and
+  `e2e/tests/conformance-runner.spec.ts` (the whole journey: push rule → due → results → status).
+- **M1-6** In Hammurabi (data, not code): an ADR with *Applies to* naming `buildtime.v0` and a scope over the eight repos,
+  created and activated by the user in the UI.
+- **Accept:** a scheduled run makes Hammurabi's Conformance panel show `COMPLIANT` or `NON_COMPLIANT` for each of the eight
+  repos, with the `message` and an evidence link.
+
+### M2 Tool-based packs
+
+- **M2-1** `RepoFacts` detection and `appliesTo`.
+- **M2-2** Ratchet thresholds and baselines (C4, C9).
+- **M2-3** `deps.v1` (libyears, majors behind).
+- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out).
+- **M2-5** `tests.v1` (coverage, pyramid shape, flake rate).
+- **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts).
+- **M2-7** The tier-1 suppression count as a measurement in every applicable pack.
+- **M2-9** The catalogue: the pack life cycle (incubating, available, deprecated; adopted derived from 6.8), a generated page per pack version (the page an ADR links), the targets file and the advisory sweep (§5.5).
+- **M2-10** `assessor new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
+- **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
+  `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).
+- **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (two runs on the same
+  sha give the same measurements).
+
+### M3 History and report
+
+- **M3-1** The history store (Q3) and the baselines persisted.
+- **M3-2** The HTML report per run (§10.2) and its publication (Q5); `evidenceUrl` deep anchors.
+- **M3-3** The cross-repo overview with trend arrows.
+- **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
+- **Accept:** after three runs, the report shows sparklines and the deltas since the last run, and Toadie's `message` carries
+  the delta.
+
+### M4 LLM checks
+
+- **M4-0** Prototype: the `auditor` agents run headless against one repo, without reporting to Toadie, to shape the prompts and
+  claim schema (§4.4).
+- **M4-1** The LLM check runtime: the judge and bounded-agent forms, read-only tool set, pinned model and prompt, sampling, token
+  and turn budgets, re-verification, `ERROR` on failure.
+- **M4-2** Port the `auditor` dimensions 1, 2 and 4 as `llm` checks in `docs.v1`, `design.v1` and `conventions.v1`.
+- **M4-3** The `api-review` checklist as an `llm` check in `api.v1`.
+- **Accept:** an LLM check's findings are reproducible within a stated tolerance across two runs, and the cost per run is
+  reported.
+
+### M5 Rollout
+
+- **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4.
+- **M5-2** The weekly schedule (launchd, known pairs plus due work) across all siblings ← Q9.
+- **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
+- **M5-4** A runbook for a pack version bump: the superseding ADR, rebinding the `report` key's check ids in Toadie, retiring the old id.
+- **Accept:** the Hammurabi weekly report and the Toadie entity pages reflect the assessor's verdicts for every sibling.
+
+### M6 Optional: trends in the apps
+
+- **M6-1** A CR for optional measurements on 6.9 (§10.3), through the user; Toadie implements its side; Hammurabi mirrors the
+  contract file.
+- **M6-2** The view per repo with trends in Toadie.
+
+## 14. Impact on the existing repos
+
+| Repo | M1–M5 | M6 |
+|---|---|---|
+| Hammurabi | No code. ADRs authored as data (M1-6, M5-1). Possibly a backlog `[new]` item for showing the score in the Conformance panel (it already shows `message`). | Mirror the contract change. |
+| Toadie | No code. Entities and a `report` key (M1-2). | The contract change and the trend view. |
+| Each sibling | No code. Keep the gates; justified suppressions are now counted. | — |
+
+## 15. Working with the other agents
+
+Anubis is built by its own Claude Code session in `~/Sources/anubis`. Hammurabi and Toadie each have their own session (both
+running as of 2026-12-06; the Toadie session helps with M1-2).
+
+- **Ask, don't edit.** Anubis's session never edits Hammurabi or Toadie. Questions about Hammurabi's side (the ADR, *Applies to*,
+  waivers, the Conformance panel, `TOADIE_EVIDENCE_HOSTS`) go to Hammurabi's session, and about the contract's Toadie side to
+  Toadie's.
+- **Contract changes go through the user.** A need the contract does not meet (for example §10.3 or §7.3) is written up as a
+  change request and put to the user; peers only assess and comment.
+- **Keys travel by file path,** never in a message body; nobody echoes or prints a key file.
+- **The running stacks are the user's data.** Toadie `:8081` and Hammurabi `:8090` are never wiped or used for e2e. Changes to them
+  (switching Hammurabi's integration on, creating entities and keys, creating the ADR) are made by the user or with the user's
+  explicit OK, Hammurabi's after `scripts/db-backup.sh`.
+- **Dependencies:** none added without the user's OK.
+
+## 16. Risks
+
+- **R1 Gaming the score:** a ratchet on raw measurements and the suppression count (tier 1) make it visible; the score is never
+  the gate.
+- **R2 LLM noise:** sampling, re-verification and pinned prompts; LLM-only verdicts start as warnings (the ADR's `complyBy`
+  keeps them `ADOPTING`) until their stability is shown.
+- **R3 Slow runs:** building eight repos weekly is expensive. Prefer reading the CI artifacts the repos already produce
+  (coverage, timings) over rebuilding; build only when an artifact is missing.
+- **R4 Duplicating gates:** §2 forbids it; a review checklist item for every new check.
+- **R5 Threshold drift through the back door:** §5.3; the pack changelog states material vs non-material.
+- **R6 Code execution:** §11 sandboxing; the runner holds only scoped keys.

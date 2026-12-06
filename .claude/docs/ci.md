@@ -1,0 +1,28 @@
+# CI
+
+`.github/workflows/ci.yml` runs on every push to `master` and every pull request. All actions are pinned by commit SHA (with
+the tag in a comment) and bumped by Dependabot weekly (`.github/dependabot.yml`: Gradle and GitHub Actions). The Trivy image
+in `gradle-vulnerability-scan` is pinned by digest and **not** covered by Dependabot (its docker ecosystem reads Dockerfiles
+only): bump it by hand, in step with the siblings' `ci.yml`.
+
+| Job | What it runs |
+|---|---|
+| `build` | the lockfile presence check; `resolveAllDependencies` behind `scripts/gradle-retry.sh` (only a transient Maven Central / plugin-portal miss is retried); `check :cli:installDist` with `--dependency-verification strict`; a `git diff --exit-code` over the lockfiles and verification metadata; the reports as an artifact |
+| `gradle-vulnerability-scan` | Trivy over every lockfile; fails on any HIGH or CRITICAL advisory |
+| `alert` | on a red master run, opens or comments on the one "master CI is failing" issue (`ci-alert.yml`, labelled `ci-failure`); closing it is manual |
+
+## Local gates vs CI
+
+`scripts/gates.sh` runs the `build` job's gate (`check :cli:installDist`, strict verification) locally. **CI-only** on purpose:
+
+- the vulnerability scan: it reads a live advisory database, so its result changes overnight without a commit;
+- `resolveAllDependencies`: it resolves every configuration, including ones `check` never touches (for example
+  `kotlinKlibCommonizerClasspath`), so it is the early, retried proof that the locks and the verification metadata cover the
+  whole graph. Locally, the regeneration commands in `dependencies.md` already resolve the same set.
+
+## Not here (yet)
+
+- **Anubis's own runs** (the weekly sweep and the hourly poll) do not run in GitHub Actions: Toadie and Hammurabi listen on the
+  user's Mac only, so the scheduler is a launchd agent there (DESIGN.md §4.2, M1-2a). GitHub-hosted CI may later run the
+  report-only advisory sweep (§5.5).
+- A fixture-based golden-measurement job arrives with M2-10.

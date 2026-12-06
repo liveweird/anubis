@@ -1,0 +1,21 @@
+### Testing
+
+Tests live flat in `<module>/src/test/kotlin/` and use `kotlin.test` on JUnit 4 (the family's runner, `kotlin-test-junit`).
+Test classes are named `*Test`; test names are sentences in backticks that state the behaviour.
+
+- **Deterministic and offline.** A unit test never touches the network, the user's running stacks (Toadie `:8081`, Hammurabi
+  `:8090`), the GitHub API or an LLM. Those are reached through interfaces in `core` with an in-process fake behind them; the
+  Toadie fake answers from the contract fixtures copied **verbatim** from `conformance-contract/v1` (DESIGN.md M1-5).
+- **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the
+  test's working directory. A test that reads a file declares it as a task input so an edit alone re-runs it.
+- **Error paths are tested, not excluded.** A defensive branch gets a test (pass the failing input in); a Kover exclusion is
+  only for code no in-JVM test can run (today: `MainKt`, which calls `exitProcess`), with its reason in `build.gradle.kts`.
+- **Golden fixtures** (from M2-10): small sample repos under `fixtures/repos/` with known flaws, and the expected measurements
+  under `fixtures/expected/`; a changed golden verdict for a released pack version is a material change (DESIGN.md §5.3).
+
+### Coverage
+
+Kover measures `core` and `cli` together (the root `build.gradle.kts`), and `koverVerify` rides `check`. The floors are
+**100% lines and 100% branches** (measured 2026-12-06 on the scaffold). Floors only go up: re-measure with
+`./gradlew koverXmlReport` and RAISE, never lower; if new code cannot reach a floor, the change argues for it in its PR and the
+user decides.

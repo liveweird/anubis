@@ -1,0 +1,15 @@
+# Every pin carries its reason (the family rule, `.claude/docs/dependencies.md`). Adding a dependency needs the user's OK;
+# approved for M1 (2026-12-06): Ktor client, kotlinx.serialization, a YAML parser, a CLI parser. None is added until the
+# work item that needs it.
+[versions]
+# detekt 1.23.x embeds a pre-2.x Kotlin compiler — fine for the plain rule sets we run (no type resolution); the family runs
+# 1.23.8 with Kotlin 2.5.0 in Astrolabe. Revisit the detekt 2.x line once it has a stable release.
+detekt = "1.23.8"
+# The family's newest line (Astrolabe, 2026-12-06).
+kotlin = "2.5.0"
+kover = "0.9.11"
+
+[plugins]
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
