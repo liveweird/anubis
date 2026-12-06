@@ -4,7 +4,11 @@
 
 - **Adding a dependency needs the user's OK** (DESIGN.md §15). Approved for M1 (2026-12-06): a Ktor client, kotlinx.serialization,
   a YAML parser and a CLI parser. Anything else (SQLite JDBC for Q3, the Anthropic SDK for M4, …) is asked for first. Approved
-  does not mean added: a dependency enters with the work item that uses it.
+  does not mean added: a dependency enters with the work item that uses it. Added so far: clikt-core 5.2.1 and
+  kotlinx-serialization-json 1.11.0 (M1-3).
+- **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
+  (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
+  proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine).
 - **One place for versions:** `gradle/libs.versions.toml`, and every pin carries its reason in a comment above it (why this
   version, what it pairs with, what to check before bumping). Prefer the family's versions (`~/Sources/astrolabe` and
   `~/Sources/hammurabi` carry the newest line) so the siblings move together.

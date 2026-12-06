@@ -2,6 +2,7 @@
 // reporters. It knows nothing about the command line, so a service can wrap the same core later (§4.3).
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kover)
     alias(libs.plugins.detekt)
 }
@@ -24,6 +25,7 @@ detekt {
 }
 
 dependencies {
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))
 }
 

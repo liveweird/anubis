@@ -218,8 +218,8 @@ For both forms:
 | C3 | **Finding** | A located observation (`path:line`, severity, message). It explains a measurement; it is not the verdict. |
 | C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`≥ 98`) or a **ratchet** (no worse than the accepted baseline, which only moves in the good direction; the repos' "floors only go up" rule, generalised). |
 | C5 | **Pack** | A versioned set of checks and thresholds for one quality dimension: `tests.v1`. **The pack id is the contract's `checkId`.** |
-| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` otherwise, `ERROR` when a required check could not run. This is what Toadie receives. |
-| C7 | **Score** | A 0–100 convenience number per (pack, repo), derived from the thresholds' margins. Shown, never the source of truth; trends use C2. |
+| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). This is what Toadie receives. |
+| C7 | **Score** | A 0–100 convenience number per (pack, repo): the share of the pack's thresholds that hold, rounded down so only a full pass scores 100 (M1-3; a margin-weighted score can replace it later). Shown, never the source of truth; trends use C2. |
 | C8 | **Run** | One execution of one or more packs over one or more repos; it has a `runId` (6.9 idempotency) and produces one report. |
 | C9 | **Baseline** | The accepted value per (ratchet threshold, repo); it advances automatically when a run improves on it. |
 
@@ -524,7 +524,8 @@ Not before M5.
 
 ## 11. Running it
 
-- **On demand:** `assessor run --repo <path|url> [--pack tests.v1] [--no-report-to-toadie]`. Locally, nothing goes to Toadie
+- **On demand:** `anubis run --repo <path|url>… --pack <id>… [--format text|json]` (M1-3: local output only; exit 0 = all `PASS`,
+  1 = a `FAIL`, 2 = usage, 3 = an `ERROR` and no `FAIL`). From M1-5: `[--no-report-to-toadie]`. Locally, nothing goes to Toadie
   unless asked.
 - **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,

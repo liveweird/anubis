@@ -29,7 +29,10 @@ application {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.clikt.core)
     testImplementation(kotlin("test"))
+    // CliTest parses the `--format json` output.
+    testImplementation(libs.kotlinx.serialization.json)
 }
 
 tasks.withType<Test> {

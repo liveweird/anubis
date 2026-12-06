@@ -1,0 +1,53 @@
+package ch.nokillswit.anubis.report
+
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.Run
+import ch.nokillswit.anubis.model.ThresholdOutcome
+import ch.nokillswit.anubis.model.ThresholdResult
+import ch.nokillswit.anubis.model.Verdict
+import ch.nokillswit.anubis.model.plain
+import java.time.Duration
+
+/**
+ * The console report of a local run (DESIGN.md §4.2, component 7): per (repo, pack) the verdict and score, every threshold with
+ * its value and margin, the checks that could not measure, and the first findings. Plain text, no colour: it is also what a
+ * Claude Code session reads.
+ */
+object TextReport {
+    /** Findings shown per check; the JSON report carries all of them. */
+    const val FINDINGS_SHOWN = 5
+
+    fun render(run: Run): String = buildString {
+        val took = Duration.between(run.startedAt, run.finishedAt).toMillis()
+        appendLine("anubis ${run.anubisVersion} · run ${run.id} · ${run.startedAt} · ${took} ms")
+        run.results.forEach { result ->
+            appendLine()
+            renderPack(result)
+        }
+        appendLine()
+        val counts = Verdict.entries.joinToString(" · ") { verdict -> "${run.results.count { it.verdict == verdict }} $verdict" }
+        appendLine("${run.results.size} result(s): $counts")
+    }
+
+    private fun StringBuilder.renderPack(result: PackResult) {
+        appendLine("${result.repo}  ${result.pack}  ${result.verdict}  score ${result.score}")
+        result.thresholds.forEach { appendLine("  ${line(it)}") }
+        result.checks.forEach { renderCheck(it) }
+    }
+
+    private fun line(result: ThresholdResult): String = when (val value = result.value) {
+        null -> "UNMEASURED  ${result.threshold}  (no value)"
+        else -> "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value ${value.plain()}, " +
+            "margin ${result.threshold.bound.margin(value).plain()}"
+    }
+
+    private fun StringBuilder.renderCheck(result: CheckResult) {
+        result.outcome.error?.let { appendLine("  check ${result.check} could not measure: $it") }
+        val findings = result.outcome.findings
+        findings.take(FINDINGS_SHOWN).forEach { appendLine("  ${result.check}: $it") }
+        if (findings.size > FINDINGS_SHOWN) appendLine("  ${result.check}: … ${findings.size - FINDINGS_SHOWN} more finding(s)")
+    }
+
+    private val UNMEASURED_WIDTH = ThresholdOutcome.UNMEASURED.name.length
+}

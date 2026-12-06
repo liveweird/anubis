@@ -1,0 +1,35 @@
+package ch.nokillswit.anubis.engine
+
+import ch.nokillswit.anubis.model.Check
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.Pack
+import ch.nokillswit.anubis.model.PackId
+
+/**
+ * Every pack and check Anubis knows (DESIGN.md §5.5 "the catalogue"). From M1-3a the packs are read from `packs/` manifests;
+ * until then a catalog is built in code. Every check a pack lists must be in the catalog, so a run never meets an unknown check.
+ */
+class Catalog(packs: List<Pack>, checks: List<Check>) {
+    private val packsById: Map<PackId, Pack> = packs.associateBy { it.id }
+    private val checksById: Map<CheckId, Check> = checks.associateBy { it.id }
+
+    init {
+        require(packsById.size == packs.size) { "the catalog lists a pack id twice" }
+        require(checksById.size == checks.size) { "the catalog lists a check id twice" }
+        packs.forEach { pack ->
+            val missing = pack.checks.filterNot { it in checksById }
+            require(missing.isEmpty()) { "pack ${pack.id} lists checks the catalog does not have: ${missing.joinToString()}" }
+        }
+    }
+
+    val packs: List<Pack> get() = packsById.values.sortedBy { it.id.value }
+
+    fun pack(id: PackId): Pack? = packsById[id]
+
+    fun check(id: CheckId): Check = checksById.getValue(id)
+
+    companion object {
+        /** No packs yet: `buildtime.v0` arrives with M1-4. */
+        val BUILT_IN = Catalog(emptyList(), emptyList())
+    }
+}
