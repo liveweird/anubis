@@ -3,12 +3,15 @@ package ch.nokillswit.anubis.cli
 import ch.nokillswit.anubis.engine.Assessor
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.CheckRuntime
+import ch.nokillswit.anubis.git.Git
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.secrets.SecretFile
 import ch.nokillswit.anubis.toadie.KtorToadie
 import ch.nokillswit.anubis.toadie.Toadie
+import ch.nokillswit.anubis.workspace.GitWorkspace
+import ch.nokillswit.anubis.workspace.Workspace
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
@@ -24,6 +27,8 @@ class Environment(
     val newRunId: (Instant) -> RunId,
     /** Toadie at a base URL with the `report` key in a file; built only by `--due`. */
     val toadie: (url: String, keyFile: Path) -> Toadie,
+    /** Where a repo's files come from (M2-1); asked for by a command that reads a repo, and only opened when a pack needs it. */
+    val workspace: () -> Workspace,
 ) {
     constructor(
         catalog: Catalog,
@@ -31,12 +36,16 @@ class Environment(
         clock: Clock,
         newRunId: (Instant) -> RunId,
         toadie: (url: String, keyFile: Path) -> Toadie,
-    ) : this({ catalog }, runtime, clock, newRunId, toadie)
+        workspace: () -> Workspace,
+    ) : this({ catalog }, runtime, clock, newRunId, toadie, workspace)
 
     /** What building the catalog had to say (an anonymous GitHub client); a command prints these on stderr. */
     val notes = mutableListOf<String>()
 
     val catalog: Catalog by lazy { catalog(notes) }
+
+    /** The assessor of a run in this environment, reading repos through its workspace. */
+    fun assessor(version: String) = Assessor(runtime, version, clock, workspace(), newRunId)
 
     companion object {
         /** Where the read-only GitHub token is kept (DESIGN.md §12, "GitHub token"); without the file the API is called anonymously. */
@@ -44,6 +53,9 @@ class Environment(
 
         /** Where the Toadie `report` key is kept (DESIGN.md M1-2: written there, `0600`, when the key was minted). */
         val DEFAULT_TOADIE_KEY_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "toadie-report.key")
+
+        /** Where fetched repos are kept (`scripts/schedule.sh` reserves it and its `uninstall` leaves it alone). */
+        val DEFAULT_WORKSPACE: Path = Path.of(System.getProperty("user.home"), ".local", "share", "anubis", "workspace")
 
         /** The real one: the built-in catalog over the GitHub API, the default check time-out, the system clock, random run ids. */
         fun production(gitHubTokenFile: Path = DEFAULT_GITHUB_TOKEN_FILE) = Environment(
@@ -60,6 +72,7 @@ class Environment(
                     ?: throw IllegalArgumentException("there is no Toadie report key file at $keyFile")
                 KtorToadie.connect(url, key)
             },
+            workspace = { GitWorkspace(DEFAULT_WORKSPACE, Git.hermetic(), Clock.systemUTC()) },
         )
     }
 }

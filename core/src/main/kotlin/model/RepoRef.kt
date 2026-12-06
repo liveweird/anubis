@@ -17,12 +17,16 @@ data class RepoRef(val name: String, val address: String) {
 
     companion object {
         private val HTTP_URL = Regex("^(?i)https?://([^/]+)(/.*)?$")
+        private val OTHER_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
 
         /** The repo at [address]; its name is the address's last path segment without `.git`. */
         fun of(address: String): RepoRef {
             val trimmed = address.trim()
             require(trimmed.isNotEmpty()) { "a repo address must not be blank" }
             val url = HTTP_URL.matchEntire(trimmed)
+            require(url != null || !OTHER_SCHEME.containsMatchIn(trimmed)) {
+                "only https:// repository addresses are supported, not '$trimmed'"
+            }
             val canonical = if (url == null) {
                 Path.of(trimmed).toAbsolutePath().normalize().toString()
             } else {

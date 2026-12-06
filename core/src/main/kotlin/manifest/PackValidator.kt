@@ -10,8 +10,8 @@ import ch.nokillswit.anubis.model.PackStatus
  * - every manifest reads (the strict schema, the file in its place, a changelog whose entries say their kind);
  * - every check a pack lists is one Anubis has, and every threshold names a measurement that check declares;
  * - against a released version: a released pack is never removed (it is deprecated), and its checks and thresholds never
- *   change, since that can turn a `PASS` into a `FAIL` behind an ADR's back (the material-change rule, §5.3). A pack that was
- *   still incubating when released may change: no ADR can adopt it yet.
+ *   change, nor does where a check applies (`appliesTo`), since that can turn a `PASS` into a `FAIL` behind an ADR's back (the
+ *   material-change rule, §5.3). A pack that was still incubating when released may change: no ADR can adopt it yet.
  */
 object PackValidator {
     /** The released version to compare with: its packs, and its name for the messages. */
@@ -48,12 +48,12 @@ object PackValidator {
             when {
                 now == null -> "$where: pack ${old.id} was released in ${released.ref}; deprecate it instead of removing it"
                 old.status != PackStatus.INCUBATING && decides(now) != decides(old) ->
-                    "$where: the checks or thresholds of ${old.id} changed since ${released.ref}, a material change: " +
+                    "$where: the checks, thresholds or appliesTo of ${old.id} changed since ${released.ref}, a material change: " +
                         "ship it as the pack's next version, with a new or amended ADR (DESIGN.md §5.3)"
                 else -> null
             }
         }
 
-    /** What decides a pack's verdict: its checks and thresholds, in any order. */
-    private fun decides(pack: Pack) = pack.checks.toSet() to pack.thresholds.toSet()
+    /** What decides a pack's verdict: its checks, thresholds and where each check applies, in any order. */
+    private fun decides(pack: Pack) = Triple(pack.checks.toSet(), pack.thresholds.toSet(), pack.appliesTo)
 }

@@ -15,6 +15,7 @@ import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.Trait
 import ch.nokillswit.anubis.model.Threshold
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -29,6 +30,8 @@ import ch.nokillswit.anubis.toadie.RowOutcome
 import ch.nokillswit.anubis.toadie.RowStatus
 import ch.nokillswit.anubis.toadie.Toadie
 import ch.nokillswit.anubis.toadie.ToadieException
+import ch.nokillswit.anubis.workspace.DirectoryTree
+import ch.nokillswit.anubis.workspace.Workspace
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -94,6 +97,7 @@ class CliTest {
         clock = Clock.fixed(Instant.parse("2026-12-06T18:00:00Z"), ZoneOffset.UTC),
         newRunId = { RunId("test-run") },
         toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } },
+        workspace = { Workspace { error("no workspace in these tests") } },
     )
 
     private fun item(rule: String, id: Long, repository: String?) =
@@ -115,7 +119,7 @@ class CliTest {
         val result = anubis("--help")
         assertEquals(ExitCode.OK, result.code)
         assertTrue(result.out.startsWith("Usage: anubis [<options>] <command> [<args>]..."), result.out)
-        listOf("run", "try", "validate").forEach { command ->
+        listOf("run", "try", "validate", "facts").forEach { command ->
             assertTrue(Regex("""\n  $command +[A-Z]""").containsMatchIn(result.out), "$command: ${result.out}")
         }
         assertEquals("", result.err)
@@ -301,6 +305,74 @@ class CliTest {
         assertTrue(Environment.production().toadie("http://localhost:1", key) is KtorToadie)
     }
 
+    /** A pack whose only check applies to React repos, and the environment that reads the `kotlin-cli` fixture for every repo. */
+    private val reactOnly = Pack(
+        PackId("web.v1"),
+        "web",
+        PackStatus.AVAILABLE,
+        listOf(CheckId("name-length")),
+        listOf(Threshold(MeasurementRef(CheckId("name-length"), "chars"), Bound.AtMost(50.0))),
+        mapOf(CheckId("name-length") to setOf(Trait.REACT)),
+    )
+    private val kotlinCli: Path = Path.of(System.getProperty("repo.root"), "fixtures", "repos", "kotlin-cli")
+    private val opened = mutableListOf<String>()
+    private val withFixture = Environment(
+        catalog = Catalog(listOf(shortNames, reactOnly), listOf(NameLength())),
+        runtime = environment.runtime,
+        clock = environment.clock,
+        newRunId = environment.newRunId,
+        toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } },
+        workspace = { Workspace { repo -> DirectoryTree(kotlinCli).also { opened += repo.name } } },
+    )
+
+    @Test
+    fun `a pack that does not apply to the repo exits 0, says so, and is counted apart`() {
+        val text = anubis("run", "--repo", "$kotlinCli", "--pack", "web.v1", env = withFixture)
+        assertEquals(ExitCode.OK, text.code, text.err)
+        val skipped = "kotlin-cli  web.v1  NOT_APPLICABLE\n  NOT_APPLICABLE  name-length.chars <= 50  (needs react)\n"
+        assertTrue(text.out.contains(skipped), text.out)
+        assertTrue(text.out.contains("1 result(s): 0 PASS · 0 FAIL · 0 ERROR · 1 NOT_APPLICABLE\n"), text.out)
+        val asJson = anubis("run", "--repo", "$kotlinCli", "--pack", "web.v1", "--format", "json", env = withFixture)
+        val json = Json.parseToJsonElement(asJson.out)
+        assertEquals("anubis.run.v2", json.jsonObject.getValue("format").jsonPrimitive.content)
+        val result = json.jsonObject.getValue("results").jsonArray.single().jsonObject
+        assertEquals("NOT_APPLICABLE", result.getValue("verdict").jsonPrimitive.content)
+        assertEquals("""{"name-length":"needs react"}""", result.getValue("notApplicable").toString())
+        assertEquals(listOf("kotlin-cli", "kotlin-cli"), opened)
+    }
+
+    @Test
+    fun `a run of packs without appliesTo never opens the workspace`() {
+        val result = anubis("run", "--repo", "/src/abc", "--pack", "names.v1", env = withFixture)
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertEquals(emptyList(), opened)
+    }
+
+    @Test
+    fun `--due sends no row for a result that does not apply, and says how many records stay unknown`() {
+        toadie = StubToadie(
+            due = mapOf(
+                "web.v1" to listOf(
+                    item("ADR-7", 31, "https://github.com/liveweird/abc"),
+                    item("ADR-8", 31, "https://github.com/liveweird/abc"),
+                ),
+                "names.v1" to listOf(item("ADR-1", 21, "https://github.com/liveweird/abc")),
+            ),
+        )
+        val env = Environment(withFixture.catalog, withFixture.runtime, withFixture.clock, withFixture.newRunId, withFixture.toadie) {
+            Workspace { DirectoryTree(kotlinCli) }
+        }
+        val result = anubis("run", "--due", env = env)
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertEquals(
+            "anubis: toadie: 1 result(s) stored\n" +
+                "anubis: toadie: 2 result(s) not reported: not applicable (no such verdict in conformance/v1 yet)\n",
+            result.err,
+        )
+        assertTrue(result.out.contains("abc  web.v1  NOT_APPLICABLE\n"), result.out)
+        assertEquals(listOf("ADR-1 names.v1"), toadie.reports.single().second.map { "${it.rule} ${it.checkId}" })
+    }
+
     @Test
     fun `a crash exits 3 with the cause on stderr, never with the 1 that means FAIL`() {
         val broken = object : Clock() {
@@ -308,7 +380,14 @@ class CliTest {
             override fun withZone(zone: java.time.ZoneId): Clock = this
             override fun instant(): Instant = throw UnsupportedOperationException("no clock")
         }
-        val env = Environment(environment.catalog, environment.runtime, broken, environment.newRunId, environment.toadie)
+        val env = Environment(
+            environment.catalog,
+            environment.runtime,
+            broken,
+            environment.newRunId,
+            environment.toadie,
+            environment.workspace,
+        )
         val result = anubis("run", "--repo", "/src/abc", "--pack", "names.v1", env = env)
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals("", result.out)

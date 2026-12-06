@@ -10,8 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.6.0** = M1-3a: packs are YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in
-the jar), `anubis validate [--since TAG]` (CI runs it against the nearest tag) and `anubis try <pack|check> --repo X`. 0.5.0 was
+**Current release: 0.7.0** = M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits
+(`appliesTo: [gradle, kotlin]`), the verdict leaves the rest out (`NOT_APPLICABLE`), repos are read from a cached shallow git
+snapshot in `~/.local/share/anubis/workspace` only when a pack needs facts, and `anubis facts --repo X` prints them. 0.6.0 was
+M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in the jar), `anubis validate
+[--since TAG]` (CI runs it against the nearest tag) and `anubis try <pack|check> --repo X`. 0.5.0 was
 M1-2a, the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client:
 `anubis run --due` asks Toadie (6.8) what is due per pack, runs it and reports each result (6.9) to the records it is due to;
 the key is read from `~/.config/anubis/toadie-report.key`, Toadie is `http://localhost:8081` unless `--toadie-url`.
@@ -51,11 +54,13 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan, `ToadieReport`: a run to rows),
   `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`; each declares
   its `measures`), `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a
-  release's packs read from git). The workspace, fact detector and store come later. It knows nothing about the command line.
-- **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root command
-  and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt` and `ValidateCommand.kt` the authoring
-  commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt`
-  what a command runs with (tests swap the catalog, clock, run ids and Toadie).
+  release's packs read from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/` (`GitWorkspace`,
+  `GitTree`, `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`). The store comes later.
+  It knows nothing about the command line.
+- **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt`, `ValidateCommand.kt` and
+  `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3
+  ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie and the workspace).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in

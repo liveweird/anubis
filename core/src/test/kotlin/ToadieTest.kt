@@ -10,6 +10,7 @@ import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.Trait
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.toadie.DueEntity
 import ch.nokillswit.anubis.toadie.DueItem
@@ -372,6 +373,7 @@ class ToadieTest {
                     Verdict.PASS -> CheckOutcome(listOf(measurement("jobs_over_alarm", 0.0)))
                     Verdict.FAIL -> CheckOutcome(listOf(measurement("jobs_over_alarm", 2.0)))
                     Verdict.ERROR -> CheckOutcome.failed("GitHub answered 503\tfor /repos/x")
+                    Verdict.NOT_APPLICABLE -> error("a result that does not apply has no check result")
                 },
                 1,
             )
@@ -458,5 +460,68 @@ class ToadieTest {
         val cut = ToadieReport.message(run.results[1].copy(checks = listOf(emoji)))
         assertEquals(499, cut.length)
         assertTrue(cut.endsWith("x…"), cut)
+    }
+
+    private val hammurabi = RepoRef.of("https://github.com/liveweird/hammurabi")
+    private val e2ePack = pack("web.v1", atLeast("e2e", "pass_pct", 100.0), appliesTo = mapOf("e2e" to setOf(Trait.REACT)))
+    private val partlyPack = pack(
+        "buildtime.v0",
+        atMost("ci-durations", "jobs_over_alarm", 0.0),
+        atLeast("e2e", "pass_pct", 100.0),
+        appliesTo = mapOf("e2e" to setOf(Trait.REACT)),
+    )
+    private val noReact = mapOf(CheckId("e2e") to "needs react")
+    private val noJobs = CheckResult(CheckId("ci-durations"), CheckOutcome(listOf(measurement("jobs_over_alarm", 0.0))), 1)
+
+    @Test
+    fun `a result that does not apply gets no row, and the summary says how many records it leaves unknown`() {
+        val toadie = FakeToadie(
+            boundCheckIds = setOf("buildtime.v0", "web.v1"),
+            entities = listOf(shared),
+            rules = mapOf(
+                "ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23)),
+                "ADR-2" to FakeToadie.Rule("web.v1", scope = setOf(23)),
+                "ADR-3" to FakeToadie.Rule("web.v1", scope = setOf(23)),
+            ),
+        )
+        val results = listOf(
+            Evaluator.evaluate(hammurabi, e2ePack, emptyList(), noReact),
+            Evaluator.evaluate(hammurabi, partlyPack, listOf(noJobs), noReact),
+        )
+        val at = Instant.ofEpochMilli(1_795_900_000_000L)
+        val run = Run(RunId("anubis-run-1"), "0.7.0", at, at, results)
+        val targets = mapOf(
+            hammurabi.address to PackId("web.v1") to listOf(Target("ADR-2", 23), Target("ADR-3", 23)),
+            hammurabi.address to PackId("buildtime.v0") to listOf(Target("ADR-1", 23)),
+        )
+        val summary = ToadieReport.report(toadie.client(), run, targets)
+        assertEquals(
+            ReportSummary(1, listOf("2 result(s) not reported: not applicable (no such verdict in conformance/v1 yet)"), false),
+            summary,
+        )
+        val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
+        assertTrue(""""checkId":"buildtime.v0"""" in sent && "web.v1" !in sent, sent)
+        val onlyNotApplicable = ToadieReport.report(toadie.client(), Run(RunId("r"), "0.7.0", at, at, results.take(1)), targets)
+        assertEquals(0, onlyNotApplicable.stored)
+        assertEquals(1, toadie.bodies.size, "a report without a row sends no request")
+        assertFalse(onlyNotApplicable.failed)
+        val unrelated = ToadieReport.report(toadie.client(), Run(RunId("r"), "0.7.0", at, at, results.take(1)), emptyMap())
+        assertEquals(ReportSummary(0, emptyList(), false), unrelated)
+    }
+
+    @Test
+    fun `a row cannot carry a verdict the contract does not have`() {
+        val e = assertFailsWith<IllegalArgumentException> {
+            ResultRow("ADR-1", PackId("web.v1"), EntityRef.ById(1), Verdict.NOT_APPLICABLE, Instant.EPOCH)
+        }
+        assertEquals("conformance/v1 has no NOT_APPLICABLE verdict: such a result is not reported", e.message)
+    }
+
+    @Test
+    fun `the message of a partly applicable pack names the checks that were skipped and counts only the thresholds that applied`() {
+        val partly = Evaluator.evaluate(hammurabi, partlyPack, listOf(noJobs), noReact)
+        assertEquals("score 100 · all 1 thresholds hold · not applicable: e2e (needs react)", ToadieReport.message(partly))
+        val none = Evaluator.evaluate(hammurabi, e2ePack, emptyList(), noReact)
+        assertEquals("no threshold applies · not applicable: e2e (needs react)", ToadieReport.message(none))
     }
 }

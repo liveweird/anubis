@@ -12,6 +12,7 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.model.Trait
 import ch.nokillswit.anubis.report.JsonReport
 import ch.nokillswit.anubis.report.TextReport
 import kotlinx.serialization.json.Json
@@ -78,7 +79,7 @@ class ReportTest {
     @Test
     fun `the json report carries everything, every finding included`() {
         val json = Json.parseToJsonElement(JsonReport.render(run)).jsonObject
-        assertEquals("anubis.run.v1", json.str("format"))
+        assertEquals("anubis.run.v2", json.str("format"))
         assertEquals("anubis-20261206T180000Z-abc123", json.str("runId"))
         assertEquals("0.2.0", json.str("anubisVersion"))
         assertEquals("2026-12-06T18:00:00Z", json.str("startedAt"))
@@ -106,6 +107,57 @@ class ReportTest {
         val failed = second.getValue("checks").jsonArray.single().jsonObject
         assertEquals("no Kover report in the last CI run", failed.str("error"))
         assertEquals("null", failed.getValue("provenance").toString())
+    }
+
+    private val partial = pack(
+        "partial.v1",
+        atLeast("a", "n", 1.0),
+        atLeast("b", "n", 1.0),
+        appliesTo = mapOf("b" to setOf(Trait.REACT)),
+    )
+    private val none = pack("none.v1", atLeast("b", "n", 1.0), appliesTo = mapOf("b" to setOf(Trait.REACT)))
+    private val skipped = mapOf(CheckId("b") to "needs react")
+    private val applicability = Run(
+        RunId("anubis-20261206T180000Z-abc123"),
+        "0.7.0",
+        Instant.parse("2026-12-06T18:00:00Z"),
+        Instant.parse("2026-12-06T18:00:01Z"),
+        listOf(
+            Evaluator.evaluate(repo, partial, listOf(CheckResult(CheckId("a"), CheckOutcome(listOf(measurement("n", 5.0))), 1)), skipped),
+            Evaluator.evaluate(repo, none, emptyList(), skipped),
+        ),
+    )
+
+    @Test
+    fun `the text report gives a threshold that does not apply its reason, and a pack that does not apply no score`() {
+        val expected = """
+            anubis 0.7.0 · run anubis-20261206T180000Z-abc123 · 2026-12-06T18:00:00Z · 1000 ms
+
+            hammurabi  partial.v1  PASS  score 100
+              HOLDS       a.n >= 1  value 5, margin 4
+              NOT_APPLICABLE  b.n >= 1  (needs react)
+
+            hammurabi  none.v1  NOT_APPLICABLE
+              NOT_APPLICABLE  b.n >= 1  (needs react)
+
+            2 result(s): 1 PASS · 0 FAIL · 0 ERROR · 1 NOT_APPLICABLE
+
+        """.trimIndent()
+        assertEquals(expected, TextReport.render(applicability))
+    }
+
+    @Test
+    fun `the json report has a null score and the reasons for a pack that does not apply`() {
+        val (first, second) = Json.parseToJsonElement(JsonReport.render(applicability)).jsonObject.getValue("results").jsonArray
+            .map { it.jsonObject }
+        assertEquals("""{"b":"needs react"}""", first.getValue("notApplicable").toString())
+        assertEquals("100", first.getValue("score").toString())
+        assertEquals("NOT_APPLICABLE", second.str("verdict"))
+        assertEquals("null", second.getValue("score").toString())
+        assertEquals("[]", second.getValue("checks").toString())
+        assertEquals("NOT_APPLICABLE", second.getValue("thresholds").jsonArray.single().jsonObject.str("outcome"))
+        assertEquals("{}", Json.parseToJsonElement(JsonReport.render(run)).jsonObject.getValue("results").jsonArray[0].jsonObject
+            .getValue("notApplicable").toString())
     }
 
     private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content

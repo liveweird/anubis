@@ -2,6 +2,7 @@ package ch.nokillswit.anubis.cli
 
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.CheckRuntime
+import ch.nokillswit.anubis.git.Git
 import ch.nokillswit.anubis.model.Bound
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckContext
@@ -19,6 +20,7 @@ import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.model.Threshold
+import ch.nokillswit.anubis.workspace.GitWorkspace
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -67,12 +69,16 @@ class AuthoringTest {
         listOf(Threshold(MeasurementRef(CheckId("name-length"), "chars"), Bound.AtMost(5.0))),
     )
 
+    private val clock = Clock.fixed(Instant.parse("2026-12-06T18:00:00Z"), ZoneOffset.UTC)
+
     private val environment = Environment(
         catalog = Catalog(listOf(shortNames), listOf(NameLength())),
         runtime = CheckRuntime(Duration.ofSeconds(5)),
-        clock = Clock.fixed(Instant.parse("2026-12-06T18:00:00Z"), ZoneOffset.UTC),
+        clock = clock,
         newRunId = { RunId("test-run") },
         toadie = { _, _ -> error("no Toadie in these tests") },
+        // Only local directories are opened here, so nothing is ever written under this root.
+        workspace = { GitWorkspace(tmp.resolve("workspace"), Git.hermetic(), clock) },
     )
 
     private data class Result(val code: Int, val out: String, val err: String)
@@ -84,8 +90,14 @@ class AuthoringTest {
         return Result(code, out.toString(), err.toString())
     }
 
-    private fun manifest(id: String = "names.v2", max: Int = 10, measurement: String = "chars", check: String = "name-length") =
-        "id: $id\ndimension: naming\nstatus: available\nchecks:\n  - id: $check\n    thresholds:\n" +
+    private fun manifest(
+        id: String = "names.v2",
+        max: Int = 10,
+        measurement: String = "chars",
+        check: String = "name-length",
+        appliesTo: String? = null,
+    ) = "id: $id\ndimension: naming\nstatus: available\nchecks:\n  - id: $check\n" +
+        (if (appliesTo == null) "" else "    appliesTo: $appliesTo\n") + "    thresholds:\n" +
             "      - { measurement: $measurement, max: $max }\nchangelog:\n  - \"initial (material)\"\n"
 
     private fun packs(vararg manifests: Pair<String, String>): Path {
@@ -141,7 +153,8 @@ class AuthoringTest {
         dir.resolve("names/v2/pack.yaml").writeText(manifest(max = 12))
         val changed = anubis("validate", "--packs", "$dir", "--since", "v0.6.0")
         assertEquals(ExitCode.FAIL, changed.code)
-        assertTrue(changed.out.startsWith("names/v2/pack.yaml: the checks or thresholds of names.v2 changed since v0.6.0"), changed.out)
+        val moved = "names/v2/pack.yaml: the checks, thresholds or appliesTo of names.v2 changed since v0.6.0"
+        assertTrue(changed.out.startsWith(moved), changed.out)
         assertTrue(changed.out.endsWith("1 pack(s) in $dir: 1 problem(s); compared with v0.6.0\n"), changed.out)
 
         val unknown = anubis("validate", "--packs", "$dir", "--since", "v9.9.9")
@@ -241,5 +254,46 @@ class AuthoringTest {
         val result = anubis("try", "nothing", "--repo", "/src/a", env = Environment.production(tmp.resolve("absent.token")))
         assertEquals(ExitCode.USAGE, result.code)
         assertTrue(result.err.startsWith("anubis: no GitHub token at ${tmp.resolve("absent.token")}"), result.err)
+    }
+
+    private val kotlinCli: Path = Path.of(System.getProperty("repo.root"), "fixtures", "repos", "kotlin-cli")
+
+    @Test
+    fun `try prints the not-applicable lines of a pack whose check needs a trait the repo lacks`() {
+        val dir = packs("names/v2/pack.yaml" to manifest(max = 50, appliesTo = "[react]"))
+        val result = anubis("try", "names.v2", "--repo", "$kotlinCli", "--packs", "$dir")
+        assertEquals(ExitCode.OK, result.code, result.err)
+        val skipped = "kotlin-cli  names.v2  NOT_APPLICABLE\n  NOT_APPLICABLE  name-length.chars <= 50  (needs react)\n"
+        assertTrue(result.out.contains(skipped), result.out)
+        assertTrue(result.out.contains("1 result(s): 0 PASS · 0 FAIL · 0 ERROR · 1 NOT_APPLICABLE\n"), result.out)
+        assertTrue(!result.out.contains("check name-length"), "a check that does not apply is not run: ${result.out}")
+    }
+
+    @Test
+    fun `try runs the check when the repo has every trait it needs`() {
+        val dir = packs("names/v2/pack.yaml" to manifest(max = 50, appliesTo = "[gradle, kotlin]"))
+        val result = anubis("try", "names.v2", "--repo", "$kotlinCli", "--packs", "$dir")
+        assertEquals(ExitCode.OK, result.code, result.err)
+        val passed = "kotlin-cli  names.v2  PASS  score 100\n  HOLDS       name-length.chars <= 50  value 10, margin 40\n"
+        assertTrue(result.out.contains(passed), result.out)
+    }
+
+    @Test
+    fun `try exits 3 when a check that needs the repo's files cannot read the repo`() {
+        val dir = packs("names/v2/pack.yaml" to manifest(max = 50, appliesTo = "[kotlin]"))
+        val missing = tmp.resolve("nowhere")
+        val result = anubis("try", "names.v2", "--repo", "$missing", "--packs", "$dir")
+        assertEquals(ExitCode.ERROR, result.code)
+        val unreadable = "check name-length could not measure: the repo cannot be read: $missing is not a directory\n"
+        assertTrue(result.out.contains(unreadable), result.out)
+        assertTrue(result.out.contains("UNMEASURED  name-length.chars <= 50  (no value)"), result.out)
+    }
+
+    @Test
+    fun `validate refuses a manifest whose appliesTo is wrong, naming the file`() {
+        val dir = packs("names/v2/pack.yaml" to manifest(appliesTo = "[]"))
+        val result = anubis("validate", "--packs", "$dir")
+        assertEquals(ExitCode.FAIL, result.code)
+        assertTrue(result.out.startsWith("names/v2/pack.yaml: check name-length has an empty appliesTo"), result.out)
     }
 }
