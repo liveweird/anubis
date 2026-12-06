@@ -666,6 +666,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `scripts/db-backup.sh`.
   - Toadie's per-key result limits: `CONFORMANCE_RESULT_ROWS_PER_MINUTE` 1200, `CONFORMANCE_RESULT_ROWS_PER_DAY` 20000 (defaults).
 - **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a GitHub read-only token on the Mac (§4.2, §11).
+  **Built (0.5.0)**, the hourly poll: `scripts/schedule.sh install` copies the built launcher to
+  `~/.local/share/anubis/<version>` (the schedule never runs the repo's working tree), writes the agent
+  `ch.nokillswit.anubis.due` (every 3600 s, background priority, the JDK path written in, since launchd has no mise) and loads
+  it; `status`, `run-now` and `uninstall` go with it. Each run appends to `~/Library/Logs/anubis/due.log` (moved to
+  `due.log.1` past 1 MiB) with a header and the exit code. The weekly known-pairs sweep waits for the store (M2-8, M5-2): until
+  then, freshness 8 days and the hourly `--due` bring `STALE` records back. The token is the user's to create.
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
 - **M1-3a** The manifest schemas and `assessor validate`, `assessor try` (§6.1).
 - **M1-4** One check plus one pack that needs no build, since seven of the eight CIs keep no coverage artifact: `buildtime.v0`. For

@@ -5,7 +5,5 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 
 ## M1 Walking skeleton
 
-- [new] **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a read-only GitHub token on the Mac
-  (`~/.config/anubis/github.token`, which `anubis run` already reads).
 - [new] **M1-3a** The manifest schemas, `anubis validate` and `anubis try`.
 - [new] **M1-6** The `buildtime.v0` ADR in Hammurabi, created and activated by the user.
