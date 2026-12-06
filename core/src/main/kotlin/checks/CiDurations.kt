@@ -35,6 +35,7 @@ class CiDurations(
 ) : Check {
     override val id = ID
     override val kind = CheckKind.TOOL
+    override val measures = setOf("budget_declared", "jobs_over_alarm", "budgets_unmeasured")
 
     override fun run(context: CheckContext): CheckOutcome {
         val repo = GitHubRepo.of(context.repo.address)

@@ -16,7 +16,11 @@ import ch.nokillswit.anubis.model.Threshold
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A check whose behaviour the test decides; it counts its runs. */
-class FakeCheck(id: String, private val behaviour: (CheckContext) -> CheckOutcome) : Check {
+class FakeCheck(
+    id: String,
+    override val measures: Set<String> = emptySet(),
+    private val behaviour: (CheckContext) -> CheckOutcome,
+) : Check {
     override val id = CheckId(id)
     override val kind = CheckKind.SCRIPT
     val runs = AtomicInteger()
@@ -29,7 +33,7 @@ class FakeCheck(id: String, private val behaviour: (CheckContext) -> CheckOutcom
     companion object {
         /** A check that always yields these measurements. */
         fun measuring(id: String, vararg values: Pair<String, Double>) =
-            FakeCheck(id) { CheckOutcome(values.map { (name, value) -> measurement(name, value) }) }
+            FakeCheck(id, values.map { it.first }.toSet()) { CheckOutcome(values.map { (name, value) -> measurement(name, value) }) }
     }
 }
 

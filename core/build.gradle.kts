@@ -26,6 +26,8 @@ detekt {
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
+    // The pack manifests (M1-3a).
+    implementation(libs.kaml)
     // The GitHub Actions API (M1-4) and, from M1-5, Toadie: Ktor's client with the family's OkHttp engine.
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
@@ -34,10 +36,26 @@ dependencies {
     testImplementation(libs.ktor.client.mock)
 }
 
+// The pack manifests ship inside the jar, since the launchd agent runs outside the repo (DESIGN.md M1-2a), with an index of
+// their paths: a jar cannot be listed (PackManifests.builtIn).
+tasks.processResources {
+    from(rootDir.resolve("packs")) {
+        into("packs")
+        include("**/pack.yaml")
+    }
+    doLast {
+        val packs = destinationDir.resolve("packs").apply { mkdirs() }
+        val paths = packs.walkTopDown().filter { it.name == "pack.yaml" }.map { it.relativeTo(packs).invariantSeparatorsPath }.sorted()
+        packs.resolve("index").writeText(paths.joinToString("") { "$it\n" })
+    }
+}
+
 tasks.withType<Test> {
     // The repo root, so tests that read repo files (AlwaysLoadedDocsBudgetTest) do not depend on the test cwd.
     systemProperty("repo.root", rootDir.absolutePath)
     // AlwaysLoadedDocsBudgetTest measures CLAUDE.md and the docs it imports: an edit to any of them alone must re-run the tests.
     inputs.file(rootDir.resolve("CLAUDE.md")).withPropertyName("claudeMd")
     inputs.dir(rootDir.resolve(".claude/docs")).withPropertyName("claudeDocs")
+    // ManifestTest validates the repo's own packs/ (the built-in ones reach the tests through the jar's resources anyway).
+    inputs.dir(rootDir.resolve("packs")).withPropertyName("packs")
 }

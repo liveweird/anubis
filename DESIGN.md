@@ -366,23 +366,27 @@ fixtures/
 targets.yaml                  # §5.5
 ```
 
-A pack is data:
+A pack is data. As built (M1-3a, 0.6.0; `packs/buildtime/v0/pack.yaml` is the first):
 
 ```yaml
-id: tests.v1
+id: tests.v1                 # the name, then the version: the file sits at packs/tests/v1/pack.yaml
 dimension: tests
 status: available            # incubating | available | deprecated
-appliesTo: { languages: [kotlin, typescript] }
 checks:
   - id: coverage-line
-    threshold: { measurement: line_pct, min: 90 }
+    thresholds:
+      - { measurement: line_pct, min: 90 }   # exactly one of min, max
   - id: pyramid-shape
-    threshold: { measurement: e2e_share_pct, max: 15 }
-  - id: suppressions-count
-    threshold: { measurement: count, ratchet: down }
+    thresholds:
+      - { measurement: e2e_share_pct, max: 15 }
 changelog:
-  - "v1: initial (material)"
+  - "v1: initial (material)" # every entry ends in (material) or (non-material)
 ```
+
+The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
+the jar with an index, since the launchd agent runs outside the repo. Still to come, with the checks that need them:
+`appliesTo` (applicability, M2), a `ratchet: down` bound (M3, it needs history), and the `checks/` manifests (M2, with the tool
+adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
 
 Three kinds of check, from cheapest to write:
 
@@ -394,17 +398,19 @@ Three kinds of check, from cheapest to write:
 
 The authoring loop runs locally with the CLI:
 
-- `assessor new check|pack <id>` writes the skeleton;
-- `assessor try <check|pack> --repo <path>` runs it against one repo and prints the measurements, findings and verdict, without
-  storing or reporting anything;
-- `assessor validate` checks every manifest against its schema, every threshold against a measurement the check declares, and the
-  material-change rule (a changed threshold in a pack whose version already has a tag fails);
+- `anubis new check|pack <id>` writes the skeleton (not built yet);
+- `anubis try <check|pack> --repo <path|url> [--packs DIR]` runs it against one repo and prints the measurements, findings and
+  verdict, without storing or reporting anything; `--packs` reads edited manifests from a directory (built, 0.6.0);
+- `anubis validate [--packs DIR] [--since TAG]` checks every manifest against its schema and place, every check a pack lists
+  against the checks Anubis has, every threshold against a measurement the check declares, and with `--since` the
+  material-change rule against that release, read from git: a released pack may not be removed (deprecate it) and its checks
+  and thresholds may not change, unless it was still `incubating` (built, 0.6.0; CI runs it against the nearest `v*` tag);
 - the assessor's CI runs every check against `fixtures/` and diffs the result against the golden measurements; an LLM check is
   compared within its tolerance;
 - on merge, the catalogue pages are regenerated and published (Q5).
 
 **In practice the conversation is the GUI.** You describe the rule in a Claude Code session in the assessor repo ("flag any
-test class whose slowest test is over half its time-out"); the agent writes the manifest or the prompt, runs `assessor try`
+test class whose slowest test is over half its time-out"); the agent writes the manifest or the prompt, runs `anubis try`
 against a real repo, shows you the numbers, and opens the PR. Writing a check becomes the same loop as any other change.
 
 **Where a non-developer starts:** a Hammurabi ADR. "We want X measured" is raised as a problem there (`PROBLEM_RAISED`), discussed,
@@ -616,23 +622,16 @@ Not before M5.
 
 ### Open questions (for the user)
 
-- **Q1** Name and repository (`~/Sources/<name>`).
-- **Q2** Stack. Recommendation: Kotlin/JVM CLI, for the family's conventions, detekt and the gates; the alternative is a
-  TypeScript/Node CLI, which suits the `scripts/*.mjs` style and the JS-ecosystem tools. Adding any dependency needs the user's
-  OK.
 - **Q3** Where history and reports live: an artifact branch in the assessor repo, object storage, or a small Postgres.
 - **Q4** Whether tier-0 "not applicable" declarations in a repo-local file are allowed, or only detection.
 - **Q5** Where the HTML report is served over https (GitHub Pages of the assessor repo is the cheapest).
 - **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
-- **Q7** Are the sibling repos already entities in Toadie with the repository property set (needed for 6.2 matching)? If not,
-  importing them is a prerequisite (M1-2).
 - **Q8** The LLM provider and budget per run.
-- **Q9** The first scope: only Hammurabi, or all eight siblings at once.
 - **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
   for now (§7.3).
 - **Q11** Where packs that build a repo run (M2 onward): on the Mac without isolation, in a container on the Mac, or in GitHub-hosted
   CI with the measurements carried back to the Mac for reporting (§11).
-- Q12–Q14 are answered (above).
+- Q1, Q2, Q9 and Q12–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
 ## 13. Milestones and work items
 
@@ -675,7 +674,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   while another is going is skipped (exit 75). The weekly known-pairs sweep waits for the store (M2-8, M5-2): until
   then, freshness 8 days and the hourly `--due` bring `STALE` records back. The token is the user's to create.
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
-- **M1-3a** The manifest schemas and `assessor validate`, `assessor try` (§6.1).
+- **M1-3a** The manifest schemas and `anubis validate`, `anubis try` (§6.1).
+  **Built (0.6.0)**: `buildtime.v0` moved from Kotlin to `packs/buildtime/v0/pack.yaml` (same checks and thresholds, so no
+  material change); the pack manifest schema (the `checks/` manifests come with M2's adapters); `anubis validate` with the
+  material-change rule against the nearest release tag in CI; `anubis try` for a pack or a single check.
 - **M1-4** One check plus one pack that needs no build, since seven of the eight CIs keep no coverage artifact: `buildtime.v0`. For
   each job in the repo's main workflow on master (`ci.yml`; Lettuce's is `quality.yml`), take the median duration of the recent
   **successful** runs from the GitHub API (cancelled and failed runs are skipped: 10 of Covenant's last 20 were cancelled). Compare
@@ -723,7 +725,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack.
 - **M2-9** The catalogue: the pack life cycle (incubating, available, deprecated; adopted derived from 6.8), a generated page per pack version (the page an ADR links), the targets file and the advisory sweep (§5.5).
-- **M2-10** `assessor new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
+- **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
   `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).
 - **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (two runs on the same

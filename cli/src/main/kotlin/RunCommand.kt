@@ -6,7 +6,6 @@ import ch.nokillswit.anubis.engine.Plan
 import ch.nokillswit.anubis.engine.PlanException
 import ch.nokillswit.anubis.engine.Planner
 import ch.nokillswit.anubis.model.PackId
-import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.report.JsonReport
@@ -14,7 +13,6 @@ import ch.nokillswit.anubis.report.TextReport
 import ch.nokillswit.anubis.toadie.DueWork
 import ch.nokillswit.anubis.toadie.ToadieReport
 import ch.nokillswit.anubis.toadie.ToadieUrl
-import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.ProgramResult
@@ -37,15 +35,7 @@ import java.nio.file.Path
  * Exits with [ExitCode.of] the verdicts; a due item that cannot be assessed or a row Toadie refuses counts as an `ERROR`.
  */
 internal class RunCommand(private val environment: Environment, private val version: String) : CoreCliktCommand(name = "run") {
-    private val repos by option("--repo", metavar = "PATH|URL", help = "a repo to assess; repeat for several")
-        .convert { address ->
-            try {
-                RepoRef.of(address)
-            } catch (e: IllegalArgumentException) {
-                fail("${e.message}")
-            }
-        }
-        .multiple()
+    private val repos by option("--repo", metavar = "PATH|URL", help = "a repo to assess; repeat for several").repoRef().multiple()
 
     private val packs by option("--pack", metavar = "ID", help = "a pack to run, for example tests.v1; repeat for several")
         .convert { id -> PackId.parse(id) ?: fail("'$id' is not a pack id: a lowercase letter or digit, then up to 63 of a-z 0-9 . _ -") }
@@ -124,13 +114,6 @@ internal class RunCommand(private val environment: Environment, private val vers
     }
 
     private fun note(text: String) = echo("anubis: $text", err = true)
-
-    /** Builds what a run needs; a refusal (an unreadable key or token file) is an `ERROR`: nothing could be measured. */
-    private fun <T> setUp(build: () -> T): T = try {
-        build()
-    } catch (e: IllegalArgumentException) {
-        throw CliktError("anubis: ${e.message}", e, statusCode = ExitCode.ERROR)
-    }
 
     companion object {
         /** The user's Toadie stack (DESIGN.md §4.2, "Where it runs"). */

@@ -10,7 +10,7 @@ object ExitCode {
     /** Done; every result is `PASS` (or help and version were printed). */
     const val OK = 0
 
-    /** At least one result is `FAIL`. */
+    /** At least one result is `FAIL`; for `anubis validate`, at least one problem. */
     const val FAIL = 1
 
     /** The command line is wrong (the `scripts/gates.sh` convention). */

@@ -1,0 +1,79 @@
+package ch.nokillswit.anubis.cli
+
+import ch.nokillswit.anubis.engine.Assessor
+import ch.nokillswit.anubis.engine.Catalog
+import ch.nokillswit.anubis.engine.Planner
+import ch.nokillswit.anubis.manifest.PackManifests
+import ch.nokillswit.anubis.manifest.PackValidator
+import ch.nokillswit.anubis.model.Check
+import ch.nokillswit.anubis.model.CheckContext
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.report.TextReport
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
+import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.core.UsageError
+import com.github.ajalt.clikt.parameters.arguments.argument
+import com.github.ajalt.clikt.parameters.options.convert
+import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.required
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * `anubis try <pack|check> --repo <path|url> [--packs DIR]` (DESIGN.md §6.1, the authoring loop): runs one pack, or one check on
+ * its own, against one repo and prints what came out, without storing or reporting anything. `--packs` reads the packs from a
+ * directory (an edited manifest, before it is built in). A pack exits like `anubis run`; a check exits 0, or 3 when it could
+ * not measure.
+ */
+internal class TryCommand(private val environment: Environment, private val version: String) : CoreCliktCommand(name = "try") {
+    private val id by argument("ID", help = "a pack (buildtime.v0) or a check (ci-durations)")
+
+    private val repo by option("--repo", metavar = "PATH|URL", help = "the repo to try it on").repoRef().required()
+
+    private val packsDir by option("--packs", metavar = "DIR", help = "read the packs from this directory, not the built-in ones")
+        .convert { Path.of(it) }
+
+    override fun help(context: Context) =
+        "Run one pack, or one check, against one repo and print the result; nothing is stored or reported."
+
+    override fun run() {
+        val builtIn = setUp { environment.catalog }
+        environment.notes.forEach { echo("anubis: $it", err = true) }
+        val dir = packsDir
+        val catalog = if (dir == null) builtIn else catalogFrom(dir, builtIn.checks)
+        val pack = PackId.parse(id)?.takeIf { catalog.pack(it) != null }
+        val check = CheckId.parse(id)?.let { checkId -> catalog.checks.firstOrNull { it.id == checkId } }
+        when {
+            pack != null -> tryPack(catalog, pack)
+            check != null -> tryCheck(check)
+            else -> throw UsageError(
+                "'$id' is neither a pack nor a check; packs: ${catalog.packs.joinToString { it.id.value }.ifEmpty { "none" }}; " +
+                    "checks: ${catalog.checks.joinToString { it.id.value }}",
+            )
+        }
+    }
+
+    private fun catalogFrom(dir: Path, checks: List<Check>): Catalog {
+        if (!Files.isDirectory(dir)) throw UsageError("--packs $dir is not a directory")
+        val packs = PackManifests.fromDirectory(dir.toRealPath())
+        val problems = PackValidator.problems(packs, checks)
+        if (problems.isNotEmpty()) throw UsageError("the packs in $dir are not valid:\n${problems.joinToString("\n")}")
+        return Catalog(packs.packs, checks)
+    }
+
+    private fun tryPack(catalog: Catalog, pack: PackId) {
+        val plan = Planner(catalog).plan(listOf(repo), listOf(pack))
+        val run = Assessor(environment.runtime, version, environment.clock, environment.newRunId).run(plan)
+        echo(TextReport.render(run), trailingNewline = false)
+        val code = ExitCode.of(run.results.map { it.verdict })
+        if (code != ExitCode.OK) throw ProgramResult(code)
+    }
+
+    private fun tryCheck(check: Check) {
+        val result = environment.runtime.runAll(CheckContext(repo), listOf(check)).single()
+        echo(TextReport.renderCheck(repo, result), trailingNewline = false)
+        if (result.failed) throw ProgramResult(ExitCode.ERROR)
+    }
+}

@@ -1,18 +1,18 @@
 package ch.nokillswit.anubis.engine
 
-import ch.nokillswit.anubis.checks.BuildTime
 import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.github.GitHub
+import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 
 /**
- * Every pack and check Anubis knows (DESIGN.md §5.5 "the catalogue"). From M1-3a the packs are read from `packs/` manifests;
- * until then a catalog is built in code. Every check a pack lists must be in the catalog, so a run never meets an unknown check.
+ * Every pack and check Anubis knows (DESIGN.md §5.5 "the catalogue"): the packs from the `packs/` manifests (M1-3a), the checks
+ * in code. Every check a pack lists must be in the catalog, so a run never meets an unknown check.
  */
-class Catalog(packs: List<Pack>, checks: List<Check>) {
+class Catalog(packs: List<Pack>, val checks: List<Check>) {
     private val packsById: Map<PackId, Pack> = packs.associateBy { it.id }
     private val checksById: Map<CheckId, Check> = checks.associateBy { it.id }
 
@@ -33,6 +33,9 @@ class Catalog(packs: List<Pack>, checks: List<Check>) {
 
     companion object {
         /** The packs and checks Anubis ships, with the GitHub client their checks read through. */
-        fun builtIn(github: GitHub): Catalog = Catalog(listOf(BuildTime.PACK), listOf(CiDurations(github)))
+        fun builtIn(github: GitHub): Catalog = Catalog(PackManifests.builtIn(), checks(github))
+
+        /** The checks Anubis ships. */
+        fun checks(github: GitHub): List<Check> = listOf(CiDurations(github))
     }
 }

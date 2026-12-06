@@ -7,7 +7,7 @@ only): bump it by hand, in step with the siblings' `ci.yml`.
 
 | Job | What it runs |
 |---|---|
-| `build` | the lockfile presence check; `resolveAllDependencies` behind `scripts/gradle-retry.sh` (only a transient Maven Central / plugin-portal miss is retried); `check :cli:installDist` with `--dependency-verification strict`; a `git diff --exit-code` over the lockfiles and verification metadata; the reports as an artifact |
+| `build` | the lockfile presence check; `resolveAllDependencies` behind `scripts/gradle-retry.sh` (only a transient Maven Central / plugin-portal miss is retried); `check :cli:installDist` with `--dependency-verification strict`; `anubis validate --since <the nearest v* tag>` over `packs/` (the checkout fetches the whole history for it; a tag from before `packs/` existed, v0.5.0, has no packs to compare); a `git diff --exit-code` over the lockfiles and verification metadata; the reports as an artifact |
 | `gradle-vulnerability-scan` | Trivy over every lockfile; fails on any HIGH or CRITICAL advisory |
 | `alert` | on a red master run, opens or comments on the one "master CI is failing" issue (`ci-alert.yml`, labelled `ci-failure`); closing it is manual |
 

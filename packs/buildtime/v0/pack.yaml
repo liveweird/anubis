@@ -1,0 +1,15 @@
+# buildtime.v0 (DESIGN.md M1-4): every repo declares its CI time budgets (scripts/timings/budgets.json) and stays within them.
+# The bar is each repo's own budget (the user's decision, 2026-12-06), so the thresholds are counts. A repo without
+# budgets.json is a FAIL (Q12). A change to the checks or thresholds is material: it ships as buildtime.v1 (DESIGN.md §5.3).
+id: buildtime.v0
+dimension: build-times
+status: available
+checks:
+  - id: ci-durations
+    thresholds:
+      - measurement: budget_declared
+        min: 1
+      - measurement: jobs_over_alarm
+        max: 0
+changelog:
+  - "v0: CI job medians against each repo's own alarm budgets; a repo without budgets is a FAIL (material)"

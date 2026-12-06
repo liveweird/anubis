@@ -1,0 +1,149 @@
+package ch.nokillswit.anubis.manifest
+
+import ch.nokillswit.anubis.model.Bound
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.Pack
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PackStatus
+import ch.nokillswit.anubis.model.Threshold
+import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlConfiguration
+import kotlinx.serialization.Serializable
+import java.io.IOException
+import java.io.UncheckedIOException
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
+
+/** A pack manifest that cannot be read; the message starts with the file's path. */
+class ManifestException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
+
+/** The packs read from one place, and one line per manifest that could not be read (its path first). */
+data class PackSet(val packs: List<Pack>, val problems: List<String>)
+
+/**
+ * The pack manifests (DESIGN.md §6.1): one `pack.yaml` per pack version at `packs/<name>/<version>/pack.yaml`, changed by pull
+ * request. They are read strictly: an unknown key, a missing field or a manifest in the wrong place is refused, never guessed.
+ *
+ * ```yaml
+ * id: tests.v1
+ * dimension: tests
+ * status: available            # incubating | available | deprecated
+ * checks:
+ *   - id: coverage-line
+ *     thresholds:
+ *       - { measurement: line_pct, min: 90 }
+ * changelog:
+ *   - "v1: initial (material)"   # every entry says which kind of change it is (§5.3)
+ * ```
+ */
+object PackManifests {
+    const val FILE = "pack.yaml"
+
+    /** A manifest's pack id: a name, then its version (`tests.v1`), which is also where the file sits. */
+    private val VERSIONED_ID = Regex("""^([a-z0-9][a-z0-9_-]*)\.(v\d+)$""")
+    private val CHANGE_KINDS = listOf("(material)", "(non-material)")
+    private val yaml = Yaml(configuration = YamlConfiguration(strictMode = true))
+
+    /** Where the manifest of [id] sits, relative to the packs directory, or null when [id] does not end in a version. */
+    fun pathOf(id: PackId): String? = VERSIONED_ID.matchEntire(id.value)?.let { "${it.groupValues[1]}/${it.groupValues[2]}/$FILE" }
+
+    /** One manifest; [path] is where it sits, relative to the packs directory (the messages name it, and the id must match it). */
+    fun parse(text: String, path: String): Pack = try {
+        yaml.decodeFromString(PackDocument.serializer(), text).toPack(path)
+    } catch (e: IllegalArgumentException) {
+        // kaml's errors (unknown key, missing field, wrong type) are SerializationExceptions, which are IllegalArgumentExceptions.
+        throw ManifestException("$path: ${e.message}", e)
+    }
+
+    /** Every `pack.yaml` under [dir], at any depth (one in the wrong place is a problem, not ignored). */
+    fun fromDirectory(dir: Path): PackSet {
+        val files = try {
+            Files.walk(dir).use { paths -> paths.filter { it.fileName.toString() == FILE }.toList() }
+        } catch (e: UncheckedIOException) {
+            return PackSet(emptyList(), listOf("$dir cannot be listed: ${e.message}"))
+        }
+        val relative = files.map { dir.relativize(it).invariantSeparatorsPathString }.sorted()
+        return read(relative) { path ->
+            try {
+                Files.readString(dir.resolve(path))
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
+    /** The manifests at [paths], read through [text] (null when a file cannot be read). */
+    fun read(paths: List<String>, text: (String) -> String?): PackSet {
+        val packs = mutableListOf<Pack>()
+        val problems = mutableListOf<String>()
+        for (path in paths) {
+            val content = text(path)
+            if (content == null) {
+                problems += "$path: cannot be read"
+                continue
+            }
+            try {
+                packs += parse(content, path)
+            } catch (e: ManifestException) {
+                problems += "${e.message}"
+            }
+        }
+        return PackSet(packs, problems)
+    }
+
+    /** The packs Anubis ships: `packs/` is copied into the jar with an index (a jar cannot be listed), see `core/build.gradle.kts`. */
+    fun builtIn(): List<Pack> = fromResources(::resource)
+
+    /** A file of the jar's `packs/`, or null. */
+    internal fun resource(path: String): String? = PackManifests::class.java.getResource("/packs/$path")?.readText()
+
+    internal fun fromResources(resource: (String) -> String?): List<Pack> {
+        val index = checkNotNull(resource("index")) { "the built-in pack index is missing from the jar" }
+        val set = read(index.lines().filter { it.isNotBlank() }, resource)
+        check(set.problems.isEmpty()) { "the built-in packs are broken: ${set.problems.joinToString("; ")}" }
+        return set.packs
+    }
+
+    private fun PackDocument.toPack(path: String): Pack {
+        val packId = requireNotNull(PackId.parse(id)) { "'$id' is not a pack id" }
+        val expected = requireNotNull(pathOf(packId)) { "the pack id $id must end in its version, like tests.v1" }
+        require(path == expected) { "pack $id belongs at $expected" }
+        val packStatus = requireNotNull(PackStatus.entries.firstOrNull { it.name.lowercase() == status }) {
+            "status '$status' is none of incubating, available, deprecated"
+        }
+        require(changelog.isNotEmpty()) { "pack $id needs a changelog" }
+        changelog.firstOrNull { entry -> CHANGE_KINDS.none { entry.trimEnd().endsWith(it) } }?.let {
+            throw IllegalArgumentException("the changelog entry '$it' does not end with (material) or (non-material)")
+        }
+        val checkIds = checks.map { requireNotNull(CheckId.parse(it.id)) { "'${it.id}' is not a check id" } }
+        val thresholds = checks.zip(checkIds).flatMap { (check, checkId) -> check.thresholds.map { it.toThreshold(checkId) } }
+        return Pack(packId, dimension, packStatus, checkIds, thresholds)
+    }
+
+    private fun ThresholdDocument.toThreshold(check: CheckId): Threshold {
+        val ref = MeasurementRef(check, measurement)
+        val bound = when {
+            min != null && max == null -> Bound.AtLeast(min)
+            max != null && min == null -> Bound.AtMost(max)
+            else -> throw IllegalArgumentException("the threshold on $ref needs exactly one of min, max")
+        }
+        return Threshold(ref, bound)
+    }
+}
+
+@Serializable
+private data class PackDocument(
+    val id: String,
+    val dimension: String,
+    val status: String,
+    val checks: List<CheckDocument>,
+    val changelog: List<String>,
+)
+
+@Serializable
+private data class CheckDocument(val id: String, val thresholds: List<ThresholdDocument> = emptyList())
+
+@Serializable
+private data class ThresholdDocument(val measurement: String, val min: Double? = null, val max: Double? = null)

@@ -8,6 +8,10 @@ clikt = "5.2.1"
 # detekt 1.23.x embeds a pre-2.x Kotlin compiler — fine for the plain rule sets we run (no type resolution); the family runs
 # 1.23.8 with Kotlin 2.5.0 in Astrolabe. Revisit the detekt 2.x line once it has a stable release.
 detekt = "1.23.8"
+# The YAML parser (M1-3a: the pack manifests under packs/), the user's choice (2026-12-06): it reads YAML into the same
+# kotlinx.serialization types the JSON code uses. 0.79.0 is the version Hammurabi already resolves on kotlinx-serialization
+# 1.11.0 (transitively), so its checksums are the family's. Bump together with kotlinx-serialization.
+kaml = "0.79.0"
 # The family's newest line (Astrolabe, 2026-12-06).
 kotlin = "2.5.0"
 kover = "0.9.11"
@@ -21,6 +25,7 @@ kotlinx-serialization = "1.11.0"
 
 [libraries]
 clikt-core = { module = "com.github.ajalt.clikt:clikt-core", version.ref = "clikt" }
+kaml = { module = "com.charleskorn.kaml:kaml", version.ref = "kaml" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }

@@ -15,6 +15,12 @@ interface Check {
     val id: CheckId
     val kind: CheckKind
 
+    /**
+     * The measurements this check reports whenever it measures: the ones a pack may put a threshold on (`anubis validate`
+     * refuses any other). A check may report more (per-job durations, say), for trends and findings only.
+     */
+    val measures: Set<String>
+
     fun run(context: CheckContext): CheckOutcome
 }
 
