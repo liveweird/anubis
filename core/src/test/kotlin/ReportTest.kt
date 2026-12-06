@@ -1,0 +1,112 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.engine.Evaluator
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.Finding
+import ch.nokillswit.anubis.model.Measurement
+import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.Run
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.report.JsonReport
+import ch.nokillswit.anubis.report.TextReport
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ReportTest {
+    private val repo = RepoRef.of("https://github.com/liveweird/hammurabi")
+    private val buildtime =
+        pack("buildtime.v0", atMost("ci-durations", "server_median_s", 540.0), atMost("ci-durations", "web_median_s", 120.0))
+    private val coverage = pack("tests.v1", atLeast("coverage", "line_pct", 90.0))
+    private val findings = (1..7).map { Finding("server/build.gradle.kts", it, Severity.MEDIUM, "slow test class $it") }
+    private val durations = CheckResult(
+        CheckId("ci-durations"),
+        CheckOutcome(
+            listOf(
+                Measurement("server_median_s", 600.0, "s", Direction.LOWER_IS_BETTER),
+                Measurement("web_median_s", 95.5, "s", Direction.LOWER_IS_BETTER),
+            ),
+            findings,
+            Provenance("github-api", "2022-11-28"),
+        ),
+        1234,
+    )
+    private val noCoverage = CheckResult(CheckId("coverage"), CheckOutcome.failed("no Kover report in the last CI run"), 5)
+    private val run = Run(
+        RunId("anubis-20261206T180000Z-abc123"),
+        "0.2.0",
+        Instant.parse("2026-12-06T18:00:00Z"),
+        Instant.parse("2026-12-06T18:00:02.5Z"),
+        listOf(Evaluator.evaluate(repo, buildtime, listOf(durations)), Evaluator.evaluate(repo, coverage, listOf(noCoverage))),
+    )
+
+    @Test
+    fun `the text report shows each verdict, every threshold with its margin, check errors and the first findings`() {
+        val expected = """
+            anubis 0.2.0 · run anubis-20261206T180000Z-abc123 · 2026-12-06T18:00:00Z · 2500 ms
+
+            hammurabi  buildtime.v0  FAIL  score 50
+              BREAKS      ci-durations.server_median_s <= 540  value 600, margin -60
+              HOLDS       ci-durations.web_median_s <= 120  value 95.5, margin 24.5
+              ci-durations: server/build.gradle.kts:1: slow test class 1
+              ci-durations: server/build.gradle.kts:2: slow test class 2
+              ci-durations: server/build.gradle.kts:3: slow test class 3
+              ci-durations: server/build.gradle.kts:4: slow test class 4
+              ci-durations: server/build.gradle.kts:5: slow test class 5
+              ci-durations: … 2 more finding(s)
+
+            hammurabi  tests.v1  ERROR  score 0
+              UNMEASURED  coverage.line_pct >= 90  (no value)
+              check coverage could not measure: no Kover report in the last CI run
+
+            2 result(s): 0 PASS · 1 FAIL · 1 ERROR
+
+        """.trimIndent()
+        assertEquals(expected, TextReport.render(run))
+    }
+
+    @Test
+    fun `the json report carries everything, every finding included`() {
+        val json = Json.parseToJsonElement(JsonReport.render(run)).jsonObject
+        assertEquals("anubis.run.v1", json.str("format"))
+        assertEquals("anubis-20261206T180000Z-abc123", json.str("runId"))
+        assertEquals("0.2.0", json.str("anubisVersion"))
+        assertEquals("2026-12-06T18:00:00Z", json.str("startedAt"))
+        assertEquals("2026-12-06T18:00:02.500Z", json.str("finishedAt"))
+        val (first, second) = json.getValue("results").jsonArray.map { it.jsonObject }
+        assertEquals("""{"name":"hammurabi","address":"https://github.com/liveweird/hammurabi"}""", first.getValue("repo").toString())
+        assertEquals("FAIL", first.str("verdict"))
+        assertEquals(
+            """{"measurement":"ci-durations.server_median_s","bound":{"kind":"AT_MOST","value":540.0},""" +
+                """"value":600.0,"margin":-60.0,"outcome":"BREAKS"}""",
+            first.getValue("thresholds").jsonArray[0].toString(),
+        )
+        val check = first.getValue("checks").jsonArray.single().jsonObject
+        assertEquals(7, check.getValue("findings").jsonArray.size)
+        assertEquals("""{"source":"github-api","version":"2022-11-28"}""", check.getValue("provenance").toString())
+        assertEquals(
+            """{"name":"web_median_s","value":95.5,"unit":"s","direction":"LOWER_IS_BETTER"}""",
+            check.getValue("measurements").jsonArray[1].toString(),
+        )
+        assertEquals(
+            """{"measurement":"coverage.line_pct","bound":{"kind":"AT_LEAST","value":90.0},""" +
+                """"value":null,"margin":null,"outcome":"UNMEASURED"}""",
+            second.getValue("thresholds").jsonArray.single().toString(),
+        )
+        val failed = second.getValue("checks").jsonArray.single().jsonObject
+        assertEquals("no Kover report in the last CI run", failed.str("error"))
+        assertEquals("null", failed.getValue("provenance").toString())
+    }
+
+    private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content
+}

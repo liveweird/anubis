@@ -1,0 +1,41 @@
+package ch.nokillswit.anubis.model
+
+/** How a check measures (DESIGN.md §6): tool first, LLM last. */
+enum class CheckKind { TOOL, SCRIPT, LLM }
+
+/** What a check runs against. More arrives with the workspace and fact detector (the checkout, `RepoFacts`; M2-1). */
+data class CheckContext(val repo: RepoRef)
+
+/**
+ * One executable unit (DESIGN.md C1): it yields measurements and findings, never a verdict. A check is idempotent and read-only
+ * against the repo. It reports a failure to measure by returning an outcome with an [CheckOutcome.error] (or by throwing); the
+ * runtime turns either into an `ERROR`, never a `FAIL`.
+ */
+interface Check {
+    val id: CheckId
+    val kind: CheckKind
+
+    fun run(context: CheckContext): CheckOutcome
+}
+
+/** Who measured: the tool and its version, or (for an `llm` check) the model and the prompt version. */
+data class Provenance(val source: String, val version: String)
+
+/** What one run of a check yields (DESIGN.md §6 `CheckOutcome`). */
+data class CheckOutcome(
+    val measurements: List<Measurement>,
+    val findings: List<Finding> = emptyList(),
+    val provenance: Provenance? = null,
+    /** Set when the check could not measure; its measurements are then ignored. One line. */
+    val error: String? = null,
+) {
+    init {
+        require(measurements.map { it.name }.toSet().size == measurements.size) { "a check outcome names a measurement twice" }
+        require(error == null || (error.isNotBlank() && error.lines().size == 1)) { "a check error is one non-blank line" }
+    }
+
+    companion object {
+        /** The outcome of a check that could not measure. */
+        fun failed(reason: String, provenance: Provenance? = null) = CheckOutcome(emptyList(), provenance = provenance, error = reason)
+    }
+}

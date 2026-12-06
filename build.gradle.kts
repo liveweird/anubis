@@ -1,6 +1,7 @@
 plugins {
     base
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kover)
 }
 
@@ -29,7 +30,7 @@ allprojects {
 
 // The ONE version of Anubis: the CLI prints it (`anubis --version`) and a pack report carries it as provenance.
 // Declared before `subprojects`, which copies it (CliTest pins the printed value to this line).
-version = "0.1.0"
+version = "0.2.0"
 
 subprojects {
     group = "ch.nokillswit"
@@ -61,6 +62,9 @@ kover {
                 // The process entry point only hands `run`'s exit code to `exitProcess`, which no in-JVM test can call;
                 // everything it delegates to is measured (`cli/src/main/kotlin/Main.kt`).
                 classes("ch.nokillswit.anubis.cli.MainKt")
+                // @Serializable classes are wire shapes: the serialization plugin synthesizes one branch per optional property
+                // that no test can meaningfully exercise. Behaviour never lives in them (Hammurabi's exclusion, ported).
+                annotatedBy("kotlinx.serialization.Serializable")
             }
         }
         verify {

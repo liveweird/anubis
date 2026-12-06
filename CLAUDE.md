@@ -10,7 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.1.0** = the M1-1 scaffold (build, gates, CI, docs; the CLI knows only `help` and `--version`).
+**Current release: 0.2.0** = M1-3: the core model (C1–C8), the engine (planner, check runtime, evaluator) and
+`anubis run --repo … --pack … [--format text|json]` with local output only. The catalog is still empty: `buildtime.v0` is M1-4.
+0.1.0 was the M1-1 scaffold.
 
 ## Donors
 
@@ -25,7 +27,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 - All local gates, the way CI's `build` job runs them: `scripts/gates.sh` (stops at the first failure; the CI-only steps:
   `.claude/docs/ci.md`).
-- Build and test: `./gradlew check`; a single test: `./gradlew :core:test --tests "ch.nokillswit.anubis.CheckIdTest"`.
+- Build and test: `./gradlew check`; a single test: `./gradlew :core:test --tests "ch.nokillswit.anubis.ModelTest"`.
 - Static analysis: `./gradlew detekt` — rides `check`, zero findings, no baseline; rule tuning lives in
   `config/detekt/detekt.yml` ONLY; never add an uncommented `@Suppress`.
 - Coverage: `./gradlew koverXmlReport` (actuals), `koverVerify` rides `check` (the floors in `build.gradle.kts`).
@@ -37,9 +39,12 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
 
-- **`core`** — the engine as a library (DESIGN.md §4.2): the model (C1–C8 with M1-3, C9 with M2-2), and from M1-3 on the planner, workspace, fact
-  detector, check runtime, evaluator, store and reporters. It knows nothing about the command line.
-- **`cli`** — the thin shell over `core`: `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` holds the commands.
+- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C8; C9 with M2-2), `engine/` (`Catalog`,
+  `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
+  `report/` (`TextReport`, `JsonReport`). The workspace, fact detector and store come later. It knows nothing about the command line.
+- **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root command
+  and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3 ERROR),
+  and `Environment.kt` what a command runs with (tests swap the catalog, clock and run ids).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in
