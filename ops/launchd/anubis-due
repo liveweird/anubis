@@ -1,0 +1,42 @@
+#!/bin/bash
+# What launchd runs every hour (agent ch.nokillswit.anubis.due, installed by scripts/schedule.sh): one `anubis run --due`
+# against Toadie, appended to a log with a header and the exit code. Extra arguments go to `anubis run` (a test or a manual
+# run: `anubis-due --no-report-to-toadie`). A run started while another is going (by hand) is skipped: exit 75.
+#
+# Installed next to the launcher it runs (<install>/anubis-due, <install>/bin/anubis), so a rebuild or a branch switch in the
+# repo never changes what the schedule runs. The log is ~/Library/Logs/anubis/due.log; past 1 MiB it moves to due.log.1.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+log_dir="${ANUBIS_LOG_DIR:-$HOME/Library/Logs/anubis}"
+log="$log_dir/due.log"
+max_bytes=1048576
+
+lock="$log_dir/due.lock"
+
+mkdir -p "$log_dir"
+if [ -f "$log" ] && [ "$(wc -c < "$log")" -gt "$max_bytes" ]; then
+  mv -f "$log" "$log.1"
+fi
+# The log opens first: when it cannot, nothing runs and the exit code says so (launchd shows it), never a silent 0.
+exec 3>> "$log" || { echo "anubis-due: cannot write $log" >&2; exit 74; }
+
+# One run at a time, also against a run started by hand (launchd alone never overlaps its own runs). A lock whose process is
+# gone (killed) is taken over.
+if ! mkdir "$lock" 2> /dev/null; then
+  holder="$(cat "$lock/pid" 2> /dev/null || true)"
+  if [ -n "$holder" ] && kill -0 "$holder" 2> /dev/null; then
+    echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) skipped: run $holder is still going" >&3
+    exit 75
+  fi
+fi
+echo "$$" > "$lock/pid"
+trap 'rm -rf "$lock"' EXIT
+
+code=0
+{
+  echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) anubis run --due${*:+ $*}"
+  "$here/bin/anubis" run --due "$@" || code=$?
+  echo "=== exit $code"
+} >&3 2>&1
+exit "$code"

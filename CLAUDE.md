@@ -10,10 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.4.0** = M1-5: the Toadie client. `anubis run --due` asks Toadie (6.8) what is due per pack, runs it and
-reports each result (6.9) to the records it is due to; the key is read from `~/.config/anubis/toadie-report.key`, Toadie is
-`http://localhost:8081` unless `--toadie-url`. `anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the
-GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine), 0.1.0 the M1-1 scaffold.
+**Current release: 0.5.0** = M1-2a: the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client:
+`anubis run --due` asks Toadie (6.8) what is due per pack, runs it and reports each result (6.9) to the records it is due to;
+the key is read from `~/.config/anubis/toadie-report.key`, Toadie is `http://localhost:8081` unless `--toadie-url`.
+`anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in
+`~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine), 0.1.0 the M1-1 scaffold.
 
 ## Donors
 
@@ -33,6 +34,8 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
   `config/detekt/detekt.yml` ONLY; never add an uncommented `@Suppress`.
 - Coverage: `./gradlew koverXmlReport` (actuals), `koverVerify` rides `check` (the floors in `build.gradle.kts`).
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
+- The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
+  loading it starts real reports to the user's Toadie, so only with the user's OK.
 - CI: `.github/workflows/ci.yml` re-runs the gates on push/PR and scans the lockfiles (`.claude/docs/ci.md`); Dependabot
   checks Gradle and Actions weekly.
 

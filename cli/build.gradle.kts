@@ -45,6 +45,9 @@ tasks.withType<Test> {
     // The repo root, so tests that read repo files (CliTest reads the declared version) do not depend on the test cwd.
     systemProperty("repo.root", rootDir.absolutePath)
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
+    // ScheduleTest runs the schedule's install script and the wrapper launchd runs: an edit to either alone re-runs it.
+    inputs.file(rootDir.resolve("scripts/schedule.sh")).withPropertyName("scheduleScript")
+    inputs.file(rootDir.resolve("ops/launchd/anubis-due")).withPropertyName("scheduleWrapper")
 }
 
 // The version reaches the CLI as a generated resource, so `anubis --version` and the build can never disagree.

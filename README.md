@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.4.0**: `anubis run` with the first pack, `buildtime.v0` (CI times against each repo's own budgets). `--repo … --pack …`
+Status: **0.5.0**: `anubis run` with the first pack, `buildtime.v0` (CI times against each repo's own budgets). `--repo … --pack …`
 prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. The design and the plan are in
 [`DESIGN.md`](DESIGN.md).
 
@@ -16,6 +16,9 @@ anubis run --repo https://github.com/liveweird/hammurabi --pack buildtime.v0   #
 anubis run --due                                    # what Toadie (localhost:8081) says is due, reported back
 anubis run --due --no-report-to-toadie              # the same, without reporting
 ```
+
+On the Mac, `scripts/schedule.sh install` sets up a launchd agent that runs `anubis run --due` every hour (logs in
+`~/Library/Logs/anubis/due.log`; `status`, `run-now` and `uninstall` go with it).
 
 Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, raises GitHub's rate limit) and
 `~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another).
