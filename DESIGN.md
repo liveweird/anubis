@@ -486,7 +486,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
-| `buildtime.v1` | U-script: CI durations per job from the GitHub API (median and p90 over the last N runs on master); S-script: the slowest test classes and any test near its time-out | median/p90 minutes, tests over 50% of their time-out |
+| `buildtime.v1` (**M2-4a built, 0.10.0, incubating**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); M2-4b, the slowest test classes and tests near their time-out, needs JUnit XML in the siblings' CI artifacts | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
 
 The checkup dimensions 6 (UI consistency), 7 (authn/authz) and 9 (infrastructure) can become packs later. Authn/authz stays
 with `security-auditor` until then.
@@ -635,6 +635,11 @@ Not before M5.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
+- **`buildtime.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-4a): (1) the bar per job is the p90
+  of the newest 20 successful runs within the repo's own alarm (not v0's median of 5); (2) time-out headroom p90 ≤ 50% of
+  `timeout-minutes` (DESIGN's figure; 75% would pass Covenant, Lettuce, Adder and Astrolabe on this measure); (3) per-test timing
+  (M2-4b) waits for the siblings' CI to upload JUnit XML, which only the user can ask for; (4) v1 replaces v0 under ADR-0017
+  only later, by a superseding ADR once v1 is `available`, never both on one scope.
 - **`deps.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-3): (1) the two public registries are read
   directly (not deps.dev, a third-party aggregator); (2) the provisional thresholds above; (3) Dependabot is not mandated;
   (4) deliberate major holds (`typescript`, `@types/node`, ignored in some repos' Dependabot) still count, which `majors
@@ -785,7 +790,21 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
     16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
     thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
-- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out).
+- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`:
+  - `ci-job-times`: per job of `ci.yml`, `e2e.yml`, `quality.yml` (as v0), the median and the nearest-rank p90 of the newest 20
+    successful default-branch runs (latest attempt, queue time excluded); the p90 against the repo's own `alarm` and against
+    the job's `timeout-minutes`, read from the workflow at the snapshot's sha (a local reusable workflow one level deep as
+    `caller / callee`, matrix legs share their job's time-out, a job without one counts GitHub's 360 minutes). A check that
+    reads the repo opens the workspace even without `appliesTo`; a `buildtime.v0`-only run still never does.
+  - Provisional thresholds: a budgets file, no job's p90 over its alarm, p90 ≤ 50% of the time-out, and no declared job whose
+    `timeout-minutes` cannot be read (an expression, a non-number, set only through a `<<:` merge), so an unreadable time-out
+    never passes by omission. YAML anchors are accepted, as GitHub accepts them. Measured 2026-12-07
+    (budget, jobs over alarm, % of time-out): Hammurabi 1, 0, 32 (PASS); Covenant 0, 0, 35; Toadie 0, 0, 77; Lettuce 0, 0, 54;
+    Astrid 0, 0, 94; Astrolabe 1, 1, 60; Adder 1, 1, 52; Flow 1, 4, 83 (FAIL). A GitHub 5xx is an `ERROR` for that run.
+  - **M2-4b** (not built): the slowest test classes and tests near their time-out. Only Toadie uploads JUnit XML (the others
+    upload HTML reports or none), and no sibling sets a per-test time-out on server tests; it needs the siblings to upload
+    `**/build/test-results/` (their sessions' change, the user's call) and, perhaps, the token to read artifacts. Running the
+    suites on an isolated builder (Q11) would time the wrong machine, so it does not wait for Q11.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate).
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack.

@@ -12,6 +12,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 ## Next
 
 - [new] **The schedule off macOS** A systemd timer around `ops/launchd/anubis-due` for a Linux host (today launchd only).
+- [new] **buildtime.v1 thresholds** The user sets the bars (provisional: a budgets file, no job p90 over its alarm, p90 <= 50%
+  of `timeout-minutes`, no unreadable time-out; Hammurabi PASS, the other seven FAIL on 2026-12-07) and confirms the defaults (DESIGN §12).
+- [new] **M2-4b: test times** Ask the sibling sessions (through the user) to upload `**/build/test-results/` (JUnit XML) with
+  their CI reports, as Toadie does; then a bounded artifact download (the redirect host only, no token on it, size and digest
+  checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
 - [new] **deps.v1 thresholds** The user sets the bars (provisional: libyears 3 Gradle / 6 npm, majors behind 2 / 5, oldest
   Dependabot bump 30 days; 6 PASS, Covenant and Lettuce FAIL on 2026-12-07) and confirms the overnight defaults (DESIGN §12);
   then `deps.v1` can become `available` and an ADR can adopt it.

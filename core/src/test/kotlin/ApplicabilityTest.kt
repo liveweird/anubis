@@ -6,11 +6,13 @@ import ch.nokillswit.anubis.engine.CheckRuntime
 import ch.nokillswit.anubis.engine.Evaluator
 import ch.nokillswit.anubis.engine.LazyRepoSource
 import ch.nokillswit.anubis.engine.Planner
+import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
 import ch.nokillswit.anubis.model.Pack
+import ch.nokillswit.anubis.model.ReadsRepo
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RepoSource
 import ch.nokillswit.anubis.model.RepoUnreadable
@@ -109,7 +111,7 @@ class ApplicabilityTest {
 
     private fun assess(
         workspace: FakeWorkspace,
-        checks: List<FakeCheck>,
+        checks: List<Check>,
         packs: List<Pack>,
         repos: List<RepoRef> = listOf(repo),
     ): Run {
@@ -127,6 +129,30 @@ class ApplicabilityTest {
         val run = assess(workspace, listOf(coverage()), listOf(plain))
         assertEquals(0, workspace.opens.get())
         assertEquals(Verdict.PASS, run.results.single().verdict)
+    }
+
+    /** A check that says it reads the repo's files. */
+    private class ReadingCheck(val inner: FakeCheck) : Check by inner, ReadsRepo
+
+    @Test
+    fun `a check that reads the repo opens the workspace, once, even in a pack without appliesTo`() {
+        val workspace = FakeWorkspace(mapOf("svc" to FakeWorkspace.kotlinTree()))
+        val reading = ReadingCheck(FakeCheck("reading", setOf("files")) { context ->
+            CheckOutcome(listOf(measurement("files", context.source.tree.files.size.toDouble())))
+        })
+        val both = pack("a.v1", atLeast("reading", "files", 1.0), atLeast("coverage", "line_pct", 90.0))
+        val run = assess(workspace, listOf(reading, coverage()), listOf(both))
+        assertEquals(1, workspace.opens.get())
+        assertEquals(Verdict.PASS, run.results.single().verdict)
+        assertEquals(1, reading.inner.runs.get())
+
+        val unreadable = FakeWorkspace(failure = RepoUnreadable("svc: gone"))
+        val broken = ReadingCheck(FakeCheck("reading", setOf("files")) { context ->
+            CheckOutcome(listOf(measurement("files", context.source.tree.files.size.toDouble())))
+        })
+        val failed = assess(unreadable, listOf(broken), listOf(pack("b.v1", atLeast("reading", "files", 1.0))))
+        assertEquals(Verdict.ERROR, failed.results.single().verdict)
+        assertEquals(1, unreadable.opens.get())
     }
 
     @Test
