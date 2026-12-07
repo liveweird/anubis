@@ -821,6 +821,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     no missing import. Measured 2026-12-07 (refs, broken, always-loaded bytes): Covenant 362, 0, 23,061 (PASS); Toadie 839, 1,
     52,257; Hammurabi 479, 1, 35,995; Lettuce 964, 2, 91,585; Flow 875, 2, 35,951; Astrolabe 652, 2, 35,611; Astrid 968, 3,
     58,126; Adder 445, 1, 34,594 (FAIL). Two runs on the same sha are equal.
+  - Docs are untrusted input, so every scan is linear and bounded: hand-written scanners (no backtracking regex) for code
+    spans, links, fences (CommonMark's rules, in list items and block quotes) and HTML comments; a line over 64 KiB is not
+    scanned (a finding); a path over 64 segments or with more than 4 `...` is not a reference; 2,000 docs, 4 MiB a doc, 64 MiB
+    in all. Symlinks inside the repo are followed (at most 4 hops, never out of the repo; a symlinked `CLAUDE.md` counts as its
+    target); links in foreign directories (`node_modules`, `build`, …) are not read.
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack.
 - **M2-9** The catalogue: the pack life cycle (incubating, available, deprecated; adopted derived from 6.8), a generated page per pack version (the page an ADR links), the targets file and the advisory sweep (§5.5).

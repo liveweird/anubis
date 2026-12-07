@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis.workspace
 
 import ch.nokillswit.anubis.model.Limits
+import ch.nokillswit.anubis.model.OwnFiles
 import ch.nokillswit.anubis.model.RepoFile
 import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.RepoUnreadable
@@ -17,14 +18,16 @@ private val PRUNED_DIRS = setOf(".git", "node_modules", "build", ".gradle")
 
 /**
  * A plain directory as a tree (no `.git`: the fixtures, a bare checkout). Walked once at construction: a symlinked root is
- * resolved, but any other symlink is not followed and is no file of the tree, [PRUNED_DIRS] are skipped. A directory that
- * cannot be listed is [RepoUnreadable].
+ * resolved, but any other symlink is not followed and is no file of the tree (the target text of each of the repo's own, [OwnFiles.isOwn], is in [links]), [PRUNED_DIRS]
+ * are skipped. A directory that cannot be listed is [RepoUnreadable].
  */
 class DirectoryTree(root: Path, limits: Limits = Limits()) : RepoTree {
     /** The directory itself: `walkFileTree` does not follow a link, so a symlinked root would read as empty. */
     private val real: Path = realDirectory(root)
     override val commit: String? = null
-    override val files: List<RepoFile> = walk(root, real, limits)
+    private val walked = walk(root, real, limits)
+    override val files: List<RepoFile> = walked.files
+    override val links: Map<String, String> = walked.links
     private val known: Set<String> = files.map { it.path }.toSet()
 
     override fun head(path: String, maxBytes: Int): String? {
@@ -47,18 +50,25 @@ private fun realDirectory(root: Path): Path {
     return real
 }
 
+/** What a walk found: the regular files, and the symlinks with their targets as written. */
+private class Walked(val files: List<RepoFile>, val links: Map<String, String>)
+
 /** [real] is walked; [root] is what the messages call it. */
-private fun walk(root: Path, real: Path, limits: Limits): List<RepoFile> {
+private fun walk(root: Path, real: Path, limits: Limits): Walked {
     val found = mutableListOf<RepoFile>()
+    val links = sortedMapOf<String, String>()
     val visitor = object : SimpleFileVisitor<Path>() {
         override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
             if (dir != real && dir.fileName.toString() in PRUNED_DIRS) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
 
         override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            val path = real.relativize(file).invariantSeparatorsPathString
             if (attrs.isRegularFile) {
-                found += RepoFile(real.relativize(file).invariantSeparatorsPathString, attrs.size())
-                if (found.size > limits.maxFiles) throw RepoUnreadable("$root has more than ${limits.maxFiles} files")
+                found += RepoFile(path, attrs.size())
+            } else if (attrs.isSymbolicLink && OwnFiles.isOwn(path)) {
+                links[path] = Files.readSymbolicLink(file).invariantSeparatorsPathString
             }
+            if (found.size + links.size > limits.maxFiles) throw RepoUnreadable("$root has more than ${limits.maxFiles} files")
             return FileVisitResult.CONTINUE
         }
     }
@@ -67,5 +77,5 @@ private fun walk(root: Path, real: Path, limits: Limits): List<RepoFile> {
     } catch (e: IOException) {
         throw RepoUnreadable("$root cannot be listed: ${e.message}", e)
     }
-    return found.sortedBy { it.path }
+    return Walked(found.sortedBy { it.path }, links)
 }

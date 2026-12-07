@@ -15,7 +15,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **docs.v1 thresholds** The user sets the bars (provisional: no broken reference, always-loaded docs <= 36,000 bytes,
   no missing import; Covenant PASS, the other seven FAIL on 2026-12-07) and confirms the defaults (DESIGN §12).
 - [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; a doc naming another repo's file
-  under a directory this repo also has reads as broken (7 in Anubis's own DESIGN.md); OpenAPI paths == routes (Q11).
+  under a directory this repo also has reads as broken (6 in Anubis's own DESIGN.md, 1 in `.claude/docs/build-times.md`: Anubis
+  fails its own pack); OpenAPI paths == routes (Q11).
 - [new] **A batch blob reader** `GitTree.head` starts a git process per file; reading every source file (M2-7's suppression
   count) needs one `git cat-file --batch`.
 - [new] **buildtime.v1 thresholds** The user sets the bars (provisional: a budgets file, no job p90 over its alarm, p90 <= 50%

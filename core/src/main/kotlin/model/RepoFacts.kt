@@ -30,7 +30,7 @@ class RepoUnreadable(message: String, cause: Throwable? = null) : RuntimeExcepti
 
 /**
  * The files of a repo at one point in time, read-only. Nothing in it is written out or executed. Symlinks and submodules are
- * not files of the tree.
+ * not files of the tree; the symlinks are listed in [links], never followed.
  */
 interface RepoTree {
     /** The commit the tree is at, or `null` for a plain directory. */
@@ -38,6 +38,13 @@ interface RepoTree {
 
     /** Every file, sorted by path. */
     val files: List<RepoFile>
+
+    /**
+     * Every symlink that is the repo's own ([OwnFiles.isOwn]): its path (as for [files]) to its target as written (relative to
+     * the link's directory, or absolute), sorted by path. A target is only text: it may name a file, a directory, something
+     * outside the repo or nothing at all.
+     */
+    val links: Map<String, String>
 
     /**
      * The first [maxBytes] bytes of the file at [path] as UTF-8 text (a cut multi-byte character becomes U+FFFD), or `null`

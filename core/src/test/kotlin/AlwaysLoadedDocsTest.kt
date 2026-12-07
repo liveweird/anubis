@@ -16,8 +16,14 @@ import kotlin.test.assertTrue
 class AlwaysLoadedDocsTest {
     private val repo = RepoRef.of("https://github.com/liveweird/docs")
 
-    private fun run(files: Map<String, String>, check: AlwaysLoadedDocs = AlwaysLoadedDocs()): CheckOutcome =
-        check.run(CheckContext(repo, LazyRepoSource(FakeWorkspace(mapOf(repo.name to MemoryTree(files))), repo)))
+    private fun run(
+        files: Map<String, String>,
+        check: AlwaysLoadedDocs = AlwaysLoadedDocs(),
+        links: Map<String, String> = emptyMap(),
+    ): CheckOutcome {
+        val workspace = FakeWorkspace(mapOf(repo.name to MemoryTree(files, links = links)))
+        return check.run(CheckContext(repo, LazyRepoSource(workspace, repo)))
+    }
 
     private fun measured(outcome: CheckOutcome): Map<String, Int> = outcome.measurements.associate { it.name to it.value.toInt() }
 
@@ -67,9 +73,9 @@ class AlwaysLoadedDocsTest {
         assertEquals(3, measured(outcome).getValue("missing_imports"))
         assertEquals(
             listOf(
-                "docs/a.md:2: import @docs/gone.md names no file of the repo",
                 "CLAUDE.md:2: import @gone.md names no file of the repo",
                 "CLAUDE.md:3: import @docs/../../up.md names no file of the repo",
+                "docs/a.md:2: import @docs/gone.md names no file of the repo",
             ),
             lines(outcome),
         )
@@ -115,6 +121,123 @@ class AlwaysLoadedDocsTest {
         assertEquals(1, measured(missingAtFive).getValue("missing_imports"))
         val missingAtSix = run(chain + ("f6.md" to "@gone.md\n"))
         assertEquals(0, measured(missingAtSix).getValue("missing_imports"))
+    }
+
+    @Test
+    fun `a file imported at several depths is loaded at the shallowest, whatever the order of the imports`() {
+        val chain = mapOf(
+            "p1.md" to "@p2.md\n", "p2.md" to "@t.md\n", "t.md" to "@c1.md\n", "c1.md" to "@c2.md\n", "c2.md" to "@c3.md\n",
+            "c3.md" to "@c4.md\n", "c4.md" to "@c5.md\n", "c5.md" to "@c6.md\n", "c6.md" to "end",
+        )
+        val deepFirst = run(chain + ("CLAUDE.md" to "@p1.md\n@t.md\n"))
+        val shallowFirst = run(chain + ("CLAUDE.md" to "@t.md\n@p1.md\n"))
+        assertEquals(8, measured(deepFirst).getValue("always_loaded_files"), "the root, p1, p2, t, and c1 to c4 (depth 5)")
+        assertEquals(measured(shallowFirst), measured(deepFirst))
+        assertEquals(deepFirst.findings, shallowFirst.findings)
+        assertEquals(0, measured(deepFirst).getValue("missing_imports"))
+    }
+
+    @Test
+    fun `findings are in the order of their file and line, whatever the order of the imports`() {
+        val one = run(mapOf("CLAUDE.md" to "@z.md\n@a.md\n@gone1.md\n", "z.md" to "@gone2.md\n", "a.md" to "@gone3.md\n"))
+        assertEquals(
+            listOf(
+                "CLAUDE.md:3: import @gone1.md names no file of the repo",
+                "a.md:1: import @gone3.md names no file of the repo",
+                "z.md:1: import @gone2.md names no file of the repo",
+            ),
+            lines(one),
+        )
+    }
+
+    @Test
+    fun `a name that is no document is no import`() {
+        val outcome = run(mapOf("CLAUDE.md" to "@name.surname\n@param.x\n@README.md.\n", "README.md" to "xx"))
+        assertEquals(0, measured(outcome).getValue("missing_imports"))
+        assertEquals(2, measured(outcome).getValue("always_loaded_files"))
+    }
+
+    @Test
+    fun `a CLAUDE-md that is a symlink to a file in the repo loads that file, once however it is reached`() {
+        val agents = "# Agents\n@docs/a.md\n@AGENTS.md\n"
+        val outcome = run(mapOf("AGENTS.md" to agents, "docs/a.md" to "aa"), links = mapOf("CLAUDE.md" to "AGENTS.md"))
+        assertEquals(
+            mapOf(
+                "always_loaded_bytes" to agents.length + 2, "always_loaded_files" to 2, "missing_imports" to 0,
+                "nested_claude_md_bytes" to 0,
+            ),
+            measured(outcome),
+        )
+        assertEquals(emptyList(), outcome.findings)
+    }
+
+    @Test
+    fun `an import through a symlink loads the target, whose imports are relative to the target's directory`() {
+        val files = mapOf(
+            "CLAUDE.md" to "@docs/link.md\n@shared/real.md\n@docs/dir-link/sibling.md\n@docs/dir-link/x.md\n@dir-chain/real.md\n",
+            "shared/real.md" to "@sibling.md\n",
+            "shared/sibling.md" to "sss",
+        )
+        val links = mapOf("docs/link.md" to "../shared/real.md", "docs/dir-link" to "../shared", "dir-chain" to "docs/dir-link")
+        val outcome = run(files, links = links)
+        assertEquals(3, measured(outcome).getValue("always_loaded_files"), "the root, shared/real.md and shared/sibling.md, once each")
+        assertEquals(1, measured(outcome).getValue("missing_imports"), "shared/x.md is not there")
+        assertEquals(listOf("CLAUDE.md:4: import @docs/dir-link/x.md names no file of the repo"), lines(outcome))
+    }
+
+    @Test
+    fun `an import through a symlinked directory that leaves the repo is missing, and the finding says why`() {
+        val outcome = run(
+            mapOf("CLAUDE.md" to "@out/y.md\n@a/y.md\n"),
+            links = mapOf("out" to "../elsewhere", "a" to "b", "b" to "c", "c" to "d", "d" to "e", "e" to "f"),
+        )
+        assertEquals(2, measured(outcome).getValue("missing_imports"))
+        assertEquals(
+            listOf(
+                "CLAUDE.md:1: import @out/y.md is a symlink that leaves the repo",
+                "CLAUDE.md:2: import @a/y.md is a chain of more than 4 symlinks",
+            ),
+            lines(outcome),
+        )
+    }
+
+    @Test
+    fun `a symlink that leaves the repo, loops or is too long a chain is missing, and the finding says why`() {
+        val outcome = run(
+            mapOf("CLAUDE.md" to "@out.md\n@loop.md\n@dangling.md\n@abs.md\n"),
+            links = mapOf("out.md" to "../x.md", "loop.md" to "loop.md", "dangling.md" to "nowhere.md", "abs.md" to "/etc/hosts"),
+        )
+        assertEquals(4, measured(outcome).getValue("missing_imports"))
+        assertEquals(
+            listOf(
+                "CLAUDE.md:1: import @out.md is a symlink that leaves the repo",
+                "CLAUDE.md:2: import @loop.md is a chain of more than 4 symlinks",
+                "CLAUDE.md:3: import @dangling.md names no file of the repo",
+                "CLAUDE.md:4: import @abs.md is a symlink that leaves the repo",
+            ),
+            lines(outcome),
+        )
+    }
+
+    @Test
+    fun `a CLAUDE-md symlink that leaves the repo or points nowhere measures zeros, with a finding saying which`() {
+        val zeros = mapOf("always_loaded_bytes" to 0, "always_loaded_files" to 0, "missing_imports" to 0, "nested_claude_md_bytes" to 0)
+        val out = run(emptyMap(), links = mapOf("CLAUDE.md" to "/etc/hosts"))
+        assertEquals(zeros, measured(out))
+        assertEquals(listOf("CLAUDE.md: CLAUDE.md is a symlink that leaves the repo, not measured"), lines(out))
+        assertEquals(Severity.LOW, out.findings.single().severity)
+        val nowhere = run(emptyMap(), links = mapOf("CLAUDE.md" to "nowhere.md"))
+        assertEquals(zeros, measured(nowhere))
+        assertEquals(listOf("CLAUDE.md: the repo has no CLAUDE.md"), lines(nowhere))
+    }
+
+    @Test
+    fun `a nested CLAUDE-md that is a symlink counts as its target`() {
+        val outcome = run(
+            mapOf("CLAUDE.md" to "x", "AGENTS.md" to "x".repeat(40), "api/CLAUDE.md" to "x".repeat(7)),
+            links = mapOf("web/CLAUDE.md" to "../AGENTS.md", "docs/CLAUDE.md" to "gone.md", "out/CLAUDE.md" to "/etc/hosts"),
+        )
+        assertEquals(40, measured(outcome).getValue("nested_claude_md_bytes"))
     }
 
     @Test

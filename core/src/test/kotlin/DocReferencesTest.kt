@@ -2,6 +2,7 @@ package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.DocFindings
 import ch.nokillswit.anubis.checks.DocReferences
+import ch.nokillswit.anubis.checks.Markdown
 import ch.nokillswit.anubis.engine.LazyRepoSource
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckKind
@@ -186,6 +187,83 @@ class DocReferencesTest {
 
         val pointed = run(mapOf("README.md" to "`src/Main.kt:1`", "src/Main.kt" to "x".repeat(21)), DocReferences(maxBytes = 20))
         assertEquals("src/Main.kt is 21 bytes, over the 20 bytes read", pointed.error)
+    }
+
+    @Test
+    fun `a line too long to scan is a LOW finding per document, after the breaks`() {
+        val over = "[x](docs/never-read.md) " + "y".repeat(Markdown.MAX_LINE_CHARS)
+        val outcome = run(mapOf("README.md" to "$over\n$over\n[old](gone.md)", "docs/a.md" to "$over\nfine", "docs/b.md" to "fine"))
+        assertEquals(1, measured(outcome).getValue("broken_refs"))
+        assertEquals(
+            listOf(
+                "README.md:3: the link gone.md names no file of the repo",
+                "README.md: 2 line(s) over 65536 characters not scanned",
+                "docs/a.md: 1 line(s) over 65536 characters not scanned",
+            ),
+            lines(outcome),
+        )
+        assertEquals(listOf(Severity.MEDIUM, Severity.LOW, Severity.LOW), outcome.findings.map { it.severity })
+    }
+
+    @Test
+    fun `more bytes of Markdown than the total bound is an error and no partial count`() {
+        val three = mapOf("a.md" to "x".repeat(10), "b.md" to "x".repeat(10), "c.md" to "x".repeat(10))
+        assertEquals(null, run(three, DocReferences(maxTotalBytes = 30)).error)
+        val over = run(three, DocReferences(maxTotalBytes = 29))
+        assertEquals("the Markdown files read are over 29 bytes in all", over.error)
+        assertEquals(emptyList(), over.measurements)
+        val pointed = mapOf("README.md" to "`src/Main.kt:1`", "src/Main.kt" to "x".repeat(10))
+        assertEquals(null, run(pointed, DocReferences(maxTotalBytes = 25)).error)
+        assertEquals("the Markdown files read are over 24 bytes in all", run(pointed, DocReferences(maxTotalBytes = 24)).error)
+        assertEquals(64L * 1024 * 1024, DocReferences.MAX_TOTAL_BYTES)
+    }
+
+    @Test
+    fun `a symlink is a path that exists, a line number counts the lines of its target, and a dangling one holds too`() {
+        val tree = MemoryTree(
+            sources + mapOf(
+                "AGENTS.md" to "a\nb\nc\n",
+                "README.md" to "[agents](notes/CLAUDE.md) `notes/CLAUDE.md:3` `notes/CLAUDE.md:4` [gone](dangling.md) `src/Link.kt` " +
+                    "[t](shared/x.md) `shared/gone.md`",
+            ),
+            links = mapOf(
+                "notes/CLAUDE.md" to "../AGENTS.md", "dangling.md" to "nowhere.md", "src/Link.kt" to "Main.kt", "shared" to "../elsewhere",
+            ),
+        )
+        val outcome = run(tree)
+        assertEquals(listOf("README.md:1: `notes/CLAUDE.md:4`: the file has 3 lines"), lines(outcome))
+        assertEquals(5, measured(outcome).getValue("refs"))
+    }
+
+    @Test
+    fun `a path through a symlinked directory is the path behind it, and one that leaves the repo is not judged`() {
+        val tree = MemoryTree(
+            sources + ("README.md" to "[a](docs-link/assets/logo.png) `docs-link/assets/logo.png` [b](docs-link/gone.md) [c](out/x.md)"),
+            links = mapOf("docs-link" to "docs", "out" to "../elsewhere"),
+        )
+        val outcome = run(tree)
+        assertEquals(listOf("README.md:1: the link docs-link/gone.md names no file of the repo"), lines(outcome))
+        assertEquals(3, measured(outcome).getValue("refs"))
+    }
+
+    /** The seconds [block] took: the bounds are generous, the quadratic and exponential scans they guard against took minutes. */
+    private fun seconds(block: () -> Unit): Double {
+        val start = System.nanoTime()
+        block()
+        return (System.nanoTime() - start) / 1e9
+    }
+
+    @Test
+    fun `references with thousands of segments or elisions are read in no time, with symlinks or without`() {
+        val deep = List(2046) { "a" }.joinToString("/")
+        val elided = "a/" + "…/".repeat(30) + "c.kt"
+        val doc = (1..300).joinToString("\n") { "`$deep` [x]($deep/b.md) `$elided` `a/.../.../.../.../c.kt` `a/.../x/.../c.kt`" }
+        val files = mapOf("README.md" to doc, "a/b.kt" to "x", "a/x/y/z/c.kt" to "x") + ("a/" + "a/".repeat(39) + "b.kt" to "x")
+        val tree = MemoryTree(files, links = mapOf("x/a" to "../a"))
+        val took = seconds {
+            listOf(MemoryTree(files), tree).forEach { assertEquals(0, measured(run(it)).getValue("broken_refs")) }
+        }
+        assertTrue(took < 5.0, "took $took s")
     }
 
     @Test

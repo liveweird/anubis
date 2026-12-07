@@ -7,22 +7,40 @@ import ch.nokillswit.anubis.model.RepoFile
 internal data class Resolution(val holds: Boolean, val file: RepoFile?)
 
 /**
+ * A file [path] after its symlinks: the [file] it ends at, or none; [refusal] says why a symlink is not followed (it leaves the
+ * repo, or the chain is too long), and is null when there is simply no such file.
+ */
+internal data class Followed(val file: RepoFile?, val refusal: String? = null)
+
+/**
  * The paths of a repo's tree and what a reference to them resolves to (DESIGN.md M2-6a). A reference counts only when it is
  * about the repo's own files (resolves, or names a file that is not there); anything else is [Resolution]`?` `null`: not ours.
+ * A symlink ([links]: path to target as written) is a path that exists, and is followed, also where it is a directory on the way
+ * (see [Symlinks]), to the real path; one that leaves the repo, or a chain of too many, cannot be judged. A path of more than
+ * [MAX_SEGMENTS] segments is no reference.
  */
-internal class RepoPaths(files: List<RepoFile>) {
+internal class RepoPaths(files: List<RepoFile>, private val links: Map<String, String> = emptyMap()) {
     private val byPath: Map<String, RepoFile> = files.associateBy { it.path }
+    private val symlinks = Symlinks(links)
 
-    /** Every directory that holds a file, at any depth. */
-    private val dirs: Set<String> = files.flatMapTo(mutableSetOf()) { file ->
-        val parts = file.path.split('/')
+    /** Every directory that holds a file or a symlink, at any depth. */
+    private val dirs: Set<String> = (byPath.keys + links.keys).flatMapTo(mutableSetOf()) { path ->
+        val parts = path.split('/')
         (1 until parts.size).map { parts.take(it).joinToString("/") }
     }
 
-    fun file(path: String): RepoFile? = byPath[path]
+    /** The file at [path] once its symlinks are followed (at most [MAX_HOPS] of them, none leaving the repo). */
+    fun follow(path: String): Followed {
+        val segments = segmentsOf(path)
+        val real = if (segments.size > MAX_SEGMENTS) null else symlinks.resolve(segments, followLast = true)
+        return Followed(real?.segments?.let { byPath[it.joinToString("/")] }, real?.refusal)
+    }
 
-    /** The file [target] names, resolved from the directory [docDir] (`""` is the root) the way a Markdown link is; null when none. */
-    fun fileAt(docDir: String, target: String): RepoFile? = normalize(docDir, target)?.let { byPath[it.joinToString("/")] }
+    /** The file [target] names, resolved from the directory [docDir] (`""` is the root) the way a Markdown link is, symlinks followed. */
+    fun followAt(docDir: String, target: String): Followed {
+        val segments = normalize(docDir, target) ?: return Followed(null)
+        return follow(segments.joinToString("/"))
+    }
 
     /** The segments of [target] from [docDir] (`/x` from the root, `.` and empty ones dropped); null when `..` leaves the repo. */
     fun normalize(docDir: String, target: String): List<String>? {
@@ -40,13 +58,17 @@ internal class RepoPaths(files: List<RepoFile>) {
 
     /**
      * A link's [path] (decoded, no fragment) from [docDir]: it holds when it names a file or a directory (or the root) of the
-     * repo and is broken when it names none; one that leaves the repo is broken, one through somebody else's code is not ours.
+     * repo and is broken when it names none; one that leaves the repo is broken, one through somebody else's code, or through a
+     * symlinked directory that cannot be followed, is not ours.
      */
     fun link(docDir: String, path: String): Resolution? {
         val segments = normalize(docDir, path)
+        val real = segments?.takeIf { it.size <= MAX_SEGMENTS }?.let { symlinks.resolve(it, followLast = false).segments }
         return when {
-            segments != null && (segments.isEmpty() || exists(segments)) -> Resolution(true, null)
-            segments != null && segments.any { it in OwnFiles.FOREIGN_DIRS } -> null
+            segments == null -> Resolution(false, null)
+            real == null -> null
+            real.isEmpty() || exists(real) -> Resolution(true, null)
+            segments.any { it in OwnFiles.FOREIGN_DIRS } -> null
             else -> Resolution(false, null)
         }
     }
@@ -58,28 +80,48 @@ internal class RepoPaths(files: List<RepoFile>) {
      */
     fun span(docDir: String, segments: List<String>, claimsFile: Boolean): Resolution? {
         val dir = segmentsOf(docDir)
-        val candidates = listOfNotNull(
+        val candidates = if (segments.size > MAX_SEGMENTS) emptyList() else listOfNotNull(
             segments.takeIf { exists(segments.take(1)) },
             (dir + segments).takeIf { dir.isNotEmpty() && exists(dir + segments.first()) },
         )
-        if (candidates.isEmpty()) return null
         val elided = Markdown.ELISION in segments
+        val real = candidates.map { realOf(it, elided) }
+        return if (candidates.isEmpty() || null in real) null else judge(segments, real.filterNotNull(), elided, claimsFile)
+    }
+
+    private fun judge(segments: List<String>, candidates: List<List<String>>, elided: Boolean, claimsFile: Boolean): Resolution? {
         val hit = candidates.firstOrNull { if (elided) matches(it) else exists(it) }
         return when {
-            hit != null -> Resolution(true, byPath[hit.joinToString("/")])
+            hit != null -> Resolution(true, follow(hit.joinToString("/")).file)
             !claimsFile || segments.any { it in OwnFiles.FOREIGN_DIRS } -> null
             else -> Resolution(false, null)
         }
     }
 
+    /** [candidate] with its symlinked directories followed (up to the first elision, which stands for real ones); null if it cannot be. */
+    private fun realOf(candidate: List<String>, elided: Boolean): List<String>? {
+        val head = if (elided) candidate.takeWhile { it != Markdown.ELISION } else candidate
+        return symlinks.resolve(head, followLast = elided).segments?.let { it + candidate.drop(head.size) }
+    }
+
     private fun segmentsOf(dir: String) = dir.split('/').filter { it.isNotEmpty() }
 
-    private fun exists(segments: List<String>): Boolean = segments.joinToString("/").let { it in byPath || it in dirs }
+    private fun exists(segments: List<String>): Boolean = segments.joinToString("/").let { it in byPath || it in links || it in dirs }
 
-    /** Whether some file lies at, or under, [segments]: an elision stands for zero or more directories. */
+    /** Whether some file lies at, or under, [segments] (see [ElidedPath]). */
     private fun matches(segments: List<String>): Boolean {
-        val pattern = segments.joinToString("") { if (it == Markdown.ELISION) "(?:[^/]+/)*" else Regex.escape(it) + "/" }.trimEnd('/')
-        val regex = Regex("$pattern(?:/.*)?")
-        return byPath.keys.any { regex.matches(it) }
+        val pattern = ElidedPath(segments)
+        val head = pattern.head
+        return byPath.keys.any { path ->
+            (path == head || path.startsWith("$head/")) && pattern.matches(path.split('/'))
+        }
+    }
+
+    companion object {
+        /** How many symlinks in a row are followed. */
+        const val MAX_HOPS = 4
+
+        /** The most segments a reference may have: a deeper path is no path of a repo (and costs time to look at). */
+        const val MAX_SEGMENTS = 64
     }
 }

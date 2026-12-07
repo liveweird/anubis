@@ -295,6 +295,7 @@ class CiJobTimesTest {
         val unreadable = object : RepoTree {
             override val commit: String? = null
             override val files = listOf(RepoFile(ciPath, 10))
+            override val links = emptyMap<String, String>()
             override fun head(path: String, maxBytes: Int): String? = null
         }
         val source = CheckContext(repo, LazyRepoSource({ unreadable }, repo))
