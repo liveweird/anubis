@@ -35,11 +35,12 @@ import java.nio.file.Path
  * - `--all [--pack <id>…] [--targets FILE]`: the advisory sweep (DESIGN.md §5.5): every repo of the targets file (the built-in
  *   one, or FILE), with every pack that is not deprecated unless `--pack` narrows it, in one run; Toadie is never contacted.
  * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack that is not incubating without `--pack`), runs that,
- *   prints the report
- *   and reports each result to the records it is due to, unless `--no-report-to-toadie`.
+ *   prints the report, keeps the run in the history store, and reports each result to the records it is due to, unless
+ *   `--no-report-to-toadie`; each message tells the score's change since the last kept result (M3-2).
  *
- * `--due` and `--all` runs that have results are also kept in the history store (M3-1), after the report and, for `--due`, after
- * Toadie has its rows, unless `--no-store`; every run reads the baselines its ratchet thresholds need ([StoreSession]).
+ * `--due` and `--all` runs that have results are also kept in the history store (M3-1), after the report, unless `--no-store`;
+ * a `--due` run is kept BEFORE Toadie is told (M3-2: the store answers the scores to compare with, and a store that fails
+ * costs Toadie only the change, never the result). Every run reads the baselines its ratchet thresholds need ([StoreSession]).
  *
  * Exits with [ExitCode.of] the verdicts; a due item that cannot be assessed, a row Toadie refuses or a store that failed counts as
  * an `ERROR`.
@@ -153,13 +154,18 @@ internal class RunCommand(private val environment: Environment, private val vers
         work.notes.forEach { note("toadie: $it") }
         if (work.plan.repos.isEmpty()) note("toadie: nothing is due for ${packIds.joinToString()}")
         val run = print(assess(work.plan, strict = true))
-        val summary = if (noReport || run.results.isEmpty()) null else ToadieReport.report(toadie, run, work.targets)
+        // Kept first: the store answers each score's predecessor for the message. Trouble there is a note and an ERROR, and
+        // Toadie still has its rows, without the change.
+        val kept = session.keep(run, RunKind.DUE)
+        val summary = if (noReport || run.results.isEmpty()) {
+            null
+        } else {
+            ToadieReport.report(toadie, run, work.targets, kept?.previous.orEmpty())
+        }
         summary?.let {
             note("toadie: ${it.stored} result(s) stored")
             it.lines.forEach { line -> note("toadie: $line") }
         }
-        // Toadie has its rows first: a store that fails never costs it a result.
-        session.keep(run, RunKind.DUE)
         val trouble = work.notes.isNotEmpty() || summary?.failed == true
         return run.results.map { it.verdict } + listOfNotNull(Verdict.ERROR.takeIf { trouble })
     }

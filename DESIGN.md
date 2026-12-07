@@ -162,7 +162,8 @@ assessor run [--due | --repo X --pack P | --all]
 **Component 6 as built (M3-1).** The CLI's `StoreSession` opens the store only when it has something to do: to read when the plan
 has a ratchet (the baselines go to the Assessor, so the Evaluator stays deterministic), to keep when a `--due` or `--all` run has
 results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it. A run is kept
-after its report and, in `--due`, after Toadie has its rows. Without the store (no `~/.config/anubis/store.password`, or
+after its report and, in `--due`, before Toadie is told (M3-2: the kept run answers each score's predecessor, which the 6.9
+message needs; a store that fails costs Toadie the change, never the row). Without the store (no `~/.config/anubis/store.password`, or
 `--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
 told must not rest on a guess). A store that fails (unreachable, a password file others can read, a refused statement) is one
 `anubis: store: <why>` line, ratchets `UNMEASURED`, nothing kept, and the run exits 3 unless a result is a `FAIL`. Persistence:
@@ -531,8 +532,11 @@ with `security-auditor` until then.
 - `message` (≤ 500 chars, one line): `score 82 (−3 since last) · 2 of 9 thresholds break: tests.flake_pct, tests.pyramid_e2e_share`.
   A partly applicable pack adds `not applicable: <check> (needs react)`; a pack that applies to nothing sends `NOT_APPLICABLE`
   with no `evidenceUrl` and `no threshold applies · not applicable: <check> (<reason>)…` (A-CR-1, 0.9.0).
-  Built (M1-5) without the trend, which needs the history (M3); an `ERROR` says which thresholds are not measured and the first
-  check error.
+  The change (M3-2, built): after the score, `(−3 since last)` with U+2212 for a drop, `(+3 since last)`, or `(no change since
+  last)`, against the newest earlier kept result of the same repo address and pack id that has a score, of either run kind
+  (`NOT_APPLICABLE` results have none and are skipped); nothing on a first result, a result without a score, or when there is no
+  store (`--no-store`, no password file, a store that failed). The store reads it in the transaction that keeps the run, so a
+  `--due` run is kept first and reported after. An `ERROR` says which thresholds are not measured and the first check error.
 - `evidenceUrl`: the run report's anchor for that repo and pack (https).
 - `entity`: `{ "id": <from 6.8> }` (6.2); the repository form only for a pair that never came from 6.8.
 - `runId`: one per request, not per row: the run's id, `anubis-<UTC stamp>-<6 hex>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
@@ -574,7 +578,7 @@ Not before M5.
   (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `MODE_MISMATCH`) are noted only. Because `FAIL` outranks `ERROR`, a run with a `FAIL` exits
   1 even when its report did not reach Toadie: a scheduler reads stderr for the `toadie:` lines.
 - **The history store (M3-1):** `--due` and `--all` runs with at least one result are kept in the store after the report (`--due`:
-  after Toadie has its rows), unless `--no-store`; `--repo` never keeps. Flags: `--store-url` (`jdbc:postgresql://localhost:PORT/DATABASE`,
+  before Toadie is told, M3-2), unless `--no-store`; `--repo` never keeps. Flags: `--store-url` (`jdbc:postgresql://localhost:PORT/DATABASE`,
   default `127.0.0.1:5441/anubis`; nothing else is accepted, so no credentials or foreign host can reach a log line) and
   `--store-password-file` (default `~/.config/anubis/store.password`). A plan with a ratchet threshold reads its baselines first, in
   every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: nothing is kept: there
@@ -673,9 +677,10 @@ Not before M5.
   verdict, with no tolerance; a check whose direction changes resets it; (4) kept runs are `--due` and `--all` with at least one
   result (`--no-store` opts out); `--repo` reads baselines and keeps nothing; `try` never opens the store; (5) without a store,
   `--repo` and `--all` show a ratchet as "no baseline yet" (it holds) while `--due` judges it `UNMEASURED`, so Toadie never gets
-  a PASS that no baseline backs; (6) store trouble never stops a run: a `store:` note, exit 3 unless a FAIL; in `--due` Toadie
-  is reported to first; (7) only `conventions.v1` ratchets, on `suppressions.count` (libyears move with the calendar, CI times
-  are noisy without a tolerance); (8) JSON becomes `anubis.run.v3`; the 6.9 message is unchanged, its delta comes with M3-2;
+  a PASS that no baseline backs; (6) store trouble never stops a run: a `store:` note, exit 3 unless a FAIL; in `--due` the run is
+  kept first and then reported (M3-2, D6: the 6.9 message carries the score's change, which the store answers; a store that failed
+  costs Toadie the change only); (7) only `conventions.v1` ratchets, on `suppressions.count` (libyears move with the calendar, CI times
+  are noisy without a tolerance); (8) JSON becomes `anubis.run.v3`; the 6.9 message was unchanged, its delta is built with M3-2;
   (9) the store's tests run inside `check` on a Testcontainers Postgres pinned by digest; opening the store migrates it; no
   retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run.
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a

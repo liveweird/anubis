@@ -263,7 +263,11 @@ class PostgresStoreTest {
             }
         }
         val upgraded = PostgresStore.connect(PostgresTestSupport.storeUrl(old), PostgresTestSupport.PASSWORD)
-        assertEquals(Recorded(1, 1), upgraded.record(run(result(4.0), id = "run-new"), RunKind.DUE))
+        // The result the 0.15.0 CLI kept (no detail) is still the last time.
+        assertEquals(
+            Recorded(1, 1, mapOf(repo.address to conv to 100)),
+            upgraded.record(run(result(4.0), id = "run-new"), RunKind.DUE),
+        )
         fun rows(sql: String) = PostgresTestSupport.connect(old).use { connection ->
             connection.createStatement().use { statement ->
                 statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
@@ -279,6 +283,53 @@ class PostgresStoreTest {
         assertEquals(listOf("run-new"), rows("SELECT DISTINCT r.run_id FROM results r JOIN checks c ON c.result_id = r.id"))
     }
 
+    /** The counts of what was kept: the scores it compared with have their own tests. */
+    private fun Recorded.withoutPrevious() = copy(previous = emptyMap())
+
+    private val conv = PackId("conv.v1")
+
+    @Test
+    fun `a kept run answers the score each result had last time, from either run kind`() {
+        val breaking = Baselines.Known(mapOf(key() to 1.0))
+        val first = store.record(run(result(5.0)), RunKind.DUE)
+        assertEquals(emptyMap(), first.previous)
+        assertEquals(listOf(listOf("100")), query("SELECT score FROM results"))
+
+        // The second run sees the first's score; its own is lower, because the ratchet breaks.
+        val second = store.record(run(result(5.0, baselines = breaking)), RunKind.SWEEP)
+        assertEquals(mapOf(repo.address to conv to 100), second.previous)
+        val lower = query("SELECT score FROM results ORDER BY id DESC LIMIT 1").single().single()!!.toInt()
+        assertTrue(lower < 100, "$lower")
+
+        // The newest wins, whichever kind kept it.
+        assertEquals(mapOf(repo.address to conv to lower), store.record(run(result(5.0)), RunKind.DUE).previous)
+    }
+
+    @Test
+    fun `results without a score, other repos and other packs are not the last time`() {
+        val other = RepoRef.of("https://github.com/acme/gadgets")
+        val elsewhere = Evaluator.evaluate(
+            repo,
+            pack("conv.v2", atMost("suppressions", "count", 1.0)),
+            listOf(CheckResult(CheckId("suppressions"), CheckOutcome(listOf(measurement("count", 5.0))), 1)),
+        )
+        assertEquals(0, elsewhere.score)
+        store.record(run(result(5.0), result(5.0, repo = other), elsewhere), RunKind.DUE)
+        // The newest result of this repo and pack has no score: the one before it is still the last time.
+        val notApplicable = Evaluator.evaluate(repo, ratcheted, emptyList(), notApplicable = mapOf(CheckId("suppressions") to "no Kotlin"))
+        assertEquals(null, notApplicable.score)
+        val skipped = store.record(run(notApplicable), RunKind.DUE)
+        assertEquals(mapOf(repo.address to conv to 100), skipped.previous)
+
+        val third = store.record(run(result(5.0), result(5.0, repo = RepoRef.of("https://github.com/acme/new"))), RunKind.DUE)
+        // Neither the other repo's score nor the other pack's is the last time of this one; a repo with no history has no entry.
+        assertEquals(mapOf(repo.address to conv to 100), third.previous)
+        val onlyElsewhere = store.record(run(elsewhere), RunKind.DUE)
+        assertEquals(mapOf(repo.address to PackId("conv.v2") to elsewhere.score!!), onlyElsewhere.previous)
+        // A pair that never had a scored result has no entry.
+        assertEquals(emptyMap(), store.record(run(notApplicable.copy(pack = PackId("conv.v3"))), RunKind.DUE).previous)
+    }
+
     @Test
     fun `a commit and a score are kept when the result has them`() {
         store.record(run(result(1.0).copy(commit = "0123abcd")), RunKind.SWEEP)
@@ -287,24 +338,24 @@ class PostgresStoreTest {
 
     @Test
     fun `the first value sets a baseline and only a strictly better one advances it, when lower is better`() {
-        assertEquals(Recorded(1, 1), store.record(run(result(10.0)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(10.0)), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("10", "run-1")), baselineOf())
 
-        assertEquals(Recorded(1, 1), store.record(run(result(8.0)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(8.0)), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("8", "run-2")), baselineOf())
 
-        assertEquals(Recorded(1, 0), store.record(run(result(8.0)), RunKind.DUE))
-        assertEquals(Recorded(1, 0), store.record(run(result(11.0)), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(result(8.0)), RunKind.DUE).withoutPrevious())
+        assertEquals(Recorded(1, 0), store.record(run(result(11.0)), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("8", "run-2")), baselineOf())
     }
 
     @Test
     fun `the first value sets a baseline and only a strictly better one advances it, when higher is better`() {
         val higher = Direction.HIGHER_IS_BETTER
-        assertEquals(Recorded(1, 1), store.record(run(result(80.0, higher)), RunKind.DUE))
-        assertEquals(Recorded(1, 1), store.record(run(result(85.5, higher)), RunKind.DUE))
-        assertEquals(Recorded(1, 0), store.record(run(result(85.5, higher)), RunKind.DUE))
-        assertEquals(Recorded(1, 0), store.record(run(result(70.0, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(80.0, higher)), RunKind.DUE).withoutPrevious())
+        assertEquals(Recorded(1, 1), store.record(run(result(85.5, higher)), RunKind.DUE).withoutPrevious())
+        assertEquals(Recorded(1, 0), store.record(run(result(85.5, higher)), RunKind.DUE).withoutPrevious())
+        assertEquals(Recorded(1, 0), store.record(run(result(70.0, higher)), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("85.5", "run-2")), baselineOf())
     }
 
@@ -314,7 +365,7 @@ class PostgresStoreTest {
         val judged = Baselines.Known(mapOf(key() to 10.0))
         val failing = result(12.0, baselines = judged)
         assertEquals(listOf(listOf("FAIL")), listOf(listOf(failing.verdict.name)))
-        assertEquals(Recorded(1, 0), store.record(run(failing), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(failing), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("2")), query("SELECT count(*) FROM results"))
         assertEquals(listOf(listOf("12", "10")), query("SELECT value, baseline FROM measurements WHERE name = 'count' AND value = 12"))
     }
@@ -327,7 +378,7 @@ class PostgresStoreTest {
             repo, ratcheted, listOf(CheckResult(CheckId("suppressions"), measured, 12)), baselines = Baselines.Known(mapOf(key() to 10.0)),
         )
         assertEquals("FAIL", failing.verdict.name)
-        assertEquals(Recorded(1, 1), store.record(run(failing), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(failing), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("5", "LOWER_IS_BETTER")), query("SELECT value, direction FROM baselines WHERE measurement = 'count'"))
     }
 
@@ -335,10 +386,10 @@ class PostgresStoreTest {
     fun `a baseline whose direction changed is reset to the new value, then judged the new way`() {
         store.record(run(result(10.0)), RunKind.DUE)
         val higher = Direction.HIGHER_IS_BETTER
-        assertEquals(Recorded(1, 1), store.record(run(result(5.0, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(5.0, higher)), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("5", "HIGHER_IS_BETTER")), query("SELECT value, direction FROM baselines WHERE measurement = 'count'"))
-        assertEquals(Recorded(1, 0), store.record(run(result(4.0, higher)), RunKind.DUE))
-        assertEquals(Recorded(1, 1), store.record(run(result(6.0, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(result(4.0, higher)), RunKind.DUE).withoutPrevious())
+        assertEquals(Recorded(1, 1), store.record(run(result(6.0, higher)), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("6", "run-4")), baselineOf())
     }
 
@@ -347,10 +398,10 @@ class PostgresStoreTest {
         store.record(run(result(10.0)), RunKind.DUE)
         val failedCheck = CheckResult(CheckId("suppressions"), CheckOutcome.failed("no source"), 1)
         val unmeasured = Evaluator.evaluate(repo, ratcheted, listOf(failedCheck))
-        assertEquals(Recorded(1, 0), store.record(run(unmeasured), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(unmeasured), RunKind.DUE).withoutPrevious())
         // Baselines that could not be read leave the ratchet unmeasured even though the check measured a better value.
         val unreadable = result(1.0, baselines = Baselines.Unreadable("the store was down"))
-        assertEquals(Recorded(1, 0), store.record(run(unreadable), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(unreadable), RunKind.DUE).withoutPrevious())
         assertEquals(listOf(listOf("10", "run-1")), baselineOf())
         assertEquals(listOf(listOf("1", null)), query("SELECT value, baseline FROM measurements WHERE name = 'count' AND value = 1"))
         assertEquals(listOf(listOf("2")), query("SELECT count(*) FROM measurements WHERE name = 'count'"))

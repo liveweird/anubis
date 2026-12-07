@@ -26,8 +26,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   `127.0.0.1:5441`) and reinstalls the launchd agent on 0.15.0 (`scripts/schedule.sh install`), so hourly runs are kept.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
-- [new] **The store, next** findings and per-threshold outcomes in an additive V2 with the report (M3-2); the delta in the 6.9
-  message ("−3 since last"); a tolerance for noisy ratchets; retention and a backup of the volume; an index on
+- [new] **The store, next** findings and per-threshold outcomes in an additive V2 with the report (M3-2); a tolerance for noisy ratchets; retention and a backup of the volume; an index on
   `results(repo, pack)` once the trend queries exist.
 - [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
   grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses

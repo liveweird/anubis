@@ -93,6 +93,7 @@ class StoreRunTest {
         private val accepted: Map<BaselineKey, Double> = emptyMap(),
         private val readFailure: String? = null,
         private val keepFailure: String? = null,
+        private val previous: Map<Pair<String, PackId>, Int> = emptyMap(),
     ) : Store {
         val reads = mutableListOf<Set<BaselineKey>>()
         val kept = mutableListOf<Pair<Run, RunKind>>()
@@ -108,7 +109,7 @@ class StoreRunTest {
             events += "store.record"
             keepFailure?.let { throw StoreException(it, IllegalStateException(it)) }
             kept += run to kind
-            return Recorded(run.results.size, 1)
+            return Recorded(run.results.size, 1, previous)
         }
     }
 
@@ -161,8 +162,15 @@ class StoreRunTest {
         it.writeText("repos:\n" + urls.joinToString("") { url -> "  - { url: $url }\n" })
     }.toString()
 
-    private fun stub(accepted: Map<BaselineKey, Double> = emptyMap(), read: String? = null, keep: String? = null) =
-        StubStore(events, accepted, read, keep).also { store = it }
+    private fun stub(
+        accepted: Map<BaselineKey, Double> = emptyMap(),
+        read: String? = null,
+        keep: String? = null,
+        previous: Map<Pair<String, PackId>, Int> = emptyMap(),
+    ) = StubStore(events, accepted, read, keep, previous).also { store = it }
+
+    /** The `message` of every row Toadie was sent, in order. */
+    private fun messages() = toadie.reports.flatten().map { it.message.orEmpty() }
 
     private val sweepNote = "anubis: sweeping 2 repo(s) with names.v1, ratchet.v1; nothing goes to Toadie\n"
 
@@ -204,7 +212,7 @@ class StoreRunTest {
 
     @Test
     fun `--no-store reads and keeps nothing, never builds the store and says nothing about it`() {
-        val stub = stub(accepted = mapOf(key(abc) to 1.0))
+        val stub = stub(accepted = mapOf(key(abc) to 1.0), previous = mapOf(RepoRef.of(abc).address to PackId("ratchet.v1") to 50))
         val sweep = anubis("run", "--all", "--no-store", "--targets", targets(abc, "https://github.com/liveweird/xy"))
         assertEquals(ExitCode.OK, sweep.code, sweep.err)
         assertEquals(sweepNote, sweep.err)
@@ -217,6 +225,8 @@ class StoreRunTest {
         assertEquals("anubis: toadie: 1 result(s) stored\n", due.err)
         assertTrue(due.out.contains("UNMEASURED  name-length.chars ratchet  (no baseline: the store is off (--no-store))\n"), due.out)
         assertEquals(1, toadie.reports.single().size)
+        // Without the store there is nothing to compare with: no change in the message.
+        assertTrue(messages().none { "since last" in it }, "${messages()}")
 
         anubis("run", "--repo", abc, "--pack", "ratchet.v1", "--no-store")
         assertEquals(emptyList(), factoryCalls)
@@ -225,33 +235,48 @@ class StoreRunTest {
     }
 
     @Test
-    fun `--due reports to Toadie first, then keeps the run as a due run`() {
-        val stub = stub(accepted = mapOf(key(abc) to 3.0))
+    fun `--due keeps the run as a due run first, then reports to Toadie with each score's change`() {
+        val address = RepoRef.of(abc).address
+        val stub = stub(
+            accepted = mapOf(key(abc) to 3.0),
+            previous = mapOf(address to PackId("names.v1") to 90, address to PackId("other.v1") to 10),
+        )
         toadie = StubToadie(
             events,
             mapOf("names.v1" to listOf(item("ADR-1", 21, abc)), "ratchet.v1" to listOf(item("ADR-2", 21, abc))),
         )
         val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "ratchet.v1")
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("anubis: toadie: 2 result(s) stored\nanubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\n", result.err)
+        assertEquals("anubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\nanubis: toadie: 2 result(s) stored\n", result.err)
         assertTrue(result.out.contains("HOLDS       name-length.chars ratchet  value 3, baseline 3, margin 0\n"), result.out)
-        assertEquals(listOf("store.baselines", "toadie.report", "store.record"), events)
+        assertEquals(listOf("store.baselines", "store.record", "toadie.report"), events)
         assertEquals(RunKind.DUE, stub.kept.single().second)
+        // names.v1 had 90 and now has 100; ratchet.v1 has no earlier result, and other.v1 was not part of this run.
+        assertEquals(
+            listOf("score 100 (+10 since last) · all 1 thresholds hold", "score 100 · all 1 thresholds hold"),
+            messages(),
+        )
     }
 
     @Test
     fun `a store that cannot keep the run is a note and an ERROR, and Toadie has its rows`() {
-        stub(keep = "the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused")
+        val address = RepoRef.of(abc).address
+        stub(
+            keep = "the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused",
+            previous = mapOf(address to PackId("names.v1") to 90),
+        )
         toadie = StubToadie(events, mapOf("names.v1" to listOf(item("ADR-1", 21, abc))))
         val result = anubis("run", "--due", "--pack", "names.v1")
         assertEquals(ExitCode.ERROR, result.code, result.err)
         assertEquals(
-            "anubis: toadie: 1 result(s) stored\n" +
-                "anubis: store: the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused\n",
+            "anubis: store: the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused\n" +
+                "anubis: toadie: 1 result(s) stored\n",
             result.err,
         )
         assertEquals(1, toadie.reports.single().size)
-        assertEquals(listOf("toadie.report", "store.record"), events)
+        // The store failed, so Toadie has its row, without the change.
+        assertEquals(listOf("score 100 · all 1 thresholds hold"), messages())
+        assertEquals(listOf("store.record", "toadie.report"), events)
 
         // A FAIL outranks the store's ERROR, as everywhere.
         toadie = StubToadie(events, mapOf("names.v1" to listOf(item("ADR-1", 22, toadieRepo))))
@@ -299,7 +324,7 @@ class StoreRunTest {
         toadie = StubToadie(events, mapOf("ratchet.v1" to listOf(item("ADR-1", 21, abc))))
         val result = anubis("run", "--due")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("anubis: toadie: 1 result(s) stored\n$noFile", result.err)
+        assertEquals("${noFile}anubis: toadie: 1 result(s) stored\n", result.err)
         assertTrue(result.out.contains("(no baseline: there is no password file at $defaultPasswordFile)"), result.out)
     }
 

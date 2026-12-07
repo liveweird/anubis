@@ -31,6 +31,13 @@ row was kept by 0.15.0, before V2 (every pack has a threshold): "kept without de
 (Flyway ignores a migration newer than itself), and keeps results without detail. V2 adds the indexes the report reads by:
 `results (repo, pack, id DESC)` and `runs (started_at DESC)`.
 
+## The last score (M3-2)
+
+`record` also answers `Recorded.previous`: for each kept result, the score of the newest EARLIER kept result of the same (repo
+address, pack id) that has one, of either run kind (`NOT_APPLICABLE` results have no score and are skipped). It is read in the
+transaction that keeps the run, before anything is inserted (the `results (repo, pack, id DESC)` index serves it), and the `--due`
+run is kept BEFORE Toadie is told, so the 6.9 message can say `score 82 (−3 since last)` (DESIGN.md §10.1).
+
 ## The baseline rule
 
 A baseline is kept under (repo address, pack id with its version, check, measurement); a new pack version starts without one. The

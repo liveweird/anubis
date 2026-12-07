@@ -11,16 +11,22 @@ import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdResult
 import kotlinx.coroutines.flow.count
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.DoubleColumnType
 import org.jetbrains.exposed.v1.core.LongColumnType
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.insert
+import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 
 /** How many findings of one check a result keeps; the check's `finding_count` says how many it reported. */
@@ -58,8 +64,12 @@ private fun baselineKey(row: ResultRow) = BaselineKey(
     measurement = MeasurementRef(CheckId(row[BaselinesTable.checkId]), row[BaselinesTable.measurement]),
 )
 
-/** Keeps [run] row for row: the run, each result with its detail and measurements, and the baselines the ratchets advance. */
+/**
+ * Keeps [run] row for row: the run, each result with its detail and measurements, and the baselines the ratchets advance. The
+ * previous scores are read first, in the same transaction, so every row found is an earlier result.
+ */
 internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded {
+    val previous = readPreviousScores(run.results)
     RunsTable.insert {
         it[runId] = run.id.value
         it[RunsTable.kind] = kind.name
@@ -67,8 +77,23 @@ internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded
         it[startedAt] = run.startedAt.toEpochMilli()
         it[finishedAt] = run.finishedAt.toEpochMilli()
     }
-    return Recorded(run.results.size, run.results.sumOf { keepResult(run, it) })
+    return Recorded(run.results.size, run.results.sumOf { keepResult(run, it) }, previous)
 }
+
+/**
+ * The score of the newest kept result with one, for each (repo address, pack id) of [results] that has any (the index
+ * `results (repo, pack, id DESC)` serves each read). A result without a score (`NOT_APPLICABLE`) is skipped, not a gap.
+ */
+private suspend fun R2dbcTransaction.readPreviousScores(results: List<PackResult>): Map<Pair<String, PackId>, Int> =
+    results.mapTo(mutableSetOf()) { it.repo.address to it.pack }.mapNotNull { (repo, pack) ->
+        val score = ResultsTable.select(ResultsTable.score)
+            .where { (ResultsTable.repo eq repo) and (ResultsTable.pack eq pack.value) and ResultsTable.score.isNotNull() }
+            .orderBy(ResultsTable.id, SortOrder.DESC)
+            .limit(1)
+            .mapNotNull { it[ResultsTable.score] }
+            .firstOrNull()
+        score?.let { (repo to pack) to it }
+    }.toMap()
 
 /**
  * Keeps one result with what it was made of: its thresholds, its checks (those that ran and those that do not apply) with their
