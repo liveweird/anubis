@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.engine.PlanException
 import ch.nokillswit.anubis.engine.Planner
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
+import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.report.JsonReport
@@ -26,9 +27,11 @@ import com.github.ajalt.clikt.parameters.types.choice
 import java.nio.file.Path
 
 /**
- * `anubis run`, in two modes:
+ * `anubis run`, in three modes:
  * - `--repo <path|url>… --pack <id>…`: runs the packs over the repos and prints the report; nothing goes to Toadie (a 6.9 row
  *   needs the rule key, which only 6.8 gives, DESIGN.md §4.0).
+ * - `--all [--pack <id>…] [--targets FILE]`: the advisory sweep (DESIGN.md §5.5): every repo of the targets file (the built-in
+ *   one, or FILE), with every pack that is not deprecated unless `--pack` narrows it, in one run; Toadie is never contacted.
  * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack that is not incubating without `--pack`), runs that,
  *   prints the report
  *   and reports each result to the records it is due to, unless `--no-report-to-toadie`.
@@ -41,6 +44,11 @@ internal class RunCommand(private val environment: Environment, private val vers
     private val packs by option("--pack", metavar = "ID", help = "a pack to run, for example tests.v1; repeat for several")
         .convert { id -> PackId.parse(id) ?: fail("'$id' is not a pack id: a lowercase letter or digit, then up to 63 of a-z 0-9 . _ -") }
         .multiple()
+
+    private val sweep by option("--all", help = "sweep the targets file with every pack that is not deprecated; reports nothing").flag()
+
+    private val targetsFile by option("--targets", metavar = "FILE", help = "with --all: the repos to sweep, not the built-in ones")
+        .convert { Path.of(it) }
 
     private val due by option("--due", help = "assess what Toadie says is due for the packs, and report the results to it").flag()
 
@@ -63,28 +71,48 @@ internal class RunCommand(private val environment: Environment, private val vers
     private val format by option("--format", help = "the report's format").choice("text", "json").default("text")
 
     override fun help(context: Context) =
-        "Run packs over repos and print the results; with --due, run what Toadie says is due and report the results to it."
+        "Run packs over repos and print the results; with --due, run what Toadie says is due and report the results to it; " +
+            "with --all, sweep the targets file, reporting nothing."
 
     override fun run() {
-        if (due && repos.isNotEmpty()) throw UsageError("--due takes its repos from Toadie: name no --repo")
-        if (!due && repos.isEmpty()) throw UsageError("missing option --repo")
-        if (!due && packs.isEmpty()) throw UsageError("missing option --pack")
-        if (!due && noReport) throw UsageError("--no-report-to-toadie goes with --due: a --repo run never reports")
+        usageProblem()?.let { throw UsageError(it) }
+        val targets = if (sweep) sweepTargets(targetsFile) else emptyList()
         val catalog = setUp { environment.catalog }
         environment.notes.forEach { note(it) }
-        val verdicts = if (due) runDue(catalog) else runLocal(catalog)
+        val verdicts = when {
+            due -> runDue(catalog)
+            sweep -> runAll(catalog, targets)
+            else -> runLocal(catalog)
+        }
         val code = ExitCode.of(verdicts)
         if (code != ExitCode.OK) throw ProgramResult(code)
     }
 
-    private fun runLocal(catalog: Catalog): List<Verdict> {
-        val plan = try {
-            Planner(catalog).plan(repos, packs)
-        } catch (expected: PlanException) {
-            // A plan error is a usage error, fully described by its message: there is no cause to keep.
-            throw UsageError(expected.message)
-        }
+    /** What is wrong with the flags taken together, or null; the first rule that holds wins. */
+    private fun usageProblem(): String? = listOf(
+        (due && repos.isNotEmpty()) to "--due takes its repos from Toadie: name no --repo",
+        (sweep && due) to "--all and --due are two different runs: name one of them",
+        (sweep && repos.isNotEmpty()) to "--all takes its repos from the targets file: name no --repo",
+        (targetsFile != null && !sweep) to "--targets goes with --all: it names the file a sweep reads",
+        (!due && !sweep && repos.isEmpty()) to "missing option --repo",
+        (!due && !sweep && packs.isEmpty()) to "missing option --pack",
+        (!due && noReport) to "--no-report-to-toadie goes with --due: only a --due run reports to Toadie",
+    ).firstOrNull { it.first }?.second
+
+    private fun runLocal(catalog: Catalog): List<Verdict> = print(assess(plan(catalog, repos, packs))).results.map { it.verdict }
+
+    private fun runAll(catalog: Catalog, targets: List<RepoRef>): List<Verdict> {
+        val packIds = packs.ifEmpty { catalog.packs.filter { it.status != PackStatus.DEPRECATED }.map { it.id } }.sortedBy { it.value }
+        val plan = plan(catalog, targets, packIds)
+        note("sweeping ${targets.size} repo(s) with ${packIds.joinToString { it.value }}; nothing goes to Toadie")
         return print(assess(plan)).results.map { it.verdict }
+    }
+
+    private fun plan(catalog: Catalog, repos: List<RepoRef>, packIds: List<PackId>): Plan = try {
+        Planner(catalog).plan(repos, packIds)
+    } catch (expected: PlanException) {
+        // A plan error is a usage error, fully described by its message: there is no cause to keep.
+        throw UsageError(expected.message)
     }
 
     private fun runDue(catalog: Catalog): List<Verdict> {
