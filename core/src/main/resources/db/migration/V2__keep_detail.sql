@@ -11,7 +11,7 @@ CREATE TABLE thresholds (
     result_id BIGINT NOT NULL REFERENCES results (id), ordinal INTEGER NOT NULL,  -- the pack's order
     check_id TEXT NOT NULL, measurement TEXT NOT NULL,
     bound_kind TEXT NOT NULL,        -- AT_LEAST, AT_MOST, RATCHET
-    bound_limit DOUBLE PRECISION,    -- NULL: a ratchet without a baseline
+    bound_limit DOUBLE PRECISION,    -- NULL: a ratchet with no baseline to judge against (`reason` says if it could not be read)
     value DOUBLE PRECISION, margin DOUBLE PRECISION,
     outcome TEXT NOT NULL,           -- HOLDS, BREAKS, UNMEASURED, NOT_APPLICABLE
     reason TEXT,                     -- why not applicable, or why the baselines could not be read

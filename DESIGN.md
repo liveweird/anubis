@@ -547,10 +547,12 @@ with `security-auditor` until then.
 
 ### 10.2 The assessor's own report and history
 
-- **History store** (**built, M3-1, 0.15.0**): Postgres 18 (Q3), schema V1 (`core/src/main/resources/db/migration`): `runs`,
-  `results` (verdict, score and commit per repo and pack), `measurements` (each value, with the baseline a ratchet judged it
-  against) and `baselines` (C9), the first three append-only. `--due` and `--all` runs are kept; findings and per-threshold
-  outcomes come with the report (M3-2), in an additive V2. How it is run and changed: `.claude/docs/persistence.md`.
+- **History store** (**built, M3-1, 0.15.0; V2 in M3-2a, 0.16.0**): Postgres 18 (Q3), schema V1 + V2
+  (`core/src/main/resources/db/migration`): `runs`, `results` (verdict, score and commit per repo and pack), `measurements` (each
+  value, with the baseline a ratchet judged it against) and `baselines` (C9), then, from V2, `checks`, `thresholds` (each outcome
+  with its margin) and `findings` (the first 200 per check); all but `baselines` are append-only. `--due` and `--all` runs are kept;
+  results kept by 0.15.0 have no detail. The report app that reads them is future work (M3-2b, 0.17.0). How the store is run and
+  changed: `.claude/docs/persistence.md`.
 - **Report per run:** static HTML, published where `evidenceUrl` can reach it over https (Q5). It contains, per repo and pack: the
   verdict, the score, each threshold with its margin, findings, a sparkline per measurement over the last N runs, the exceptions
   in effect (tiers 0–3), and the provenance.
@@ -680,9 +682,10 @@ Not before M5.
   a PASS that no baseline backs; (6) store trouble never stops a run: a `store:` note, exit 3 unless a FAIL; in `--due` the run is
   kept first and then reported (M3-2, D6: the 6.9 message carries the score's change, which the store answers; a store that failed
   costs Toadie the change only); (7) only `conventions.v1` ratchets, on `suppressions.count` (libyears move with the calendar, CI times
-  are noisy without a tolerance); (8) JSON becomes `anubis.run.v3`; the 6.9 message was unchanged, its delta is built with M3-2;
+  are noisy without a tolerance); (8) JSON becomes `anubis.run.v3`; the 6.9 message carries the score's change since 0.16.0 (M3-2a);
   (9) the store's tests run inside `check` on a Testcontainers Postgres pinned by digest; opening the store migrates it; no
-  retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run.
+  retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run; (11) V2 keeps
+  every check, every threshold outcome and the first 200 findings per check; older results show as kept without detail.
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
   `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
   confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or
@@ -931,7 +934,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   four tables (§10.2), Exposed on R2DBC with Flyway (the user's choice), every call bounded (connect 5 s, statement 30 s, 60 s a
   call). `anubis run --due` and `--all` keep their runs; store trouble never stops a run (a `store:` note, exit 3 unless a
   FAIL). Verified live on a throwaway instance; the real store is started by the user. Not yet: retention and backup.
-- **M3-2** The HTML report per run (§10.2) and its publication (Q5); `evidenceUrl` deep anchors.
+- **M3-2a** The store keeps the detail. **Built (0.16.0)**: schema V2 (`checks`, `thresholds`, `findings`: every check, every
+  threshold outcome with its margin, the first 200 findings per check; results kept by 0.15.0 show as kept without detail), `--due`
+  keeps the run first and then reports, and Toadie's 6.9 message carries the score's change since the last kept result.
+- **M3-2b** The report app over the store (§10.2) and its publication (Q5); `evidenceUrl` deep anchors. 0.17.0.
 - **M3-3** The cross-repo overview with trend arrows.
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
 - **Accept:** after three runs, the report shows sparklines and the deltas since the last run, and Toadie's `message` carries

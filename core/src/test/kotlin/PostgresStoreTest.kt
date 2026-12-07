@@ -24,7 +24,9 @@ import ch.nokillswit.anubis.store.StoreTimeouts
 import ch.nokillswit.anubis.store.StoreUrl
 import org.flywaydb.core.Flyway
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.PrintStream
+import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
@@ -283,6 +285,31 @@ class PostgresStoreTest {
         assertEquals(listOf("run-new"), rows("SELECT DISTINCT r.run_id FROM results r JOIN checks c ON c.result_id = r.id"))
     }
 
+    @Test
+    fun `a 0 point 15 CLI, which knows only V1, keeps working on a store already at V2`() {
+        val migrated = PostgresTestSupport.newDatabase()
+        PostgresStore.connect(PostgresTestSupport.storeUrl(migrated), PostgresTestSupport.PASSWORD).record(run(result(1.0)), RunKind.DUE)
+        val v1Only = Files.createTempDirectory("anubis-v1-only")
+        try {
+            val repoRoot = File(System.getProperty("repo.root"))
+            Files.copy(
+                repoRoot.resolve("core/src/main/resources/db/migration/V1__create_store.sql").toPath(),
+                v1Only.resolve("V1__create_store.sql"),
+            )
+            // Configured as the store's migrate() is, over the migrations the older release shipped.
+            val older = Flyway.configure()
+                .dataSource(PostgresTestSupport.jdbcUrl(migrated), PostgresTestSupport.USER, PostgresTestSupport.PASSWORD)
+                .locations("filesystem:$v1Only")
+                .ignoreMigrationPatterns("*:future")
+                .cleanDisabled(true)
+                .load()
+            assertEquals(0, older.migrate().migrationsExecuted)
+            older.validate()
+        } finally {
+            v1Only.toFile().deleteRecursively()
+        }
+    }
+
     /** The counts of what was kept: the scores it compared with have their own tests. */
     private fun Recorded.withoutPrevious() = copy(previous = emptyMap())
 
@@ -315,13 +342,13 @@ class PostgresStoreTest {
         )
         assertEquals(0, elsewhere.score)
         store.record(run(result(5.0), result(5.0, repo = other), elsewhere), RunKind.DUE)
-        // The newest result of this repo and pack has no score: the one before it is still the last time.
         val notApplicable = Evaluator.evaluate(repo, ratcheted, emptyList(), notApplicable = mapOf(CheckId("suppressions") to "no Kotlin"))
         assertEquals(null, notApplicable.score)
         val skipped = store.record(run(notApplicable), RunKind.DUE)
         assertEquals(mapOf(repo.address to conv to 100), skipped.previous)
 
         val third = store.record(run(result(5.0), result(5.0, repo = RepoRef.of("https://github.com/acme/new"))), RunKind.DUE)
+        // The newest earlier result of this repo and pack (the not-applicable one) has no score: the one before it is still the last time.
         // Neither the other repo's score nor the other pack's is the last time of this one; a repo with no history has no entry.
         assertEquals(mapOf(repo.address to conv to 100), third.previous)
         val onlyElsewhere = store.record(run(elsewhere), RunKind.DUE)

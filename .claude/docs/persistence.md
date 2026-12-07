@@ -24,11 +24,13 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
 Besides its measurements, a kept result keeps what the report shows of it: a `checks` row per check that ran (its duration in
 ms, its error, its provenance, and `finding_count`, how many findings it reported) and per check that does not apply (no duration,
 `not_applicable` says why); a `thresholds` row per threshold, in the pack's order (`ordinal`), mapped as `anubis.run.v3` maps it
-(`bound_kind`, `bound_limit` null for a ratchet without a baseline, `value`, `margin`, `outcome`; `reason` is why it does not
-apply, or why the baselines could not be read; `measurement` is the name, its check has a column); and a `findings` row for the
+(`bound_kind`; `bound_limit` null for a ratchet with no baseline to judge against, either because it has none yet or because the
+baselines could not be read, and `reason` tells the two apart; `value`, `margin`, `outcome`; `reason` is also why it does not
+apply; `measurement` is the name, its check has a column); and a `findings` row for the
 **first 200** findings of each check (`MAX_FINDINGS_KEPT`; `finding_count` stays the full number). A result with no `thresholds`
 row was kept by 0.15.0, before V2 (every pack has a threshold): "kept without detail". A 0.15.0 CLI keeps working on a V2 store
-(Flyway ignores a migration newer than itself), and keeps results without detail. V2 adds the indexes the report reads by:
+(`migrate()` pins `ignoreMigrationPatterns("*:future")`, so the older CLI the hourly agent may still run ignores the
+migration it does not know; a test holds it), and keeps results without detail. V2 adds the indexes the report reads by:
 `results (repo, pack, id DESC)` and `runs (started_at DESC)`.
 
 ## The last score (M3-2)

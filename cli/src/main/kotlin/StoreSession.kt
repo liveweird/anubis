@@ -63,7 +63,10 @@ internal class StoreSession(
 
     /**
      * Keeps [run] as a [kind] run, unless it has no result; says what was kept, or why nothing was. Answers what the store
-     * recorded (with the scores the results had last time), or null when nothing was kept.
+     * recorded (with the scores the results had last time), or null when nothing was kept. A [Store] reports every failure as a
+     * [StoreException] (`PostgresStore` wraps them all), and only that is caught here: `--due` now keeps BEFORE it tells Toadie, so
+     * a store that threw anything else would cost Toadie its report. (Catching `Exception` here would be the robust form, but
+     * detekt's `TooGenericExceptionCaught` is on and the repo does not suppress it.)
      */
     fun keep(run: Run, kind: RunKind): Recorded? {
         if (run.results.isEmpty()) return null
