@@ -10,14 +10,12 @@ import java.util.logging.Logger
  */
 internal object LibraryLogs {
     /** JUL holds loggers weakly, so a level set on one nobody keeps would be lost with it: these stay referenced here. */
-    private val silenced = mutableListOf<Logger>()
+    private val silenced: List<Logger> by lazy {
+        listOf("org.flywaydb", "io.netty", "reactor", "io.r2dbc", "org.postgresql").map { Logger.getLogger(it) }
+    }
 
-    private val NAMES = listOf("org.flywaydb", "io.netty", "reactor", "io.r2dbc")
-
-    @Synchronized
+    /** Sets every library logger to OFF, each time, so nothing that reset a level in between undoes it. */
     fun silence() {
-        if (silenced.isEmpty()) {
-            silenced += NAMES.map { Logger.getLogger(it).apply { level = Level.OFF } }
-        }
+        silenced.forEach { it.level = Level.OFF }
     }
 }

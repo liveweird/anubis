@@ -89,7 +89,7 @@ class StoreScriptTest {
         val password = passwordFile.readText().trim()
         assertTrue(Regex("[0-9a-f]{48}").matches(password), "48 lowercase hex characters")
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(passwordFile)))
-        assertFalse(passwordFile.resolveSibling("store.password.new").exists())
+        assertEquals(listOf("store.password"), passwordFile.parent.toFile().list()!!.filter { it.startsWith("store.password") })
         assertEquals(1, calls().size, calls().toString())
         assertTrue(compose("up -d --wait").matches(calls().single()), calls().single())
 
@@ -163,12 +163,28 @@ class StoreScriptTest {
     }
 
     @Test
+    fun `status still says whether the password file exists when docker fails, and fails with docker's code`() {
+        val result = store("status", extra = mapOf("ANUBIS_STORE_PASSWORD_FILE" to passwordFile.toString(), "STUB_EXIT" to "17"))
+        assertEquals(17, result.code)
+        assertTrue(result.out.endsWith("password file: $passwordFile (missing: scripts/store.sh up)\n"), result.out)
+    }
+
+    @Test
+    fun `a password file that is not a regular file is refused before docker runs`() {
+        Files.createDirectories(passwordFile)
+        val result = store("up")
+        assertEquals(1, result.code)
+        assertEquals("store: $passwordFile is not a regular file\n", result.err)
+        assertTrue(calls().isEmpty())
+    }
+
+    @Test
     fun `an empty password file is refused, not used`() {
         Files.createDirectories(passwordFile.parent)
         passwordFile.writeText("")
         val result = store("up")
         assertEquals(1, result.code)
-        assertEquals("store: $passwordFile is empty: remove it and run 'scripts/store.sh up' again\n", result.err)
+        assertEquals("store: $passwordFile is empty: put the store's password back (no volume yet: remove it, then up)\n", result.err)
         assertTrue(calls().isEmpty())
     }
 

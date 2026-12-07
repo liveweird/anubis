@@ -33,25 +33,31 @@ need_docker() {
 }
 
 # Makes the password file when it is absent: mode 0600 from the first byte (umask 077), the value never echoed.
+# Published with ln, which refuses an existing target, so two `up` at once never swap the password under a starting container.
 ensure_password_file() {
   [ ! -e "$password_file" ] || return 0
   command -v openssl > /dev/null 2>&1 || die "openssl is needed to make $password_file"
   mkdir -p "$(dirname "$password_file")"
+  local fresh="$password_file.new.$$"
   (
     umask 077
-    openssl rand -hex 24 > "$password_file.new"
+    openssl rand -hex 24 > "$fresh"
   ) || die "could not make $password_file"
-  mv "$password_file.new" "$password_file"
-  echo "store: made the password file $password_file"
+  if ln "$fresh" "$password_file" 2> /dev/null; then
+    echo "store: made the password file $password_file"
+  fi
+  rm -f "$fresh"
 }
 
 # Runs compose for the project with the password from the file. Compose needs the variable for every subcommand (it checks the
 # file's interpolation first), so `status` and `down` with no password file pass a placeholder no container ever sees.
 compose() {
   local password="unused"
-  if [ -f "$password_file" ]; then
+  if [ -e "$password_file" ]; then
+    [ -f "$password_file" ] || die "$password_file is not a regular file"
     password="$(< "$password_file")"
-    [ -n "$password" ] || die "$password_file is empty: remove it and run 'scripts/store.sh up' again"
+    # A new password would not open a volume made with the old one, so removing the file is only for a store never started.
+    [ -n "$password" ] || die "$password_file is empty: put the store's password back (no volume yet: remove it, then up)"
   fi
   ANUBIS_STORE_PASSWORD="$password" docker compose -p "$project" -f "$compose_file" "$@"
 }
@@ -65,12 +71,14 @@ up() {
 
 status() {
   need_docker
-  compose ps
+  local state=0
+  compose ps || state=$?
   if [ -f "$password_file" ]; then
     echo "password file: $password_file (present)"
   else
     echo "password file: $password_file (missing: scripts/store.sh up)"
   fi
+  return "$state"
 }
 
 # No -v: the data volume is the history, and nothing here removes it.
