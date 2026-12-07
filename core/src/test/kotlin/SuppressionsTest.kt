@@ -13,6 +13,7 @@ import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.ReadsRepo
 import ch.nokillswit.anubis.model.RepoFile
 import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.Severity
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +25,7 @@ import kotlin.test.assertTrue
 class SuppressionsTest {
     private val repo = RepoRef.of("https://github.com/liveweird/suppressed")
 
-    private fun run(tree: MemoryTree, check: Suppressions = Suppressions()): CheckOutcome =
+    private fun run(tree: RepoTree, check: Suppressions = Suppressions()): CheckOutcome =
         check.run(CheckContext(repo, LazyRepoSource(FakeWorkspace(mapOf(repo.name to tree)), repo)))
 
     private fun run(files: Map<String, String>, check: Suppressions = Suppressions()) = run(MemoryTree(files), check)
@@ -133,6 +134,8 @@ class SuppressionsTest {
         assertEquals("src/F01.kt:1: @Suppress(\"x\") has no comment that says why", outcome.findings.first().toString())
         assertEquals("src/F51.kt: and 10 more", outcome.findings.last().toString())
         assertEquals(Severity.LOW, outcome.findings.last().severity)
+        assertEquals(outcome, run(files, Suppressions(batchBytes = 1)))
+        assertEquals(outcome, run(files.toList().reversed().toMap(), Suppressions(batchBytes = 1)))
     }
 
     @Test
@@ -199,6 +202,25 @@ class SuppressionsTest {
         assertEquals(whole, small)
         assertEquals(counts(sourceFiles = 20, kotlin = 20, unjustified = 6), measured(small))
         assertEquals(small, run(MemoryTree(files), Suppressions(batchBytes = 1)))
+    }
+
+    @Test
+    fun `the files are asked for one batch at a time`() {
+        val files = (1..6).associate { "src/F$it.kt" to "// why\n@Suppress(\"x\")\n" }
+        val size = files.values.first().toByteArray().size.toLong()
+        val tree = BatchRecordingTree(MemoryTree(files))
+        run(tree, Suppressions(batchBytes = 2 * size))
+        assertEquals(listOf(2, 2, 2), tree.batches)
+        val whole = BatchRecordingTree(MemoryTree(files))
+        run(whole)
+        assertEquals(listOf(6), whole.batches)
+    }
+
+    /** Records the size of each [RepoTree.read] request. */
+    private class BatchRecordingTree(private val inner: MemoryTree) : RepoTree by inner {
+        val batches = mutableListOf<Int>()
+
+        override fun read(files: List<RepoFile>): Map<String, String> = inner.read(files).also { batches += files.size }
     }
 
     @Test

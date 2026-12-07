@@ -21,7 +21,8 @@ import ch.nokillswit.anubis.model.Severity
  *
  * A pure function of the tree, so a commit and its directory measure the same. A bound is never a partial count: more than
  * [maxFiles] source files, a file over [maxBytes] or more than [maxTotalBytes] in all is an error, found on the listing before
- * the first read. The files are read in path order in batches of at most [batchBytes], each scanned and dropped before the next.
+ * the first read. The files are read in path order in batches of at most [batchBytes], each scanned and dropped before the next;
+ * what is kept between batches is bounded too (counts, and the findings up to the cap).
  *
  * Measurements: `count` (every suppression), `unjustified`, `kotlin_suppress`, `eslint_disable` and `ts_directive` (which sum to
  * `count`), and `source_files`.
@@ -44,12 +45,11 @@ class Suppressions(
 
     private fun measure(tree: RepoTree): CheckOutcome {
         val files = SourceFiles.of(tree, maxFiles, maxBytes, maxTotalBytes)
-        val found = SourceFiles.batches(files, batchBytes).flatMap { batch ->
-            tree.read(batch).flatMap { (path, text) -> inFile(path, text) }
+        val tally = Tally()
+        SourceFiles.batches(files, batchBytes).forEach { batch ->
+            tally.add(tree.read(batch).flatMap { (path, text) -> inFile(path, text) })
         }
-        val kinds = SuppressionKind.entries.associateWith { kind -> found.count { it.second.kind == kind } }
-        val unjustified = found.filterNot { it.second.justified }.map { (path, one) -> finding(path, one) }
-        return outcome(files.size, kinds, unjustified)
+        return outcome(files.size, tally)
     }
 
     private fun inFile(path: String, text: String): List<Pair<String, Suppression>> {
@@ -57,14 +57,10 @@ class Suppressions(
         return (if (kotlin) KotlinSuppressions.find(text) else ScriptSuppressions.find(text)).map { path to it }
     }
 
-    private fun finding(path: String, found: Suppression) =
-        Finding(path, found.line, Severity.MEDIUM, "${found.text} has no comment that says why")
-
-    private fun outcome(sourceFiles: Int, kinds: Map<SuppressionKind, Int>, unjustified: List<Finding>): CheckOutcome {
-        val sorted = unjustified.sortedWith(compareBy({ it.path }, { it.line }, { it.message }))
-        val notes = if (sourceFiles == 0) listOf(Finding(".", null, Severity.LOW, NO_SOURCE)) else DocFindings.capped(sorted)
-        val measurements = listOf(count("count", kinds.values.sum()), count("unjustified", unjustified.size)) +
-            SuppressionKind.entries.map { count(it.measurement, kinds.getValue(it)) } + count("source_files", sourceFiles)
+    private fun outcome(sourceFiles: Int, tally: Tally): CheckOutcome {
+        val notes = if (sourceFiles == 0) listOf(Finding(".", null, Severity.LOW, NO_SOURCE)) else tally.findings()
+        val measurements = listOf(count("count", tally.kinds.values.sum()), count("unjustified", tally.unjustified)) +
+            SuppressionKind.entries.map { count(it.measurement, tally.kinds.getValue(it)) } + count("source_files", sourceFiles)
         return CheckOutcome(measurements, notes, PROVENANCE)
     }
 
@@ -85,3 +81,34 @@ class Suppressions(
         private val PROVENANCE = Provenance("repo-files", "suppressions-1")
     }
 }
+
+/**
+ * What the batches found so far, held in bounded memory: the count per kind, the number without a reason, and only the first
+ * [DocFindings.CAP] + 1 of their findings in path, line and message order (the one past the cap names where "and N more" points).
+ */
+private class Tally {
+    val kinds = SuppressionKind.entries.associateWith { 0 }.toMutableMap()
+    var unjustified = 0
+        private set
+    private var kept = emptyList<Finding>()
+
+    fun add(found: List<Pair<String, Suppression>>) {
+        found.forEach { (_, one) -> kinds[one.kind] = kinds.getValue(one.kind) + 1 }
+        val bare = found.filterNot { it.second.justified }.map { (path, one) -> finding(path, one) }
+        unjustified += bare.size
+        kept = (kept + bare).sortedWith(ORDER).take(DocFindings.CAP + 1)
+    }
+
+    /** The first [DocFindings.CAP] findings, then "and N more" at the first omitted one's file. */
+    fun findings(): List<Finding> {
+        val more = kept.getOrNull(DocFindings.CAP)?.let {
+            Finding(it.path, null, Severity.LOW, "and ${unjustified - DocFindings.CAP} more")
+        }
+        return kept.take(DocFindings.CAP) + listOfNotNull(more)
+    }
+
+    private fun finding(path: String, found: Suppression) =
+        Finding(path, found.line, Severity.MEDIUM, "${found.text} has no comment that says why")
+}
+
+private val ORDER = compareBy<Finding>({ it.path }, { it.line }, { it.message })
