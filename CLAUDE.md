@@ -69,9 +69,10 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   own-files rule is `model/OwnFiles`), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a
   request budget; Maven and semver ordering). The store comes later. It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
-  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`, `ValidateCommand.kt` and
-  `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3
-  ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie and the workspace).
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`,
+  `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
+  PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie
+  and the workspace).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in

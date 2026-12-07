@@ -70,6 +70,8 @@ object Targets {
 
     private fun TargetDocument.toRepo(): RepoRef {
         require(url.startsWith("https://")) { "'$url' is not an https:// address" }
+        // A credential would be printed in every report; a query or fragment would end up in the repo's name.
+        require(url.none { it in URL_EXTRAS }) { "'$url' carries a user, query or fragment: name the bare repository address" }
         val repo = RepoRef.of(url)
         require(repo.address == url) { "'$url' is not in the canonical form ${repo.address}" }
         return repo
@@ -81,3 +83,5 @@ private data class TargetsDocument(val repos: List<TargetDocument> = emptyList()
 
 @Serializable
 private data class TargetDocument(val url: String)
+
+private const val URL_EXTRAS = "@?#"

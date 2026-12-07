@@ -99,6 +99,13 @@ class TargetsTest {
     }
 
     @Test
+    fun `an address with a user, a query or a fragment is refused, so no credential reaches a report`() {
+        listOf("https://user:secret@github.com/o/a", "https://github.com/o/a?x=1", "https://github.com/o/a#main").forEach { url ->
+            assertEquals("t.yaml: '$url' carries a user, query or fragment: name the bare repository address", refusal(targets(url)))
+        }
+    }
+
+    @Test
     fun `an address twice, or two repos with one name, are refused`() {
         assertEquals(
             "t.yaml: the repository https://github.com/o/a is listed twice",
