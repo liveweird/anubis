@@ -27,14 +27,21 @@ anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependen
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out (incubating)
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs (incubating)
 anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason (incubating)
-anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie
+anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie, the run is kept
+anubis run --all --no-store         # the same, reading no baselines and keeping nothing
+anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis --store-password-file ~/.config/anubis/store.password
 ```
 
 On the Mac, `scripts/schedule.sh install` sets up a launchd agent that runs `anubis run --due` every hour (logs in
 `~/Library/Logs/anubis/due.log`; `status`, `run-now` and `uninstall` go with it).
 
 Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, raises GitHub's rate limit) and
-`~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another).
+`~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another) and
+`~/.config/anubis/store.password` (the history store's password; `--store-password-file` names another).
+
+`--due` and `--all` runs that have results are kept in the history store (Postgres on `127.0.0.1:5441`, `--store-url` names
+another on this machine), which also holds the baselines `ratchet` thresholds are judged against; `--no-store` leaves it alone.
+Without the password file nothing is kept and a `store:` line says so; `--repo` runs read baselines but keep nothing.
 
 ## Build
 

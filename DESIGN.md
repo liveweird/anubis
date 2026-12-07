@@ -155,9 +155,18 @@ assessor run [--due | --repo X --pack P | --all]
   │     ├─ script checks ─ plain code over the checkout or the GitHub API
   │     └─ LLM runtime ─── single-shot judges and bounded agents (§9, §4.4)
   ├─ 5 Evaluator ───────── thresholds and ratchets against the baselines → verdict + score per (pack, repo); deterministic
-  ├─ 6 Store ───────────── appends the measurements, advances the baselines (Q3)
+  ├─ 6 Store ───────────── reads the baselines before 5; keeps the run and advances the baselines after (Q3, M3-1: Postgres)
   └─ 7 Reporters ───────── Toadie client (6.9) · HTML report + overview, then publish (Q5) · console/JSON for local runs
 ```
+
+**Component 6 as built (M3-1).** The CLI's `StoreSession` opens the store only when it has something to do: to read when the plan
+has a ratchet (the baselines go to the Assessor, so the Evaluator stays deterministic), to keep when a `--due` or `--all` run has
+results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it. A run is kept
+after its report and, in `--due`, after Toadie has its rows. Without the store (no `~/.config/anubis/store.password`, or
+`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
+told must not rest on a guess). A store that fails (unreachable, a password file others can read, a refused statement) is one
+`anubis: store: <why>` line, ratchets `UNMEASURED`, nothing kept, and the run exits 3 unless a result is a `FAIL`. Persistence:
+`.claude/docs/persistence.md`.
 
 Every arrow is in-process. Components 1–3 and 5–7 are plain deterministic code. Only the LLM part of 4 is non-deterministic, and
 it is fenced (§4.4).
@@ -562,6 +571,14 @@ Not before M5.
   as a path on the Mac), a second due repo with a name already taken, a refused row, a refused request. Skipped rows
   (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `MODE_MISMATCH`) are noted only. Because `FAIL` outranks `ERROR`, a run with a `FAIL` exits
   1 even when its report did not reach Toadie: a scheduler reads stderr for the `toadie:` lines.
+- **The history store (M3-1):** `--due` and `--all` runs with at least one result are kept in the store after the report (`--due`:
+  after Toadie has its rows), unless `--no-store`; `--repo` never keeps. Flags: `--store-url` (`jdbc:postgresql://localhost:PORT/DATABASE`,
+  default `127.0.0.1:5441/anubis`; nothing else is accepted, so no credentials or foreign host can reach a log line) and
+  `--store-password-file` (default `~/.config/anubis/store.password`). A plan with a ratchet threshold reads its baselines first, in
+  every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: nothing is kept: there
+  is no password file at PATH (scripts/store.sh up)` (not with `--no-store`), or `anubis: store: <why>` when the store fails, which
+  makes the run an `ERROR` (exit 3) unless a result is a `FAIL`. A `--due` run without a store judges its ratchets `UNMEASURED`; `--repo`
+  and `--all` hold them with "no baseline yet".
 - **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
   runs, reports (6.9), and publishes the report.

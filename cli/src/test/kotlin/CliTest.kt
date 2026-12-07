@@ -98,9 +98,13 @@ class CliTest {
         runtime = CheckRuntime(Duration.ofSeconds(5)),
         clock = Clock.fixed(Instant.parse("2026-12-06T18:00:00Z"), ZoneOffset.UTC),
         newRunId = { RunId("test-run") },
-        toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } },
+        stacks = Stacks(toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } }),
         workspace = { Workspace { error("no workspace in these tests") } },
     )
+
+    /** The one `store:` line of a `--due` run that has results where there is no store password file (every test environment). */
+    private val nothingKept =
+        "anubis: store: nothing is kept: there is no password file at ${Environment.DEFAULT_STORE_PASSWORD_FILE} (scripts/store.sh up)\n"
 
     private fun item(rule: String, id: Long, repository: String?) =
         DueItem(rule, DueEntity(id, "service", repository?.substringAfterLast('/') ?: "x$id", repository), "UNKNOWN")
@@ -231,7 +235,7 @@ class CliTest {
         )
         assertEquals(Instant.parse("2026-12-06T18:00:00Z"), rows.first().checkedAt)
         assertEquals("score 100 · all 1 thresholds hold", rows.first().message)
-        assertEquals("anubis: toadie: 3 result(s) stored\n", result.err)
+        assertEquals("anubis: toadie: 3 result(s) stored\n$nothingKept", result.err)
     }
 
     @Test
@@ -242,7 +246,7 @@ class CliTest {
             environment.runtime,
             environment.clock,
             environment.newRunId,
-            environment.toadie,
+            environment.stacks,
             environment.workspace,
         )
         val bare = anubis("run", "--due", env = env)
@@ -268,7 +272,7 @@ class CliTest {
         val dry = anubis("run", "--due", "--pack", "names.v1", "--no-report-to-toadie")
         assertEquals(ExitCode.OK, dry.code)
         assertTrue(toadie.reports.isEmpty())
-        assertEquals("", dry.err)
+        assertEquals(nothingKept, dry.err)
     }
 
     @Test
@@ -282,7 +286,7 @@ class CliTest {
         assertEquals(
             "anubis: toadie: ADR-1: service:x25 (id 25) has no repository, so it cannot be assessed\n" +
                 "anubis: toadie: 0 result(s) stored\n" +
-                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n",
+                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n$nothingKept",
             result.err,
         )
 
@@ -294,7 +298,10 @@ class CliTest {
         toadie = StubToadie(due = abc, answer = { RowStatus.NOT_IN_SCOPE })
         val skipped = anubis("run", "--due")
         assertEquals(ExitCode.OK, skipped.code)
-        assertEquals("anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n", skipped.err)
+        assertEquals(
+            "anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n$nothingKept",
+            skipped.err,
+        )
     }
 
     @Test
@@ -325,7 +332,7 @@ class CliTest {
             Files.writeString(it, "toadie-key")
             Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
         }
-        assertTrue(Environment.production().toadie("http://localhost:1", key) is KtorToadie)
+        assertTrue(Environment.production().stacks.toadie("http://localhost:1", key) is KtorToadie)
     }
 
     /** A pack whose only check applies to React repos, and the environment that reads the `kotlin-cli` fixture for every repo. */
@@ -344,7 +351,7 @@ class CliTest {
         runtime = environment.runtime,
         clock = environment.clock,
         newRunId = environment.newRunId,
-        toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } },
+        stacks = Stacks(toadie = { url, keyFile -> toadie.also { it.connectedTo = url to keyFile } }),
         workspace = { Workspace { repo -> DirectoryTree(kotlinCli).also { opened += repo.name } } },
     )
 
@@ -382,12 +389,12 @@ class CliTest {
                 "names.v1" to listOf(item("ADR-1", 21, "https://github.com/liveweird/abc")),
             ),
         )
-        val env = Environment(withFixture.catalog, withFixture.runtime, withFixture.clock, withFixture.newRunId, withFixture.toadie) {
+        val env = Environment(withFixture.catalog, withFixture.runtime, withFixture.clock, withFixture.newRunId, withFixture.stacks) {
             Workspace { DirectoryTree(kotlinCli) }
         }
         val result = anubis("run", "--due", env = env)
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("anubis: toadie: 3 result(s) stored\n", result.err)
+        assertEquals("anubis: toadie: 3 result(s) stored\n$nothingKept", result.err)
         assertTrue(result.out.contains("abc  web.v1  NOT_APPLICABLE\n"), result.out)
         assertEquals(
             listOf("ADR-1 names.v1 PASS", "ADR-7 web.v1 NOT_APPLICABLE", "ADR-8 web.v1 NOT_APPLICABLE"),
@@ -407,7 +414,7 @@ class CliTest {
             environment.runtime,
             broken,
             environment.newRunId,
-            environment.toadie,
+            environment.stacks,
             environment.workspace,
         )
         val result = anubis("run", "--repo", "/src/abc", "--pack", "names.v1", env = env)
