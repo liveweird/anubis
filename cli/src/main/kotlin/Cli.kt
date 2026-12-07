@@ -50,6 +50,7 @@ fun run(args: List<String>, out: Appendable, err: Appendable, environment: Envir
     }
 
 private fun parseAndRun(args: List<String>, out: Appendable, err: Appendable, environment: Environment): Int {
+    LibraryLogs.silence()
     val command = AnubisCommand(environment, appVersion()).context {
         echoMessage = { _, message, trailingNewline, toErr ->
             val target = if (toErr) err else out
