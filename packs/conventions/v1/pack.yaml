@@ -1,0 +1,12 @@
+# conventions.v1 (DESIGN.md M2-7): the family's written conventions. First check: every suppression in a repo's own sources is
+# counted, and each says why. The threshold is PROVISIONAL, taken as a default while the pack incubates; `count` has no bar
+# until the ratchet (M2-2).
+id: conventions.v1
+dimension: conventions
+status: incubating
+checks:
+  - id: suppressions
+    thresholds:
+      - { measurement: unjustified, max: 0 }
+changelog:
+  - "v1: suppressions in the repo's own Kotlin, TypeScript and JavaScript are counted; none without a comment that says why; provisional threshold (material)"

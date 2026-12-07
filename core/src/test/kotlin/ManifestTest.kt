@@ -131,7 +131,7 @@ class ManifestTest {
     @Test
     fun `the built-in packs come from the jar's index, and a broken jar is refused`() {
         assertEquals(
-            listOf(PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("deps.v1"), PackId("docs.v1")),
+            listOf(PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("conventions.v1"), PackId("deps.v1"), PackId("docs.v1")),
             PackManifests.builtIn().map { it.id },
         )
         assertEquals(null, PackManifests.resource("nowhere/v1/pack.yaml"))
