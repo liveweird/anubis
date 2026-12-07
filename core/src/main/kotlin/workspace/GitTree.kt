@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.RepoFile
 import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.RepoUnreadable
 import java.nio.file.Path
+import java.util.Arrays
 
 /** `<mode> <type> <object> <size>TAB<path>`, one NUL-terminated entry of `git ls-tree -r -l -z`. */
 private val LS_TREE_ENTRY = Regex("^(\\d+) (\\w+) +([0-9a-f]+) +(\\d+|-)\t(.+)$", RegexOption.DOT_MATCHES_ALL)
@@ -39,6 +40,40 @@ private const val LISTING_BYTES_PER_FILE = 1024L
 /** The most symlinks whose targets are read (one git command each), and the most bytes of a target (a path is shorter). */
 private const val MAX_LINKS = 1000
 private const val MAX_TARGET_BYTES = 4096L
+
+/** The most bytes one [GitTree.read] may take from git (the answer is held in memory); a bigger request is refused up front. */
+private const val MAX_BATCH_BYTES = 64L * 1024 * 1024
+
+/** What `git cat-file --batch` prints for a blob of [size] bytes: the header line, the content and a newline. */
+private fun answerBytes(oid: String, size: Long): Long = header(oid, size).length + size + 1
+
+private fun header(oid: String, size: Long) = "$oid blob $size\n"
+
+/**
+ * The answer of `git cat-file --batch`, taken one blob at a time in the order they were asked for. It is never longer than the
+ * bytes the blobs add up to (the command is stopped there), so once every blob has been taken nothing is left over.
+ */
+private class BatchAnswer(private val bytes: ByteArray) {
+    private var at = 0
+
+    /** The text of the blob [oid] of [file]'s listed size, or [RepoUnreadable] when the answer is anything but that. */
+    fun take(oid: String, file: RepoFile): String {
+        val header = header(oid, file.size).toByteArray(Charsets.UTF_8)
+        val size = file.size.toInt()
+        val end = at + header.size + size + 1
+        val asListed = end <= bytes.size &&
+            Arrays.equals(bytes, at, at + header.size, header, 0, header.size) &&
+            bytes[end - 1] == NEWLINE
+        if (!asListed) throw RepoUnreadable("git cat-file --batch did not print ${file.path} as listed")
+        val text = String(bytes, at + header.size, size, Charsets.UTF_8)
+        at = end
+        return text
+    }
+
+    private companion object {
+        const val NEWLINE = '\n'.code.toByte()
+    }
+}
 
 /**
  * The tree of [commit] in the git repository at [dir] (a bare snapshot or a work tree), read from the object store: nothing is
@@ -75,6 +110,25 @@ class GitTree(private val git: Git, private val dir: Path, override val commit: 
                 throw RepoUnreadable("the symlink $path cannot be read: ${e.message}", e)
             }
         }
+    }
+
+    /** All of [files] with one `git cat-file --batch`; a request of more than [MAX_BATCH_BYTES] is refused before git starts. */
+    override fun read(files: List<RepoFile>): Map<String, String> {
+        if (files.isEmpty()) return emptyMap()
+        val oids = files.map { objects[it.path] ?: throw RepoUnreadable("${it.path} is not a file of the tree") }
+        val expected = files.indices.sumOf { answerBytes(oids[it], files[it].size) }
+        if (expected > MAX_BATCH_BYTES) {
+            throw RepoUnreadable("${files.size} files cannot be read at once: they are $expected bytes, over the $MAX_BATCH_BYTES read")
+        }
+        val answer = BatchAnswer(batch(files.size, oids, expected))
+        return files.indices.associate { files[it].path to answer.take(oids[it], files[it]) }
+    }
+
+    private fun batch(count: Int, oids: List<String>, expected: Long): ByteArray = try {
+        val input = oids.joinToString("") { "$it\n" }.toByteArray(Charsets.UTF_8)
+        git.bytes(dir, listOf("cat-file", "--batch"), expected, input)
+    } catch (e: GitException) {
+        throw RepoUnreadable("$count files cannot be read: ${e.message}", e)
     }
 
     override fun head(path: String, maxBytes: Int): String? {

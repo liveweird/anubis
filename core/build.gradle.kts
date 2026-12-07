@@ -15,6 +15,11 @@ buildscript {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions {
+        // An interface method with a body (`RepoTree.read`) is a JVM default method only. The compatibility mode would also emit
+        // a `DefaultImpls` copy that nothing calls, which Kover reports as an uncovered line.
+        jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
+    }
 }
 
 // Static analysis (plain rule sets only — no type resolution). Rule tuning lives in config/detekt/detekt.yml ONLY;
