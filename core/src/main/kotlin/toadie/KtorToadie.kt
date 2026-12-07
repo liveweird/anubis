@@ -95,7 +95,7 @@ class KtorToadie internal constructor(
                 prepare(configure)
             }.execute { response ->
                 if (!response.status.isSuccess()) throw ToadieException(refusal(path, response))
-                response.boundedText(maxAnswerBytes) ?: throw ToadieException(overBound(maxAnswerBytes))
+                response.boundedText(maxAnswerBytes) ?: throw ToadieException(overBound(maxAnswerBytes) + if (post) ACCEPTED else "")
             }
         } catch (e: IOException) {
             // Connection refused, a time-out (Ktor's are IOExceptions too): the message names the URL, never the key.
@@ -135,6 +135,8 @@ class KtorToadie internal constructor(
     }
 
     companion object {
+        /** A 6.9 answer that cannot be read says so as the mismatch in [report] does: the POST was accepted. */
+        private const val ACCEPTED = "; the rows may be stored all the same"
         private const val PREFIX = "/integration/conformance/v1"
         private const val DUE = "$PREFIX/due"
         private const val RESULTS = "$PREFIX/results"

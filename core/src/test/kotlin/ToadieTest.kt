@@ -259,7 +259,7 @@ class ToadieTest {
             assertFailsWith<ToadieException> { toadie(tooLong).due(PackId("buildtime.v0")) }.message,
         )
         assertEquals(
-            "Toadie at toadie.test sent an answer over the 64 bytes bound",
+            "Toadie at toadie.test sent an answer over the 64 bytes bound; the rows may be stored all the same",
             assertFailsWith<ToadieException> { toadie(tooLong).report(RunId("r"), listOf(fixtureRow)) }.message,
         )
     }

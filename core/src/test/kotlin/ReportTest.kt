@@ -12,6 +12,7 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.model.Threshold
 import ch.nokillswit.anubis.model.Trait
 import ch.nokillswit.anubis.model.display
 import ch.nokillswit.anubis.report.JsonReport
@@ -209,6 +210,35 @@ class ReportTest {
         assertEquals("-4.17", (-4.17320987654321).display())
         assertEquals("12", 12.0.display())
         assertEquals("1000000", 1e6.display())
+    }
+
+    private fun breaking(bound: Threshold, value: Double) = TextReport.render(
+        run.copy(
+            results = listOf(
+                Evaluator.evaluate(
+                    repo, pack("edge.v1", bound),
+                    listOf(CheckResult(CheckId("m"), CheckOutcome(listOf(Measurement("v", value, "pct", Direction.HIGHER_IS_BETTER))), 1)),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun `a breaking value that rounds onto its bound is shown with the decimals that tell it apart, in both directions`() {
+        val over = breaking(atMost("m", "v", 90.0), 90.004)
+        assertTrue(over.contains("  BREAKS      m.v <= 90  value 90.004, margin -0.004\n"), over)
+        val under = breaking(atLeast("m", "v", 90.0), 89.996)
+        assertTrue(under.contains("  BREAKS      m.v >= 90  value 89.996, margin -0.004\n"), under)
+        val finer = breaking(atMost("m", "v", 90.0), 90.00004)
+        assertTrue(finer.contains("value 90.00004, margin -0.00004\n"), finer)
+        // Past 15 decimals the value is shown exactly.
+        val tiny = breaking(atMost("m", "v", 0.0), 1e-20)
+        assertTrue(tiny.contains("value 0.00000000000000000001, margin -0.00000000000000000001\n"), tiny)
+        // A breaking margin that shows is rounded as ever, and a holding one at the limit reads 0.
+        assertTrue(breaking(atMost("m", "v", 90.0), 90.5).contains("value 90.5, margin -0.5\n"))
+        assertTrue(breaking(atMost("m", "v", 90.0), 90.004).contains("BREAKS"))
+        assertTrue(breaking(atMost("m", "v", 90.0), 90.0).contains("HOLDS       m.v <= 90  value 90, margin 0\n"))
+        assertTrue(breaking(atMost("m", "v", 90.0), 89.999).contains("HOLDS       m.v <= 90  value 90, margin 0\n"))
     }
 
     @Test

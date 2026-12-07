@@ -7,16 +7,20 @@ import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.MemoGitHub
 import ch.nokillswit.anubis.github.PullRequest
 import ch.nokillswit.anubis.github.WorkflowRun
+import java.io.InterruptedIOException
 import java.time.Instant
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class MemoGitHubTest {
     private val repo = GitHubRepo("liveweird", "hammurabi")
@@ -116,16 +120,52 @@ class MemoGitHubTest {
     }
 
     @Test
-    fun `two threads asking the same question at once make one request`() {
+    fun `an interruption or a cancellation is no answer, so the next asker asks again and gets the real one`() {
+        listOf(InterruptedException("timed out"), InterruptedIOException("timed out"), CancellationException("timed out")).forEach { stop ->
+            var calls = 0
+            val delegate = object : GitHub by Counting() {
+                override fun defaultBranch(repo: GitHubRepo): String {
+                    calls++
+                    if (calls == 1) throw stop
+                    return "master"
+                }
+            }
+            val memo = MemoGitHub(delegate)
+            assertSame(stop, assertFailsWith<Exception> { memo.defaultBranch(repo) })
+            // A thread that was interrupted stays interrupted for whoever called; this one is the test's own, so clear it.
+            assertEquals(stop !is CancellationException, Thread.interrupted(), stop.javaClass.simpleName)
+            assertEquals("master", memo.defaultBranch(repo))
+            assertEquals("master", memo.defaultBranch(repo))
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test
+    fun `a second asker waits for the first request, and both get its answer`() {
         val gate = CountDownLatch(1)
         val delegate = Counting(gate)
         val memo = MemoGitHub(delegate)
         val pool = Executors.newFixedThreadPool(2)
         try {
-            val answers = List(2) { pool.submit<String> { memo.defaultBranch(repo) } }
-            // Both are in: one holds the request, the other waits for it.
+            val ready = CountDownLatch(2)
+            val go = CountDownLatch(1)
+            val threads = ConcurrentLinkedQueue<Thread>()
+            val answers = List(2) {
+                pool.submit<String> {
+                    threads += Thread.currentThread()
+                    // Both are about to ask before either does.
+                    ready.countDown()
+                    go.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    memo.defaultBranch(repo)
+                }
+            }
+            assertTrue(ready.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            go.countDown()
+            // One is in the request, held by the gate; the other is blocked on the first one's answer.
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS)
-            while (delegate.calls.get() == 0 && System.nanoTime() < deadline) Thread.sleep(1)
+            while (threads.none { it.state == Thread.State.BLOCKED } && System.nanoTime() < deadline) Thread.sleep(1)
+            assertTrue(threads.any { it.state == Thread.State.BLOCKED }, "the second asker never waited")
+            assertEquals(1, delegate.calls.get())
             gate.countDown()
             assertEquals(listOf("master", "master"), answers.map { it.get(WAIT_SECONDS, TimeUnit.SECONDS) })
             assertEquals(1, delegate.calls.get())

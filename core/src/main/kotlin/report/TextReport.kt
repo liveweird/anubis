@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.ThresholdResult
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.model.display
+import ch.nokillswit.anubis.model.plain
 import java.time.Duration
 
 /**
@@ -21,6 +22,10 @@ object TextReport {
 
     /** The characters of the assessed commit shown after the repo; the JSON report carries all of it. */
     const val COMMIT_SHOWN = 12
+
+    /** A breaking value that rounds onto its bound is shown with 3 to 15 decimals, or exactly when even 15 hide it. */
+    private const val EXACT_FROM = 3
+    private const val MAX_DECIMALS = 15
 
     fun render(run: Run): String = buildString {
         val took = Duration.between(run.startedAt, run.finishedAt).toMillis()
@@ -59,9 +64,22 @@ object TextReport {
         return when {
             result.notApplicable != null -> "NOT_APPLICABLE  ${result.threshold}  (${result.notApplicable})"
             value == null -> "UNMEASURED  ${result.threshold}  (no value)"
-            else -> "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value ${value.display()}, " +
-                "margin ${result.threshold.bound.margin(value).display()}"
+            else -> {
+                val breaks = result.outcome == ThresholdOutcome.BREAKS
+                val (shownValue, shownMargin) = shown(value, result.threshold.bound.margin(value), breaks)
+                "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value $shownValue, margin $shownMargin"
+            }
         }
+    }
+
+    /**
+     * The value and the margin as shown. A value that breaks its bound never reads as sitting on it: when the margin would round
+     * to `0`, both get the fewest decimals (up to [MAX_DECIMALS]) that show it, and past that they are exact.
+     */
+    private fun shown(value: Double, margin: Double, breaks: Boolean): Pair<String, String> {
+        if (!breaks || margin.display() != "0") return value.display() to margin.display()
+        val decimals = (EXACT_FROM..MAX_DECIMALS).firstOrNull { margin.display(it) != "0" }
+        return if (decimals == null) value.plain() to margin.plain() else value.display(decimals) to margin.display(decimals)
     }
 
     private fun StringBuilder.renderCheck(result: CheckResult) {

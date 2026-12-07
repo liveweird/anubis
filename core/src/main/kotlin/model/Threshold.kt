@@ -57,8 +57,9 @@ data class Threshold(val measurement: MeasurementRef, val bound: Bound) {
 internal fun Double.plain(): String = BigDecimal.valueOf(this).stripTrailingZeros().toPlainString()
 
 /**
- * A number for a person to read (the text report): whole as `12`, otherwise rounded half up to at most two decimals with the
- * trailing zeros trimmed: `10.17`, `59.6`, `0.78`. BigDecimal formats without a locale, so the separator is always the dot.
- * The JSON report keeps the exact value.
+ * A number for a person to read (the text report): whole as `12`, otherwise rounded half up to at most [decimals] (two) decimals
+ * with the trailing zeros trimmed: `10.17`, `59.6`, `0.78`. BigDecimal formats without a locale, so the separator is always the
+ * dot. The JSON report keeps the exact value.
  */
-internal fun Double.display(): String = BigDecimal.valueOf(this).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+internal fun Double.display(decimals: Int = 2): String =
+    BigDecimal.valueOf(this).setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

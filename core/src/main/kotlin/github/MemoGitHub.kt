@@ -1,18 +1,28 @@
 package ch.nokillswit.anubis.github
 
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * What one question to GitHub answered or failed with, kept for the life of the instance: [of] asks a distinct key once, even
  * when several threads ask at the same time (the others wait for the one request), and every later asker gets the same answer
- * or the same exception again.
+ * or the same exception again. The exception is not: an interruption or a cancellation (a check that timed out is cancelled, and
+ * its thread interrupted inside the request) says nothing about GitHub, so it is not kept and the next asker asks again.
  */
 private class Memo<T> {
     private val answers = ConcurrentHashMap<List<Any>, Lazy<Result<T>>>()
 
     fun of(key: List<Any>, ask: () -> T): T = answers.computeIfAbsent(key) {
-        // runCatching on purpose: a failure is an answer too, whatever it is. A refused or unreachable question is not asked again.
-        lazy { runCatching(ask) }
+        // A lazy whose initialiser throws stays uninitialised, so the next asker runs ask again.
+        lazy {
+            // runCatching on purpose: a failure is an answer too, whatever it is. A refused or unreachable question is not asked again.
+            val result = runCatching(ask)
+            val failure = result.exceptionOrNull()
+            if (failure is InterruptedException || failure is InterruptedIOException) Thread.currentThread().interrupt()
+            if (failure is InterruptedException || failure is InterruptedIOException || failure is CancellationException) throw failure
+            result
+        }
     }.value.getOrThrow()
 }
 
