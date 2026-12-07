@@ -130,7 +130,10 @@ class ManifestTest {
 
     @Test
     fun `the built-in packs come from the jar's index, and a broken jar is refused`() {
-        assertEquals(listOf(PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("deps.v1")), PackManifests.builtIn().map { it.id })
+        assertEquals(
+            listOf(PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("deps.v1"), PackId("docs.v1")),
+            PackManifests.builtIn().map { it.id },
+        )
         assertEquals(null, PackManifests.resource("nowhere/v1/pack.yaml"))
         val files = mapOf("index" to "tests/v1/pack.yaml\n\n", "tests/v1/pack.yaml" to manifest())
         assertEquals(listOf(PackId("tests.v1")), PackManifests.fromResources(files::get).map { it.id })

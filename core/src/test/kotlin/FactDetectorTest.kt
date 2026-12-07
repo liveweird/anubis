@@ -322,6 +322,7 @@ class FactDetectorTest {
     fun `the facts do not depend on the order a tree lists its files in`() {
         val tree = object : RepoTree {
             override val commit: String? = null
+            override val links = emptyMap<String, String>()
             override val files =
                 listOf(RepoFile("web/package.json", 2), RepoFile("b.kt", 0), RepoFile("package.json", 2), RepoFile("a.kt", 0))
             override fun head(path: String, maxBytes: Int): String? = "{}"
@@ -364,6 +365,7 @@ class FactDetectorTest {
         val tree = object : RepoTree {
             override val commit: String? = null
             override val files = listOf(RepoFile("package.json", 2))
+            override val links = emptyMap<String, String>()
             override fun head(path: String, maxBytes: Int): String? = null
         }
         assertEquals("package.json is listed but cannot be read", assertFailsWith<RepoUnreadable> { FactDetector.detect(tree) }.message)

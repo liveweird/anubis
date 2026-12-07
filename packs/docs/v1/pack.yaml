@@ -1,0 +1,17 @@
+# docs.v1 (DESIGN.md M2-6a): the Markdown a repo keeps tells the truth about its files, and what an agent loads on start stays
+# small. The thresholds are PROVISIONAL, taken as defaults while the pack incubates: the user sets them before any ADR adopts
+# the pack (none can while it is incubating). A change to the checks or thresholds is material: it ships as docs.v2
+# (DESIGN.md §5.3).
+id: docs.v1
+dimension: docs
+status: incubating
+checks:
+  - id: doc-references
+    thresholds:
+      - { measurement: broken_refs, max: 0 }
+  - id: always-loaded-docs
+    thresholds:
+      - { measurement: always_loaded_bytes, max: 36000 }
+      - { measurement: missing_imports, max: 0 }
+changelog:
+  - "v1: Markdown references to the repo's own files resolve; CLAUDE.md with its imports stays within 36,000 bytes; provisional thresholds (material)"

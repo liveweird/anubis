@@ -70,6 +70,46 @@ class DirectoryTreeTest {
     }
 
     @Test
+    fun `symlinks are listed with their targets as written, sorted, and are never read through`() {
+        write("real/a.txt")
+        write("file.txt")
+        Files.createSymbolicLink(tmp.resolve("link-to-dir"), Path.of("real"))
+        Files.createSymbolicLink(tmp.resolve("real/up"), Path.of("../file.txt"))
+        Files.createSymbolicLink(tmp.resolve("outside"), Path.of("/etc/hosts"))
+        Files.createSymbolicLink(tmp.resolve("dangling"), Path.of("nowhere"))
+        tmp.resolve("fixtures/repos/x").createDirectories()
+        Files.createSymbolicLink(tmp.resolve("fixtures/repos/x/CLAUDE.md"), Path.of("AGENTS.md"))
+        val tree = DirectoryTree(tmp)
+        assertEquals(
+            mapOf("dangling" to "nowhere", "link-to-dir" to "real", "outside" to "/etc/hosts", "real/up" to "../file.txt"),
+            tree.links,
+        )
+        assertEquals(listOf("dangling", "link-to-dir", "outside", "real/up"), tree.links.keys.toList())
+        assertNull(tree.head("outside", 10))
+        assertNull(tree.head("link-to-dir/a.txt", 10))
+        assertEquals(emptyMap(), DirectoryTree(tmp.resolve("real").also { Files.delete(it.resolve("up")) }).links)
+    }
+
+    @Test
+    fun `what is neither a file nor a symlink, a named pipe, is in no list`() {
+        write("a.txt")
+        val made = ProcessBuilder("mkfifo", tmp.resolve("pipe").toString()).redirectErrorStream(true).start().waitFor()
+        org.junit.Assume.assumeTrue(made == 0)
+        val tree = DirectoryTree(tmp)
+        assertEquals(listOf("a.txt"), tree.files.map { it.path })
+        assertEquals(emptyMap(), tree.links)
+    }
+
+    @Test
+    fun `symlinks count towards the limit of files`() {
+        write("a")
+        Files.createSymbolicLink(tmp.resolve("l1"), Path.of("a"))
+        Files.createSymbolicLink(tmp.resolve("l2"), Path.of("a"))
+        assertEquals(1, DirectoryTree(tmp, Limits(maxFiles = 3)).files.size)
+        assertEquals("$tmp has more than 2 files", assertFailsWith<RepoUnreadable> { DirectoryTree(tmp, Limits(maxFiles = 2)) }.message)
+    }
+
+    @Test
     fun `a root that is a symlink to a directory is walked like the directory`() {
         write("real/a.txt", "a")
         write("real/sub/b.txt", "bee")

@@ -365,6 +365,51 @@ class WorkspaceTest {
     }
 
     @Test
+    fun `the symlinks of a git tree are listed with their targets as written, never followed`() {
+        remote.createDirectories()
+        remote.resolve("real.txt").writeText("real")
+        remote.resolve("docs").createDirectories()
+        Files.createSymbolicLink(remote.resolve("link.txt"), Path.of("real.txt"))
+        Files.createSymbolicLink(remote.resolve("docs/up.md"), Path.of("../real.txt"))
+        Files.createSymbolicLink(remote.resolve("docs/abs"), Path.of("/etc/hosts"))
+        Files.createSymbolicLink(remote.resolve("dangling"), Path.of("nowhere"))
+        listOf("node_modules/.bin", "fixtures/repos/x", "src/test/resources").forEach { remote.resolve(it).createDirectories() }
+        Files.createSymbolicLink(remote.resolve("node_modules/.bin/tool"), Path.of("../tool/cli.js"))
+        Files.createSymbolicLink(remote.resolve("fixtures/repos/x/CLAUDE.md"), Path.of("AGENTS.md"))
+        Files.createSymbolicLink(remote.resolve("src/test/resources/l"), Path.of("x"))
+        TestGit.commitAll(remote)
+        val tree = workspace().open(repo)
+        assertEquals(listOf("real.txt"), tree.files.map { it.path })
+        assertEquals(
+            mapOf("dangling" to "nowhere", "docs/abs" to "/etc/hosts", "docs/up.md" to "../real.txt", "link.txt" to "real.txt"),
+            tree.links,
+        )
+        assertEquals(listOf("dangling", "docs/abs", "docs/up.md", "link.txt"), tree.links.keys.toList())
+        val plain = workspace().open(RepoRef.of(tmp.resolve("no-links").also { it.createDirectories() }.toString()))
+        assertEquals(emptyMap(), plain.links)
+    }
+
+    @Test
+    fun `a symlink that cannot be read, or more symlinks than the bound, is RepoUnreadable when the links are asked for`() {
+        val one = "printf '100644 blob abc123 5\\ta.txt\\000120000 blob abc999 3\\tl.txt\\000'"
+        val broken = TestGit.script(tmp.resolve("broken-links-git"), "case \"\$3\" in ls-tree) $one;; *) echo nope >&2; exit 1;; esac")
+        val tree = GitTree(Git(broken.toString(), Duration.ofSeconds(10)), tmp, "abc")
+        assertEquals(listOf("a.txt"), tree.files.map { it.path })
+        assertEquals(
+            "the symlink l.txt cannot be read: git cat-file blob abc999 failed: nope",
+            assertFailsWith<RepoUnreadable> { tree.links }.message,
+        )
+        val many = "i=0; while [ \$i -le 1000 ]; do printf '120000 blob abc123 3\\tl%d\\000' \$i; i=\$((i+1)); done"
+        val flood = TestGit.script(tmp.resolve("flood-git"), "case \"\$3\" in ls-tree) $many;; *) echo nope >&2; exit 1;; esac")
+        val flooded = GitTree(Git(flood.toString(), Duration.ofSeconds(10)), tmp, "abc")
+        assertEquals(emptyList(), flooded.files)
+        assertEquals("the tree of abc has more than 1000 symlinks", assertFailsWith<RepoUnreadable> { flooded.links }.message)
+        val foreign = many.replace("tl%d", "tnode_modules/.bin/l%d")
+        val foreignFlood = TestGit.script(tmp.resolve("foreign-git"), "case \"\$3\" in ls-tree) $foreign;; *) echo nope >&2; exit 1;; esac")
+        assertEquals(emptyMap(), GitTree(Git(foreignFlood.toString(), Duration.ofSeconds(10)), tmp, "abc").links)
+    }
+
+    @Test
     fun `a git tree reads the head of a blob and cuts a longer one`() {
         remote.createDirectories()
         remote.resolve("big.txt").writeText("x".repeat(10_000))

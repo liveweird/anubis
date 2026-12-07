@@ -210,6 +210,7 @@ class ManifestReadingTest {
     private class SizedTree(private val sizes: Map<String, Long>, private val text: String?) : RepoTree {
         override val commit: String? = null
         override val files = sizes.map { RepoFile(it.key, it.value) }
+        override val links = emptyMap<String, String>()
         var asked: Int? = null
 
         override fun head(path: String, maxBytes: Int): String? {
