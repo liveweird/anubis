@@ -40,6 +40,20 @@ address, pack id) that has one, of either run kind (`NOT_APPLICABLE` results hav
 transaction that keeps the run, before anything is inserted (the `results (repo, pack, id DESC)` index serves it), and the `--due`
 run is kept BEFORE Toadie is told, so the 6.9 message can say `score 82 (−3 since last)` (DESIGN.md §10.1).
 
+## The read side (M3-2b)
+
+`History` (`store/History.kt`, `PostgresHistory`) is what the report app reads: `schemaVersion()` (from `flyway_schema_history`;
+`null` when the database was never migrated), `runs(offset, limit)` (newest first, with the total and each run's verdict counts),
+`run(id)`, `result(id)` (thresholds, checks with their findings, measurements) and `trend(id, limit)` (that repo and pack up to the
+result, oldest first). It never migrates and never writes, and shares the connection, the bounds and the one-line failures with
+`PostgresStore` (`StoreCalls`). A result's `previousScore` is `lastScore` of `StoreStatements.kt`, the very rule of the 6.9
+message's delta, read over the results kept before it. The app connects as `anubis_report`, made by `ops/postgres/report-role.sql`:
+plain SQL run by the store's owner (`psql`, idempotent, no password, no database name), `NOLOGIN` as written (whoever runs it
+gives the role its login password separately), `SELECT` on every table of `public` now and on the tables the owner creates later
+(`ALTER DEFAULT PRIVILEGES`). `ReportRoleTest` holds it: the role reads everything and `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`
+and DDL are refused. The app reaches the store by its compose service name: `StoreUrl.onComposeNetwork` admits one single-label
+host; `StoreUrl.parse`, the CLI's, stays loopback-only.
+
 ## The baseline rule
 
 A baseline is kept under (repo address, pack id with its version, check, measurement); a new pack version starts without one. The

@@ -1,0 +1,389 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.engine.Evaluator
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Baselines
+import ch.nokillswit.anubis.model.Bound
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.Finding
+import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.Run
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.model.ThresholdOutcome
+import ch.nokillswit.anubis.model.Verdict
+import ch.nokillswit.anubis.store.KeptMeasurement
+import ch.nokillswit.anubis.store.PostgresHistory
+import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.StoreException
+import ch.nokillswit.anubis.store.StoreTimeouts
+import ch.nokillswit.anubis.store.StoreUrl
+import java.time.Duration
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PostgresHistoryTest {
+    private val database = PostgresTestSupport.newDatabase()
+    private val url = PostgresTestSupport.storeUrl(database)
+    private val store = PostgresStore.connect(url, PostgresTestSupport.PASSWORD)
+
+    // Read as the owner here: the role's own reads are `ReportRoleTest`'s.
+    private val history = PostgresHistory.connect(url, PostgresTestSupport.PASSWORD, user = PostgresTestSupport.USER)
+
+    private val widgets = RepoRef.of("https://github.com/acme/widgets")
+    private val gadgets = RepoRef.of("https://github.com/acme/gadgets")
+    private val ratcheted = pack("conv.v1", ratchet("suppressions", "count"), atMost("suppressions", "unjustified", 0.0))
+    private val conv = PackId("conv.v1")
+    private val t0 = Instant.parse("2026-12-07T10:00:00Z")
+
+    private fun key(repo: RepoRef) = BaselineKey(repo.address, conv, MeasurementRef(CheckId("suppressions"), "count"))
+
+    private fun result(repo: RepoRef, count: Double = 5.0, baselines: Baselines = Baselines.NONE): PackResult {
+        val measured = CheckOutcome(
+            listOf(measurement("count", count, Direction.LOWER_IS_BETTER), measurement("unjustified", 0.0)),
+            provenance = Provenance("suppressions-scan", "1.2"),
+        )
+        return Evaluator.evaluate(repo, ratcheted, listOf(CheckResult(CheckId("suppressions"), measured, 12)), baselines = baselines)
+    }
+
+    /** A result with no score: the pack's one check does not apply. */
+    private fun notApplicable(repo: RepoRef) =
+        Evaluator.evaluate(repo, ratcheted, emptyList(), notApplicable = mapOf(CheckId("suppressions") to "no Kotlin"))
+
+    private fun run(id: String, startedHoursAfter: Long, vararg results: PackResult): Run {
+        val started = t0.plus(Duration.ofHours(startedHoursAfter))
+        return Run(RunId(id), "0.16.0", started, started.plusMillis(9_250), results.toList())
+    }
+
+    private fun exec(vararg sql: String) = PostgresTestSupport.connect(database).use { connection ->
+        connection.createStatement().use { statement -> sql.forEach { statement.execute(it) } }
+    }
+
+    /** Four runs over two repos, as the hourly agent would keep them; the ids are in the order they were kept. */
+    private fun keepFourRuns(): List<Map<Pair<String, PackId>, Int>> {
+        val breaking = Baselines.Known(mapOf(key(widgets) to 1.0))
+        return listOf(
+            store.record(run("run-1", 0, result(widgets), result(gadgets)), RunKind.DUE),
+            store.record(run("run-2", 1, result(widgets, baselines = breaking)), RunKind.SWEEP),
+            store.record(run("run-3", 2, result(widgets), notApplicable(gadgets)), RunKind.DUE),
+            store.record(run("run-4", 3, result(gadgets)), RunKind.DUE),
+        ).map { it.previous }
+    }
+
+    @Test
+    fun `a database nobody migrated has no schema version, and its reads are a StoreException`() {
+        assertNull(history.schemaVersion())
+        assertFailsWith<StoreException> { history.runs(0, 10) }
+        assertFailsWith<StoreException> { history.run(RunId("run-1")) }
+        assertFailsWith<StoreException> { history.result(1) }
+        assertFailsWith<StoreException> { history.trend(1, 5) }
+    }
+
+    @Test
+    fun `an empty schema history has no schema version either, and a migrated store is at the newest`() {
+        exec("CREATE TABLE flyway_schema_history (version TEXT, success BOOLEAN NOT NULL)")
+        assertNull(history.schemaVersion())
+        exec("INSERT INTO flyway_schema_history VALUES ('1', true), ('1.5', true), ('3', false)")
+        assertEquals(1, history.schemaVersion())
+
+        val migrated = PostgresTestSupport.newDatabase()
+        PostgresStore.connect(PostgresTestSupport.storeUrl(migrated), PostgresTestSupport.PASSWORD).baselines(setOf(key(widgets)))
+        val reader = PostgresHistory.connect(
+            PostgresTestSupport.storeUrl(migrated),
+            PostgresTestSupport.PASSWORD,
+            user = PostgresTestSupport.USER,
+        )
+        assertEquals(2, reader.schemaVersion())
+    }
+
+    @Test
+    fun `a migrated store with nothing kept has no runs`() {
+        store.baselines(setOf(key(widgets)))
+        assertEquals(0, history.runs(0, 10).total)
+        assertEquals(emptyList(), history.runs(0, 10).items)
+        assertNull(history.run(RunId("run-1")))
+    }
+
+    @Test
+    fun `runs come newest first with the total, the verdict counts and a page of the asked size`() {
+        keepFourRuns()
+        val all = history.runs(0, 10)
+        assertEquals(4L, all.total)
+        assertEquals(listOf("run-4", "run-3", "run-2", "run-1"), all.items.map { it.header.id.value })
+        val newest = all.items.first()
+        assertEquals(RunKind.DUE, newest.header.kind)
+        assertEquals("0.16.0", newest.header.anubisVersion)
+        assertEquals(t0.plus(Duration.ofHours(3)), newest.header.startedAt)
+        assertEquals(t0.plus(Duration.ofHours(3)).plusMillis(9_250), newest.header.finishedAt)
+        assertEquals(RunKind.SWEEP, all.items[2].header.kind)
+        assertEquals(mapOf(Verdict.PASS to 1, Verdict.NOT_APPLICABLE to 1), all.items[1].verdicts)
+        assertEquals(2, all.items[1].results)
+        assertEquals(mapOf(Verdict.PASS to 2), all.items[3].verdicts)
+
+        assertEquals(listOf("run-3", "run-2"), history.runs(1, 2).items.map { it.header.id.value })
+        assertEquals(4L, history.runs(1, 2).total)
+        assertEquals(listOf("run-1"), history.runs(3, 2).items.map { it.header.id.value })
+        // Past the end: no items, the total stays.
+        val past = history.runs(9, 2)
+        assertEquals(emptyList(), past.items)
+        assertEquals(4L, past.total)
+    }
+
+    @Test
+    fun `runs that started together are ordered by id, newest id first`() {
+        store.record(run("run-a", 0, result(widgets)), RunKind.DUE)
+        store.record(run("run-b", 0, result(widgets)), RunKind.DUE)
+        assertEquals(listOf("run-b", "run-a"), history.runs(0, 10).items.map { it.header.id.value })
+    }
+
+    @Test
+    fun `a page that starts before 0 or holds nothing is refused before anything connects`() {
+        val nowhere = PostgresHistory.connect(StoreUrl.parse("jdbc:postgresql://127.0.0.1:1/anubis"), "unused")
+        assertFailsWith<IllegalArgumentException> { nowhere.runs(-1, 10) }
+        assertFailsWith<IllegalArgumentException> { nowhere.runs(0, 0) }
+        assertFailsWith<IllegalArgumentException> { nowhere.trend(1, 0) }
+    }
+
+    @Test
+    fun `a run lists its results in the order they were kept, each with the score it had last time`() {
+        val previous = keepFourRuns()
+        val first = assertNotNull(history.run(RunId("run-1")))
+        assertEquals(RunKind.DUE, first.header.kind)
+        assertEquals(listOf("widgets", "gadgets"), first.results.map { it.name })
+        assertEquals(listOf(widgets.address, gadgets.address), first.results.map { it.repo })
+        assertEquals(listOf(null, null), first.results.map { it.previousScore })
+        val one = first.results.first()
+        assertEquals(conv, one.pack)
+        assertEquals(Verdict.PASS, one.verdict)
+        assertEquals(100, one.score)
+        assertNull(one.commit)
+        assertEquals(2, one.thresholds)
+        assertEquals(0, one.breaking)
+        assertTrue(one.detailed)
+
+        val second = assertNotNull(history.run(RunId("run-2"))).results.single()
+        val lower = assertNotNull(second.score)
+        assertTrue(lower < 100, "$lower")
+        assertEquals(100, second.previousScore)
+        assertEquals(1, second.breaking)
+        assertEquals(Verdict.FAIL, second.verdict)
+
+        // The next one is told against the lower score, and the not-applicable result has none and is skipped as the last time.
+        val third = assertNotNull(history.run(RunId("run-3"))).results
+        assertEquals(lower, third[0].previousScore)
+        assertNull(third[1].score)
+        assertEquals(Verdict.NOT_APPLICABLE, third[1].verdict)
+        assertEquals(100, third[1].previousScore)
+        assertEquals(100, assertNotNull(history.run(RunId("run-4"))).results.single().previousScore)
+
+        // The very rule the 6.9 message's delta used when the run was kept.
+        previous.forEachIndexed { index, kept ->
+            val seen = assertNotNull(history.run(RunId("run-${index + 1}"))).results
+                .mapNotNull { r -> r.previousScore?.let { (r.repo to r.pack) to it } }.toMap()
+            assertEquals(kept, seen, "run-${index + 1}")
+        }
+    }
+
+    @Test
+    fun `a result kept by 0 point 15 has no detail but its measurements, and a commit is carried`() {
+        store.record(run("run-1", 0, result(widgets).copy(commit = "0123abcd")), RunKind.DUE)
+        val id = assertNotNull(history.run(RunId("run-1"))).results.single().id
+        // What 0.15.0 kept: no thresholds, checks or findings.
+        exec("DELETE FROM findings", "DELETE FROM checks", "DELETE FROM thresholds")
+
+        val summary = assertNotNull(history.run(RunId("run-1"))).results.single()
+        assertEquals(0, summary.thresholds)
+        assertEquals(0, summary.breaking)
+        assertEquals(false, summary.detailed)
+        assertEquals("0123abcd", summary.commit)
+        val detail = assertNotNull(history.result(id))
+        assertEquals(summary, detail.result)
+        assertEquals(emptyList(), detail.thresholds)
+        assertEquals(emptyList(), detail.checks)
+        assertEquals(listOf("count", "unjustified"), detail.measurements.map { it.name })
+    }
+
+    /** A pack of four checks: one measured (with findings), one that failed, one that does not apply, and a ratchet to judge. */
+    private val detailed = pack(
+        "detail.v1",
+        ratchet("suppressions", "count"),
+        atMost("suppressions", "unjustified", 0.0),
+        atLeast("docs", "coverage", 80.0),
+        atLeast("gone", "x", 1.0),
+    )
+
+    private fun detailedResult(repo: RepoRef, baselines: Baselines, findings: List<Finding>): PackResult {
+        val measured = CheckOutcome(
+            listOf(measurement("count", 7.0, Direction.LOWER_IS_BETTER), measurement("unjustified", 2.0)),
+            findings,
+            Provenance("suppressions-scan", "1.2"),
+        )
+        return Evaluator.evaluate(
+            repo,
+            detailed,
+            listOf(CheckResult(CheckId("suppressions"), measured, 12), CheckResult(CheckId("docs"), CheckOutcome.failed("no source"), 5)),
+            notApplicable = mapOf(CheckId("gone") to "no Kotlin"),
+            baselines = baselines,
+        )
+    }
+
+    @Test
+    fun `a result tells its thresholds in the pack's order, its checks with findings, and its measurements`() {
+        val findings = listOf(
+            Finding("src/A.kt", 3, Severity.HIGH, "an unexplained suppression"),
+            Finding("src/B.kt", null, Severity.LOW, "a whole-file one"),
+        )
+        val accepted = Baselines.Known(mapOf(key(widgets).copy(pack = PackId("detail.v1")) to 9.0))
+        store.record(run("run-1", 0, detailedResult(widgets, accepted, findings)), RunKind.DUE)
+        val id = assertNotNull(history.run(RunId("run-1"))).results.single().id
+        val detail = assertNotNull(history.result(id))
+
+        assertEquals(id, detail.result.id)
+        assertEquals(PackId("detail.v1"), detail.result.pack)
+        assertEquals(4, detail.result.thresholds)
+        assertEquals(listOf(0, 1, 2, 3), detail.thresholds.map { it.ordinal })
+        val ratchetRow = detail.thresholds[0]
+        assertEquals(CheckId("suppressions"), ratchetRow.check)
+        assertEquals("count", ratchetRow.measurement)
+        assertEquals(Bound.Kind.RATCHET, ratchetRow.kind)
+        assertEquals(9.0, ratchetRow.limit)
+        assertEquals(7.0, ratchetRow.value)
+        assertEquals(2.0, ratchetRow.margin)
+        assertEquals(ThresholdOutcome.HOLDS, ratchetRow.outcome)
+        assertNull(ratchetRow.reason)
+        val atMost = detail.thresholds[1]
+        assertEquals(Bound.Kind.AT_MOST, atMost.kind)
+        assertEquals(ThresholdOutcome.BREAKS, atMost.outcome)
+        assertEquals(-2.0, atMost.margin)
+        assertEquals(1, detail.result.breaking)
+        assertEquals(ThresholdOutcome.UNMEASURED, detail.thresholds[2].outcome)
+        assertNull(detail.thresholds[2].value)
+        assertEquals(listOf(ThresholdOutcome.NOT_APPLICABLE to "no Kotlin"), detail.thresholds.drop(3).map { it.outcome to it.reason })
+
+        assertEquals(listOf("docs", "gone", "suppressions"), detail.checks.map { it.id.value })
+        val (docs, gone, suppressions) = detail.checks
+        assertEquals(5L, docs.durationMs)
+        assertEquals("no source", docs.error)
+        assertNull(docs.provenance)
+        assertEquals(emptyList(), docs.findings)
+        assertNull(gone.durationMs)
+        assertEquals("no Kotlin", gone.notApplicable)
+        assertEquals(0, gone.findingCount)
+        assertEquals(12L, suppressions.durationMs)
+        assertNull(suppressions.error)
+        assertEquals(Provenance("suppressions-scan", "1.2"), suppressions.provenance)
+        assertEquals(2, suppressions.findingCount)
+        assertEquals(findings, suppressions.findings)
+
+        assertEquals(
+            listOf(
+                KeptMeasurement(
+                    CheckId("suppressions"), "count", 7.0, "count", Direction.LOWER_IS_BETTER, 9.0, Provenance("suppressions-scan", "1.2"),
+                ),
+                KeptMeasurement(
+                    CheckId("suppressions"), "unjustified", 2.0, "count", Direction.HIGHER_IS_BETTER, null,
+                    Provenance("suppressions-scan", "1.2"),
+                ),
+            ),
+            detail.measurements,
+        )
+    }
+
+    @Test
+    fun `a ratchet without a baseline has no limit, and a half-kept provenance is none`() {
+        store.record(run("run-1", 0, detailedResult(widgets, Baselines.NONE, emptyList())), RunKind.DUE)
+        val id = assertNotNull(history.run(RunId("run-1"))).results.single().id
+        exec("UPDATE checks SET provenance_version = NULL WHERE check_id = 'suppressions'")
+        val detail = assertNotNull(history.result(id))
+        assertNull(detail.thresholds.first().limit)
+        assertNull(detail.thresholds.first().margin)
+        assertNull(detail.checks.first { it.id.value == "suppressions" }.provenance)
+        exec("UPDATE measurements SET provenance_source = NULL WHERE name = 'count'")
+        assertNull(assertNotNull(history.result(id)).measurements.first().provenance)
+    }
+
+    @Test
+    fun `an unknown run, result or trend is null or empty, not an error`() {
+        keepFourRuns()
+        assertNull(history.run(RunId("run-9")))
+        assertNull(history.result(9_999))
+        assertEquals(emptyList(), history.trend(9_999, 5))
+    }
+
+    @Test
+    fun `a trend is the repo's and pack's results up to the one asked, oldest first, with their measurements`() {
+        keepFourRuns()
+        val widgetsIds = listOf("run-1", "run-2", "run-3").map { run ->
+            assertNotNull(history.run(RunId(run))).results.first { it.name == "widgets" }.id
+        }
+
+        val whole = history.trend(widgetsIds.last(), 20)
+        assertEquals(widgetsIds, whole.map { it.resultId })
+        assertEquals(listOf("run-1", "run-2", "run-3"), whole.map { it.runId.value })
+        assertEquals(listOf(0L, 1L, 2L).map { t0.plus(Duration.ofHours(it)).plusMillis(9_250) }, whole.map { it.at })
+        assertEquals(listOf(Verdict.PASS, Verdict.FAIL, Verdict.PASS), whole.map { it.verdict })
+        assertEquals(listOf(100, 50, 100), whole.map { it.score })
+        assertEquals(listOf("count", "unjustified"), whole.first().measurements.map { it.name })
+        assertEquals(listOf(5.0, 5.0, 5.0), whole.map { it.measurements.first().value })
+
+        // The limit keeps the newest ones; an earlier result ends the trend there, whatever came after it.
+        assertEquals(widgetsIds.takeLast(2), history.trend(widgetsIds.last(), 2).map { it.resultId })
+        assertEquals(widgetsIds.take(2), history.trend(widgetsIds[1], 20).map { it.resultId })
+        assertEquals(widgetsIds.take(1), history.trend(widgetsIds[0], 20).map { it.resultId })
+
+        // Gadgets: its own two scored results and a not-applicable one, without the widgets' or a score where there is none.
+        val gadgetsRun3 = assertNotNull(history.run(RunId("run-3"))).results.first { it.name == "gadgets" }
+        val gadgetsTrend = history.trend(gadgetsRun3.id, 20)
+        assertEquals(listOf(100, null), gadgetsTrend.map { it.score })
+        assertEquals(listOf(2, 0), gadgetsTrend.map { it.measurements.size })
+    }
+
+    @Test
+    fun `a store that cannot be reached is a StoreException that names the store and not the password`() {
+        val dead = PostgresHistory.connect(StoreUrl.parse("jdbc:postgresql://localhost:1/anubis"), "hunter2")
+        val error = assertFailsWith<StoreException> { dead.runs(0, 10) }
+        val prefix = "the store at jdbc:postgresql://localhost:1/anubis could not read the runs: "
+        assertTrue(error.message.orEmpty().startsWith(prefix), error.message)
+        assertTrue("hunter2" !in error.message.orEmpty())
+        assertFailsWith<StoreException> { dead.schemaVersion() }
+        assertFailsWith<StoreException> { dead.run(RunId("run-1")) }
+        assertFailsWith<StoreException> { dead.result(1) }
+        assertFailsWith<StoreException> { dead.trend(1, 1) }
+        val wrong = PostgresHistory.connect(url, "not-the-password-1", user = PostgresTestSupport.USER)
+        val refused = assertFailsWith<StoreException> { wrong.runs(0, 10) }
+        assertTrue("not-the-password-1" !in refused.message.orEmpty() && PostgresTestSupport.PASSWORD !in refused.message.orEmpty())
+    }
+
+    @Test
+    fun `a read blocked on a lock ends within the call time-out`() {
+        keepFourRuns()
+        val impatient = PostgresHistory.connect(
+            url,
+            PostgresTestSupport.PASSWORD,
+            StoreTimeouts(Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(2)),
+            PostgresTestSupport.USER,
+        )
+        assertEquals(4L, impatient.runs(0, 10).total)
+        PostgresTestSupport.connect(database).use { locker ->
+            locker.autoCommit = false
+            locker.createStatement().use { it.execute("LOCK TABLE runs IN ACCESS EXCLUSIVE MODE") }
+            val error = assertFailsWith<StoreException> { impatient.runs(0, 10) }
+            assertEquals("the store at $url did not read the runs within 2000 ms", error.message)
+            locker.rollback()
+        }
+        assertEquals(4L, impatient.runs(0, 10).total)
+    }
+}

@@ -103,6 +103,8 @@ tasks.withType<Test> {
     // one: an edit to either alone must re-run the tests.
     inputs.dir(projectDir.resolve("src/main/resources/db/migration")).withPropertyName("migrations")
     inputs.file(rootDir.resolve("ops/postgres/compose.yaml")).withPropertyName("storeCompose")
+    // ReportRoleTest applies the report role's SQL to a throwaway database: an edit to it alone must re-run the test.
+    inputs.file(rootDir.resolve("ops/postgres/report-role.sql")).withPropertyName("reportRole")
 }
 
 // Fails the build when a dependency FAMILY that must move as one resolves to several versions on the runtime classpath: the Netty

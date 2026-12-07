@@ -1,0 +1,140 @@
+package ch.nokillswit.anubis.store
+
+import ch.nokillswit.anubis.model.Bound
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.Finding
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.ThresholdOutcome
+import ch.nokillswit.anubis.model.Verdict
+import java.time.Instant
+
+/**
+ * The history the report app reads (M3-2b, §3.4 of the M3-2 plan): what [Store] kept, read-only. It never migrates and never
+ * writes: [PostgresHistory] connects as the SELECT-only role of `ops/postgres/report-role.sql`. Synchronous and bounded like
+ * [Store]: every method answers or throws a [StoreException]. A result kept by 0.15.0 has no detail (no thresholds, no checks, no
+ * findings); it is still listed and still has its measurements.
+ */
+interface History {
+    /** The newest applied migration's version, or `null` when the database was never migrated (no schema history, or none applied). */
+    fun schemaVersion(): Int?
+
+    /** One page of the kept runs, newest first, with how many there are in all. [offset] is at least 0 and [limit] at least 1. */
+    fun runs(offset: Long, limit: Int): KeptRuns
+
+    /** The run [id] with its results in the order they were kept; `null` when no such run was kept. */
+    fun run(id: RunId): KeptRun?
+
+    /** The result [id] with what it was made of; `null` when there is no such result. */
+    fun result(id: Long): KeptDetail?
+
+    /**
+     * Up to [limit] (at least 1) kept results of the same repo and pack as result [id], the newest being [id] itself, oldest first.
+     * Empty when there is no such result.
+     */
+    fun trend(id: Long, limit: Int): List<TrendPoint>
+}
+
+/** A page of runs: [items] newest first, and [total], how many runs were kept in all. */
+data class KeptRuns(val items: List<KeptRunItem>, val total: Long)
+
+/** What a run is: its id, kind, version of Anubis and the times it started and finished. */
+data class KeptRunHeader(
+    val id: RunId,
+    val kind: RunKind,
+    val anubisVersion: String,
+    val startedAt: Instant,
+    val finishedAt: Instant,
+)
+
+/** A run in a listing: its header and how many results of each verdict it kept (a verdict with none is absent). */
+data class KeptRunItem(val header: KeptRunHeader, val verdicts: Map<Verdict, Int>) {
+    val results: Int get() = verdicts.values.sum()
+}
+
+/** A run with all its results. */
+data class KeptRun(val header: KeptRunHeader, val results: List<KeptResultSummary>)
+
+/**
+ * One kept result without its detail. [repo] is the repo's address and [name] what the reports call it (`RepoRef.of(repo).name`);
+ * [previousScore] is the score of the newest earlier kept result of the same repo and pack that has one (the "last time" of the
+ * 6.9 message, `lastScore`), `null` on the first. [thresholds] is how many thresholds it kept and [breaking] how many broke: a
+ * result with no thresholds was kept by 0.15.0, before the detail was kept ([detailed] is false).
+ */
+data class KeptResultSummary(
+    val id: Long,
+    val repo: String,
+    val name: String,
+    val pack: PackId,
+    val verdict: Verdict,
+    val score: Int?,
+    val previousScore: Int?,
+    val commit: String?,
+    val thresholds: Int,
+    val breaking: Int,
+) {
+    val detailed: Boolean get() = thresholds > 0
+}
+
+/** A result with what it was made of: its thresholds in the pack's order, its checks and its measurements. */
+data class KeptDetail(
+    val result: KeptResultSummary,
+    val thresholds: List<KeptThreshold>,
+    val checks: List<KeptCheck>,
+    val measurements: List<KeptMeasurement>,
+)
+
+/**
+ * One threshold as the JSON report maps it. [limit] is null for a ratchet with no baseline to judge against, and [reason] says
+ * why the threshold does not apply, or why the baselines could not be read.
+ */
+data class KeptThreshold(
+    val ordinal: Int,
+    val check: CheckId,
+    val measurement: String,
+    val kind: Bound.Kind,
+    val limit: Double?,
+    val value: Double?,
+    val margin: Double?,
+    val outcome: ThresholdOutcome,
+    val reason: String?,
+)
+
+/**
+ * One check of a result. A check that does not apply to the repo has no [durationMs] and says why in [notApplicable]. A check
+ * that could not measure has an [error]. [findings] are the first ones kept (at most [MAX_FINDINGS_KEPT]); [findingCount] is how
+ * many the check reported.
+ */
+data class KeptCheck(
+    val id: CheckId,
+    val durationMs: Long?,
+    val error: String?,
+    val notApplicable: String?,
+    val provenance: Provenance?,
+    val findingCount: Int,
+    val findings: List<Finding>,
+)
+
+/** One measurement of a check; [baseline] is the accepted value a ratchet judged it against, if any. */
+data class KeptMeasurement(
+    val check: CheckId,
+    val name: String,
+    val value: Double,
+    val unit: String,
+    val direction: Direction,
+    val baseline: Double?,
+    val provenance: Provenance?,
+)
+
+/** One kept result of a repo and pack, as a point of its history: [at] is when its run finished. */
+data class TrendPoint(
+    val resultId: Long,
+    val runId: RunId,
+    val at: Instant,
+    val verdict: Verdict,
+    val score: Int?,
+    val commit: String?,
+    val measurements: List<KeptMeasurement>,
+)
