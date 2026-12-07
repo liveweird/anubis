@@ -87,7 +87,10 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
 - **`server`** — the report app (M3-2b): Ktor on Netty over `core`'s `History` read side. `Main.kt` reads the environment into
   `AppConfig` (typed; a refusal names the variables, never a value) and serves; `Server.kt` builds the unstarted server
   (`create(config, history)`, the plain connector on 127.0.0.1) and opens the SELECT-only history; `App.kt` installs the body
-  limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes.
+  limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes:
+  `GET /api/v1/health`, `/ready` (open) and the read API of `RunRoutes.kt` (`/runs`, `/runs/{runId}`, `/results/{id}`,
+  `/results/{id}/history`) inside `protectedRoutes`, with `RunDtos.kt`/`ResultDtos.kt` and `Paging.kt`; every store read goes through
+  `HistoryReads` (IO dispatcher, at most 4 at once).
   The API is spec-first: `src/main/resources/openapi/documentation.yaml`, and the tests' `OpenApiConformance` client plugin
   validates every `/api/` interaction against it. `./gradlew :server:installDist` builds `server/build/install/server/bin/server`.
 

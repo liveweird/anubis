@@ -24,7 +24,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AppTest {
@@ -44,19 +43,6 @@ class AppTest {
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(HealthResponse("ok"), response.body())
-    }
-
-    @Test
-    fun `the app keeps the history it was given for its routes`() = testApplication {
-        var seen: Any? = null
-        application {
-            app(UnreadHistory)
-            seen = attributes[HistoryKey]
-        }
-
-        client.get("/api/v1/health")
-
-        assertSame(UnreadHistory, seen)
     }
 
     @Test

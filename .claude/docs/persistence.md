@@ -69,6 +69,12 @@ member of two roles and holding stray grants, which the file brings back with it
 store by its compose service name: `StoreUrl.onComposeNetwork` admits one single-label host; `StoreUrl.parse`, the CLI's, stays
 loopback-only.
 
+The server reads `History` only through `HistoryReads` (`server/`): each call runs on the IO dispatcher and **at most 4 run at once** (a
+semaphore), because every `StoreCalls` call opens its own two-connection pool: a busy page queues in the app instead of using up
+Postgres's connections. A `StoreException` is a `503` with fixed wording (its message names the store's address, so neither the
+response nor the log carries it); `GET /api/v1/ready` tells "cannot be reached", "not migrated or not readable" and "older than this
+app needs" (schema below 2) apart.
+
 ## The baseline rule
 
 A baseline is kept under (repo address, pack id with its version, check, measurement); a new pack version starts without one. The

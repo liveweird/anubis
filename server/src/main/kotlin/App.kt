@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.store.History
+import ch.nokillswit.anubis.store.StoreException
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -24,7 +25,6 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
-import io.ktor.util.AttributeKey
 import kotlinx.serialization.Serializable
 
 /**
@@ -34,19 +34,15 @@ import kotlinx.serialization.Serializable
  */
 const val MAX_REQUEST_BODY_BYTES: Long = 16L * 1024
 
-/** Where the app keeps the [History] it was started with, for the routes to read (the per-call seam of Hammurabi's attribute keys). */
-val HistoryKey = AttributeKey<History>("History")
-
 /** The body of `GET /api/v1/health`: `ok` while the process answers. */
 @Serializable
 data class HealthResponse(val status: String)
 
 /**
  * The report app: the plugins every answer goes through, then the routes. [history] is the store's read side, the one thing the
- * routes read besides the request.
+ * routes read besides the request; every read goes through [reads] (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once).
  */
-fun Application.app(history: History) {
-    attributes.put(HistoryKey, history)
+fun Application.app(history: History, reads: HistoryReads = HistoryReads(history)) {
     install(RequestBodyLimit) {
         bodyLimit { MAX_REQUEST_BODY_BYTES }
     }
@@ -86,6 +82,13 @@ fun Application.app(history: History) {
         exception<BadRequestException> { call, _ ->
             call.respondProblem(HttpStatusCode.BadRequest, "Request is malformed or does not match the expected schema")
         }
+        // A parameter the routes refuse: its message is fixed wording (Paging.kt), never the input.
+        exception<BadInput> { call, cause -> call.respondProblem(HttpStatusCode.BadRequest, cause.message) }
+        // The store did not answer: its own message names its address and the driver's words, so neither reaches the caller or the log.
+        exception<StoreException> { call, _ ->
+            call.application.log.warn("A read of the store failed: ${call.request.httpMethod.value} ${call.request.path()}")
+            call.respondUnavailable("The store cannot answer")
+        }
         exception<Throwable> { call, cause ->
             val request = "${call.request.httpMethod.value} ${call.request.path()}"
             call.application.log.error("Unhandled exception while processing $request", cause)
@@ -94,8 +97,18 @@ fun Application.app(history: History) {
     }
     routing {
         healthRoutes()
+        readyRoutes(reads)
+        protectedRoutes {
+            runRoutes(reads)
+        }
     }
 }
+
+/**
+ * Everything that is not open to anyone goes inside this one block, so the sign-in wraps it in one place: until it does, the routes
+ * are served without it.
+ */
+fun Route.protectedRoutes(routes: Route.() -> Unit) = routes()
 
 /** The public liveness probe: it proves the process answers and touches nothing else (no store), so it needs no sign-in. */
 fun Route.healthRoutes() {

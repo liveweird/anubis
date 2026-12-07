@@ -19,7 +19,11 @@ security:
 
 tags:
   - name: health
-    description: Public liveness probe; it discloses nothing but a status.
+    description: Public probes; they disclose nothing but a status.
+  - name: runs
+    description: The runs Anubis kept, newest first, and what each result of a run was.
+  - name: results
+    description: One kept result with what it was made of, and its history (the same repo and pack over time).
 
 paths:
   /api/v1/health:
@@ -39,13 +43,170 @@ paths:
               schema: { $ref: '#/components/schemas/HealthResponse' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
+  /api/v1/ready:
+    get:
+      tags: [health]
+      operationId: ready
+      summary: Readiness probe
+      description: |
+        Public and unauthenticated. `200` when the store answers and its schema is at the version this app needs (2 or later);
+        `503` when it does not, and the problem's `detail` says which: the store cannot be reached, its schema is not migrated or
+        not readable by the app's role, or its schema is older than this app needs. It reads the store, so it is bounded by the
+        store's time-outs.
+      security: []
+      responses:
+        '200':
+          description: The store answers and its schema is current enough
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadyResponse' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/runs:
+    get:
+      tags: [runs]
+      operationId: listRuns
+      summary: The kept runs, newest first
+      description: |
+        One page of the runs the store kept, the newest first, with how many there are in all. A page past the last one is
+        empty. `503` when the store cannot answer.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of runs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/runs/{runId}:
+    get:
+      tags: [runs]
+      operationId: getRun
+      summary: One run with its results
+      description: The run's header and a summary of each of its results, in the order they were kept.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/results/{id}:
+    get:
+      tags: [results]
+      operationId: getResult
+      summary: One result with what it was made of
+      description: |
+        The result's summary, its thresholds in the pack's order, its checks with their findings and its measurements. A result
+        kept by an Anubis before 0.16.0 has no thresholds, no checks and no findings (`detailed` is false in its summary); it
+        still has its measurements.
+      parameters:
+        - $ref: '#/components/parameters/ResultId'
+      responses:
+        '200':
+          description: The result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/results/{id}/history:
+    get:
+      tags: [results]
+      operationId: getResultHistory
+      summary: The history of a result's repo and pack
+      description: |
+        Up to `limit` kept results of the same repo and pack as result `id`, the newest being `id` itself, oldest first, each
+        with its score and measurements.
+      parameters:
+        - $ref: '#/components/parameters/ResultId'
+        - name: limit
+          in: query
+          required: false
+          description: How many points at most.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: The history, oldest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/History' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       description: An opaque access token from `POST /login`.
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: The page, counted from 1.
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: How many runs a page holds.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    RunId:
+      name: runId
+      in: path
+      required: true
+      description: The run's id (1 to 128 printable ASCII characters, no space).
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ResultId:
+      name: id
+      in: path
+      required: true
+      description: The result's id, as a run's results list it.
+      schema: { type: integer, format: int64, minimum: 1 }
   responses:
+    BadRequest:
+      description: A parameter is not what the operation takes
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Unauthorized:
+      description: No valid access token
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    NotFound:
+      description: No such run or result
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Unavailable:
+      description: The store cannot answer, or is not ready
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
     InternalServerError:
       description: Unexpected server fault
       content:
@@ -60,6 +221,209 @@ components:
           type: string
           description: Always `ok` on a 200.
           example: ok
+    ReadyResponse:
+      type: object
+      required: [status, schemaVersion]
+      properties:
+        status:
+          type: string
+          description: Always `ok` on a 200.
+          example: ok
+        schemaVersion:
+          type: integer
+          description: The store's newest applied migration.
+    RunPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RunSummary' }
+        page: { type: integer, description: "The page returned, from 1." }
+        pageSize: { type: integer, description: The page size the request asked for (or the default). }
+        total: { type: integer, format: int64, description: How many runs the store kept in all. }
+    RunSummary:
+      type: object
+      required: [id, kind, anubisVersion, startedAt, finishedAt, results, verdicts]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          enum: [DUE, SWEEP]
+          description: "`DUE`: what Toadie asked for (`run --due`); `SWEEP`: every pack over every target (`run --all`)."
+        anubisVersion: { type: string }
+        startedAt: { type: string, format: date-time, description: "RFC 3339, UTC." }
+        finishedAt: { type: string, format: date-time, description: "RFC 3339, UTC." }
+        results: { type: integer, description: How many results the run kept. }
+        verdicts:
+          type: object
+          description: How many results of each verdict the run kept; a verdict with none is absent.
+          properties:
+            PASS: { type: integer }
+            FAIL: { type: integer }
+            ERROR: { type: integer }
+            NOT_APPLICABLE: { type: integer }
+    Run:
+      type: object
+      required: [id, kind, anubisVersion, startedAt, finishedAt, results]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          enum: [DUE, SWEEP]
+        anubisVersion: { type: string }
+        startedAt: { type: string, format: date-time, description: "RFC 3339, UTC." }
+        finishedAt: { type: string, format: date-time, description: "RFC 3339, UTC." }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/ResultSummary' }
+    ResultSummary:
+      type: object
+      required: [id, repo, name, pack, verdict, score, previousScore, commit, detailed, thresholds, breaking]
+      properties:
+        id: { type: integer, format: int64 }
+        repo: { type: string, description: The repo's address. }
+        name: { type: string, description: What the reports call the repo. }
+        pack: { type: string, description: The pack's id with its version. }
+        verdict:
+          type: string
+          enum: [PASS, FAIL, ERROR, NOT_APPLICABLE]
+        score:
+          type: integer
+          nullable: true
+          description: The result's score, 0 to 100; absent for a result without one (`NOT_APPLICABLE`).
+        previousScore:
+          type: integer
+          nullable: true
+          description: The score of the newest earlier kept result of the same repo and pack that has one; null on the first.
+        commit:
+          type: string
+          nullable: true
+          description: The commit the repo was assessed at.
+        detailed:
+          type: boolean
+          description: False for a result kept before 0.16.0, which has no thresholds, checks or findings.
+        thresholds: { type: integer, description: How many thresholds the result kept. }
+        breaking: { type: integer, description: How many of them broke. }
+    ResultDetail:
+      type: object
+      required: [result, thresholds, checks, measurements]
+      properties:
+        result: { $ref: '#/components/schemas/ResultSummary' }
+        thresholds:
+          type: array
+          description: In the pack's order.
+          items: { $ref: '#/components/schemas/Threshold' }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/Check' }
+        measurements:
+          type: array
+          items: { $ref: '#/components/schemas/Measurement' }
+    Threshold:
+      type: object
+      required: [ordinal, check, measurement, kind, limit, value, margin, outcome, reason]
+      properties:
+        ordinal: { type: integer, description: "The threshold's place in the pack, from 0." }
+        check: { type: string }
+        measurement: { type: string }
+        kind:
+          type: string
+          enum: [AT_LEAST, AT_MOST, RATCHET]
+        limit:
+          type: number
+          format: double
+          nullable: true
+          description: The bound the value is judged against; null for a ratchet without a baseline.
+        value: { type: number, format: double, nullable: true }
+        margin:
+          type: number
+          format: double
+          nullable: true
+          description: How far the value is inside the limit; below zero breaks.
+        outcome:
+          type: string
+          enum: [HOLDS, BREAKS, UNMEASURED, NOT_APPLICABLE]
+        reason:
+          type: string
+          nullable: true
+          description: Why the threshold does not apply, or why its baselines could not be read.
+    Check:
+      type: object
+      required: [id, durationMs, error, notApplicable, provenance, findingCount, findings]
+      properties:
+        id: { type: string }
+        durationMs: { type: integer, format: int64, nullable: true, description: Null for a check that does not apply. }
+        error: { type: string, nullable: true, description: Why the check could not measure. }
+        notApplicable: { type: string, nullable: true, description: Why the check does not apply to the repo. }
+        provenance:
+          allOf:
+            - $ref: '#/components/schemas/Provenance'
+          nullable: true
+        findingCount: { type: integer, description: How many findings the check reported. }
+        findings:
+          type: array
+          description: The first findings kept (at most 200); `findingCount` is how many there were.
+          items: { $ref: '#/components/schemas/Finding' }
+    Provenance:
+      type: object
+      required: [source, version]
+      properties:
+        source: { type: string }
+        version: { type: string }
+    Finding:
+      type: object
+      required: [path, line, severity, message]
+      properties:
+        path: { type: string, description: Relative to the repo. }
+        line: { type: integer, nullable: true, description: "1-based, when the finding points at a line." }
+        severity:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        message: { type: string, description: One line. }
+    Measurement:
+      type: object
+      required: [check, name, value, unit, direction, baseline, provenance]
+      properties:
+        check: { type: string }
+        name: { type: string }
+        value: { type: number, format: double }
+        unit: { type: string }
+        direction:
+          type: string
+          enum: [HIGHER_IS_BETTER, LOWER_IS_BETTER]
+        baseline:
+          type: number
+          format: double
+          nullable: true
+          description: The accepted value a ratchet judged the measurement against, if any.
+        provenance:
+          allOf:
+            - $ref: '#/components/schemas/Provenance'
+          nullable: true
+    History:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Oldest first; the last is the result asked for.
+          items: { $ref: '#/components/schemas/TrendPoint' }
+    TrendPoint:
+      type: object
+      required: [resultId, runId, at, verdict, score, commit, measurements]
+      properties:
+        resultId: { type: integer, format: int64 }
+        runId: { type: string }
+        at: { type: string, format: date-time, description: "When the result's run finished. RFC 3339, UTC." }
+        verdict:
+          type: string
+          enum: [PASS, FAIL, ERROR, NOT_APPLICABLE]
+        score: { type: integer, nullable: true }
+        commit: { type: string, nullable: true }
+        measurements:
+          type: array
+          items: { $ref: '#/components/schemas/Measurement' }
     ProblemDetail:
       type: object
       description: RFC 9457 problem detail. Served as `application/problem+json`; `instance` is the request path without its query.
