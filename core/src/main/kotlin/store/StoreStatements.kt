@@ -25,16 +25,20 @@ import org.jetbrains.exposed.v1.r2dbc.selectAll
 
 /**
  * The baseline upsert: the database enforces "only better". A first value inserts; a later one replaces the stored value only when
- * it is strictly better the way the STORED direction says, and `RETURNING 1` makes a replaced or inserted row an answer row, so the
- * rows that come back are the baselines set or advanced. Every `?` is cast because the R2DBC driver sends them untyped.
+ * it is strictly better the way the measurement's direction NOW says (the evaluator judges by the same direction), and a stored
+ * baseline whose direction differs is reset to the new value, never moved by the old direction. `RETURNING 1` makes a replaced or
+ * inserted row an answer row, so the rows that come back are the baselines set or advanced. Every `?` is cast because the R2DBC
+ * driver sends them untyped.
  */
 private const val ADVANCE_BASELINE = """
 INSERT INTO baselines (repo, pack, check_id, measurement, value, direction, run_id, set_at)
 VALUES (CAST(? AS text), CAST(? AS text), CAST(? AS text), CAST(? AS text),
         CAST(? AS float8), CAST(? AS text), CAST(? AS text), CAST(? AS int8))
-ON CONFLICT (repo, pack, check_id, measurement) DO UPDATE SET value = EXCLUDED.value, run_id = EXCLUDED.run_id, set_at = EXCLUDED.set_at
-WHERE (baselines.direction = 'LOWER_IS_BETTER' AND EXCLUDED.value < baselines.value)
-   OR (baselines.direction = 'HIGHER_IS_BETTER' AND EXCLUDED.value > baselines.value)
+ON CONFLICT (repo, pack, check_id, measurement) DO UPDATE
+SET value = EXCLUDED.value, direction = EXCLUDED.direction, run_id = EXCLUDED.run_id, set_at = EXCLUDED.set_at
+WHERE baselines.direction <> EXCLUDED.direction
+   OR (EXCLUDED.direction = 'LOWER_IS_BETTER' AND EXCLUDED.value < baselines.value)
+   OR (EXCLUDED.direction = 'HIGHER_IS_BETTER' AND EXCLUDED.value > baselines.value)
 RETURNING 1"""
 
 /** The accepted values stored for [keys]: the rows of their repos and packs, narrowed to exactly the keys asked. */

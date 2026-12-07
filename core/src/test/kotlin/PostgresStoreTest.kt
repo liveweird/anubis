@@ -74,7 +74,7 @@ class PostgresStoreTest {
         query("SELECT value, run_id FROM baselines WHERE measurement = '$name'")
 
     @Test
-    fun `the first call migrates a fresh database and nothing is connected before it`() {
+    fun `the first call migrates a fresh database, and a second store finds it migrated`() {
         assertEquals(emptyMap(), store.baselines(setOf(key())))
         assertEquals(
             listOf(listOf("1", "create store", "true")),
@@ -189,6 +189,29 @@ class PostgresStoreTest {
         assertEquals(Recorded(1, 0), store.record(run(failing), RunKind.DUE))
         assertEquals(listOf(listOf("2")), query("SELECT count(*) FROM results"))
         assertEquals(listOf(listOf("12", "10")), query("SELECT value, baseline FROM measurements WHERE name = 'count' AND value = 12"))
+    }
+
+    @Test
+    fun `a failing run whose ratcheted value improved still advances the baseline`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val measured = CheckOutcome(listOf(measurement("count", 5.0, Direction.LOWER_IS_BETTER), measurement("unjustified", 1.0)))
+        val failing = Evaluator.evaluate(
+            repo, ratcheted, listOf(CheckResult(CheckId("suppressions"), measured, 12)), baselines = Baselines.Known(mapOf(key() to 10.0)),
+        )
+        assertEquals("FAIL", failing.verdict.name)
+        assertEquals(Recorded(1, 1), store.record(run(failing), RunKind.DUE))
+        assertEquals(listOf(listOf("5", "LOWER_IS_BETTER")), query("SELECT value, direction FROM baselines WHERE measurement = 'count'"))
+    }
+
+    @Test
+    fun `a baseline whose direction changed is reset to the new value, then judged the new way`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val higher = Direction.HIGHER_IS_BETTER
+        assertEquals(Recorded(1, 1), store.record(run(result(5.0, higher)), RunKind.DUE))
+        assertEquals(listOf(listOf("5", "HIGHER_IS_BETTER")), query("SELECT value, direction FROM baselines WHERE measurement = 'count'"))
+        assertEquals(Recorded(1, 0), store.record(run(result(4.0, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(6.0, higher)), RunKind.DUE))
+        assertEquals(listOf(listOf("6", "run-4")), baselineOf())
     }
 
     @Test

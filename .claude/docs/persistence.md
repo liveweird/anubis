@@ -23,8 +23,9 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
 
 A baseline is kept under (repo address, pack id with its version, check, measurement); a new pack version starts without one. The
 upsert in `StoreStatements.kt` makes the **database** enforce "only better": a first value inserts, and a later one replaces the
-stored value only when it is strictly better the way the stored direction says (`LOWER_IS_BETTER`: lower; `HIGHER_IS_BETTER`:
-higher). Equal or worse changes nothing. It advances whatever the pack's verdict was; a ratchet that was not measured (its check
+stored value only when it is strictly better the way the measurement's direction now says (`LOWER_IS_BETTER`: lower;
+`HIGHER_IS_BETTER`: higher), the direction the evaluator judges by. A stored baseline whose direction differs (a check that
+changed its direction in a later Anubis) is reset to the new value. Equal or worse changes nothing. It advances whatever the pack's verdict was; a ratchet that was not measured (its check
 failed, or the baselines could not be read) moves nothing. How a baseline is re-accepted after a justified regression is open (DESIGN.md Q15).
 
 ## Calls and bounds

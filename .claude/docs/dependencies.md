@@ -10,7 +10,8 @@
   brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there). Approved for M3-1 (the history store, 2026-12-07:
   the user chose Hammurabi's full stack) and added with it, at Astrolabe's pins (Hammurabi's where it has the same):
   exposed-core and exposed-r2dbc 1.6.0, r2dbc-postgresql 1.1.3.RELEASE, r2dbc-pool 1.0.2.RELEASE, the Reactor BOM 2026.0.0
-  (reactor-pool, reactor-netty-core), the Netty BOM 4.2.21.Final, flyway-core and flyway-database-postgresql 13.13.0, the
+  (reactor-pool, reactor-netty-core), the Netty BOM 4.2.21.Final, flyway-core and flyway-database-postgresql 13.13.0 (whose POM also
+  brings flyway-database-cockroachdb 13.13.0, unused), the
   pgjdbc `postgresql` 42.7.15 (Flyway's driver only), `kotlin("reflect")` (the plugin's 2.5.0), the scram-client/-common 3.4
   floor (a constraint), and testcontainers-postgresql 2.0.5 (tests). `:core:checkDependencyAlignment` (rides `check`) fails when
   the Netty modules, kotlin stdlib/reflect, or a Reactor module against its BOM resolve to more than one version.

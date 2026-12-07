@@ -114,6 +114,7 @@ class PostgresStore private constructor(
             .dataSource(jdbc, USER, password)
             .locations("classpath:db/migration")
             .connectRetries(0)
+            .cleanDisabled(true)
             .load()
             .migrate()
     }
