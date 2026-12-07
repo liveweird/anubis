@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis.checks
 
+import ch.nokillswit.anubis.model.RepoFile
 import ch.nokillswit.anubis.model.RepoTree
 
 /** A manifest the update-gap checks cannot read: absent, over the bound, or outside the subset they understand. One line. */
@@ -13,8 +14,13 @@ object ManifestFiles {
     /** The text of the file at [path] in [tree]; [UnreadableManifest] when it is absent, over [maxBytes] or cannot be read. */
     fun read(tree: RepoTree, path: String, maxBytes: Int = MAX_BYTES): String {
         val file = tree.files.firstOrNull { it.path == path } ?: refuse("$path is not in the repo")
-        if (file.size > maxBytes) refuse("$path is ${file.size} bytes, over the $maxBytes bytes read")
-        return tree.head(path, file.size.toInt()) ?: refuse("$path is listed but cannot be read")
+        return read(tree, file, maxBytes)
+    }
+
+    /** The text of [file], a file of [tree] the caller already holds (no search of the tree); refused as [read] refuses. */
+    fun read(tree: RepoTree, file: RepoFile, maxBytes: Int): String {
+        if (file.size > maxBytes) refuse("${file.path} is ${file.size} bytes, over the $maxBytes bytes read")
+        return tree.head(file.path, file.size.toInt()) ?: refuse("${file.path} is listed but cannot be read")
     }
 
     private fun refuse(reason: String): Nothing = throw UnreadableManifest(reason)
