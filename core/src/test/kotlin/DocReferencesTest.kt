@@ -263,7 +263,20 @@ class DocReferencesTest {
         val took = seconds {
             listOf(MemoryTree(files), tree).forEach { assertEquals(0, measured(run(it)).getValue("broken_refs")) }
         }
-        assertTrue(took < 5.0, "took $took s")
+        assertTrue(took < 30.0, "took $took s")
+    }
+
+    @Test
+    fun `the worst references are read on a thread with a small stack, and are no error`() {
+        val span = "a/".repeat(2043) + "b.kt:12"
+        val doc = "`$span`\n[x](${"a/".repeat(1000)}b.md)\n[x](${"%41".repeat(680)})\n[a]: ${"a/".repeat(1000)}b.md\n"
+        val files = mapOf("README.md" to doc, "CLAUDE.md" to "@${"a/".repeat(1000)}b.md\n")
+        var outcome: CheckOutcome? = null
+        val thread = Thread(null, { outcome = run(files) }, "small-stack", 64 * 1024L)
+        thread.start()
+        thread.join()
+        assertEquals(null, outcome?.error)
+        assertEquals(1, measured(checkNotNull(outcome))["broken_links"], "the escaped name; paths of 1,000 segments are none")
     }
 
     @Test

@@ -1,7 +1,5 @@
 package ch.nokillswit.anubis.checks
 
-import java.nio.charset.StandardCharsets
-
 /** A Markdown link or reference definition on [line]: [target] as written, [path] what is left once the scheme-less target is decoded. */
 internal data class DocLink(val line: Int, val target: String, val path: String)
 
@@ -41,7 +39,7 @@ internal object Markdown {
     const val MAX_LINE_CHARS = 64 * 1024
 
     /** The longest code span read as a path: a path is shorter than this on every system. */
-    private const val MAX_PATH_CHARS = 4096
+    const val MAX_PATH_CHARS = 4096
 
     /** The most elisions in a code span read as a path: more is no path anyone writes. */
     const val MAX_ELISIONS = 4
@@ -49,10 +47,6 @@ internal object Markdown {
     /** `[label]: target`, then an optional title in `"…"`, `'…'` or `(…)`, and nothing else. */
     private val REFERENCE_DEFINITION =
         Regex("^ {0,3}\\[(?!\\^)[^\\]]+\\]:\\s*<?(\\S+?)>?(?:\\s+(?:\"[^\"]*\"|'[^']*'|\\([^)]*\\)))?\\s*$")
-    private const val SEGMENT = "(?:[A-Za-z0-9_.@+-]+|…)"
-
-    /** Up to nine digits: a line number that fits an [Int]. */
-    private val PATH = Regex("^(?:\\./)?($SEGMENT(?:/$SEGMENT)+/?|$SEGMENT/)(?::(?<from>\\d{1,9})(?:-(?<to>\\d{1,9}))?)?$")
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
     private val FILE_NAME = Regex("^.+\\.[A-Za-z0-9]+$")
 
@@ -61,9 +55,6 @@ internal object Markdown {
     private val IMPORT_CHARS = Regex("[A-Za-z0-9_.~/@+-]+")
     private val DOC_EXTENSIONS = setOf("md", "mdx", "txt")
     private const val TRAILING_PUNCTUATION = ".,;:"
-    private val PERCENT_RUN = Regex("(?:%[0-9A-Fa-f]{2})+")
-    private const val HEX_DIGITS = 16
-    private const val ESCAPE_LENGTH = 3
 
     /** The spans and the links of [text], outside fenced blocks and comments. */
     fun references(text: String): DocRefs {
@@ -97,11 +88,19 @@ internal object Markdown {
 
     private fun span(line: Int, text: String): DocSpan? = if (text.length > MAX_PATH_CHARS) null else pathSpan(line, text)
 
+    /**
+     * The span `path/to/File.kt`, optionally `./` first and `:12` or `:12-20` last. Read by hand, not by a regex: a regex that
+     * repeats a group recurses once per repetition, and a path of 2,000 segments would overflow the stack of a small thread.
+     */
     private fun pathSpan(line: Int, text: String): DocSpan? {
-        val match = PATH.matchEntire(text.replace("...", ELISION)) ?: return null
-        val written = match.groupValues[1]
+        val colon = text.indexOf(':')
+        val written = PathText.body((if (colon < 0) text else text.substring(0, colon)).replace("...", ELISION))
+        val numbers = if (colon < 0) emptyList() else PathText.lineNumbers(text.substring(colon + 1))
+        return if (written == null || numbers == null) null else spanOf(line, text, written, numbers.lastOrNull())
+    }
+
+    private fun spanOf(line: Int, text: String, written: String, last: Int?): DocSpan? {
         val segments = written.split('/').filter { it.isNotEmpty() }
-        val last = (match.groups["to"] ?: match.groups["from"])?.let { it.value.toInt() }
         val claimsFile = !written.endsWith("/") && FILE_NAME.matches(segments.last())
         val tooElided = segments.first() == ELISION || segments.count { it == ELISION } > MAX_ELISIONS
         return if (tooElided) null else DocSpan(line, text, segments, claimsFile, last)
@@ -110,14 +109,8 @@ internal object Markdown {
     /** A link to a file: not a scheme, an anchor or a `/route` (an absolute link whose last segment has no extension). */
     private fun link(line: Int, target: String): DocLink? {
         if (SCHEME.containsMatchIn(target) || target.startsWith("#") || target.startsWith("//")) return null
-        val path = percentDecoded(target.substringBefore('#').substringBefore('?'))
+        val path = PathText.percentDecoded(target.substringBefore('#').substringBefore('?'))
         val route = path.startsWith("/") && !FILE_NAME.matches(path.substringAfterLast('/'))
         return if (path.isEmpty() || route) null else DocLink(line, target, path)
-    }
-
-    /** `%XX` runs as UTF-8 (a malformed run becomes U+FFFD); a `%` that is no escape and a `+` stay as they are. */
-    private fun percentDecoded(path: String): String = PERCENT_RUN.replace(path) { run ->
-        val escapes = run.value.chunked(ESCAPE_LENGTH)
-        String(ByteArray(escapes.size) { escapes[it].substring(1).toInt(HEX_DIGITS).toByte() }, StandardCharsets.UTF_8)
     }
 }

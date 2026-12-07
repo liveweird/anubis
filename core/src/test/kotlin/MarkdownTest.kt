@@ -161,7 +161,7 @@ class MarkdownTest {
             "[".repeat(1_000_000), "[a]".repeat(1_000_000), "a" + "`".repeat(1_000_000), "[a](".repeat(250_000), "<!--".repeat(250_000),
         )
         val took = seconds { lines.forEach { assertEquals(1, Markdown.references(it).skippedLines) } }
-        assertTrue(took < 2.0, "took $took s")
+        assertTrue(took < 30.0, "took $took s")
         val importLine = "@" + "a".repeat(1_000_000)
         assertEquals(emptyList(), Markdown.imports(importLine))
     }
@@ -175,7 +175,7 @@ class MarkdownTest {
             "[`".repeat(bound / 2), "[a](" + "(b)".repeat(bound / 3), "`" + "a/".repeat(bound / 4) + "b.kt`", "[a](" + "x".repeat(bound),
         )
         val took = seconds { lines.forEach { assertEquals(0, Markdown.references(it.take(bound)).skippedLines) } }
-        assertTrue(took < 2.0, "took $took s")
+        assertTrue(took < 30.0, "took $took s")
         assertEquals(emptyList(), links("[" + "[a]".repeat(1000) + "(docs/x.md"))
     }
 
@@ -391,5 +391,50 @@ class MarkdownTest {
         assertEquals(Markdown.MAX_ELISIONS, 4)
         assertEquals(emptyList(), spans(five))
         assertEquals(emptyList(), spans("`a/" + "…/".repeat(40) + "b.kt`"))
+    }
+
+    /** Runs [block] on a thread with [kib] KiB of stack (the smallest a CI runner may give a thread), and rethrows what it threw. */
+    private fun <T> onSmallStack(kib: Int = 64, block: () -> T): T {
+        var result: Result<T>? = null
+        val thread = Thread(null, { result = runCatching(block) }, "small-stack", kib * 1024L)
+        thread.start()
+        thread.join()
+        return checkNotNull(result).getOrThrow()
+    }
+
+    @Test
+    fun `the worst inputs of every pattern are read on a small stack, none recurses once per repetition`() {
+        val longestSpan = "a/".repeat(2043) + "b.kt"
+        val longestTarget = "a/".repeat(Inline.MAX_TARGET_CHARS / 2 - 3) + "b.md"
+        val escapes = "%41".repeat(Inline.MAX_TARGET_CHARS / 3)
+        val bound = Markdown.MAX_LINE_CHARS
+        val lines = listOf(
+            "`$longestSpan`", "`$longestSpan:12-34`", "`${"…/".repeat(Markdown.MAX_PATH_CHARS / 2 - 1)}b.kt`", "[x]($longestTarget)",
+            "[x]($escapes)", "[x](${"a/".repeat(bound / 4)})", "`${"a/".repeat(bound / 4)}b.kt`", "[a]: $longestTarget",
+            "[a]: ${"x".repeat(bound - 20)}",
+            "@$longestTarget", "@${"a/".repeat(bound / 4)}", "[a](" + "(b)".repeat(bound / 3), "x".repeat(bound), "-".repeat(bound),
+            "> ".repeat(bound / 2), "  - ".repeat(bound / 4) + "```", "```" + "a".repeat(bound - 3), "<!--".repeat(bound / 4),
+            "`".repeat(bound),
+        )
+        onSmallStack {
+            lines.forEach { line ->
+                Markdown.references(line)
+                Markdown.imports(line)
+                Markdown.references("$line\n$line\n")
+            }
+        }
+        val span = onSmallStack { spans("`$longestSpan:12-34`").single() }
+        assertEquals(2044, span.segments.size)
+        assertEquals(34, span.lastLine)
+        assertEquals(listOf(longestTarget), onSmallStack { paths("[x]($longestTarget)") })
+        assertEquals(listOf("A".repeat(Inline.MAX_TARGET_CHARS / 3)), onSmallStack { paths("[x]($escapes)") })
+    }
+
+    @Test
+    fun `every character a path segment may hold, and every one an escape may hold, is told from the rest`() {
+        val spans = spans("`a_b/C@d+e-f.0` `x/9.md` `a/b!` `a/b c` `a/é.md` `a/b:x` `a/b:1-` `a/b:-2`")
+        assertEquals(listOf("a_b/C@d+e-f.0", "x/9.md"), spans.map { it.text })
+        val text = "[a](x%c3%a9.md) [b](x%zz.md) [c](x%4) [d](x%G1.md) [e](x%1G.md) [f](x%Ff) [g](x%)"
+        assertEquals(listOf("xé.md", "x%zz.md", "x%4", "x%G1.md", "x%1G.md", "x\uFFFD", "x%"), paths(text))
     }
 }

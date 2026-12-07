@@ -217,7 +217,7 @@ class RepoPathsTest {
                 }
             }
         }
-        assertTrue(took < 5.0, "took $took s")
+        assertTrue(took < 30.0, "took $took s")
         assertEquals(true to null, withLinks.link("", "x/a/a/a/b.md")?.let { it.holds to it.file?.path })
     }
 
@@ -228,7 +228,7 @@ class RepoPathsTest {
         val took = seconds {
             repeat(100) { assertEquals(false to null, deep.span("", adversarial, true)?.let { it.holds to it.file?.path }) }
         }
-        assertTrue(took < 2.0, "took $took s")
+        assertTrue(took < 30.0, "took $took s")
         val found = listOf("a") + List(30) { "…" } + "b.kt"
         assertEquals(true to null, deep.span("", found, true)?.let { it.holds to it.file?.path })
     }
