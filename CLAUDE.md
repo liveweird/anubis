@@ -58,9 +58,9 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, the token file),
   `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan, `ToadieReport`: a run to rows),
   `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`, `CiSamples`;
-  `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs` (with `Markdown`, `Inline`, `Unfenced`:
-  linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `GradleUpdateGap`, `NpmUpdateGap`, `DependabotBumps`, and the
-  hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`, `ManifestFiles`; each check declares its
+  `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs` (with `Markdown`, `Inline`, `Unfenced`,
+  `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `GradleUpdateGap`, `NpmUpdateGap`, `DependabotBumps`, and
+  the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`, `ManifestFiles`; each check declares its
   `measures`), `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a release's
   packs read from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/` (`GitWorkspace`, `GitTree`,
   `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is
