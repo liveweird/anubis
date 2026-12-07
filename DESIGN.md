@@ -301,7 +301,8 @@ incubating ──► available ──► adopted (by ≥ 1 ADR) ──► deprec
 ```
 
 - **incubating:** new or still noisy (every new LLM check starts here, R2); runs in the advisory sweep; never adoptable.
-- **available:** shown stable (for example the same measurements on the same sha, within tolerance, over N runs); an ADR may adopt it.
+- **available:** shown stable (for example the same measurements on the same sha, within tolerance, over N runs; for a pack that
+  reads a registry, such as `deps.v1`, against the same registry answers); an ADR may adopt it.
 - **adopted:** derived, never declared: the assessor sees the pack id in 6.8 due work and lists the rule keys on the catalogue page
   ("adopted by ADR-0031").
 - **deprecated:** replaced by a newer version; kept runnable while any ADR in force still names it.
@@ -481,7 +482,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `docs.v1` | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
 | `conventions.v1` | U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | violations confirmed per rule |
 | `complexity.v1` | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
-| `deps.v1` (the update gap) | S-tool: outdated dependencies per ecosystem (Gradle catalog, npm); U-script: **libyears** (total age gap behind latest), count behind a major; open Dependabot PR age | libyears, majors behind, oldest open bump (days) |
+| `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
@@ -549,7 +550,8 @@ Not before M5.
   1 = a `FAIL`, 2 = usage, 3 = an `ERROR` and no `FAIL`). It cannot report: a 6.9 row needs the rule key, which a `report` key
   learns only from 6.8 (6.6/6.7 are `rules`-scoped).
 - **Due work (M1-5):** `anubis run --due [--pack <id>…] [--no-report-to-toadie] [--toadie-url URL] [--toadie-key-file PATH]`.
-  Polls 6.8 per pack (every catalog pack without `--pack`), plans each repo with the packs due for it, prints the report, and
+  Polls 6.8 per pack (every catalog pack that is not `incubating` without `--pack`, since no ADR can adopt an incubating pack
+  and Toadie refuses a pack the key is not bound to; an explicit `--pack` polls it anyway), plans each repo with the packs due for it, prints the report, and
   reports one row per (rule, entity) under the run's id. Defaults: `http://localhost:8081`, `~/.config/anubis/toadie-report.key`.
   What cannot be done is a note on stderr and makes the exit code an `ERROR`, while the rest still runs: a pack 6.8 refuses (a key
   not yet bound to a new pack version), a due entity whose repository is not an `https://` address (anything else would be read
@@ -633,6 +635,11 @@ Not before M5.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
+- **`deps.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-3): (1) the two public registries are read
+  directly (not deps.dev, a third-party aggregator); (2) the provisional thresholds above; (3) Dependabot is not mandated;
+  (4) deliberate major holds (`typescript`, `@types/node`, ignored in some repos' Dependabot) still count, which `majors
+  behind <= 5` leaves room for; (5) reproducibility is "same sha + same registry answers" (a commit-date cutoff would read an
+  idle repo as current forever). The pack stays `incubating` until the user sets its thresholds.
 - **A-CR-1** (2026-12-06): the `NOT_APPLICABLE` verdict and status, approved for Hammurabi (1.9.3) and Toadie (2.52.0) as a
   v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). Until both ship, a pack that applies to none of a
   repo's thresholds is reported to Toadie as nothing (the record stays `UNKNOWN`).
@@ -755,7 +762,28 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   entry in the manifests, `NOT_APPLICABLE` in the evaluator and the reports (JSON `anubis.run.v2`), `anubis facts`, and the
   sample repos under `fixtures/repos/`. Facts are lazy: a run without `appliesTo` never opens the workspace.
 - **M2-2** Ratchet thresholds and baselines (C4, C9).
-- **M2-3** `deps.v1` (libyears, majors behind).
+- **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating`, so `--due` never polls it and no ADR can adopt
+  it before its thresholds are set:
+  - **What is used:** the Gradle version catalog's libraries (with a version) and plugins, read by hand (the subset the family
+    uses; anything else is refused with its line), plus the catalogs imported in settings (`settings-gradle.lockfile`, where
+    Ktor's comes from); npm's direct dependencies (dev ones included) at their `package-lock.json` versions.
+  - **What is latest:** Maven Central's `maven-metadata.xml` (the newest of the used version's kind: pre-releases only against a
+    pre-release, a qualifier such as `-jre` must match, date-style strays never compete) with release dates from a `.pom`'s
+    `Last-Modified`; npm's `latest` dist-tag and the packument's `time`.
+  - **libyears** = the sum over dependencies of published(newest) − published(used); **majors behind** = dependencies whose
+    newest major is higher. Not found, not from the public registry, an answer over its bound, or a `package.json` whose
+    lockfile is not `package-lock.json` (yarn, pnpm, bun) or that has none: `unresolved`, a finding (at most ten, then a
+    count); a repo with no readable `package-lock.json` at all fails the npm check (`ERROR`), never a PASS on nothing measured.
+    An aliased dependency (`npm:bar@…`) is measured as the package it resolves to. The lockfile's version is what is measured. A registry failure (3xx, 429,
+    5xx, time-out, the 1,000-request budget per run) fails the check: `ERROR`, never a partial sum.
+  - Two fixed https hosts (`repo1.maven.org`, `registry.npmjs.org`); no URL from a repo is fetched; bodies bounded after
+    decompression (2 MiB metadata, 64 MiB packument); answers memoised per run.
+  - **dependabot-bumps:** the open pull requests by `dependabot[bot]` (GitHub issues API, the existing token); no Dependabot
+    configuration is 0 with a finding (Dependabot is not mandated: the gap is bounded however it is kept).
+  - Measured on 2026-12-07 (Gradle libyears / majors, npm libyears / majors, oldest bump days): Toadie 0 / 0, 0.78 / 1, 0;
+    Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
+    16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
+    thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
 - **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out).
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate).
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts).
@@ -764,7 +792,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
   `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).
-- **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (two runs on the same
+- **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (for a pack that reads a
+  registry, against the same registry answers; two runs on the same
   sha give the same measurements).
 
 ### M3 History and report

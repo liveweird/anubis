@@ -7,6 +7,9 @@ import ch.nokillswit.anubis.git.Git
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.registry.KtorMavenCentral
+import ch.nokillswit.anubis.registry.KtorNpmRegistry
+import ch.nokillswit.anubis.registry.RequestBudget
 import ch.nokillswit.anubis.secrets.SecretFile
 import ch.nokillswit.anubis.toadie.KtorToadie
 import ch.nokillswit.anubis.toadie.Toadie
@@ -57,22 +60,29 @@ class Environment(
         /** Where fetched repos are kept (`scripts/schedule.sh` reserves it and its `uninstall` leaves it alone). */
         val DEFAULT_WORKSPACE: Path = Path.of(System.getProperty("user.home"), ".local", "share", "anubis", "workspace")
 
-        /** The real one: the built-in catalog over the GitHub API, the default check time-out, the system clock, random run ids. */
-        fun production(gitHubTokenFile: Path = DEFAULT_GITHUB_TOKEN_FILE) = Environment(
-            catalog = { notes ->
-                val token = GitHubToken.read(gitHubTokenFile)
-                if (token == null) notes += "no GitHub token at $gitHubTokenFile: the API is called anonymously, 60 requests an hour"
-                Catalog.builtIn(KtorGitHub.connect(token))
-            },
-            runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
-            clock = Clock.systemUTC(),
-            newRunId = Assessor::randomRunId,
-            toadie = { url, keyFile ->
-                val key = SecretFile.read(keyFile, "Toadie report key")
-                    ?: throw IllegalArgumentException("there is no Toadie report key file at $keyFile")
-                KtorToadie.connect(url, key)
-            },
-            workspace = { GitWorkspace(DEFAULT_WORKSPACE, Git.hermetic(), Clock.systemUTC()) },
-        )
+        /**
+         * The real one: the built-in catalog over the GitHub API and the two public registries (one request budget between them),
+         * the default check time-out, the system clock, random run ids.
+         */
+        fun production(gitHubTokenFile: Path = DEFAULT_GITHUB_TOKEN_FILE): Environment {
+            val clock = Clock.systemUTC()
+            return Environment(
+                catalog = { notes ->
+                    val token = GitHubToken.read(gitHubTokenFile)
+                    if (token == null) notes += "no GitHub token at $gitHubTokenFile: the API is called anonymously, 60 requests an hour"
+                    val budget = RequestBudget()
+                    Catalog.builtIn(KtorGitHub.connect(token), KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), clock)
+                },
+                runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
+                clock = clock,
+                newRunId = Assessor::randomRunId,
+                toadie = { url, keyFile ->
+                    val key = SecretFile.read(keyFile, "Toadie report key")
+                        ?: throw IllegalArgumentException("there is no Toadie report key file at $keyFile")
+                    KtorToadie.connect(url, key)
+                },
+                workspace = { GitWorkspace(DEFAULT_WORKSPACE, Git.hermetic(), clock) },
+            )
+        }
     }
 }

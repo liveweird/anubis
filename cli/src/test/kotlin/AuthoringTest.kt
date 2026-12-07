@@ -115,6 +115,14 @@ class AuthoringTest {
     }
 
     @Test
+    fun `validate passes the packs the repo ships, deps-v1 and buildtime-v0, against the production catalog`() {
+        val shipped = Path.of(System.getProperty("repo.root"), "packs")
+        val result = anubis("validate", "--packs", "$shipped", env = Environment.production(tmp.resolve("absent.token")))
+        assertEquals(ExitCode.OK, result.code, result.out)
+        assertEquals("2 pack(s) in $shipped: valid; the material-change rule not checked (no --since)\n", result.out)
+    }
+
+    @Test
     fun `validate lists every problem and exits 1`() {
         val dir = packs(
             "names/v2/pack.yaml" to manifest(measurement = "words"),

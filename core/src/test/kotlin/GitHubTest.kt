@@ -5,6 +5,7 @@ import ch.nokillswit.anubis.github.GitHubRepo
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.KtorGitHub
+import ch.nokillswit.anubis.github.PullRequest
 import ch.nokillswit.anubis.github.WorkflowRun
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -177,6 +178,44 @@ class GitHubTest {
         assertEquals("GitHub answered 404 for /repos/liveweird/hammurabi/actions/runs/8/jobs", assertFailsWith<GitHubException> {
             gitHub().jobs(repo, 8)
         }.message)
+    }
+
+    @Test
+    fun `open pull requests by an author come from the issues list, which holds plain issues too`() {
+        val body = """[{"number":12,"title":"Bump ktor","created_at":"2026-11-01T08:00:00Z","pull_request":{"url":"https://api.test/x"},
+            "user":{"login":"dependabot[bot]"}},{"number":13,"title":"An issue","created_at":"2026-11-02T08:00:00Z"},
+            {"number":14,"title":"Null link","created_at":"2026-11-02T09:00:00Z","pull_request":null},
+            {"number":15,"title":"Bump vite","created_at":"2026-11-03T08:00:00Z","pull_request":{}}]"""
+        val pulls = gitHub(answers = mapOf("/repos/liveweird/hammurabi/issues" to body)).openPullRequests(repo, "dependabot[bot]", 100)
+        assertEquals(
+            listOf(
+                PullRequest(12, "Bump ktor", Instant.parse("2026-11-01T08:00:00Z")),
+                PullRequest(15, "Bump vite", Instant.parse("2026-11-03T08:00:00Z")),
+            ),
+            pulls,
+        )
+        val request = requests.single()
+        assertEquals("dependabot[bot]", request.url.parameters["creator"])
+        assertEquals(
+            mapOf("creator" to "dependabot[bot]", "state" to "open", "sort" to "created", "direction" to "asc", "per_page" to "100"),
+            request.url.parameters.names().associateWith { request.url.parameters[it] },
+        )
+        val none = gitHub(answers = mapOf("/repos/liveweird/hammurabi/issues" to "[]"))
+        assertEquals(emptyList(), none.openPullRequests(repo, "x", 1))
+    }
+
+    @Test
+    fun `a pull request listing is 1 to 100 long, and a repo that does not exist is a refusal`() {
+        listOf(0, 101, -1).forEach { limit ->
+            assertEquals(
+                "a pull request listing is 1 to 100 long",
+                assertFailsWith<IllegalArgumentException> { gitHub().openPullRequests(repo, "dependabot[bot]", limit) }.message,
+            )
+        }
+        assertEquals(
+            "GitHub answered 404 for /repos/liveweird/hammurabi/issues",
+            assertFailsWith<GitHubException> { gitHub().openPullRequests(repo, "dependabot[bot]", 100) }.message,
+        )
     }
 
     @Test

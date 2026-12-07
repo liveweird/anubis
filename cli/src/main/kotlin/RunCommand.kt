@@ -5,6 +5,7 @@ import ch.nokillswit.anubis.engine.Plan
 import ch.nokillswit.anubis.engine.PlanException
 import ch.nokillswit.anubis.engine.Planner
 import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PackStatus
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.report.JsonReport
@@ -28,7 +29,8 @@ import java.nio.file.Path
  * `anubis run`, in two modes:
  * - `--repo <path|url>… --pack <id>…`: runs the packs over the repos and prints the report; nothing goes to Toadie (a 6.9 row
  *   needs the rule key, which only 6.8 gives, DESIGN.md §4.0).
- * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack without `--pack`), runs that, prints the report
+ * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack that is not incubating without `--pack`), runs that,
+ *   prints the report
  *   and reports each result to the records it is due to, unless `--no-report-to-toadie`.
  *
  * Exits with [ExitCode.of] the verdicts; a due item that cannot be assessed or a row Toadie refuses counts as an `ERROR`.
@@ -88,7 +90,8 @@ internal class RunCommand(private val environment: Environment, private val vers
     private fun runDue(catalog: Catalog): List<Verdict> {
         packs.firstOrNull { catalog.pack(it) == null }?.let { throw UsageError(Planner(catalog).unknownPack(it)) }
         packs.firstOrNull { id -> packs.count { it == id } > 1 }?.let { throw UsageError("pack $it is named twice") }
-        val packIds = packs.ifEmpty { catalog.packs.map { it.id } }
+        // No ADR can adopt an incubating pack, so Toadie has no rule for it and answers 403: only an explicit --pack polls one.
+        val packIds = packs.ifEmpty { catalog.packs.filter { it.status != PackStatus.INCUBATING }.map { it.id } }
         val toadie = setUp { environment.toadie(toadieUrl, toadieKeyFile) }
         // What cannot be polled or assessed is a note, which makes the run an ERROR; the rest of the due work still runs.
         val work = DueWork.poll(toadie, Planner(catalog), packIds)

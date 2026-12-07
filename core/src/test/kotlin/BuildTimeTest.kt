@@ -6,8 +6,6 @@ import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.Evaluator
-import ch.nokillswit.anubis.github.GitHub
-import ch.nokillswit.anubis.github.GitHubRepo
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.WorkflowRun
 import ch.nokillswit.anubis.model.CheckContext
@@ -17,34 +15,12 @@ import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Verdict
+import java.time.Clock
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-/** GitHub as a map: the budgets file, each workflow's successful runs (in the API's newest-first order), each run's jobs. */
-internal class FakeGitHub(
-    val budgets: String? = null,
-    val runs: Map<String, List<WorkflowRun>> = emptyMap(),
-    val jobs: Map<Long, List<Job>> = emptyMap(),
-) : GitHub {
-    val asked = mutableListOf<String>()
-
-    override fun defaultBranch(repo: GitHubRepo) = "main"
-
-    override fun file(repo: GitHubRepo, path: String, ref: String): String? {
-        asked += "file $path@$ref"
-        return budgets
-    }
-
-    override fun successfulRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<WorkflowRun>? {
-        asked += "runs $workflow@$branch limit $limit"
-        return runs[workflow]
-    }
-
-    override fun jobs(repo: GitHubRepo, runId: Long): List<Job> = jobs.getValue(runId)
-}
 
 class BuildTimeTest {
     private val buildTime = PackManifests.builtIn().single { it.id.value == "buildtime.v0" }
@@ -224,9 +200,9 @@ class BuildTimeTest {
     }
 
     @Test
-    fun `the built-in catalog ships buildtime-v0 over ci-durations`() {
-        val catalog = Catalog.builtIn(FakeGitHub())
-        assertEquals(listOf(PackId("buildtime.v0")), catalog.packs.map { it.id })
+    fun `the built-in catalog ships buildtime-v0 over ci-durations, and deps-v1`() {
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), Clock.systemUTC())
+        assertEquals(listOf(PackId("buildtime.v0"), PackId("deps.v1")), catalog.packs.map { it.id })
         assertEquals(CiDurations.ID, catalog.check(CiDurations.ID).id)
     }
 }

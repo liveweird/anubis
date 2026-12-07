@@ -1,0 +1,21 @@
+package ch.nokillswit.anubis.checks
+
+import ch.nokillswit.anubis.model.RepoTree
+
+/** A manifest the update-gap checks cannot read: absent, over the bound, or outside the subset they understand. One line. */
+class UnreadableManifest(val reason: String, cause: Throwable? = null) : IllegalArgumentException(reason, cause)
+
+/** Whole-file reads of manifests: half a manifest would be a wrong answer, so a file over the bound is refused, not cut. */
+object ManifestFiles {
+    /** The largest manifest read (the family's package locks are under 0.5 MB). */
+    const val MAX_BYTES = 4 * 1024 * 1024
+
+    /** The text of the file at [path] in [tree]; [UnreadableManifest] when it is absent, over [maxBytes] or cannot be read. */
+    fun read(tree: RepoTree, path: String, maxBytes: Int = MAX_BYTES): String {
+        val file = tree.files.firstOrNull { it.path == path } ?: refuse("$path is not in the repo")
+        if (file.size > maxBytes) refuse("$path is ${file.size} bytes, over the $maxBytes bytes read")
+        return tree.head(path, file.size.toInt()) ?: refuse("$path is listed but cannot be read")
+    }
+
+    private fun refuse(reason: String): Nothing = throw UnreadableManifest(reason)
+}

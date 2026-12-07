@@ -22,6 +22,9 @@ data class WorkflowRun(val id: Long, val createdAt: Instant)
 /** One job of a run; the times are null for a job that never started or never finished. */
 data class Job(val name: String, val conclusion: String?, val startedAt: Instant?, val completedAt: Instant?)
 
+/** One open pull request, as far as the checks need it. */
+data class PullRequest(val number: Int, val title: String, val createdAt: Instant)
+
 /**
  * The read-only slice of the GitHub REST API the checks use. Every call blocks; a refusal or an unreachable API throws
  * [GitHubException], which the check runtime turns into an `ERROR`.
@@ -38,6 +41,12 @@ interface GitHub {
 
     /** The jobs of run [runId] (its latest attempt). */
     fun jobs(repo: GitHubRepo, runId: Long): List<Job>
+
+    /**
+     * The oldest [limit] (1 to 100) open pull requests of [repo] opened by [author] (a login such as `dependabot[bot]`), oldest
+     * first. One request; a repo with more has only the oldest [limit] listed.
+     */
+    fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest>
 }
 
 /** GitHub refused a call or could not be reached; the message never carries the token. */

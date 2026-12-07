@@ -1,12 +1,18 @@
 package ch.nokillswit.anubis.engine
 
 import ch.nokillswit.anubis.checks.CiDurations
+import ch.nokillswit.anubis.checks.DependabotBumps
+import ch.nokillswit.anubis.checks.GradleUpdateGap
+import ch.nokillswit.anubis.checks.NpmUpdateGap
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.registry.MavenRepository
+import ch.nokillswit.anubis.registry.NpmRegistry
+import java.time.Clock
 
 /**
  * Every pack and check Anubis knows (DESIGN.md §5.5 "the catalogue"): the packs from the `packs/` manifests (M1-3a), the checks
@@ -32,10 +38,12 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
     fun check(id: CheckId): Check = checksById.getValue(id)
 
     companion object {
-        /** The packs and checks Anubis ships, with the GitHub client their checks read through. */
-        fun builtIn(github: GitHub): Catalog = Catalog(PackManifests.builtIn(), checks(github))
+        /** The packs and checks Anubis ships, with the clients their checks read through and the clock they age things by. */
+        fun builtIn(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): Catalog =
+            Catalog(PackManifests.builtIn(), checks(github, maven, npm, clock))
 
         /** The checks Anubis ships. */
-        fun checks(github: GitHub): List<Check> = listOf(CiDurations(github))
+        fun checks(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): List<Check> =
+            listOf(CiDurations(github), GradleUpdateGap(maven), NpmUpdateGap(npm), DependabotBumps(github, clock))
     }
 }
