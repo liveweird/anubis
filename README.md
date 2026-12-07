@@ -43,6 +43,10 @@ Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, r
 another on this machine), which also holds the baselines `ratchet` thresholds are judged against; `--no-store` leaves it alone.
 Without the password file nothing is kept and a `store:` line says so; `--repo` runs read baselines but keep nothing.
 
+The store's container is `scripts/store.sh up` (needs Docker: it makes `~/.config/anubis/store.password` when absent, starts
+Postgres 18 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
+subcommand removes it.
+
 ## Build
 
 Requires JDK 21 (`mise install` uses the pinned one).

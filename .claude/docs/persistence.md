@@ -53,8 +53,21 @@ failed attempt is a `store:` note and the next hourly run tries again).
 
 `ops/postgres/compose.yaml` is the store's one service: `postgres:18.7-alpine` pinned by digest, loopback only, database and user
 `anubis`, port **5441** (the family uses 5432-5440; the throwaway of a live check uses 15441), data in the volume `store-data`.
-The password is `ANUBIS_STORE_PASSWORD`, which `scripts/store.sh` (step 4 of M3-1) sets from `~/.config/anubis/store.password`
-(0600). Never run the real store from a test, and never stop or reuse another stack's container.
+The password is `ANUBIS_STORE_PASSWORD`, which `scripts/store.sh` sets from `~/.config/anubis/store.password` (0600).
+
+- `scripts/store.sh up`: makes the password file when it is absent (`umask 077`, `openssl rand -hex 24`, never printed), then
+  `docker compose -p anubis -f ops/postgres/compose.yaml up -d --wait`. A second `up` leaves the file alone. The password reaches
+  compose only through the environment, never a command line.
+- `status`: `docker compose ps`, and whether the password file exists. `down`: `docker compose down` **without `-v`**; the volume
+  `store-data` is the history, and no subcommand removes it (to drop it deliberately, use docker by hand, on the user's say).
+- Overrides: `ANUBIS_STORE_PROJECT` (default `anubis`), `ANUBIS_STORE_PORT` (5441), `ANUBIS_STORE_PASSWORD_FILE`. A live check uses a
+  throwaway: project `anubis-verify`, port 15441, its own password file.
+- The password is bound to the volume: Postgres reads `POSTGRES_PASSWORD` only when it first creates the data directory, so a
+  password file deleted while the volume lives is lost for good (`up` would make a new one the old data does not accept).
+- `scripts/schedule.sh install` warns when the file is missing (runs are not kept). `StoreScriptTest` runs the script against a stub
+  `docker`, which records the arguments and only the length of the password variable.
+
+Never run the real store from a test, and never stop or reuse another stack's container.
 
 ## Tests
 

@@ -150,6 +150,7 @@ install() {
 
   [ -f "$HOME/.config/anubis/toadie-report.key" ] || echo "schedule: no Toadie report key at ~/.config/anubis/toadie-report.key: every run will fail" >&2
   [ -f "$HOME/.config/anubis/github.token" ] || echo "schedule: no GitHub token at ~/.config/anubis/github.token: runs are anonymous, about one repo an hour" >&2
+  [ -f "$HOME/.config/anubis/store.password" ] || echo "schedule: no store password at ~/.config/anubis/store.password: runs are not kept (scripts/store.sh up)" >&2
 
   if [ "$load" = yes ]; then
     launchctl bootstrap "gui/$(id -u)" "$plist"

@@ -111,13 +111,17 @@ class ScheduleTest {
         assertTrue(first.out.contains("not loaded (--no-load)"), first.out)
         assertTrue(first.err.contains("no Toadie report key at ~/.config/anubis/toadie-report.key"), first.err)
         assertTrue(first.err.contains("no GitHub token at ~/.config/anubis/github.token"), first.err)
+        assertTrue(
+            first.err.contains("no store password at ~/.config/anubis/store.password: runs are not kept (scripts/store.sh up)"),
+            first.err,
+        )
         assertTrue(home.resolve("current/anubis-due").isExecutable())
         assertEquals("releases/9.9.9", Files.readSymbolicLink(home.resolve("current")).toString())
         assertEquals(schedule("render").out, agents.resolve("ch.nokillswit.anubis.due.plist").readText())
         assertEquals(listOf("print"), calls())
 
         Files.createDirectories(tmp.resolve(".config/anubis"))
-        listOf("toadie-report.key", "github.token").forEach { Files.writeString(tmp.resolve(".config/anubis/$it"), "x") }
+        listOf("toadie-report.key", "github.token", "store.password").forEach { Files.writeString(tmp.resolve(".config/anubis/$it"), "x") }
         val store = Files.createDirectories(home.resolve("store")).resolve("history.jsonl").also { it.writeText("{}") }
         val second = schedule("install", "--no-load", extra = mapOf("STUB_VERSION" to "9.9.10"))
         assertEquals(0, second.code, second.err)
