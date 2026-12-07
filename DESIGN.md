@@ -638,6 +638,10 @@ Not before M5.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
+- **Hardening (0.13.0, 2026-12-07):** every HTTP answer Anubis reads is bounded (GitHub 16 MiB, Toadie 8 MiB and 64 KiB for an
+  error body, the registries as in M2-3); GitHub's answers are memoised for a run (both `buildtime` packs share them); the text
+  report rounds values to two decimals (JSON stays exact); a result names the commit it assessed when the repo's snapshot was
+  read (`commit` in `anubis.run.v2`, an additive field).
 - **M2-9a defaults, taken overnight for the user to confirm** (2026-12-07): (1) `targets.yaml` lives in the Anubis repo and
   ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
   per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by

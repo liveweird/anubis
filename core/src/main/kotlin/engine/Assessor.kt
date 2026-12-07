@@ -24,9 +24,9 @@ import java.time.format.DateTimeFormatter
  * Applicability (M2-1): a pack may say a check applies only to repos with certain traits (`Pack.appliesTo`). The repo's files
  * come from [workspace] and its traits from the facts, once per repo and only when some pack of the repo says so, or a check of
  * the repo reads its files (`ReadsRepo`): a run whose packs have no `appliesTo` and whose checks read nothing never opens
- * the workspace. A check runs once per repo, if it applies in at least one pack; in a pack where it does not, its thresholds are
- * not applicable. When the repo cannot be read, a check with an `appliesTo` has
- * failed in that pack (an `ERROR`), and the checks without one still run.
+ * the workspace. Each result names the commit the repo was read at, when the workspace was opened. A check runs once per repo, if
+ * it applies in at least one pack; in a pack where it does not, its thresholds are not applicable. When the repo cannot be
+ * read, a check with an `appliesTo` has failed in that pack (an `ERROR`), and the checks without one still run.
  */
 class Assessor(
     private val runtime: CheckRuntime,
@@ -55,12 +55,15 @@ class Assessor(
     private fun assess(repoPlan: RepoPlan): List<PackResult> {
         val repo = repoPlan.repo
         val reads = repoPlan.packs.any { it.appliesTo.isNotEmpty() } || repoPlan.checks.any { it is ReadsRepo }
-        val source = if (reads) LazyRepoSource(workspace, repo) else RepoSource.None
+        val lazySource = if (reads) LazyRepoSource(workspace, repo) else null
+        val source: RepoSource = lazySource ?: RepoSource.None
         // Lazy, so a run without any appliesTo or any check that reads the repo never opens it.
         val traits by lazy { runCatching { source.facts.traits } }
         val gates = repoPlan.packs.associateWith { pack -> pack.checks.associateWith { gate(pack.appliesTo[it], traits) } }
         val toRun = repoPlan.checks.filter { check -> gates.values.any { it[check.id] == Gate.Open } }
         val measured = runtime.runAll(CheckContext(repo, source), toRun).associateBy { it.check }
+        // After the checks ran, and only asked of a workspace that was opened: naming the commit never opens one.
+        val commit = lazySource?.openedCommit
         return repoPlan.packs.map { pack ->
             val packGates = gates.getValue(pack)
             val results = pack.checks.mapNotNull { id ->
@@ -71,7 +74,7 @@ class Assessor(
                 }
             }
             val closed = packGates.filterValues { it is Gate.Closed }.mapValues { (it.value as Gate.Closed).reason }
-            Evaluator.evaluate(repo, pack, results, closed)
+            Evaluator.evaluate(repo, pack, results, closed).copy(commit = commit)
         }
     }
 

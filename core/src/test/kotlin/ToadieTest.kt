@@ -247,6 +247,45 @@ class ToadieTest {
     }
 
     @Test
+    fun `an answer one byte over the bound is a ToadieException naming the host and the bound, never the body, one at it is read`() {
+        fun toadie(body: String, status: HttpStatusCode = HttpStatusCode.OK) = KtorToadie(
+            HttpClient(MockEngine { respond(body, status) }), "secret-key", FakeToadie.BASE, maxAnswerBytes = 64, maxProblemBytes = 32,
+        )
+        val due = """{"items":[]}"""
+        assertEquals(emptyList(), toadie(due + " ".repeat(64 - due.length)).due(PackId("buildtime.v0")))
+        val tooLong = due + " ".repeat(64 - due.length + 1) + "SECRET"
+        assertEquals(
+            "Toadie at toadie.test sent an answer over the 64 bytes bound",
+            assertFailsWith<ToadieException> { toadie(tooLong).due(PackId("buildtime.v0")) }.message,
+        )
+        assertEquals(
+            "Toadie at toadie.test sent an answer over the 64 bytes bound; the rows may be stored all the same",
+            assertFailsWith<ToadieException> { toadie(tooLong).report(RunId("r"), listOf(fixtureRow)) }.message,
+        )
+    }
+
+    @Test
+    fun `an error body over its bound keeps the status and says so, without the detail`() {
+        fun refusal(body: String) = assertFailsWith<ToadieException> {
+            KtorToadie(
+                HttpClient(MockEngine { respond(body, HttpStatusCode.Unauthorized) }), "secret-key", FakeToadie.BASE,
+                maxAnswerBytes = 1024, maxProblemBytes = 64,
+            ).due(PackId("buildtime.v0"))
+        }.message
+        val due = "/integration/conformance/v1/due"
+        val problem = """{"detail":"Nope."}"""
+        assertEquals(
+            "Toadie answered 401 for $due (the key is missing, unknown or revoked): Nope.",
+            refusal(problem + " ".repeat(64 - problem.length)),
+        )
+        assertEquals(
+            "Toadie answered 401 for $due (the key is missing, unknown or revoked); " +
+                "Toadie at toadie.test sent an answer over the 64 bytes bound",
+            refusal(problem + " ".repeat(64 - problem.length + 1)),
+        )
+    }
+
+    @Test
     fun `the Toadie URL is https, or http on this machine, without credentials, query or fragment`() {
         assertEquals("http://localhost:8081", ToadieUrl.parse("http://localhost:8081/"))
         assertEquals("http://127.0.0.1:18081", ToadieUrl.parse(" http://127.0.0.1:18081 "))

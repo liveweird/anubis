@@ -58,7 +58,9 @@ data class ThresholdResult(val threshold: Threshold, val value: Double?, val not
 /**
  * The result per (pack, repo): the [verdict], the [score] and every threshold with its margin. The score (C7) is a convenience,
  * never the source of truth: the share of the thresholds that apply which hold, 0–100, rounded down; `null` when none applies.
- * [checks] are the results of the checks that apply; [notApplicable] says why each of the others does not.
+ * [checks] are the results of the checks that apply; [notApplicable] says why each of the others does not. [commit] is the commit
+ * of the snapshot the repo's files were read at, when the run opened it (a git snapshot has one); `null` when the run never
+ * needed the repo's files, or read a plain directory.
  */
 data class PackResult(
     val repo: RepoRef,
@@ -68,6 +70,7 @@ data class PackResult(
     val thresholds: List<ThresholdResult>,
     val checks: List<CheckResult>,
     val notApplicable: Map<CheckId, String> = emptyMap(),
+    val commit: String? = null,
 )
 
 /** One execution of one or more packs over one or more repos (DESIGN.md C8); it produces one report. */

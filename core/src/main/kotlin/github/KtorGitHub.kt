@@ -1,14 +1,16 @@
 package ch.nokillswit.anubis.github
 
+import ch.nokillswit.anubis.http.boundedText
+import ch.nokillswit.anubis.http.describeBound
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.prepareRequest
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerialName
@@ -19,16 +21,23 @@ import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
 import java.time.Instant
 
+/** A page of 100 jobs is a few hundred KB, a raw file a budgets file or a workflow: 16 MiB bounds any answer, counted after decoding. */
+private const val MAX_ANSWER_BYTES = 16 * 1024 * 1024
+
 /**
  * [GitHub] over its REST API with Ktor. Sends the token as `Authorization: Bearer`, when there is one, and only to [baseUrl]
  * (outside tests, always [API], through [connect]): the client follows no redirect, so the token cannot be carried to another
- * host. The client is never closed: the CLI's process ends with its run (a long-lived poll, M1-5, must close it).
+ * host. An answer is read as far as the bound of [maxAnswerBytes] decoded bytes (16 MiB outside tests); a longer one is a
+ * [GitHubException]. The client is never closed: the CLI's process ends with its run (a long-lived poll, M1-5, must close it).
  */
 class KtorGitHub internal constructor(
     private val client: HttpClient,
     private val token: String?,
     private val baseUrl: String = API,
+    private val maxAnswerBytes: Int = MAX_ANSWER_BYTES,
 ) : GitHub {
+    private val host = Url(baseUrl).host
+
     override fun defaultBranch(repo: GitHubRepo): String {
         val body = getOrNull("/repos/$repo") ?: throw GitHubException("GitHub has no repository $repo, or it is private")
         return json.decodeFromString(RepoDto.serializer(), body).defaultBranch
@@ -71,17 +80,20 @@ class KtorGitHub internal constructor(
     /** The body of a GET, or null on a 404; any other refusal throws [GitHubException]. */
     private fun getOrNull(path: String, query: Map<String, String> = emptyMap(), accept: String = JSON): String? =
         runBlocking {
-            val response = client.get(baseUrl + path) {
+            // Read inside execute: a saved response (client.get) holds the whole body in memory before any bound could apply.
+            client.prepareRequest(baseUrl + path) {
                 query.forEach { (name, value) -> parameter(name, value) }
                 header("Accept", accept)
                 header("X-GitHub-Api-Version", API_VERSION)
                 header("User-Agent", USER_AGENT)
                 token?.let { header("Authorization", "Bearer $it") }
-            }
-            when {
-                response.status.isSuccess() -> response.bodyAsText()
-                response.status == HttpStatusCode.NotFound -> null
-                else -> throw GitHubException(refusal(path, response))
+            }.execute { response ->
+                when {
+                    response.status.isSuccess() -> response.boundedText(maxAnswerBytes)
+                        ?: throw GitHubException("$host sent an answer over the ${describeBound(maxAnswerBytes)} bound")
+                    response.status == HttpStatusCode.NotFound -> null
+                    else -> throw GitHubException(refusal(path, response))
+                }
             }
         }
 

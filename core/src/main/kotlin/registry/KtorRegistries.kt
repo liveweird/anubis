@@ -1,19 +1,17 @@
 package ch.nokillswit.anubis.registry
 
 import ch.nokillswit.anubis.github.KtorGitHub
+import ch.nokillswit.anubis.http.boundedText
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.runBlocking
-import kotlinx.io.readByteArray
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -97,11 +95,7 @@ private class RegistryCall(private val client: HttpClient, private val budget: R
 }
 
 /** The body as text; [AnswerOverBound] when it is longer than [max] bytes (decoded: a gzip bomb is as large as it unpacks to). */
-private suspend fun HttpResponse.boundedText(max: Int): String {
-    val bytes = bodyAsChannel().readBuffer(max.toLong() + 1).readByteArray()
-    if (bytes.size > max) throw AnswerOverBound(max)
-    return bytes.decodeToString()
-}
+private suspend fun HttpResponse.boundedAnswer(max: Int): String = boundedText(max) ?: throw AnswerOverBound(max)
 
 private val MavenModule.isSafe: Boolean
     get() = GROUP.matches(group) && ARTIFACT.matches(artifact) && group.length <= MAX_NAME_LENGTH && artifact.length <= MAX_NAME_LENGTH
@@ -138,7 +132,7 @@ class KtorMavenCentral internal constructor(
 
     private fun fetchVersions(module: MavenModule): List<String>? =
         call.request("${directory(module)}/maven-metadata.xml", head = false, accept = "application/xml") {
-            it.boundedText(maxMetadataBytes)
+            it.boundedAnswer(maxMetadataBytes)
         }?.let { xml ->
             val block = VERSIONS_BLOCK.find(xml)?.let { it.groupValues[1] }.orEmpty()
             VERSION_TAG.findAll(block).map { it.groupValues[1] }.toList().takeIf { it.isNotEmpty() }
@@ -182,7 +176,7 @@ class KtorNpmRegistry internal constructor(
 
     private fun fetch(name: String): NpmPackument? =
         call.request("/${name.replace("/", "%2F")}", head = false, accept = "application/json") {
-            it.boundedText(maxPackumentBytes)
+            it.boundedAnswer(maxPackumentBytes)
         }?.let { body -> decode(name, body) }
 
     private fun decode(name: String, body: String): NpmPackument {

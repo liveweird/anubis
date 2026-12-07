@@ -13,6 +13,8 @@ import kotlinx.serialization.json.Json
  * The machine-readable report of a run (`anubis run --format json`): everything the text report shows, and every finding. The
  * shape is versioned by [JsonRunReport.format]; a breaking change bumps it. v2 (M2-1) adds the verdict `NOT_APPLICABLE`: a pack
  * result's `score` is then `null` when no threshold applies, and `notApplicable` maps each check that does not apply to why.
+ * A pack result's `commit` (an additive field of v2, no bump) is the full id of the commit the repo's files were read at, or
+ * `null` when the run never opened the repo.
  */
 object JsonReport {
     const val FORMAT = "anubis.run.v2"
@@ -35,6 +37,7 @@ object JsonReport {
 
     private fun packResult(result: PackResult) = JsonPackResult(
         repo = JsonRepo(result.repo.name, result.repo.address),
+        commit = result.commit,
         pack = result.pack.value,
         verdict = result.verdict.name,
         score = result.score,
@@ -81,6 +84,7 @@ internal data class JsonRepo(val name: String, val address: String)
 @Serializable
 internal data class JsonPackResult(
     val repo: JsonRepo,
+    val commit: String?,
     val pack: String,
     val verdict: String,
     val score: Int?,

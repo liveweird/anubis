@@ -12,7 +12,9 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.model.Threshold
 import ch.nokillswit.anubis.model.Trait
+import ch.nokillswit.anubis.model.display
 import ch.nokillswit.anubis.report.JsonReport
 import ch.nokillswit.anubis.report.TextReport
 import kotlinx.serialization.json.Json
@@ -23,6 +25,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ReportTest {
     private val repo = RepoRef.of("https://github.com/liveweird/hammurabi")
@@ -158,6 +162,118 @@ class ReportTest {
         assertEquals("NOT_APPLICABLE", second.getValue("thresholds").jsonArray.single().jsonObject.str("outcome"))
         assertEquals("{}", Json.parseToJsonElement(JsonReport.render(run)).jsonObject.getValue("results").jsonArray[0].jsonObject
             .getValue("notApplicable").toString())
+    }
+
+    private val fractional = Run(
+        RunId("anubis-20261206T180000Z-abc123"),
+        "0.12.0",
+        Instant.parse("2026-12-06T18:00:00Z"),
+        Instant.parse("2026-12-06T18:00:01Z"),
+        listOf(
+            Evaluator.evaluate(
+                repo,
+                pack(
+                    "rounding.v1",
+                    atMost("a", "m", 6.0), atLeast("a", "use_pct", 50.0), atMost("a", "tiny", 1.0), atMost("a", "big", 1e10),
+                ),
+                listOf(
+                    CheckResult(
+                        CheckId("a"),
+                        CheckOutcome(
+                            listOf(
+                                Measurement("m", 10.17320987654321, "s", Direction.LOWER_IS_BETTER),
+                                Measurement("use_pct", 59.599999999999994, "pct", Direction.HIGHER_IS_BETTER),
+                                Measurement("tiny", 0.004, "s", Direction.LOWER_IS_BETTER),
+                                Measurement("big", 12345678901.5, "s", Direction.LOWER_IS_BETTER),
+                            ),
+                        ),
+                        1,
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun `the text report rounds a fractional value and margin to two decimals, trims zeros and keeps whole numbers whole`() {
+        val text = TextReport.render(fractional)
+        listOf(
+            "BREAKS      a.m <= 6  value 10.17, margin -4.17",
+            "HOLDS       a.use_pct >= 50  value 59.6, margin 9.6",
+            "HOLDS       a.tiny <= 1  value 0, margin 1",
+            "BREAKS      a.big <= 10000000000  value 12345678901.5, margin -2345678901.5",
+        ).forEach { assertTrue(text.contains("  $it\n"), text) }
+        assertFalse(text.contains("10.1732"), text)
+        assertEquals("0.78", 0.775.display())
+        assertEquals("0.78", 0.7849.display())
+        assertEquals("0", (-0.001).display())
+        assertEquals("-4.17", (-4.17320987654321).display())
+        assertEquals("12", 12.0.display())
+        assertEquals("1000000", 1e6.display())
+    }
+
+    private fun breaking(bound: Threshold, value: Double) = TextReport.render(
+        run.copy(
+            results = listOf(
+                Evaluator.evaluate(
+                    repo, pack("edge.v1", bound),
+                    listOf(CheckResult(CheckId("m"), CheckOutcome(listOf(Measurement("v", value, "pct", Direction.HIGHER_IS_BETTER))), 1)),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun `a breaking value that rounds onto its bound is shown with the decimals that tell it apart, in both directions`() {
+        val over = breaking(atMost("m", "v", 90.0), 90.004)
+        assertTrue(over.contains("  BREAKS      m.v <= 90  value 90.004, margin -0.004\n"), over)
+        val under = breaking(atLeast("m", "v", 90.0), 89.996)
+        assertTrue(under.contains("  BREAKS      m.v >= 90  value 89.996, margin -0.004\n"), under)
+        val finer = breaking(atMost("m", "v", 90.0), 90.00004)
+        assertTrue(finer.contains("value 90.00004, margin -0.00004\n"), finer)
+        // Past 15 decimals the value is shown exactly.
+        val tiny = breaking(atMost("m", "v", 0.0), 1e-20)
+        assertTrue(tiny.contains("value 0.00000000000000000001, margin -0.00000000000000000001\n"), tiny)
+        // A breaking margin that shows is rounded as ever, and a holding one at the limit reads 0.
+        assertTrue(breaking(atMost("m", "v", 90.0), 90.5).contains("value 90.5, margin -0.5\n"))
+        assertTrue(breaking(atMost("m", "v", 90.0), 90.004).contains("BREAKS"))
+        assertTrue(breaking(atMost("m", "v", 90.0), 90.0).contains("HOLDS       m.v <= 90  value 90, margin 0\n"))
+        assertTrue(breaking(atMost("m", "v", 90.0), 89.999).contains("HOLDS       m.v <= 90  value 90, margin 0\n"))
+    }
+
+    @Test
+    fun `a check tried on its own prints its measurements rounded too`() {
+        val text = TextReport.renderCheck(repo, fractional.results.single().checks.single())
+        assertTrue(text.contains("  m = 10.17 s\n  use_pct = 59.6 pct\n  tiny = 0 s\n"), text)
+    }
+
+    @Test
+    fun `the json report keeps the exact values`() {
+        val json = Json.parseToJsonElement(JsonReport.render(fractional)).jsonObject.getValue("results").jsonArray.single().jsonObject
+        val first = json.getValue("thresholds").jsonArray[0].jsonObject
+        assertEquals("10.17320987654321", first.getValue("value").toString())
+        assertEquals((6.0 - 10.17320987654321).toString(), first.getValue("margin").toString())
+        assertEquals("59.599999999999994", json.getValue("thresholds").jsonArray[1].jsonObject.getValue("value").toString())
+    }
+
+    private val sha = "0123456789abcdef0123456789abcdef01234567"
+
+    @Test
+    fun `the text report names the assessed commit after the repo, twelve characters of it, and a result without one reads as it did`() {
+        val at = run.copy(results = listOf(run.results[0].copy(commit = sha), run.results[1]))
+        val lines = TextReport.render(at).lines()
+        assertTrue("hammurabi @ 0123456789ab  buildtime.v0  FAIL  score 50" in lines, lines.toString())
+        assertTrue("hammurabi  tests.v1  ERROR  score 0" in lines, lines.toString())
+        assertEquals(TextReport.render(run), TextReport.render(run.copy(results = run.results.map { it.copy(commit = null) })))
+    }
+
+    @Test
+    fun `the json report gives each result its full commit, or null`() {
+        val at = run.copy(results = listOf(run.results[0].copy(commit = sha), run.results[1]))
+        val (first, second) = Json.parseToJsonElement(JsonReport.render(at)).jsonObject.getValue("results").jsonArray.map { it.jsonObject }
+        assertEquals(sha, first.str("commit"))
+        assertEquals("null", second.getValue("commit").toString())
+        assertEquals("anubis.run.v2", Json.parseToJsonElement(JsonReport.render(at)).jsonObject.str("format"))
     }
 
     private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content

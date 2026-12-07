@@ -7,6 +7,7 @@ import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.github.PullRequest
 import ch.nokillswit.anubis.github.WorkflowRun
+import ch.nokillswit.anubis.http.describeBound
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -37,6 +38,7 @@ class GitHubTest {
         status: HttpStatusCode = HttpStatusCode.OK,
         headers: Map<String, String> = emptyMap(),
         answers: Map<String, String> = emptyMap(),
+        maxBytes: Int = 16 * 1024 * 1024,
     ): KtorGitHub {
         val engine = MockEngine { request ->
             requests += request
@@ -44,7 +46,7 @@ class GitHubTest {
             val responseHeaders = headersOf(*headers.map { (k, v) -> k to listOf(v) }.toTypedArray())
             if (body == null) respond("{}", HttpStatusCode.NotFound, responseHeaders) else respond(body, status, responseHeaders)
         }
-        return KtorGitHub(HttpClient(engine), token, "https://api.test")
+        return KtorGitHub(HttpClient(engine), token, "https://api.test", maxBytes)
     }
 
     @Test
@@ -238,6 +240,35 @@ class GitHubTest {
             answers = mapOf(path to "{}"),
         )
         assertEquals("GitHub answered 503 for $path", assertFailsWith<GitHubException> { busy.defaultBranch(repo) }.message)
+    }
+
+    @Test
+    fun `an answer one byte over the bound is a GitHubException naming the host and the bound, never the body, one at it is read`() {
+        val path = "/repos/liveweird/hammurabi/contents/budgets.json"
+        val atBound = "x".repeat(2048)
+        assertEquals(atBound, gitHub(answers = mapOf(path to atBound), maxBytes = 2048).file(repo, "budgets.json", "master"))
+        val over = assertFailsWith<GitHubException> {
+            gitHub(answers = mapOf(path to atBound + "SECRET"), maxBytes = 2048).file(repo, "budgets.json", "master")
+        }
+        assertEquals("api.test sent an answer over the 2 KiB bound", over.message)
+        // The same bound reads every call: the jobs of a run and a listing of pull requests, and a repo's own answer.
+        val oneOver = """{"jobs":[]}""" + " ".repeat(2048 - """{"jobs":[]}""".length + 1)
+        assertEquals(2049, oneOver.length)
+        assertEquals(
+            "api.test sent an answer over the 2 KiB bound",
+            assertFailsWith<GitHubException> {
+                gitHub(answers = mapOf("/repos/liveweird/hammurabi/actions/runs/7/jobs" to oneOver), maxBytes = 2048).jobs(repo, 7)
+            }.message,
+        )
+        val atBoundJobs = gitHub(answers = mapOf("/repos/liveweird/hammurabi/actions/runs/7/jobs" to oneOver.dropLast(1)), maxBytes = 2048)
+        assertEquals(emptyList(), atBoundJobs.jobs(repo, 7))
+    }
+
+    @Test
+    fun `a bound reads for people in whole MiB, whole KiB or bytes`() {
+        assertEquals("16 MiB", describeBound(16 * 1024 * 1024))
+        assertEquals("64 KiB", describeBound(64 * 1024))
+        assertEquals("1000 bytes", describeBound(1000))
     }
 
     @Test
