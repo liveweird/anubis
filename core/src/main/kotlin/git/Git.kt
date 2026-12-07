@@ -26,35 +26,46 @@ private const val NO_USER_CONFIG = "/dev/null"
  * minus every `GIT_*` variable of it (a `GIT_DIR`, `GIT_CONFIG_*`, `GIT_SSH_COMMAND` or `GIT_ASKPASS` of the caller must not
  * steer a command), plus [environment], the only way to set one.
  * The output goes to a file, not a pipe: a full pipe would stall git, and the time-out could never fire. Standard error stays
- * apart, so a warning never ends up inside the answer.
+ * apart, so a warning never ends up inside the answer. The files of a command (output, errors, input) live in [scratch] and are
+ * deleted when it ends, however it ends.
  */
 class Git(
     private val executable: String = "git",
     private val timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS),
     private val environment: Map<String, String> = emptyMap(),
     private val inherited: Map<String, String> = System.getenv(),
+    private val scratch: Path = Path.of(System.getProperty("java.io.tmpdir")),
 ) {
     /** The output of `git -C [dir] [args]` as UTF-8; a malformed byte becomes U+FFFD, never an exception. */
     fun text(dir: Path, args: List<String>, timeout: Duration = this.timeout): String =
-        String(capture(dir, args, Long.MAX_VALUE, timeout).bytes, Charsets.UTF_8)
+        String(capture(dir, args, Long.MAX_VALUE, timeout, null).bytes, Charsets.UTF_8)
 
-    /** The output as bytes; more than [maxBytes] of it is a [GitException] (git is stopped as soon as the limit is passed). */
-    fun bytes(dir: Path, args: List<String>, maxBytes: Long): ByteArray {
-        val captured = capture(dir, args, maxBytes, timeout)
+    /**
+     * The output as bytes; more than [maxBytes] of it is a [GitException] (git is stopped as soon as the limit is passed).
+     * [input], when given, is what git reads on its standard input (an empty one ends it at once); without one git reads nothing.
+     */
+    fun bytes(dir: Path, args: List<String>, maxBytes: Long, input: ByteArray? = null): ByteArray {
+        val captured = capture(dir, args, maxBytes, timeout, input)
         if (captured.truncated) throw GitException("git ${args.joinToString(" ")} printed more than $maxBytes bytes")
         return captured.bytes
     }
 
     /** The first [maxBytes] of the output (all of it when shorter); git is stopped once it has printed more. */
-    fun head(dir: Path, args: List<String>, maxBytes: Long): ByteArray = capture(dir, args, maxBytes, timeout).bytes
+    fun head(dir: Path, args: List<String>, maxBytes: Long): ByteArray = capture(dir, args, maxBytes, timeout, null).bytes
 
     private class Captured(val bytes: ByteArray, val truncated: Boolean)
 
-    private fun capture(dir: Path, args: List<String>, maxBytes: Long, timeout: Duration): Captured {
-        val output = Files.createTempFile("anubis-git", ".out")
-        val errors = Files.createTempFile("anubis-git", ".err")
+    private fun capture(dir: Path, args: List<String>, maxBytes: Long, timeout: Duration, input: ByteArray?): Captured {
+        val output = Files.createTempFile(scratch, "anubis-git", ".out")
+        val errors = Files.createTempFile(scratch, "anubis-git", ".err")
+        var stdin: Path? = null
         try {
-            val process = start(listOf(executable, "-C", dir.toString()) + args, output, errors)
+            if (input != null) {
+                val file = Files.createTempFile(scratch, "anubis-git", ".in")
+                stdin = file // before the write: a write that fails must still be cleaned up
+                Files.write(file, input)
+            }
+            val process = start(listOf(executable, "-C", dir.toString()) + args, output, errors, stdin)
             if (!finish(process, output, maxBytes, timeout)) {
                 throw GitException("git ${args.first()} did not finish in ${timeout.toMillis()} ms")
             }
@@ -68,15 +79,17 @@ class Git(
         } finally {
             Files.deleteIfExists(output)
             Files.deleteIfExists(errors)
+            stdin?.let { Files.deleteIfExists(it) }
         }
     }
 
     private fun read(file: Path, maxBytes: Long): ByteArray =
         Files.newInputStream(file).use { it.readNBytes(minOf(Files.size(file), maxBytes).toInt()) }
 
-    private fun start(command: List<String>, output: Path, errors: Path): Process = try {
+    private fun start(command: List<String>, output: Path, errors: Path, input: Path?): Process = try {
         ProcessBuilder(command).redirectOutput(output.toFile()).redirectError(errors.toFile())
             .apply {
+                if (input != null) redirectInput(input.toFile())
                 environment().apply {
                     clear()
                     putAll(inherited.filterKeys { !it.startsWith(GIT_PREFIX) })

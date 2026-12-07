@@ -12,9 +12,9 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   only for code no in-JVM test can run (today: `MainKt`, which calls `exitProcess`), with its reason in `build.gradle.kts`.
 - **Sample repos** (from M2-1): small repos under `fixtures/repos/` with known facts (`FactDetectorTest`, `anubis facts`), a
   `Test` input of both modules; tests that need git history build it in a temp dir through `TestGit` (hermetic).
-- **Golden fixtures** (from M2-10; the first, `docs-drift`, pinned by `DocsPackTest`): sample repos with known flaws, and the
-  expected measurements under `fixtures/expected/`; a changed golden verdict for a released pack version is a material change
-  (DESIGN.md §5.3).
+- **Golden fixtures** (from M2-10; `docs-drift` pinned by `DocsPackTest`, `suppressed` by `ConventionsPackTest`): sample repos
+  with known flaws, and the expected measurements under `fixtures/expected/`; a changed golden verdict for a released pack
+  version is a material change (DESIGN.md §5.3).
 
 ### Coverage
 

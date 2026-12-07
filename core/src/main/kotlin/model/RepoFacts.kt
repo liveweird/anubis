@@ -51,7 +51,20 @@ interface RepoTree {
      * when the tree has no such file. A file that cannot be read is [RepoUnreadable].
      */
     fun head(path: String, maxBytes: Int): String?
+
+    /**
+     * The whole text of each of [files], by path, as [head] decodes it. A file that is not in the tree, or cannot be read, is
+     * [RepoUnreadable]. The caller bounds and batches: the answer is held in memory, so it asks for as many files at a time as
+     * it can afford (a [GitTree][ch.nokillswit.anubis.workspace.GitTree] reads them all with one git command and refuses a
+     * request over a bound of its own). The default reads each file through [head].
+     */
+    fun read(files: List<RepoFile>): Map<String, String> = files.associate { file ->
+        file.path to (head(file.path, minOf(file.size, Int.MAX_VALUE.toLong()).toInt()) ?: throw notAFile(file.path))
+    }
 }
+
+/** The one failure for a path that is no file of the tree. */
+internal fun notAFile(path: String) = RepoUnreadable("$path is not a file of the tree")
 
 /** The bounds a read is held to; a breach is [RepoUnreadable], never a truncated answer. */
 data class Limits(

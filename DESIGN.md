@@ -483,7 +483,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | Pack | Candidate checks | Main measurements |
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
-| `conventions.v1` | U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | violations confirmed per rule |
+| `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
@@ -646,6 +646,18 @@ Not before M5.
   ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
   per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by
   verdict like any run; (4) on demand only until M3.
+- **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
+  `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
+  confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or
+  `knip.json`, grandfathered ceilings or coverage exclusions; (2) Kotlin, TypeScript and JavaScript only (no Python `# noqa`,
+  no shell directives; the family's own files hold two shell directives and no Python one); (3) "says why" is lenient: a comment
+  on the line, or a comment line directly above or below (a KDoc above counts); eslint's own `-- reason` counts, and a `@ts-…`
+  directive needs text after it; same-line only would report 3, 25, 5, 7, 6, 19, 4, 2 bare suppressions instead of 0, 4, 0, 0,
+  0, 13, 1, 0 (the targets' order); (4) tests and build scripts count with the rest, generated files are not told apart;
+  (5) the bar is `unjustified <= 0`, and `count` has no bar until the ratchet (M2-2); (6) at most 20,000 source files, 4 MiB a
+  file, 256 MiB in all, beyond them an `ERROR`; (7) no `appliesTo`: a repo without Kotlin, TypeScript or JavaScript passes on
+  zeros, with a finding; (8) the scanners are approximations with known misses (KDoc of `KotlinSuppressions` and
+  `ScriptSuppressions`; BACKLOG).
 - **`docs.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-6a): (1) `broken_refs <= 0` (`<= 2` would
   pass five repos instead of one); (2) one shared bar of 36,000 bytes for the always-loaded docs (alternative: each repo's own
   number, as `buildtime` does); (3) `AGENTS.md` and nested `CLAUDE.md` are outside the always-loaded set (nested is measured
@@ -838,7 +850,23 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     in all. Symlinks inside the repo are followed (at most 4 hops, never out of the repo; a symlinked `CLAUDE.md` counts as its
     target); links in foreign directories (`node_modules`, `build`, …) are not read.
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
-- **M2-7** The tier-1 suppression count as a measurement in every applicable pack.
+- **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
+  `conventions.v1` (`incubating`; the user chose the pack, §12):
+  - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every
+    `@Suppress`/`@SuppressWarnings` annotation (Kotlin is lexed, so one in a string or a comment is not code), every
+    `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and every `@ts-ignore`, `@ts-expect-error`,
+    `@ts-nocheck` comment. Measured: `count`, `unjustified` (no comment that says why: on the line, or a comment line directly
+    above or below; eslint's `-- reason`), `kotlin_suppress`, `eslint_disable`, `ts_directive`, `source_files`. One finding
+    per unjustified suppression at `path:line` (50, then a count).
+  - The repo's files are read with one `git cat-file --batch` per 8 MiB (`RepoTree.read`), not a git process per file; the
+    bounds (20,000 files, 4 MiB a file, 256 MiB in all) are checked on the listing first, so a breach is an `ERROR`, never a
+    partial count. The scanners are linear and bounded (no regex over file text).
+  - Provisional threshold: `unjustified <= 0`. Measured 2026-12-07 (source files, suppressions, without a reason): Lettuce
+    1,309, 27, 0; Toadie 1,286, 40, 4; Covenant 713, 9, 0; Flow 1,690, 21, 0; Astrolabe 2,015, 21, 0; Astrid 468, 47, 13;
+    Adder 1,247, 10, 1; Hammurabi 920, 8, 0: 5 PASS, Toadie, Astrid and Adder FAIL. The sweep of the eight took 7 s; two runs
+    are equal.
+  - Not yet: per-file overrides in tool configuration, grandfathered ceilings, coverage exclusions, other languages (BACKLOG);
+    the ratchet on `count` (M2-2).
 - **M2-9** The catalogue: the pack life cycle (incubating, available, deprecated; adopted derived from 6.8), a generated page per pack version (the page an ADR links), the targets file and the advisory sweep (§5.5).
   **M2-9a built (0.12.0)**: `targets.yaml` and `anubis run --all` (§5.5). The first sweep (2026-12-07, 8 repos × 4 packs, 3–4
   minutes, two runs identical): 10 PASS, 22 FAIL, no ERROR. `buildtime.v0` PASS: Adder, Hammurabi; `buildtime.v1` PASS:

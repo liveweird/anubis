@@ -19,8 +19,13 @@ class GitTest {
         tmp.toFile().deleteRecursively()
     }
 
+    /** The directory a [git] of this test keeps its working files in: nothing may be left in it. */
+    private val scratch: Path = tmp.resolve("scratch").also { Files.createDirectories(it) }
+
+    private fun leftOver(): List<String> = Files.list(scratch).use { files -> files.map { it.fileName.toString() }.toList() }
+
     private fun git(body: String, environment: Map<String, String> = emptyMap(), timeout: Duration = Duration.ofSeconds(10)) =
-        Git(TestGit.script(tmp.resolve("fake-git-${System.nanoTime()}"), body).toString(), timeout, environment)
+        Git(TestGit.script(tmp.resolve("fake-git-${System.nanoTime()}"), body).toString(), timeout, environment, scratch = scratch)
 
     @Test
     fun `the output of git comes back as text, and the environment reaches git`() {
@@ -69,6 +74,53 @@ class GitTest {
         val quick = git("printf 'abcdefghij'")
         assertEquals("abcdefghij", String(quick.bytes(tmp, listOf("cat-file"), 10)))
         assertFailsWith<GitException> { quick.bytes(tmp, listOf("cat-file"), 9) }
+    }
+
+    @Test
+    fun `the input given to git reaches its standard input, and an empty one ends it at once`() {
+        val echo = git("cat")
+        assertEquals("one\ntwo\n\u00e9", String(echo.bytes(tmp, listOf("cat-file", "--batch"), 100, "one\ntwo\n\u00e9".toByteArray())))
+        val started = System.nanoTime()
+        assertEquals(0, echo.bytes(tmp, listOf("cat-file", "--batch"), 100, ByteArray(0)).size)
+        assertTrue(Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(4), "git waited for input")
+    }
+
+    @Test
+    fun `with input the byte bound, the time-out and a failing git still hold`() {
+        val bounded = git("cat >/dev/null; printf 'abcdefghij'; sleep 5")
+        val started = System.nanoTime()
+        val tooLong = assertFailsWith<GitException> { bounded.bytes(tmp, listOf("cat-file"), 5, "x".toByteArray()) }
+        assertEquals("git cat-file printed more than 5 bytes", tooLong.message)
+        assertTrue(Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(4), "git was not stopped")
+        val slow = git("cat >/dev/null; sleep 5", timeout = Duration.ofMillis(200))
+        val late = assertFailsWith<GitException> { slow.bytes(tmp, listOf("status"), 5, "x".toByteArray()) }
+        assertEquals("git status did not finish in 200 ms", late.message)
+        val failing = git("cat >/dev/null; echo >&2; echo 'boom' >&2; echo 'second line' >&2; exit 3")
+        val failure = assertFailsWith<GitException> { failing.bytes(tmp, listOf("cat-file", "--batch"), 5, "x".toByteArray()) }
+        assertEquals("git cat-file --batch failed: boom", failure.message)
+    }
+
+    @Test
+    fun `the files of a command are deleted when it ends, after success, a time-out, a failure and too much output`() {
+        val seen = tmp.resolve("seen")
+        val listing = git("ls '$scratch' > '$seen'; cat")
+        assertEquals("x", String(listing.bytes(tmp, listOf("cat-file", "--batch"), 10, "x".toByteArray())))
+        val during = seen.toFile().readLines()
+        val suffixes = listOf(".in", ".out", ".err")
+        assertTrue(suffixes.all { suffix -> during.any { it.startsWith("anubis-git") && it.endsWith(suffix) } }, "$during")
+        assertEquals(emptyList(), leftOver())
+
+        val endings = listOf(
+            git("cat >/dev/null; sleep 5", timeout = Duration.ofMillis(200)),
+            git("cat >/dev/null; echo boom >&2; exit 3"),
+            git("cat >/dev/null; printf 'abcdefghij'"),
+        )
+        endings.forEach { ending ->
+            assertFailsWith<GitException> { ending.bytes(tmp, listOf("x"), 5, ByteArray(1)) }
+            assertEquals(emptyList(), leftOver())
+        }
+        assertFailsWith<GitException> { git("exit 3").text(tmp, listOf("x")) }
+        assertEquals(emptyList(), leftOver())
     }
 
     @Test
