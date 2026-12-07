@@ -15,6 +15,16 @@
   pgjdbc `postgresql` 42.7.15 (Flyway's driver only), `kotlin("reflect")` (the plugin's 2.5.0), the scram-client/-common 3.4
   floor (a constraint), and testcontainers-postgresql 2.0.5 (tests). `:core:checkDependencyAlignment` (rides `check`) fails when
   the Netty modules, kotlin stdlib/reflect, or a Reactor module against its BOM resolve to more than one version.
+  Approved for M3-2b (the report app, 2026-12-07: the donors' pins, "NOT taken": the Ktor Gradle plugin, a settings catalog,
+  config-yaml, Swagger UI, CORS, CSRF, HSTS, forwarded headers, metrics, mail, bcrypt, auth-jwt) and added with `:server` (S5), at
+  Astrolabe's pins: Ktor 3.6.2 server modules `ktor-server-core`, `-netty`, `-content-negotiation`, `-status-pages`,
+  `-default-headers`, `-caching-headers`, `-body-limit` and `ktor-serialization-kotlinx-json` (`-auth` and `-rate-limit` arrive with
+  the sign-in step), logback-classic 1.6.8, the Guava 33.8.0-jre floor (a constraint) and, for tests only,
+  `ktor-server-test-host`, `ktor-client-content-negotiation`, swagger-parser-v3 2.1.49, openapi-request-validator-core 3.0.0 and the
+  Jackson 2.23.0 BOM. `:server:checkDependencyAlignment` is `:core`'s (Netty, Reactor, kotlin stdlib/reflect) plus the Jackson family on
+  the test classpath. kotlinx-datetime needs no constraint here: `:server` resolves the same `-jvm` build as `:core`
+  (0.7.1-0.6.x-compat; Ktor's `ktor-openapi-schema` asks for the root module 0.6.2, which only redirects), so Astrolabe's skew does
+  not arise.
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum
@@ -24,6 +34,13 @@
   2.20, `commons-lang3` 3.18.0, `okio` 3.12.0, `reactor-core` 3.5.20, `reactor-pool` 1.0.8, `reactive-streams` 1.0.3 and the SLF4J
   2.0.9 `slf4j-api`/`slf4j-bom`/`slf4j-parent`. Each one's SHA-256 equals the file Maven Central serves and its SHA-1 equals the
   `.sha1` it publishes (the same repository, not independent proof, as above).
+  The `:server` module (M3-2b S5, 2026-12-08) added 288 checksum entries: 271 equal the entry Astrolabe or Hammurabi already records
+  for the same file, and 17 are files no sibling verified: the POM/module files of `jackson-base` 2.21.3,
+  `jackson-datatype-jdk8` 2.21.3, `jackson-modules-java8` 2.21.3, `error_prone_annotations` 2.49.0, `error_prone_parent` 2.49.0,
+  `com.sun.activation:all` 1.2.2, `jakarta.activation-api` 1.2.2 (jar too), `jna` 5.9.0 (jar too), `kotlinx-datetime` 0.6.2,
+  `kotlinx-io-bytestring`, `kotlinx-io-core` and `kotlinx-io-core-jvm` 0.6.0, `jspecify` 1.0.0 and `junit-bom` 5.14.1. Each one's
+  SHA-256 equals the file Maven Central serves and its SHA-1 equals the `.sha1` it publishes (and, where it publishes one, its
+  `.sha256`); the same repository, not independent proof, as above.
 - **One place for versions:** `gradle/libs.versions.toml`, and every pin carries its reason in a comment above it (why this
   version, what it pairs with, what to check before bumping). Prefer the family's versions (`~/Sources/astrolabe` and
   `~/Sources/hammurabi` carry the newest line) so the siblings move together.
@@ -36,8 +53,8 @@
 
 ```bash
 export JAVA_HOME=$(mise where java)
-./gradlew --write-locks :verifySettingsPluginAudit :buildEnvironment :core:buildEnvironment :cli:buildEnvironment \
-  :dependencies :core:dependencies :cli:dependencies build :cli:installDist
+./gradlew --write-locks :verifySettingsPluginAudit :buildEnvironment :core:buildEnvironment :cli:buildEnvironment :server:buildEnvironment \
+  :dependencies :core:dependencies :cli:dependencies :server:dependencies build :cli:installDist :server:installDist
 ```
 
 Then regenerate `gradle/verification-metadata.xml` from an empty `GRADLE_USER_HOME` and validate it from a second one

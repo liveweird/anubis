@@ -10,6 +10,10 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   per test JVM, the image of `ops/postgres/compose.yaml` by digest), so they need Docker (`scripts/gates.sh` sets `DOCKER_HOST`
   for OrbStack); a scratch database per test, never the real store on `:5441` and never another stack's container
   (`.claude/docs/persistence.md`).
+- **The report app's tests** (`server`, from M3-2b): `testApplication` over an in-process fake `History`, never the store. The API is
+  spec-first (`server/src/main/resources/openapi/documentation.yaml`) and `jsonClient()` carries the `OpenApiConformance` plugin, which
+  fails a test whose `/api/` request or answer the spec does not declare (`-Dopenapi.conformance=warn|off` is for drift triage only);
+  a probe of what the spec rightly does not declare (a 404, a 413) uses the plain `client`.
 - **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the
   test's working directory. A test that reads a file declares it as a task input so an edit alone re-runs it.
 - **Error paths are tested, not excluded.** A defensive branch gets a test (pass the failing input in); a Kover exclusion is
@@ -22,7 +26,7 @@ Test classes are named `*Test`; test names are sentences in backticks that state
 
 ### Coverage
 
-Kover measures `core` and `cli` together (the root `build.gradle.kts`), and `koverVerify` rides `check`. The floors are
+Kover measures `core`, `cli` and `server` together (the root `build.gradle.kts`), and `koverVerify` rides `check`. The floors are
 **100% lines and 100% branches** (measured 2026-12-06 on the scaffold). Floors only go up: re-measure with
 `./gradlew koverXmlReport` and RAISE, never lower; if new code cannot reach a floor, the change argues for it in its PR and the
 user decides.

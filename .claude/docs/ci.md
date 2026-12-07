@@ -7,7 +7,7 @@ only): bump it by hand, in step with the siblings' `ci.yml`.
 
 | Job | What it runs |
 |---|---|
-| `build` | the lockfile presence check; a background pre-pull of the store tests' Postgres image (`PostgresTestSupport.IMAGE`; a cold pull inside the first test costs seconds); `resolveAllDependencies` behind `scripts/gradle-retry.sh` (only a transient Maven Central / plugin-portal miss is retried); `check :cli:installDist` with `--dependency-verification strict`; `anubis validate --since <the nearest v* tag>` over `packs/` (the checkout fetches the whole history for it; a tag from before `packs/` existed, v0.5.0, has no packs to compare); a `git diff --exit-code` over the lockfiles and verification metadata; the reports as an artifact |
+| `build` | the lockfile presence check; a background pre-pull of the store tests' Postgres image (`PostgresTestSupport.IMAGE`; a cold pull inside the first test costs seconds); `resolveAllDependencies` behind `scripts/gradle-retry.sh` (only a transient Maven Central / plugin-portal miss is retried); `check :cli:installDist :server:installDist` with `--dependency-verification strict`; `anubis validate --since <the nearest v* tag>` over `packs/` (the checkout fetches the whole history for it; a tag from before `packs/` existed, v0.5.0, has no packs to compare); a `git diff --exit-code` over the lockfiles and verification metadata; the reports as an artifact |
 | `gradle-vulnerability-scan` | Trivy over every lockfile; fails on any HIGH or CRITICAL advisory |
 | `alert` | on a red master run, opens or comments on the one "master CI is failing" issue (`ci-alert.yml`, labelled `ci-failure`); closing it is manual |
 
@@ -16,7 +16,7 @@ only): bump it by hand, in step with the siblings' `ci.yml`.
 The store's tests need Docker (Testcontainers): the runner has it, and `scripts/gates.sh` exports `DOCKER_HOST` for OrbStack's
 socket when the variable is unset and the socket exists.
 
-`scripts/gates.sh` runs the `build` job's gate (`check :cli:installDist`, strict verification) locally. **CI-only** on purpose:
+`scripts/gates.sh` runs the `build` job's gate (`check :cli:installDist :server:installDist`, strict verification) locally. **CI-only** on purpose:
 
 - the vulnerability scan: it reads a live advisory database, so its result changes overnight without a commit;
 - `resolveAllDependencies`: it resolves every configuration, including ones `check` never touches (for example

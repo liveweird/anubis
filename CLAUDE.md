@@ -60,7 +60,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 ## Architecture
 
-Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
+Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
 
 - **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
@@ -84,10 +84,16 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
   `LibraryLogs.kt` the store libraries' loggers turned off).
+- **`server`** — the report app (M3-2b): Ktor on Netty over `core`'s `History` read side. `Main.kt` reads the environment into
+  `AppConfig` (typed; a refusal names the variables, never a value) and serves; `Server.kt` builds the unstarted server
+  (`create(config, history)`, the plain connector on 127.0.0.1) and opens the SELECT-only history; `App.kt` installs the body
+  limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes.
+  The API is spec-first: `src/main/resources/openapi/documentation.yaml`, and the tests' `OpenApiConformance` client plugin
+  validates every `/api/` interaction against it. `./gradlew :server:installDist` builds `server/build/install/server/bin/server`.
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
-no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in
-`cli/src/main/kotlin/` (package `ch.nokillswit.anubis.cli`). Tests live flat in `<module>/src/test/kotlin/`.
+no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` and `server` are one area each, so their files sit
+directly in `<module>/src/main/kotlin/` (packages `ch.nokillswit.anubis.cli` and `.server`). Tests live flat in `<module>/src/test/kotlin/`.
 Dependency versions are centralised in `gradle/libs.versions.toml`, each pin with its reason. Resolved Gradle dependencies use
 strict locking and SHA-256 verification (`.claude/docs/dependency-reproducibility.md`).
 

@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: anubis-api
+  version: 0.16.0
+  description: |
+    The read API of the Anubis report app: the runs Anubis kept in its history store and what each result was made of. It serves
+    the report web app, is read-only, and is versioned by its `/api/v1` path prefix.
+
+    Every operation requires a bearer access token except those that declare `security: []` (the probes and the sign-in).
+
+    All error responses use RFC 9457 `application/problem+json` (`ProblemDetail`). Any endpoint may additionally return `500`
+    (`InternalServerError`) on an unexpected server fault.
+servers:
+  - url: https://anubis.localhost:8091
+    description: Local app
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: health
+    description: Public liveness probe; it discloses nothing but a status.
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [health]
+      operationId: health
+      summary: Liveness probe
+      description: |
+        Public and unauthenticated (the container's healthcheck calls it): `200` proves the process answers requests. It touches
+        nothing, the store included.
+      security: []
+      responses:
+        '200':
+          description: The process is up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: An opaque access token from `POST /login`.
+  responses:
+    InternalServerError:
+      description: Unexpected server fault
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: Always `ok` on a 200.
+          example: ok
+    ProblemDetail:
+      type: object
+      description: RFC 9457 problem detail. Served as `application/problem+json`; `instance` is the request path without its query.
+      required: [type, title, status, detail, instance]
+      properties:
+        type:
+          type: string
+          default: about:blank
+          description: A URI reference identifying the problem type; always `about:blank`, so a client tells problems apart by the status.
+        title:
+          type: string
+          description: Short, human-readable summary of the problem type.
+        status:
+          type: integer
+          description: HTTP status code.
+        detail:
+          type: string
+          description: Human-readable explanation specific to this occurrence.
+        instance:
+          type: string
+          description: URI reference of the specific occurrence (the request path).

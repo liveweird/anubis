@@ -2,10 +2,10 @@
 
 The Gradle build uses two complementary, fail-closed controls:
 
-- dependency locking pins the selected module versions in `gradle.lockfile`, `core/gradle.lockfile`
-  and `cli/gradle.lockfile`; each project's buildscript classpath is locked separately in
-  `buildscript-gradle.lockfile`, `core/buildscript-gradle.lockfile` and
-  `cli/buildscript-gradle.lockfile`; the settings-plugin coordinate (resolved through the root project's
+- dependency locking pins the selected module versions in `gradle.lockfile`, `core/gradle.lockfile`,
+  `cli/gradle.lockfile` and `server/gradle.lockfile`; each project's buildscript classpath is locked separately in
+  `buildscript-gradle.lockfile`, `core/buildscript-gradle.lockfile`, `cli/buildscript-gradle.lockfile` and
+  `server/buildscript-gradle.lockfile`; the settings-plugin coordinate (resolved through the root project's
   `settingsPluginAudit` configuration) is pinned in the root `gradle.lockfile`, and `settings-gradle.lockfile` holds
   only Gradle's version-catalog placeholder (Anubis imports no external catalog); and
 - dependency verification checks the SHA-256 digest of every resolved external artifact and its
@@ -22,13 +22,13 @@ workflow files and bumped via `.github/dependabot.yml`.
 ## What is covered
 
 Strict locking and verification apply to every resolvable project configuration in the root,
-`core` and `cli` projects: the JVM compile, runtime, test, Detekt, Kover, Kotlin compiler, and
-application distribution (`:cli:installDist`) inputs.
+`core`, `cli` and `server` projects: the JVM compile, runtime, test, Detekt, Kover, Kotlin compiler, and
+application distribution (`:cli:installDist`, `:server:installDist`) inputs.
 
 Project dependency locking does not apply to the plugins DSL or to buildscript classpaths on its
-own, so root, `core` and `cli` each activate locking explicitly for their `buildscript {
+own, so root, `core`, `cli` and `server` each activate locking explicitly for their `buildscript {
 configurations.classpath { resolutionStrategy.activateDependencyLocking() } }` block — that is why
-there are three separate `buildscript-gradle.lockfile`s alongside the three project ones. The root
+there are four separate `buildscript-gradle.lockfile`s alongside the four project ones. The root
 buildscript currently carries one constraint (`org.freemarker:freemarker` above CVE-2026-84939 —
 see `.claude/docs/dependencies.md`'s "Buildscript advisory"); if another buildscript
 dependency is introduced elsewhere, activate locking for its `classpath` configuration too.
@@ -44,7 +44,7 @@ buildscript artifacts the same way it covers ordinary dependencies.
 
 Verification also covers POM and Gradle module metadata because `verify-metadata` is enabled in
 `gradle/verification-metadata.xml`'s `<configuration>` block. It does not cover locally produced
-project artifacts (the `:core`/`:cli` jars), changing modules such as snapshots, the Gradle
+project artifacts (the `:core`/`:cli`/`:server` jars), changing modules such as snapshots, the Gradle
 distribution, or downloaded Java toolchains. The wrapper distribution has its own SHA-256 pin in
 `gradle/wrapper/gradle-wrapper.properties`; CI supplies JDK 21 separately
 (`mise.toml` locally, `actions/setup-java` in CI).
@@ -55,7 +55,7 @@ Normal commands enforce both controls without extra flags:
 
 ```bash
 ./gradlew build
-./gradlew :cli:installDist
+./gradlew :cli:installDist :server:installDist
 ```
 
 Strict lock mode fails when a resolvable configuration has no lock state, has unexpected modules,
@@ -82,9 +82,9 @@ command in `.claude/docs/dependencies.md`:
 ```bash
 export JAVA_HOME=$(mise where java)
 GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 \
-  :verifySettingsPluginAudit :buildEnvironment :core:buildEnvironment :cli:buildEnvironment \
-  :dependencies :core:dependencies :cli:dependencies \
-  build :cli:installDist
+  :verifySettingsPluginAudit :buildEnvironment :core:buildEnvironment :cli:buildEnvironment :server:buildEnvironment \
+  :dependencies :core:dependencies :cli:dependencies :server:dependencies \
+  build :cli:installDist :server:installDist
 ```
 
 `:verifySettingsPluginAudit` and the three `buildEnvironment` tasks resolve the settings-plugin
@@ -103,7 +103,7 @@ GRADLE_USER_HOME=$(mktemp -d) ./gradlew --dependency-verification strict build
 ```
 
 A clean pass here, not the generation run above, is the actual proof the metadata is complete: the
-generation run can reuse warm project build-output state (`core/build/`, `cli/build/`) left over
+generation run can reuse warm project build-output state (`core/build/`, `cli/build/`, `server/build/`) left over
 from earlier local builds and skip re-resolving a configuration nothing changed, even against a
 fresh `GRADLE_USER_HOME`.
 
