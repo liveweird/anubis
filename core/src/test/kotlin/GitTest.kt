@@ -19,8 +19,13 @@ class GitTest {
         tmp.toFile().deleteRecursively()
     }
 
+    /** The directory a [git] of this test keeps its working files in: nothing may be left in it. */
+    private val scratch: Path = tmp.resolve("scratch").also { Files.createDirectories(it) }
+
+    private fun leftOver(): List<String> = Files.list(scratch).use { files -> files.map { it.fileName.toString() }.toList() }
+
     private fun git(body: String, environment: Map<String, String> = emptyMap(), timeout: Duration = Duration.ofSeconds(10)) =
-        Git(TestGit.script(tmp.resolve("fake-git-${System.nanoTime()}"), body).toString(), timeout, environment)
+        Git(TestGit.script(tmp.resolve("fake-git-${System.nanoTime()}"), body).toString(), timeout, environment, scratch = scratch)
 
     @Test
     fun `the output of git comes back as text, and the environment reaches git`() {
@@ -93,6 +98,29 @@ class GitTest {
         val failing = git("cat >/dev/null; echo >&2; echo 'boom' >&2; echo 'second line' >&2; exit 3")
         val failure = assertFailsWith<GitException> { failing.bytes(tmp, listOf("cat-file", "--batch"), 5, "x".toByteArray()) }
         assertEquals("git cat-file --batch failed: boom", failure.message)
+    }
+
+    @Test
+    fun `the files of a command are deleted when it ends, after success, a time-out, a failure and too much output`() {
+        val seen = tmp.resolve("seen")
+        val listing = git("ls '$scratch' > '$seen'; cat")
+        assertEquals("x", String(listing.bytes(tmp, listOf("cat-file", "--batch"), 10, "x".toByteArray())))
+        val during = seen.toFile().readLines()
+        val suffixes = listOf(".in", ".out", ".err")
+        assertTrue(suffixes.all { suffix -> during.any { it.startsWith("anubis-git") && it.endsWith(suffix) } }, "$during")
+        assertEquals(emptyList(), leftOver())
+
+        val endings = listOf(
+            git("cat >/dev/null; sleep 5", timeout = Duration.ofMillis(200)),
+            git("cat >/dev/null; echo boom >&2; exit 3"),
+            git("cat >/dev/null; printf 'abcdefghij'"),
+        )
+        endings.forEach { ending ->
+            assertFailsWith<GitException> { ending.bytes(tmp, listOf("x"), 5, ByteArray(1)) }
+            assertEquals(emptyList(), leftOver())
+        }
+        assertFailsWith<GitException> { git("exit 3").text(tmp, listOf("x")) }
+        assertEquals(emptyList(), leftOver())
     }
 
     @Test

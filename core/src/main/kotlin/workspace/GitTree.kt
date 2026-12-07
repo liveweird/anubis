@@ -7,6 +7,7 @@ import ch.nokillswit.anubis.model.OwnFiles
 import ch.nokillswit.anubis.model.RepoFile
 import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.RepoUnreadable
+import ch.nokillswit.anubis.model.notAFile
 import java.nio.file.Path
 import java.util.Arrays
 
@@ -48,6 +49,9 @@ private const val MAX_BATCH_BYTES = 64L * 1024 * 1024
 private fun answerBytes(oid: String, size: Long): Long = header(oid, size).length + size + 1
 
 private fun header(oid: String, size: Long) = "$oid blob $size\n"
+
+/** "1 file", "2 files". */
+private fun filesOf(count: Int) = if (count == 1) "1 file" else "$count files"
 
 /**
  * The answer of `git cat-file --batch`, taken one blob at a time in the order they were asked for. It is never longer than the
@@ -115,10 +119,10 @@ class GitTree(private val git: Git, private val dir: Path, override val commit: 
     /** All of [files] with one `git cat-file --batch`; a request of more than [MAX_BATCH_BYTES] is refused before git starts. */
     override fun read(files: List<RepoFile>): Map<String, String> {
         if (files.isEmpty()) return emptyMap()
-        val oids = files.map { objects[it.path] ?: throw RepoUnreadable("${it.path} is not a file of the tree") }
+        val oids = files.map { objects[it.path] ?: throw notAFile(it.path) }
         val expected = files.indices.sumOf { answerBytes(oids[it], files[it].size) }
         if (expected > MAX_BATCH_BYTES) {
-            throw RepoUnreadable("${files.size} files cannot be read at once: they are $expected bytes, over the $MAX_BATCH_BYTES read")
+            throw RepoUnreadable("${filesOf(files.size)} cannot be read at once: they are $expected bytes, over the $MAX_BATCH_BYTES read")
         }
         val answer = BatchAnswer(batch(files.size, oids, expected))
         return files.indices.associate { files[it].path to answer.take(oids[it], files[it]) }
@@ -128,7 +132,7 @@ class GitTree(private val git: Git, private val dir: Path, override val commit: 
         val input = oids.joinToString("") { "$it\n" }.toByteArray(Charsets.UTF_8)
         git.bytes(dir, listOf("cat-file", "--batch"), expected, input)
     } catch (e: GitException) {
-        throw RepoUnreadable("$count files cannot be read: ${e.message}", e)
+        throw RepoUnreadable("${filesOf(count)} cannot be read: ${e.message}", e)
     }
 
     override fun head(path: String, maxBytes: Int): String? {

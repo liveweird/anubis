@@ -63,7 +63,8 @@ interface RepoTree {
     }
 }
 
-private fun notAFile(path: String) = RepoUnreadable("$path is not a file of the tree")
+/** The one failure for a path that is no file of the tree. */
+internal fun notAFile(path: String) = RepoUnreadable("$path is not a file of the tree")
 
 /** The bounds a read is held to; a breach is [RepoUnreadable], never a truncated answer. */
 data class Limits(

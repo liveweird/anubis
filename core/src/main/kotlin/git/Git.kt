@@ -26,13 +26,15 @@ private const val NO_USER_CONFIG = "/dev/null"
  * minus every `GIT_*` variable of it (a `GIT_DIR`, `GIT_CONFIG_*`, `GIT_SSH_COMMAND` or `GIT_ASKPASS` of the caller must not
  * steer a command), plus [environment], the only way to set one.
  * The output goes to a file, not a pipe: a full pipe would stall git, and the time-out could never fire. Standard error stays
- * apart, so a warning never ends up inside the answer.
+ * apart, so a warning never ends up inside the answer. The files of a command (output, errors, input) live in [scratch] and are
+ * deleted when it ends, however it ends.
  */
 class Git(
     private val executable: String = "git",
     private val timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS),
     private val environment: Map<String, String> = emptyMap(),
     private val inherited: Map<String, String> = System.getenv(),
+    private val scratch: Path = Path.of(System.getProperty("java.io.tmpdir")),
 ) {
     /** The output of `git -C [dir] [args]` as UTF-8; a malformed byte becomes U+FFFD, never an exception. */
     fun text(dir: Path, args: List<String>, timeout: Duration = this.timeout): String =
@@ -54,11 +56,15 @@ class Git(
     private class Captured(val bytes: ByteArray, val truncated: Boolean)
 
     private fun capture(dir: Path, args: List<String>, maxBytes: Long, timeout: Duration, input: ByteArray?): Captured {
-        val output = Files.createTempFile("anubis-git", ".out")
-        val errors = Files.createTempFile("anubis-git", ".err")
+        val output = Files.createTempFile(scratch, "anubis-git", ".out")
+        val errors = Files.createTempFile(scratch, "anubis-git", ".err")
         var stdin: Path? = null
         try {
-            if (input != null) stdin = Files.createTempFile("anubis-git", ".in").also { Files.write(it, input) }
+            if (input != null) {
+                val file = Files.createTempFile(scratch, "anubis-git", ".in")
+                stdin = file // before the write: a write that fails must still be cleaned up
+                Files.write(file, input)
+            }
             val process = start(listOf(executable, "-C", dir.toString()) + args, output, errors, stdin)
             if (!finish(process, output, maxBytes, timeout)) {
                 throw GitException("git ${args.first()} did not finish in ${timeout.toMillis()} ms")

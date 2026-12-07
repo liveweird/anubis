@@ -66,7 +66,7 @@ class TreeReadTest {
         val big = 64L * 1024 * 1024
         val tree = tree(listOf(Triple("abc123", big, "big.bin")), "printf 'never'")
         assertEquals(
-            "1 files cannot be read at once: they are ${big + "abc123 blob $big\n".length + 1} bytes, over the $big read",
+            "1 file cannot be read at once: they are ${big + "abc123 blob $big\n".length + 1} bytes, over the $big read",
             failure(tree),
         )
         assertEquals(false, Files.exists(asked))
@@ -101,7 +101,7 @@ class TreeReadTest {
     fun `an answer longer than asked for, or a failing git, is unreadable`() {
         val longer = tree(one, "printf 'abc123 blob 3\\nfoo\\nabc123 blob 3\\nfoo\\n'")
         assertEquals(
-            "1 files cannot be read: git cat-file --batch printed more than 18 bytes",
+            "1 file cannot be read: git cat-file --batch printed more than 18 bytes",
             failure(longer),
         )
         val failing = tree(two, "echo nope >&2; exit 1")
@@ -109,7 +109,7 @@ class TreeReadTest {
     }
 
     @Test
-    fun `real git reads three hundred files with one cat-file, each as head reads it`() {
+    fun `real git reads over three hundred files with one cat-file, each as head reads it`() {
         val repo = tmp.resolve("repo").also { it.createDirectories() }
         val body = "line\n".repeat(50)
         repeat(300) { i ->
@@ -123,11 +123,14 @@ class TreeReadTest {
                 else -> file.writeText("x") // 50 files share their content (one object)
             }
         }
+        // a blob whose content looks like cat-file's own answers, headers of real objects included
+        val lookalike = TestGit.run(repo, "hash-object", "dir5/f005.txt").trim()
+        repo.resolve("lookalike.txt").writeText("$lookalike blob 1\nx\n$lookalike blob 3\nxyz\n")
         val commit = TestGit.commitAll(repo)
         val log = tmp.resolve("log")
         val git = scripted("logging-git", "echo \"\$3 \$4\" >> '$log'; exec git \"\$@\"")
         val tree = GitTree(git, repo, commit)
-        assertEquals(300, tree.files.size)
+        assertEquals(301, tree.files.size)
 
         val read = tree.read(tree.files)
         assertEquals(listOf("cat-file --batch"), log.readText().lines().filter { it.startsWith("cat-file") })
@@ -135,6 +138,7 @@ class TreeReadTest {
         assertEquals(tree.files.map { it.path }.toSet(), read.keys)
         tree.files.forEach { assertEquals(tree.head(it.path, it.size.toInt()), read[it.path], it.path) }
         assertTrue(read.values.any { it.contains('�') } && read.values.any { it.isEmpty() })
+        assertEquals("$lookalike blob 1\nx\n$lookalike blob 3\nxyz\n", read["lookalike.txt"])
     }
 
     @Test
