@@ -372,7 +372,7 @@ class CliTest {
     }
 
     @Test
-    fun `--due sends no row for a result that does not apply, and says how many records stay unknown`() {
+    fun `--due reports a result that does not apply as a NOT_APPLICABLE row`() {
         toadie = StubToadie(
             due = mapOf(
                 "web.v1" to listOf(
@@ -387,13 +387,12 @@ class CliTest {
         }
         val result = anubis("run", "--due", env = env)
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals(
-            "anubis: toadie: 1 result(s) stored\n" +
-                "anubis: toadie: 2 result(s) not reported: not applicable (no such verdict in conformance/v1 yet)\n",
-            result.err,
-        )
+        assertEquals("anubis: toadie: 3 result(s) stored\n", result.err)
         assertTrue(result.out.contains("abc  web.v1  NOT_APPLICABLE\n"), result.out)
-        assertEquals(listOf("ADR-1 names.v1"), toadie.reports.single().second.map { "${it.rule} ${it.checkId}" })
+        assertEquals(
+            listOf("ADR-1 names.v1 PASS", "ADR-7 web.v1 NOT_APPLICABLE", "ADR-8 web.v1 NOT_APPLICABLE"),
+            toadie.reports.single().second.map { "${it.rule} ${it.checkId} ${it.verdict}" }.sorted(),
+        )
     }
 
     @Test

@@ -4,7 +4,6 @@ import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdOutcome
-import ch.nokillswit.anubis.model.Verdict
 
 /** How a run's results fared in Toadie: one line per row that was not simply stored, and whether any row went wrong. */
 data class ReportSummary(val stored: Int, val lines: List<String>, val failed: Boolean)
@@ -21,11 +20,7 @@ object ToadieReport {
     private val LINE_BREAKS = setOf('\u2028', '\u2029')
 
     fun report(toadie: Toadie, run: Run, targets: Map<Pair<String, PackId>, List<Target>>): ReportSummary {
-        // The contract has no NOT_APPLICABLE verdict (6.9: PASS, FAIL, ERROR): such a result gets no row, and its records stay
-        // UNKNOWN in Toadie until it has one. The run says so, so it is not mistaken for a lost report.
-        val (skipped, reportable) = run.results.partition { it.verdict == Verdict.NOT_APPLICABLE }
-        val notReported = skipped.sumOf { targets[it.repo.address to it.pack].orEmpty().size }
-        val rows = reportable.flatMap { result ->
+        val rows = run.results.flatMap { result ->
             targets[result.repo.address to result.pack].orEmpty().map { target ->
                 target to ResultRow(
                     rule = target.rule,
@@ -41,7 +36,6 @@ object ToadieReport {
         var stored = 0
         var sent = 0
         val lines = mutableListOf<String>()
-        if (notReported > 0) lines += "$notReported result(s) not reported: not applicable (no such verdict in conformance/v1 yet)"
         var failed = false
         for (batch in rows.chunked(Toadie.MAX_ROWS)) {
             val outcomes = try {
@@ -70,7 +64,9 @@ object ToadieReport {
 
     /**
      * The row's `message` (DESIGN.md §10.1): the score and what decided the verdict, one line of at most 500 characters, and
-     * the checks that did not apply to the repo, if any. The score's change since the last run arrives with the history (M3).
+     * the checks that did not apply to the repo, if any. A pack that applies to nothing (`NOT_APPLICABLE`, A-CR-1) has no score
+     * and says why: "no threshold applies · not applicable: e2e (needs react)". The score's change since the last run arrives
+     * with the history (M3).
      */
     fun message(result: PackResult): String {
         val applicable = result.thresholds.count { it.outcome != ThresholdOutcome.NOT_APPLICABLE }

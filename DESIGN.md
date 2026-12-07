@@ -222,7 +222,7 @@ For both forms:
 | C3 | **Finding** | A located observation (`path:line`, severity, message). It explains a measurement; it is not the verdict. |
 | C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`≥ 98`) or a **ratchet** (no worse than the accepted baseline, which only moves in the good direction; the repos' "floors only go up" rule, generalised). |
 | C5 | **Pack** | A versioned set of checks and thresholds for one quality dimension: `tests.v1`. **The pack id is the contract's `checkId`.** |
-| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). `NOT_APPLICABLE` when no threshold applies (M2-1). This is what Toadie receives (`NOT_APPLICABLE` only once A-CR-1 ships; until then nothing). |
+| C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). `NOT_APPLICABLE` when no threshold applies (M2-1). This is what Toadie receives (`NOT_APPLICABLE` since 0.9.0, A-CR-1). |
 | C7 | **Score** | A 0–100 convenience number per (pack, repo): the share of the pack's applicable thresholds that hold, rounded down so only a full pass scores 100 (M1-3; a margin-weighted score can replace it later); none for `NOT_APPLICABLE`. Shown, never the source of truth; trends use C2. |
 | C8 | **Run** | One execution of one or more packs over one or more repos; it has a `runId` (6.9 idempotency) and produces one report. |
 | C9 | **Baseline** | The accepted value per (ratchet threshold, repo); it advances automatically when a run improves on it. |
@@ -516,8 +516,8 @@ with `security-auditor` until then.
 
 - `verdict`: C6.
 - `message` (≤ 500 chars, one line): `score 82 (−3 since last) · 2 of 9 thresholds break: tests.flake_pct, tests.pyramid_e2e_share`.
-  A partly applicable pack adds `not applicable: <check> (needs react)`; a pack that applies to nothing sends no row until
-  A-CR-1's `NOT_APPLICABLE` ships (the run says how many were held back).
+  A partly applicable pack adds `not applicable: <check> (needs react)`; a pack that applies to nothing sends `NOT_APPLICABLE`
+  with no `evidenceUrl` and `no threshold applies · not applicable: <check> (<reason>)…` (A-CR-1, 0.9.0).
   Built (M1-5) without the trend, which needs the history (M3); an `ERROR` says which thresholds are not measured and the first
   check error.
 - `evidenceUrl`: the run report's anchor for that repo and pack (https).
@@ -641,8 +641,9 @@ Not before M5.
   behind <= 5` leaves room for; (5) reproducibility is "same sha + same registry answers" (a commit-date cutoff would read an
   idle repo as current forever). The pack stays `incubating` until the user sets its thresholds.
 - **A-CR-1** (2026-12-06): the `NOT_APPLICABLE` verdict and status, approved for Hammurabi (1.9.3) and Toadie (2.52.0) as a
-  v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). Until both ship, a pack that applies to none of a
-  repo's thresholds is reported to Toadie as nothing (the record stays `UNKNOWN`).
+  v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). **Live** (2026-12-07): Hammurabi 1.9.3 on `:8090`,
+  Toadie 2.52.0 on `:8081`; Anubis sends it from 0.9.0 (the contract file and `results-request-not-applicable.json` copied
+  byte for byte). A fresh `NOT_APPLICABLE` is not due in 6.8; after `freshnessDays` it reads `STALE` and is re-assessed.
 
 ### Answered by the Hammurabi session (2026-12-06)
 

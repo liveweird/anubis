@@ -10,7 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.8.0** = M2-3: `deps.v1` (incubating), the dependency update gap: libyears and majors behind for the
+**Current release: 0.9.0** = A-CR-1: a pack that applies to none of a repo's checks is reported to Toadie as
+`NOT_APPLICABLE` (the contract's seventh status; Hammurabi 1.9.3, Toadie 2.52.0). 0.8.0 was M2-3: `deps.v1` (incubating), the dependency update gap: libyears and majors behind for the
 Gradle catalog (Maven Central) and npm (the registry), and the oldest open Dependabot bump; `--due` skips incubating packs.
 0.7.0 was M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits
 (`appliesTo: [gradle, kotlin]`), the verdict leaves the rest out (`NOT_APPLICABLE`), repos are read from a cached shallow git

@@ -474,7 +474,7 @@ class ToadieTest {
     private val noJobs = CheckResult(CheckId("ci-durations"), CheckOutcome(listOf(measurement("jobs_over_alarm", 0.0))), 1)
 
     @Test
-    fun `a result that does not apply gets no row, and the summary says how many records it leaves unknown`() {
+    fun `a result that does not apply gets a NOT_APPLICABLE row with the reason, a partly applicable one keeps its verdict`() {
         val toadie = FakeToadie(
             boundCheckIds = setOf("buildtime.v0", "web.v1"),
             entities = listOf(shared),
@@ -495,26 +495,32 @@ class ToadieTest {
             hammurabi.address to PackId("buildtime.v0") to listOf(Target("ADR-1", 23)),
         )
         val summary = ToadieReport.report(toadie.client(), run, targets)
-        assertEquals(
-            ReportSummary(1, listOf("2 result(s) not reported: not applicable (no such verdict in conformance/v1 yet)"), false),
-            summary,
-        )
+        assertEquals(ReportSummary(3, emptyList(), false), summary)
         val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
-        assertTrue(""""checkId":"buildtime.v0"""" in sent && "web.v1" !in sent, sent)
-        val onlyNotApplicable = ToadieReport.report(toadie.client(), Run(RunId("r"), "0.7.0", at, at, results.take(1)), targets)
-        assertEquals(0, onlyNotApplicable.stored)
-        assertEquals(1, toadie.bodies.size, "a report without a row sends no request")
-        assertFalse(onlyNotApplicable.failed)
+        val notApplicable = """"checkId":"web.v1","entity":{"id":23},"verdict":"NOT_APPLICABLE","checkedAt":1795900000000,""" +
+            """"message":"no threshold applies · not applicable: e2e (needs react)"}"""
+        assertEquals(2, Regex(Regex.escape(notApplicable)).findAll(sent).count(), sent)
+        assertTrue("evidenceUrl" !in sent, sent)
+        val partly = """"checkId":"buildtime.v0","entity":{"id":23},"verdict":"PASS","checkedAt":1795900000000,""" +
+            """"message":"score 100 · all 1 thresholds hold · not applicable: e2e (needs react)"}"""
+        assertTrue(partly in sent, sent)
         val unrelated = ToadieReport.report(toadie.client(), Run(RunId("r"), "0.7.0", at, at, results.take(1)), emptyMap())
         assertEquals(ReportSummary(0, emptyList(), false), unrelated)
     }
 
     @Test
-    fun `a row cannot carry a verdict the contract does not have`() {
-        val e = assertFailsWith<IllegalArgumentException> {
-            ResultRow("ADR-1", PackId("web.v1"), EntityRef.ById(1), Verdict.NOT_APPLICABLE, Instant.EPOCH)
+    fun `the client produces the not-applicable fixture, and Toadie answers it with the results-response fixture`() {
+        val row = fixtureRow.copy(verdict = Verdict.NOT_APPLICABLE, evidenceUrl = null, message = "The check does not apply: no web module")
+        val outcomes = fixtureToadie.client().report(RunId("gha-acme-payments-api-991"), listOf(row))
+        assertEquals(json(fixture("results-request-not-applicable.json")), json(fixtureToadie.bodies.single()))
+        assertEquals(listOf(RowOutcome(0, RowStatus.ACCEPTED, null)), outcomes)
+        val raw = runBlocking {
+            HttpClient(fixtureToadie.engine).post("${FakeToadie.BASE}/integration/conformance/v1/results") {
+                headers.append("Authorization", "Bearer report-key")
+                setBody(fixture("results-request-not-applicable.json").replace("gha-acme-payments-api-991", "another-run"))
+            }.bodyAsText()
         }
-        assertEquals("conformance/v1 has no NOT_APPLICABLE verdict: such a result is not reported", e.message)
+        assertEquals(json(fixture("results-response.json")), json(raw))
     }
 
     @Test

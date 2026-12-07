@@ -5,6 +5,7 @@
 byte for byte. Approved by the user for Toadie too (2026-12-06): Toadie implements it in 2.52.0 (a migration for a
 decisive-results index and a wider `verdict` column, the seventh status, the /api/v1 and MCP enums, the SPA). **Anubis sends
 `NOT_APPLICABLE` only after Toadie confirms 2.52.0 is released and `:8081` is rebuilt.**
+**Shipped** (2026-12-07): Hammurabi 1.9.3 (`:8090`), Toadie 2.52.0 (`:8081`), Anubis 0.9.0 sends it.
 **Affects:** Toadie (stores and derives), Hammurabi (shows and bounds). Anubis only sends it once both sides have shipped.
 
 ## What
