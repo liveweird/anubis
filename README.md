@@ -5,12 +5,14 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.14.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
+Status: **0.15.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
 manifests under [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
-repos with given traits (`appliesTo`), which `anubis facts` shows. The design and the plan are in [`DESIGN.md`](DESIGN.md).
+repos with given traits (`appliesTo`), which `anubis facts` shows. `--due` and `--all` runs are kept in a Postgres history store
+(`scripts/store.sh up`), which holds the baselines a `ratchet: true` threshold is judged against. The design and the plan are in
+[`DESIGN.md`](DESIGN.md).
 
 ## Use
 
@@ -27,14 +29,25 @@ anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependen
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out (incubating)
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs (incubating)
 anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason (incubating)
-anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie
+anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie, the run is kept
+anubis run --all --no-store         # the same, reading no baselines and keeping nothing
+anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis --store-password-file ~/.config/anubis/store.password
 ```
 
 On the Mac, `scripts/schedule.sh install` sets up a launchd agent that runs `anubis run --due` every hour (logs in
 `~/Library/Logs/anubis/due.log`; `status`, `run-now` and `uninstall` go with it).
 
 Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, raises GitHub's rate limit) and
-`~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another).
+`~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another) and
+`~/.config/anubis/store.password` (the history store's password; `--store-password-file` names another).
+
+`--due` and `--all` runs that have results are kept in the history store (Postgres on `127.0.0.1:5441`, `--store-url` names
+another on this machine), which also holds the baselines `ratchet` thresholds are judged against; `--no-store` leaves it alone.
+Without the password file nothing is kept and a `store:` line says so; `--repo` runs read baselines but keep nothing.
+
+The store's container is `scripts/store.sh up` (needs Docker: it makes `~/.config/anubis/store.password` when absent, starts
+Postgres 18 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
+subcommand removes it.
 
 ## Build
 

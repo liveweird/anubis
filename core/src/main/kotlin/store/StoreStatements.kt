@@ -1,0 +1,124 @@
+package ch.nokillswit.anubis.store
+
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Bound
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Measurement
+import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.Run
+import ch.nokillswit.anubis.model.ThresholdResult
+import kotlinx.coroutines.flow.count
+import kotlinx.coroutines.flow.toList
+import org.jetbrains.exposed.v1.core.DoubleColumnType
+import org.jetbrains.exposed.v1.core.LongColumnType
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.TextColumnType
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.statements.StatementType
+import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
+import org.jetbrains.exposed.v1.r2dbc.insert
+import org.jetbrains.exposed.v1.r2dbc.selectAll
+
+/**
+ * The baseline upsert: the database enforces "only better". A first value inserts; a later one replaces the stored value only when
+ * it is strictly better the way the measurement's direction NOW says (the evaluator judges by the same direction), and a stored
+ * baseline whose direction differs is reset to the new value, never moved by the old direction. `RETURNING 1` makes a replaced or
+ * inserted row an answer row, so the rows that come back are the baselines set or advanced. Every `?` is cast because the R2DBC
+ * driver sends them untyped.
+ */
+private const val ADVANCE_BASELINE = """
+INSERT INTO baselines (repo, pack, check_id, measurement, value, direction, run_id, set_at)
+VALUES (CAST(? AS text), CAST(? AS text), CAST(? AS text), CAST(? AS text),
+        CAST(? AS float8), CAST(? AS text), CAST(? AS text), CAST(? AS int8))
+ON CONFLICT (repo, pack, check_id, measurement) DO UPDATE
+SET value = EXCLUDED.value, direction = EXCLUDED.direction, run_id = EXCLUDED.run_id, set_at = EXCLUDED.set_at
+WHERE baselines.direction <> EXCLUDED.direction
+   OR (EXCLUDED.direction = 'LOWER_IS_BETTER' AND EXCLUDED.value < baselines.value)
+   OR (EXCLUDED.direction = 'HIGHER_IS_BETTER' AND EXCLUDED.value > baselines.value)
+RETURNING 1"""
+
+/** The accepted values stored for [keys]: the rows of their repos and packs, narrowed to exactly the keys asked. */
+internal suspend fun R2dbcTransaction.readBaselines(keys: Set<BaselineKey>): Map<BaselineKey, Double> {
+    val repos = keys.mapTo(mutableSetOf()) { it.repo }
+    val packs = keys.mapTo(mutableSetOf()) { it.pack.value }
+    val rows = BaselinesTable.selectAll().where { (BaselinesTable.repo inList repos) and (BaselinesTable.pack inList packs) }.toList()
+    return rows.associate { baselineKey(it) to it[BaselinesTable.value] }.filterKeys { it in keys }
+}
+
+private fun baselineKey(row: ResultRow) = BaselineKey(
+    repo = row[BaselinesTable.repo],
+    pack = PackId(row[BaselinesTable.pack]),
+    measurement = MeasurementRef(CheckId(row[BaselinesTable.checkId]), row[BaselinesTable.measurement]),
+)
+
+/** Keeps [run] row for row: the run, each result, the measurements of the checks that measured, and the baselines they advance. */
+internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded {
+    RunsTable.insert {
+        it[runId] = run.id.value
+        it[RunsTable.kind] = kind.name
+        it[anubisVersion] = run.anubisVersion
+        it[startedAt] = run.startedAt.toEpochMilli()
+        it[finishedAt] = run.finishedAt.toEpochMilli()
+    }
+    return Recorded(run.results.size, run.results.sumOf { keepResult(run, it) })
+}
+
+/** Keeps one result with its measurements; the number of baselines it set or advanced. */
+private suspend fun R2dbcTransaction.keepResult(run: Run, result: PackResult): Int {
+    val resultId = ResultsTable.insert {
+        it[runId] = run.id.value
+        it[repo] = result.repo.address
+        it[pack] = result.pack.value
+        it[verdict] = result.verdict.name
+        it[score] = result.score
+        it[commitSha] = result.commit
+    }[ResultsTable.id].value
+    val ratchets = result.thresholds.filter { it.threshold.bound is Bound.Ratchet }.associateBy { it.threshold.measurement }
+    val kept = KeptResult(run, result, resultId)
+    return result.checks.filterNot { it.failed }.sumOf { check ->
+        check.outcome.measurements.sumOf { keepMeasurement(kept, check, it, ratchets[MeasurementRef(check.check, it.name)]) }
+    }
+}
+
+/** The result a measurement is kept under: its run, the result itself and the id the database gave its row. */
+private class KeptResult(val run: Run, val result: PackResult, val id: Long)
+
+/**
+ * Keeps one measurement, with the baseline a ratchet judged it against; 1 when the ratchet then set or advanced its baseline.
+ * A ratchet that could not read its baselines moves nothing.
+ */
+private suspend fun R2dbcTransaction.keepMeasurement(
+    kept: KeptResult,
+    check: CheckResult,
+    measurement: Measurement,
+    ratchet: ThresholdResult?,
+): Int {
+    MeasurementsTable.insert {
+        it[MeasurementsTable.resultId] = kept.id
+        it[checkId] = check.check.value
+        it[name] = measurement.name
+        it[value] = measurement.value
+        it[unit] = measurement.unit
+        it[direction] = measurement.direction.name
+        it[baseline] = ratchet?.baseline
+        it[provenanceSource] = check.outcome.provenance?.source
+        it[provenanceVersion] = check.outcome.provenance?.version
+    }
+    if (ratchet == null || ratchet.unreadable != null) return 0
+    val args = listOf(
+        TextColumnType() to kept.result.repo.address,
+        TextColumnType() to kept.result.pack.value,
+        TextColumnType() to check.check.value,
+        TextColumnType() to measurement.name,
+        DoubleColumnType() to measurement.value,
+        TextColumnType() to measurement.direction.name,
+        TextColumnType() to kept.run.id.value,
+        LongColumnType() to kept.run.finishedAt.toEpochMilli(),
+    )
+    // `exec` answers a nullable flow of the returned rows; listOfNotNull counts them without a branch of its own.
+    return listOfNotNull(exec(ADVANCE_BASELINE, args, StatementType.SELECT) { 1 }).sumOf { it.count() }
+}

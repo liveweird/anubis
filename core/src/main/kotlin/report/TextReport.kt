@@ -61,25 +61,36 @@ object TextReport {
 
     private fun line(result: ThresholdResult): String {
         val value = result.value
+        val margin = result.margin
         return when {
             result.notApplicable != null -> "NOT_APPLICABLE  ${result.threshold}  (${result.notApplicable})"
             value == null -> "UNMEASURED  ${result.threshold}  (no value)"
+            result.unreadable != null -> "UNMEASURED  ${result.threshold}  (no baseline: ${result.unreadable})"
             else -> {
-                val breaks = result.outcome == ThresholdOutcome.BREAKS
-                val (shownValue, shownMargin) = shown(value, result.threshold.bound.margin(value), breaks)
-                "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value $shownValue, margin $shownMargin"
+                val head = "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value"
+                if (margin == null) {
+                    "$head ${value.display()}, no baseline yet"
+                } else {
+                    val shown = formatter(margin, result.outcome == ThresholdOutcome.BREAKS)
+                    val baseline = result.baseline?.let { ", baseline ${shown(it)}" }.orEmpty()
+                    "$head ${shown(value)}$baseline, margin ${shown(margin)}"
+                }
             }
         }
     }
 
     /**
-     * The value and the margin as shown. A value that breaks its bound never reads as sitting on it: when the margin would round
-     * to `0`, both get the fewest decimals (up to [MAX_DECIMALS]) that show it, and past that they are exact.
+     * How numbers are shown next to a margin. A value that breaks its bound never reads as sitting on it: when the margin would
+     * round to `0`, everything gets the fewest decimals (up to [MAX_DECIMALS]) that show it, and past that it is exact.
      */
-    private fun shown(value: Double, margin: Double, breaks: Boolean): Pair<String, String> {
-        if (!breaks || margin.display() != "0") return value.display() to margin.display()
-        val decimals = (EXACT_FROM..MAX_DECIMALS).firstOrNull { margin.display(it) != "0" }
-        return if (decimals == null) value.plain() to margin.plain() else value.display(decimals) to margin.display(decimals)
+    private fun formatter(margin: Double, breaks: Boolean): (Double) -> String {
+        val hidden = breaks && margin.display() == "0"
+        val decimals = if (hidden) (EXACT_FROM..MAX_DECIMALS).firstOrNull { margin.display(it) != "0" } else null
+        return when {
+            !hidden -> { value -> value.display() }
+            decimals == null -> { value -> value.plain() }
+            else -> { value -> value.display(decimals) }
+        }
     }
 
     private fun StringBuilder.renderCheck(result: CheckResult) {

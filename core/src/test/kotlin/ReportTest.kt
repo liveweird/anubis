@@ -1,12 +1,16 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.engine.Evaluator
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Baselines
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
 import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.Measurement
+import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
@@ -83,7 +87,7 @@ class ReportTest {
     @Test
     fun `the json report carries everything, every finding included`() {
         val json = Json.parseToJsonElement(JsonReport.render(run)).jsonObject
-        assertEquals("anubis.run.v2", json.str("format"))
+        assertEquals("anubis.run.v3", json.str("format"))
         assertEquals("anubis-20261206T180000Z-abc123", json.str("runId"))
         assertEquals("0.2.0", json.str("anubisVersion"))
         assertEquals("2026-12-06T18:00:00Z", json.str("startedAt"))
@@ -273,7 +277,76 @@ class ReportTest {
         val (first, second) = Json.parseToJsonElement(JsonReport.render(at)).jsonObject.getValue("results").jsonArray.map { it.jsonObject }
         assertEquals(sha, first.str("commit"))
         assertEquals("null", second.getValue("commit").toString())
-        assertEquals("anubis.run.v2", Json.parseToJsonElement(JsonReport.render(at)).jsonObject.str("format"))
+        assertEquals("anubis.run.v3", Json.parseToJsonElement(JsonReport.render(at)).jsonObject.str("format"))
+    }
+
+    private val ratcheted = pack(
+        "conv.v1",
+        ratchet("s", "count"), ratchet("s", "up_pct"), ratchet("s", "fresh"), ratchet("s", "lost"), atMost("s", "unjustified", 0.0),
+    )
+    private val ratchetResults = CheckResult(
+        CheckId("s"),
+        CheckOutcome(
+            listOf(
+                Measurement("count", 12.0, "count", Direction.LOWER_IS_BETTER),
+                Measurement("up_pct", 59.6, "pct", Direction.HIGHER_IS_BETTER),
+                Measurement("fresh", 3.0, "count", Direction.LOWER_IS_BETTER),
+                Measurement("unjustified", 0.0, "count", Direction.LOWER_IS_BETTER),
+            ),
+        ),
+        1,
+    )
+
+    private fun ratchetRun(baselines: Baselines) = Run(
+        RunId("anubis-20261206T180000Z-abc123"),
+        "0.15.0",
+        Instant.parse("2026-12-06T18:00:00Z"),
+        Instant.parse("2026-12-06T18:00:01Z"),
+        listOf(Evaluator.evaluate(repo, ratcheted, listOf(ratchetResults), baselines = baselines)),
+    )
+
+    private fun accepted(vararg values: Pair<String, Double>) = Baselines.Known(
+        values.associate { (name, value) -> BaselineKey(repo.address, PackId("conv.v1"), MeasurementRef(CheckId("s"), name)) to value },
+    )
+
+    @Test
+    fun `the text report shows a ratchet with its baseline and margin, or that it has none yet`() {
+        val text = TextReport.render(ratchetRun(accepted("count" to 12.0, "up_pct" to 60.0, "lost" to 1.0)))
+        listOf(
+            "  HOLDS       s.count ratchet  value 12, baseline 12, margin 0\n",
+            "  BREAKS      s.up_pct ratchet  value 59.6, baseline 60, margin -0.4\n",
+            "  HOLDS       s.fresh ratchet  value 3, no baseline yet\n",
+            "  UNMEASURED  s.lost ratchet  (no value)\n",
+            "  HOLDS       s.unjustified <= 0  value 0, margin 0\n",
+        ).forEach { assertTrue(text.contains(it), "$it in\n$text") }
+        val over = TextReport.render(ratchetRun(accepted("count" to 11.99999)))
+        assertTrue(over.contains("  BREAKS      s.count ratchet  value 12, baseline 11.99999, margin -0.00001\n"), over)
+    }
+
+    @Test
+    fun `the text report says why a ratchet could not be judged when the baselines could not be read`() {
+        val text = TextReport.render(ratchetRun(Baselines.Unreadable("the store is down")))
+        assertTrue(text.contains("  UNMEASURED  s.count ratchet  (no baseline: the store is down)\n"), text)
+        assertTrue(text.contains("  UNMEASURED  s.lost ratchet  (no value)\n"), text)
+        assertTrue(text.contains("hammurabi  conv.v1  ERROR  score 20\n"), text)
+    }
+
+    @Test
+    fun `the json report names the ratchet bound, with the baseline as its value or null without one`() {
+        val json = Json.parseToJsonElement(JsonReport.render(ratchetRun(accepted("count" to 11.0)))).jsonObject
+        val thresholds = json.getValue("results").jsonArray.single().jsonObject.getValue("thresholds").jsonArray.map { it.toString() }
+        assertEquals(
+            """{"measurement":"s.count","bound":{"kind":"RATCHET","value":11.0},"value":12.0,"margin":-1.0,"outcome":"BREAKS"}""",
+            thresholds[0],
+        )
+        assertEquals(
+            """{"measurement":"s.fresh","bound":{"kind":"RATCHET","value":null},"value":3.0,"margin":null,"outcome":"HOLDS"}""",
+            thresholds[2],
+        )
+        assertEquals(
+            """{"measurement":"s.unjustified","bound":{"kind":"AT_MOST","value":0.0},"value":0.0,"margin":0.0,"outcome":"HOLDS"}""",
+            thresholds[4],
+        )
     }
 
     private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content

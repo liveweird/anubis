@@ -141,10 +141,12 @@ object PackManifests {
 
     private fun ThresholdDocument.toThreshold(check: CheckId): Threshold {
         val ref = MeasurementRef(check, measurement)
+        require(ratchet != false) { "the threshold on $ref says ratchet: false; write min or max, or ratchet: true" }
         val bound = when {
-            min != null && max == null -> Bound.AtLeast(min)
-            max != null && min == null -> Bound.AtMost(max)
-            else -> throw IllegalArgumentException("the threshold on $ref needs exactly one of min, max")
+            min != null && max == null && ratchet == null -> Bound.AtLeast(min)
+            max != null && min == null && ratchet == null -> Bound.AtMost(max)
+            ratchet == true && min == null && max == null -> Bound.Ratchet
+            else -> throw IllegalArgumentException("the threshold on $ref needs exactly one of min, max, ratchet")
         }
         return Threshold(ref, bound)
     }
@@ -173,4 +175,9 @@ private data class CheckDocument(
 )
 
 @Serializable
-private data class ThresholdDocument(val measurement: String, val min: Double? = null, val max: Double? = null)
+private data class ThresholdDocument(
+    val measurement: String,
+    val min: Double? = null,
+    val max: Double? = null,
+    val ratchet: Boolean? = null,
+)

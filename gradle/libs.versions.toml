@@ -8,6 +8,14 @@ clikt = "5.2.1"
 # detekt 1.23.x embeds a pre-2.x Kotlin compiler — fine for the plain rule sets we run (no type resolution); the family runs
 # 1.23.8 with Kotlin 2.5.0 in Astrolabe. Revisit the detekt 2.x line once it has a stable release.
 detekt = "1.23.8"
+# Exposed on R2DBC (M3-1, the history store; the user's choice 2026-12-07: Hammurabi's full stack). Astrolabe's line: 1.4.0 stalled
+# R2DBC work under full-suite load in Lettuce, 1.5.0 passed the full Docker-backed suite twice (2026-09-20), 1.5.1 is the EXPOSED-1093
+# security patch, 1.6.0 (2026-10-24) is R2DBC DAO + bug fixes. 1.6.1 is NOT taken (Astrolabe, 2026-11-25): its test JVMs' live heap
+# grows by about a fifth and the Kover agent can run out of memory merging reports at the default 512 MiB test-worker heap. Revisit
+# with 1.6.2.
+exposed = "1.6.0"
+# Flyway migrates the store's schema (`core/src/main/resources/db/migration`); Astrolabe's line (Hammurabi runs 13.12.0).
+flyway = "13.13.0"
 # The YAML parser (M1-3a: the pack manifests under packs/), the user's choice (2026-12-06): it reads YAML into the same
 # kotlinx.serialization types the JSON code uses. 0.79.0 is the version Hammurabi already resolves on kotlinx-serialization
 # 1.11.0 (transitively), so its checksums are the family's. Bump together with kotlinx-serialization.
@@ -23,13 +31,58 @@ ktor = "3.6.2"
 # and the siblings resolve; move it together with the Ktor client once that arrives.
 kotlinx-serialization = "1.11.0"
 
+# Netty alignment (Astrolabe, 2026-09-04, Lettuce): Ktor's OkHttp engine here does not use Netty, but r2dbc-postgresql goes through
+# reactor-netty, and reactor-netty 1.3.x/1.4 is built on Netty 4.2 while the driver's own older request would leave the DNS/proxy
+# modules at 4.1: a mixed classpath. The BOM pins EVERY io.netty module to one version. Keep it in step with the `reactor-bom` line
+# below (read reactor-netty's Netty version off its published pom: 1.4.0, in the 2026.0.0 train, is built on 4.2.20; 4.2.21
+# (2026-11-25) is the patch after it, which puts back the glibc floor that 4.2.20's native transports had raised to 2.33 by mistake);
+# `:core:checkDependencyAlignment` fails on drift.
+netty = "4.2.21.Final"
+# The R2DBC PostgreSQL driver (the store's reads and writes, through Exposed); the family's line (Astrolabe, Hammurabi).
+r2dbc-postgresql = "1.1.3.RELEASE"
+# Bounded pooling over the plain R2DBC factory (the store keeps a pool of two for the length of one call); the family's line.
+# r2dbc-spi 1.0.0.RELEASE is already transitive via r2dbc-postgresql.
+r2dbc-pool = "1.0.2.RELEASE"
+# Reactor alignment (ported from Lettuce via Astrolabe): reactor-core, reactor-pool and reactor-netty legitimately carry DIFFERENT
+# version numbers, so no one-version-per-family rule fits them. The Reactor BOM IS upstream's pairing table: the platform pins every
+# io.projectreactor* module to its release train, and `:core:checkDependencyAlignment` fails when any of them resolves to a version
+# other than the one this BOM declares (r2dbc-pool 1.0.2 alone would pull reactor-pool 1.0.8, a reactor-core 3.5-era pairing, NOT
+# the release train reactor-core actually resolves to). Moving this line moves reactor-netty, so keep it in step with the `netty`
+# pin above. 2026.0.0 (2026-12-06, a major train: reactor-core 3.9.0, reactor-netty 1.4.0, reactor-pool 1.3.0) carries
+# r2dbc-postgresql 1.1.3, r2dbc-pool 1.0.2 and Exposed's R2DBC; Astrolabe's whole suite passed on it.
+reactor-bom = "2026.0.0"
+# Runtime security floor (Trivy scan, 2026-09-24, Hammurabi/Astrolabe): scram-client is a transitive implementation detail of
+# r2dbc-postgresql (its SCRAM auth mechanism); the constraint selects the first fixed release without forcing a coordinated
+# r2dbc-postgresql upgrade.
+scram = "3.4"
+# Test-only: a throwaway Postgres for the store's tests (`PostgresTestSupport`); the family's line. The image it starts is
+# pinned by digest and equals `ops/postgres/compose.yaml`'s (`StoreImagePinTest`).
+testcontainers = "2.0.5"
+
 [libraries]
 clikt-core = { module = "com.github.ajalt.clikt:clikt-core", version.ref = "clikt" }
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-r2dbc = { module = "org.jetbrains.exposed:exposed-r2dbc", version.ref = "exposed" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 kaml = { module = "com.charleskorn.kaml:kaml", version.ref = "kaml" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
+# Flyway's driver ONLY (its short JDBC connection that migrates the schema): the store's reads and writes go through R2DBC.
+# Astrolabe's line (Hammurabi runs 42.7.14).
+postgresql = { module = "org.postgresql:postgresql", version = "42.7.15" }
+r2dbc-pool = { module = "io.r2dbc:r2dbc-pool", version.ref = "r2dbc-pool" }
+r2dbc-postgresql = { module = "org.postgresql:r2dbc-postgresql", version.ref = "r2dbc-postgresql" }
+reactor-bom = { module = "io.projectreactor:reactor-bom", version.ref = "reactor-bom" }
+# No version.ref: versioned by the reactor-bom platform above (its release train, not its own pin).
+reactor-netty-core = { module = "io.projectreactor.netty:reactor-netty-core" }
+reactor-pool = { module = "io.projectreactor.addons:reactor-pool" }
+scram-client = { module = "com.ongres.scram:scram-client", version.ref = "scram" }
+scram-common = { module = "com.ongres.scram:scram-common", version.ref = "scram" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 
 [plugins]
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

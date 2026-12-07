@@ -1,0 +1,356 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.engine.Evaluator
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Baselines
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.Run
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.StoreException
+import ch.nokillswit.anubis.store.StoreTimeouts
+import ch.nokillswit.anubis.store.StoreUrl
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.time.Duration
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class PostgresStoreTest {
+    private val database = PostgresTestSupport.newDatabase()
+    private val url = PostgresTestSupport.storeUrl(database)
+    private val store = PostgresStore.connect(url, PostgresTestSupport.PASSWORD)
+
+    private val repo = RepoRef.of("https://github.com/acme/widgets")
+    private val ratcheted = pack("conv.v1", ratchet("suppressions", "count"), atMost("suppressions", "unjustified", 0.0))
+    private val started = Instant.parse("2026-12-07T10:00:00Z")
+    private val finished = Instant.parse("2026-12-07T10:00:09.250Z")
+    private var runs = 0
+
+    private fun key(repo: RepoRef = this.repo, name: String = "count") =
+        BaselineKey(repo.address, PackId("conv.v1"), MeasurementRef(CheckId("suppressions"), name))
+
+    /** The pack's result for a repo whose suppressions check measured [count], judged against [baselines]. */
+    private fun result(
+        count: Double,
+        direction: Direction = Direction.LOWER_IS_BETTER,
+        baselines: Baselines = Baselines.NONE,
+        repo: RepoRef = this.repo,
+        provenance: Provenance? = Provenance("suppressions-scan", "1.2"),
+    ): PackResult {
+        val measured = CheckOutcome(
+            listOf(measurement("count", count, direction), measurement("unjustified", 0.0)),
+            provenance = provenance,
+        )
+        return Evaluator.evaluate(repo, ratcheted, listOf(CheckResult(CheckId("suppressions"), measured, 12)), baselines = baselines)
+    }
+
+    private fun run(vararg results: PackResult, id: String = "run-${++runs}") =
+        Run(RunId(id), "0.15.0", started, finished, results.toList())
+
+    private fun query(sql: String): List<List<String?>> = PostgresTestSupport.connect(database).use { connection ->
+        connection.createStatement().use { statement ->
+            statement.executeQuery(sql).use { rows ->
+                val columns = rows.metaData.columnCount
+                buildList { while (rows.next()) add((1..columns).map { rows.getString(it) }) }
+            }
+        }
+    }
+
+    private fun baselineOf(name: String = "count"): List<List<String?>> =
+        query("SELECT value, run_id FROM baselines WHERE measurement = '$name'")
+
+    @Test
+    fun `the first call migrates a fresh database, and a second store finds it migrated`() {
+        assertEquals(emptyMap(), store.baselines(setOf(key())))
+        assertEquals(
+            listOf(listOf("1", "create store", "true")),
+            query("SELECT version, description, CAST(success AS text) FROM flyway_schema_history"),
+        )
+        assertEquals(
+            listOf("baselines", "flyway_schema_history", "measurements", "results", "runs"),
+            query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1").map { it.single() },
+        )
+        // A second store on the same database finds it migrated and changes nothing.
+        assertEquals(emptyMap(), PostgresStore.connect(url, PostgresTestSupport.PASSWORD).baselines(setOf(key())))
+        assertEquals(1, query("SELECT version FROM flyway_schema_history").size)
+    }
+
+    @Test
+    fun `no keys is an empty answer that never connects`() {
+        val nowhere = PostgresStore.connect(StoreUrl.parse("jdbc:postgresql://127.0.0.1:1/anubis"), "unused")
+        assertEquals(emptyMap(), nowhere.baselines(emptySet()))
+    }
+
+    @Test
+    fun `a kept run reads back row for row`() {
+        val withBaseline = result(7.0, baselines = Baselines.Known(mapOf(key() to 9.0)))
+        val noProvenance = result(3.0, repo = RepoRef.of("https://github.com/acme/gadgets"), provenance = null)
+        val notApplicable = Evaluator.evaluate(
+            RepoRef.of("https://github.com/acme/empty"),
+            ratcheted,
+            emptyList(),
+            notApplicable = mapOf(CheckId("suppressions") to "no Kotlin"),
+        )
+        val kept = store.record(run(withBaseline, noProvenance, notApplicable.copy(commit = null), id = "run-a"), RunKind.DUE)
+
+        // Two results measured two measurements each; the ratchets of the two measured repos set their first baselines.
+        assertEquals(Recorded(results = 3, baselines = 2), kept)
+        assertEquals(
+            listOf(listOf("run-a", "DUE", "0.15.0", started.toEpochMilli().toString(), finished.toEpochMilli().toString())),
+            query("SELECT run_id, kind, anubis_version, started_at, finished_at FROM runs"),
+        )
+        assertEquals(
+            listOf(
+                listOf("https://github.com/acme/empty", "conv.v1", "NOT_APPLICABLE", null, null),
+                listOf("https://github.com/acme/gadgets", "conv.v1", "PASS", "100", null),
+                listOf("https://github.com/acme/widgets", "conv.v1", "PASS", "100", null),
+            ),
+            query("SELECT repo, pack, verdict, score, commit_sha FROM results ORDER BY repo"),
+        )
+        assertEquals(
+            listOf(
+                listOf("https://github.com/acme/gadgets", "suppressions", "count", "3", "count", "LOWER_IS_BETTER", null, null, null),
+                listOf(
+                    "https://github.com/acme/gadgets", "suppressions", "unjustified", "0", "count", "HIGHER_IS_BETTER", null, null, null,
+                ),
+                listOf(
+                    "https://github.com/acme/widgets", "suppressions", "count", "7", "count", "LOWER_IS_BETTER", "9",
+                    "suppressions-scan", "1.2",
+                ),
+                listOf(
+                    "https://github.com/acme/widgets", "suppressions", "unjustified", "0", "count", "HIGHER_IS_BETTER", null,
+                    "suppressions-scan", "1.2",
+                ),
+            ),
+            query(
+                "SELECT r.repo, m.check_id, m.name, m.value, m.unit, m.direction, m.baseline, m.provenance_source, m.provenance_version " +
+                    "FROM measurements m JOIN results r ON r.id = m.result_id ORDER BY r.repo, m.name",
+            ),
+        )
+        assertEquals(
+            listOf(
+                listOf("https://github.com/acme/gadgets", "conv.v1", "suppressions", "count", "3", "LOWER_IS_BETTER", "run-a"),
+                listOf("https://github.com/acme/widgets", "conv.v1", "suppressions", "count", "7", "LOWER_IS_BETTER", "run-a"),
+            ),
+            query("SELECT repo, pack, check_id, measurement, value, direction, run_id FROM baselines ORDER BY repo"),
+        )
+        assertEquals(listOf(listOf(finished.toEpochMilli().toString())), query("SELECT DISTINCT set_at FROM baselines"))
+    }
+
+    @Test
+    fun `a commit and a score are kept when the result has them`() {
+        store.record(run(result(1.0).copy(commit = "0123abcd")), RunKind.SWEEP)
+        assertEquals(listOf(listOf("SWEEP", "0123abcd")), query("SELECT kind, commit_sha FROM runs, results"))
+    }
+
+    @Test
+    fun `the first value sets a baseline and only a strictly better one advances it, when lower is better`() {
+        assertEquals(Recorded(1, 1), store.record(run(result(10.0)), RunKind.DUE))
+        assertEquals(listOf(listOf("10", "run-1")), baselineOf())
+
+        assertEquals(Recorded(1, 1), store.record(run(result(8.0)), RunKind.DUE))
+        assertEquals(listOf(listOf("8", "run-2")), baselineOf())
+
+        assertEquals(Recorded(1, 0), store.record(run(result(8.0)), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(result(11.0)), RunKind.DUE))
+        assertEquals(listOf(listOf("8", "run-2")), baselineOf())
+    }
+
+    @Test
+    fun `the first value sets a baseline and only a strictly better one advances it, when higher is better`() {
+        val higher = Direction.HIGHER_IS_BETTER
+        assertEquals(Recorded(1, 1), store.record(run(result(80.0, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(85.5, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(result(85.5, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 0), store.record(run(result(70.0, higher)), RunKind.DUE))
+        assertEquals(listOf(listOf("85.5", "run-2")), baselineOf())
+    }
+
+    @Test
+    fun `a baseline advances whatever the verdict, and a worse run is still kept`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val judged = Baselines.Known(mapOf(key() to 10.0))
+        val failing = result(12.0, baselines = judged)
+        assertEquals(listOf(listOf("FAIL")), listOf(listOf(failing.verdict.name)))
+        assertEquals(Recorded(1, 0), store.record(run(failing), RunKind.DUE))
+        assertEquals(listOf(listOf("2")), query("SELECT count(*) FROM results"))
+        assertEquals(listOf(listOf("12", "10")), query("SELECT value, baseline FROM measurements WHERE name = 'count' AND value = 12"))
+    }
+
+    @Test
+    fun `a failing run whose ratcheted value improved still advances the baseline`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val measured = CheckOutcome(listOf(measurement("count", 5.0, Direction.LOWER_IS_BETTER), measurement("unjustified", 1.0)))
+        val failing = Evaluator.evaluate(
+            repo, ratcheted, listOf(CheckResult(CheckId("suppressions"), measured, 12)), baselines = Baselines.Known(mapOf(key() to 10.0)),
+        )
+        assertEquals("FAIL", failing.verdict.name)
+        assertEquals(Recorded(1, 1), store.record(run(failing), RunKind.DUE))
+        assertEquals(listOf(listOf("5", "LOWER_IS_BETTER")), query("SELECT value, direction FROM baselines WHERE measurement = 'count'"))
+    }
+
+    @Test
+    fun `a baseline whose direction changed is reset to the new value, then judged the new way`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val higher = Direction.HIGHER_IS_BETTER
+        assertEquals(Recorded(1, 1), store.record(run(result(5.0, higher)), RunKind.DUE))
+        assertEquals(listOf(listOf("5", "HIGHER_IS_BETTER")), query("SELECT value, direction FROM baselines WHERE measurement = 'count'"))
+        assertEquals(Recorded(1, 0), store.record(run(result(4.0, higher)), RunKind.DUE))
+        assertEquals(Recorded(1, 1), store.record(run(result(6.0, higher)), RunKind.DUE))
+        assertEquals(listOf(listOf("6", "run-4")), baselineOf())
+    }
+
+    @Test
+    fun `a ratchet that was not measured moves nothing`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val failedCheck = CheckResult(CheckId("suppressions"), CheckOutcome.failed("no source"), 1)
+        val unmeasured = Evaluator.evaluate(repo, ratcheted, listOf(failedCheck))
+        assertEquals(Recorded(1, 0), store.record(run(unmeasured), RunKind.DUE))
+        // Baselines that could not be read leave the ratchet unmeasured even though the check measured a better value.
+        val unreadable = result(1.0, baselines = Baselines.Unreadable("the store was down"))
+        assertEquals(Recorded(1, 0), store.record(run(unreadable), RunKind.DUE))
+        assertEquals(listOf(listOf("10", "run-1")), baselineOf())
+        assertEquals(listOf(listOf("1", null)), query("SELECT value, baseline FROM measurements WHERE name = 'count' AND value = 1"))
+        assertEquals(listOf(listOf("2")), query("SELECT count(*) FROM measurements WHERE name = 'count'"))
+    }
+
+    @Test
+    fun `baselines answers only the keys asked, of the repos and packs asked`() {
+        val other = RepoRef.of("https://github.com/acme/gadgets")
+        store.record(run(result(10.0), result(20.0, repo = other)), RunKind.DUE)
+        assertEquals(mapOf(key() to 10.0), store.baselines(setOf(key())))
+        assertEquals(mapOf(key() to 10.0, key(other) to 20.0), store.baselines(setOf(key(), key(other))))
+        assertEquals(emptyMap(), store.baselines(setOf(key(name = "unjustified"))))
+        assertEquals(emptyMap(), store.baselines(setOf(key(RepoRef.of("https://github.com/acme/none")))))
+    }
+
+    @Test
+    fun `the same run twice is refused and nothing of the second call stays`() {
+        store.record(run(result(10.0), id = "run-x"), RunKind.DUE)
+        val before = listOf("runs", "results", "measurements", "baselines").map { query("SELECT count(*) FROM $it") }
+        val refused = assertFailsWith<StoreException> { store.record(run(result(5.0), id = "run-x"), RunKind.DUE) }
+        assertTrue(refused.message.orEmpty().startsWith("the store at $url could not keep the run: "), refused.message)
+        assertEquals(1, refused.message.orEmpty().lines().size)
+        assertEquals(before, listOf("runs", "results", "measurements", "baselines").map { query("SELECT count(*) FROM $it") })
+        assertEquals(listOf(listOf("10", "run-x")), baselineOf())
+    }
+
+    @Test
+    fun `a failure after the run row is written rolls the whole run back`() {
+        val twice = run(result(4.0), result(5.0), id = "run-y")
+        val refused = assertFailsWith<StoreException> { store.record(twice, RunKind.DUE) }
+        assertTrue("could not keep the run" in refused.message.orEmpty())
+        listOf("runs", "results", "measurements", "baselines").forEach {
+            assertEquals(listOf(listOf("0")), query("SELECT count(*) FROM $it"), it)
+        }
+    }
+
+    @Test
+    fun `an address nothing listens on is a StoreException that names the store and nothing else`() {
+        val dead = PostgresStore.connect(StoreUrl.parse("jdbc:postgresql://localhost:1/anubis"), "hunter2")
+        val error = assertFailsWith<StoreException> { dead.baselines(setOf(key())) }
+        val prefix = "the store at jdbc:postgresql://localhost:1/anubis could not read the baselines: "
+        assertTrue(error.message.orEmpty().startsWith(prefix), error.message)
+        assertEquals(1, error.message.orEmpty().lines().size)
+        assertFailsWith<StoreException> { dead.record(run(result(1.0)), RunKind.DUE) }
+    }
+
+    @Test
+    fun `a wrong password is a StoreException that does not hold the password`() {
+        val wrong = PostgresStore.connect(url, "not-the-password-1")
+        val error = assertFailsWith<StoreException> { wrong.baselines(setOf(key())) }
+        val message = error.message.orEmpty()
+        assertTrue("not-the-password-1" !in message && PostgresTestSupport.PASSWORD !in message, message)
+        assertTrue("password" in error.message.orEmpty() || "authentication" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun `a call writes nothing to stdout or stderr`() {
+        val out = ByteArrayOutputStream()
+        val err = ByteArrayOutputStream()
+        val (stdout, stderr) = System.out to System.err
+        System.setOut(PrintStream(out, true))
+        System.setErr(PrintStream(err, true))
+        try {
+            store.record(run(result(10.0)), RunKind.DUE)
+            store.baselines(setOf(key()))
+        } finally {
+            System.setOut(stdout)
+            System.setErr(stderr)
+        }
+        assertEquals("", out.toString())
+        assertEquals("", err.toString())
+    }
+
+    @Test
+    fun `a read blocked on a lock ends within the call time-out and the next call answers once the lock is gone`() {
+        store.record(run(result(10.0)), RunKind.DUE)
+        val impatient = PostgresStore.connect(url, PostgresTestSupport.PASSWORD, timeouts(call = Duration.ofSeconds(2)))
+        assertEquals(mapOf(key() to 10.0), impatient.baselines(setOf(key())))
+        PostgresTestSupport.connect(database).use { locker ->
+            locker.autoCommit = false
+            locker.createStatement().use { it.execute("LOCK TABLE baselines IN ACCESS EXCLUSIVE MODE") }
+            val begin = System.nanoTime()
+            val error = assertFailsWith<StoreException> { impatient.baselines(setOf(key())) }
+            val took = Duration.ofNanos(System.nanoTime() - begin)
+            assertEquals("the store at $url did not read the baselines within 2000 ms", error.message)
+            assertTrue(took < Duration.ofSeconds(10), "took $took")
+            locker.rollback()
+        }
+        assertEquals(mapOf(key() to 10.0), impatient.baselines(setOf(key())))
+    }
+
+    @Test
+    fun `a write blocked on a lock says the run may have been kept`() {
+        store.baselines(setOf(key()))
+        val impatient = PostgresStore.connect(url, PostgresTestSupport.PASSWORD, timeouts(call = Duration.ofSeconds(2)))
+        PostgresTestSupport.connect(database).use { locker ->
+            locker.autoCommit = false
+            locker.createStatement().use { it.execute("LOCK TABLE runs IN ACCESS EXCLUSIVE MODE") }
+            val error = assertFailsWith<StoreException> { impatient.record(run(result(1.0)), RunKind.DUE) }
+            assertEquals("the store at $url did not keep the run within 2000 ms (it may have been kept)", error.message)
+            locker.rollback()
+        }
+    }
+
+    @Test
+    fun `the server cancels a statement that outlasts the statement time-out`() {
+        store.baselines(setOf(key()))
+        val strict = PostgresStore.connect(url, PostgresTestSupport.PASSWORD, timeouts(statement = Duration.ofSeconds(1)))
+        PostgresTestSupport.connect(database).use { locker ->
+            locker.autoCommit = false
+            locker.createStatement().use { it.execute("LOCK TABLE baselines IN ACCESS EXCLUSIVE MODE") }
+            val error = assertFailsWith<StoreException> { strict.baselines(setOf(key())) }
+            assertTrue("statement timeout" in error.message.orEmpty(), error.message)
+            locker.rollback()
+        }
+    }
+
+    @Test
+    fun `time-outs below a second for a connection or a statement are refused`() {
+        val ok = Duration.ofSeconds(1)
+        assertEquals(StoreTimeouts(ok, ok, Duration.ofMillis(1)), StoreTimeouts(ok, ok, Duration.ofMillis(1)))
+        assertFailsWith<IllegalArgumentException> { StoreTimeouts(Duration.ofMillis(999), ok, ok) }
+        assertFailsWith<IllegalArgumentException> { StoreTimeouts(ok, Duration.ZERO, ok) }
+        assertFailsWith<IllegalArgumentException> { StoreTimeouts(ok, ok, Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { StoreTimeouts(ok, ok, Duration.ofSeconds(-1)) }
+        assertEquals(listOf(5L, 30L, 60L), StoreTimeouts.DEFAULT.let { listOf(it.connect, it.statement, it.call) }.map { it.toSeconds() })
+    }
+
+    private fun timeouts(statement: Duration = Duration.ofSeconds(30), call: Duration = Duration.ofSeconds(60)) =
+        StoreTimeouts(connect = Duration.ofSeconds(5), statement = statement, call = call)
+}

@@ -70,7 +70,7 @@ class BuildTimeV1PackTest {
                 "ci-job-times.budget_declared >= 1", "ci-job-times.jobs_p90_over_alarm <= 0", "ci-job-times.timeout_use_pct <= 50",
                 "ci-job-times.jobs_timeout_unknown <= 0",
             ),
-            pack.thresholds.map { "${it.measurement} ${if (it.bound.limit == 1.0) ">=" else "<="} ${it.bound.limit.toInt()}" },
+            pack.thresholds.map { "${it.measurement} ${if (it.limit() == 1.0) ">=" else "<="} ${it.limit().toInt()}" },
         )
         assertEquals(emptyMap(), pack.appliesTo)
     }

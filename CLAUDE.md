@@ -10,7 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.14.0** = M2-7: `conventions.v1` (incubating), its first check `suppressions` counts the `@Suppress`,
+**Current release: 0.15.0** = M3-1 and M2-2: the history store (Postgres 18 in its own container, `scripts/store.sh`; Exposed
+on R2DBC with Flyway, `store/`): `anubis run --due` and `--all` keep their runs, and a threshold may be `ratchet: true`, judged
+against the repo's accepted baseline, which only moves the good way (`conventions.v1` ratchets the suppression count). 0.14.0
+was M2-7: `conventions.v1` (incubating), its first check `suppressions` counts the `@Suppress`,
 `eslint-disable` and `@ts-…` directives in a repo's own sources and fails one without a comment that says why; a repo's files
 are read with one `git cat-file --batch`. 0.13.0 was hardening: GitHub and Toadie answers are bounded (`http/`), GitHub answers
 memoised per run, the text report rounds values, and a report names each repo's assessed commit. 0.12.0 was M2-9a:
@@ -58,7 +61,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
 
-- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C8; C9 with M2-2), `engine/` (`Catalog`,
+- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, `MemoGitHub`: one
   memo per run, the token file), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
@@ -72,12 +75,14 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
-  budget; Maven and semver ordering). The store comes later. It knows nothing about the command line.
+  budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
+  Flyway), `StoreUrl`; the migrations are `resources/db/migration`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`,
   `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
-  PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie
-  and the workspace).
+  PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
+  `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
+  `LibraryLogs.kt` the store libraries' loggers turned off).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in
@@ -111,6 +116,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/dependencies.md` | any dependency or toolchain pin (adding one needs the user's OK) |
 | `.claude/docs/dependency-reproducibility.md` | lockfiles or `gradle/verification-metadata.xml` (the empty-`GRADLE_USER_HOME` rule) |
 | `.claude/docs/build-times.md` | any build/test-time change |
+| `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 

@@ -1,0 +1,30 @@
+# The history store's Postgres (DESIGN.md §10.2, M3-1; `.claude/docs/persistence.md` "Running the store"), shaped like Astrolabe's
+# `docker-compose.yaml` service. Started by `scripts/store.sh up`, which sets ANUBIS_STORE_PASSWORD from the 0600 password file;
+# never run it by hand with a password in the shell history.
+services:
+  postgres:
+    # The ONE pin: the image the store's tests start through Testcontainers is the same bytes (`StoreImagePinTest`).
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: anubis
+      POSTGRES_USER: anubis
+      POSTGRES_PASSWORD: ${ANUBIS_STORE_PASSWORD:?scripts/store.sh sets it}
+    ports:
+      # Host port 5441 (the family uses 5432-5440) so the store runs beside the other local stacks. Loopback-bound: the store is
+      # never reachable from the LAN.
+      - "127.0.0.1:${ANUBIS_STORE_PORT:-5441}:5432"
+    volumes:
+      # postgres 18+ images keep data in a versioned subdir of /var/lib/postgresql;
+      # mounting the pre-18 /var/lib/postgresql/data path makes the container unhealthy.
+      - store-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anubis -d anubis"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    # Bounded; a run's history is a few thousand rows a week.
+    mem_limit: 512m
+
+volumes:
+  store-data:

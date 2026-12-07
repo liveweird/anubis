@@ -155,9 +155,18 @@ assessor run [--due | --repo X --pack P | --all]
   │     ├─ script checks ─ plain code over the checkout or the GitHub API
   │     └─ LLM runtime ─── single-shot judges and bounded agents (§9, §4.4)
   ├─ 5 Evaluator ───────── thresholds and ratchets against the baselines → verdict + score per (pack, repo); deterministic
-  ├─ 6 Store ───────────── appends the measurements, advances the baselines (Q3)
+  ├─ 6 Store ───────────── reads the baselines before 5; keeps the run and advances the baselines after (Q3, M3-1: Postgres)
   └─ 7 Reporters ───────── Toadie client (6.9) · HTML report + overview, then publish (Q5) · console/JSON for local runs
 ```
+
+**Component 6 as built (M3-1).** The CLI's `StoreSession` opens the store only when it has something to do: to read when the plan
+has a ratchet (the baselines go to the Assessor, so the Evaluator stays deterministic), to keep when a `--due` or `--all` run has
+results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it. A run is kept
+after its report and, in `--due`, after Toadie has its rows. Without the store (no `~/.config/anubis/store.password`, or
+`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
+told must not rest on a guess). A store that fails (unreachable, a password file others can read, a refused statement) is one
+`anubis: store: <why>` line, ratchets `UNMEASURED`, nothing kept, and the run exits 3 unless a result is a `FAIL`. Persistence:
+`.claude/docs/persistence.md`.
 
 Every arrow is in-process. Components 1–3 and 5–7 are plain deterministic code. Only the LLM part of 4 is non-deterministic, and
 it is fenced (§4.4).
@@ -220,12 +229,12 @@ For both forms:
 | C1 | **Check** | One executable unit with an id (`doc.links-resolve`) and a `run` that yields measurements and findings. Kind: `tool`, `script` or `llm`. Where it applies is the pack's to say, per check entry (`appliesTo`, M2-1). |
 | C2 | **Measurement** | A named number with a unit and a direction (`higher-is-better` / `lower-is-better`): `kover.line_pct = 98.85`. Raw and lossless; trends are computed on these. |
 | C3 | **Finding** | A located observation (`path:line`, severity, message). It explains a measurement; it is not the verdict. |
-| C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`≥ 98`) or a **ratchet** (no worse than the accepted baseline, which only moves in the good direction; the repos' "floors only go up" rule, generalised). |
+| C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`min`, `max`: `≥ 98`) or a **ratchet** (`ratchet: true`: no worse than the accepted baseline, "worse" being the measurement's own direction (C2); the baseline only moves in the good direction; the repos' "floors only go up" rule, generalised). A ratchet with no baseline yet holds. Built (M2-2, 0.15.0): the evaluator judges against the baselines it is given, the store that keeps them is M3-1. |
 | C5 | **Pack** | A versioned set of checks and thresholds for one quality dimension: `tests.v1`. **The pack id is the contract's `checkId`.** |
 | C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). `NOT_APPLICABLE` when no threshold applies (M2-1). This is what Toadie receives (`NOT_APPLICABLE` since 0.9.0, A-CR-1). |
 | C7 | **Score** | A 0–100 convenience number per (pack, repo): the share of the pack's applicable thresholds that hold, rounded down so only a full pass scores 100 (M1-3; a margin-weighted score can replace it later); none for `NOT_APPLICABLE`. Shown, never the source of truth; trends use C2. |
 | C8 | **Run** | One execution of one or more packs over one or more repos; it has a `runId` (6.9 idempotency) and produces one report. |
-| C9 | **Baseline** | The accepted value per (ratchet threshold, repo); it advances automatically when a run improves on it. |
+| C9 | **Baseline** | The accepted value per (repo, pack with its version, measurement) of a ratchet threshold; it advances automatically when a run improves on it, and a new pack version starts without one. In the model: `BaselineKey`, and `Baselines` (`Known`, or `Unreadable` with its reason: every ratchet is then unmeasured). |
 
 ### 5.2 The decision layer: one ADR per dimension, not per practice
 
@@ -383,10 +392,11 @@ status: available            # incubating | available | deprecated
 checks:
   - id: coverage-line
     thresholds:
-      - { measurement: line_pct, min: 90 }   # exactly one of min, max
+      - { measurement: line_pct, min: 90 }   # exactly one of min, max, ratchet
   - id: pyramid-shape
     thresholds:
       - { measurement: e2e_share_pct, max: 15 }
+      - { measurement: count, ratchet: true }  # no worse than the repo's accepted baseline; `ratchet: false` is refused
     appliesTo: [gradle, kotlin]             # optional: the traits a repo must have (all of them); default every repo
 changelog:
   - "v1: initial (material)" # every entry ends in (material) or (non-material)
@@ -399,9 +409,9 @@ language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor
 is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
 
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
-the jar with an index, since the launchd agent runs outside the repo. Still to come, with the checks that need them: a
-`ratchet: down` bound (M3, it needs history), and the `checks/` manifests (M2, with the tool
-adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
+the jar with an index, since the launchd agent runs outside the repo. A pack ratchets a measurement at most once; adding a
+ratchet to a released `available` pack is a material change (§5.3). Still to come, with the checks that need them: the `checks/`
+manifests (M2, with the tool adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
 
 Three kinds of check, from cheapest to write:
 
@@ -533,8 +543,10 @@ with `security-auditor` until then.
 
 ### 10.2 The assessor's own report and history
 
-- **History store:** append-only measurements `(runAt, repo, pack, measurement, value, packVersion, provenance)` plus the
-  baselines (C9). Start small: a SQLite or JSON-lines file kept in the assessor's storage (Q3).
+- **History store** (**built, M3-1, 0.15.0**): Postgres 18 (Q3), schema V1 (`core/src/main/resources/db/migration`): `runs`,
+  `results` (verdict, score and commit per repo and pack), `measurements` (each value, with the baseline a ratchet judged it
+  against) and `baselines` (C9), the first three append-only. `--due` and `--all` runs are kept; findings and per-threshold
+  outcomes come with the report (M3-2), in an additive V2. How it is run and changed: `.claude/docs/persistence.md`.
 - **Report per run:** static HTML, published where `evidenceUrl` can reach it over https (Q5). It contains, per repo and pack: the
   verdict, the score, each threshold with its margin, findings, a sparkline per measurement over the last N runs, the exceptions
   in effect (tiers 0–3), and the provenance.
@@ -561,6 +573,14 @@ Not before M5.
   as a path on the Mac), a second due repo with a name already taken, a refused row, a refused request. Skipped rows
   (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `MODE_MISMATCH`) are noted only. Because `FAIL` outranks `ERROR`, a run with a `FAIL` exits
   1 even when its report did not reach Toadie: a scheduler reads stderr for the `toadie:` lines.
+- **The history store (M3-1):** `--due` and `--all` runs with at least one result are kept in the store after the report (`--due`:
+  after Toadie has its rows), unless `--no-store`; `--repo` never keeps. Flags: `--store-url` (`jdbc:postgresql://localhost:PORT/DATABASE`,
+  default `127.0.0.1:5441/anubis`; nothing else is accepted, so no credentials or foreign host can reach a log line) and
+  `--store-password-file` (default `~/.config/anubis/store.password`). A plan with a ratchet threshold reads its baselines first, in
+  every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: nothing is kept: there
+  is no password file at PATH (scripts/store.sh up)` (not with `--no-store`), or `anubis: store: <why>` when the store fails, which
+  makes the run an `ERROR` (exit 3) unless a result is a `FAIL`. A `--due` run without a store judges its ratchets `UNMEASURED`; `--repo`
+  and `--all` hold them with "no baseline yet".
 - **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
   runs, reports (6.9), and publishes the report.
@@ -631,7 +651,8 @@ Not before M5.
   (permanent), enforced by Toadie. Tier 0 stays detection only: Anubis skips a check that cannot apply (by `RepoFacts`, M2-1)
   and lists it in the report.
 - **Q3** (2026-12-06): a store, not the repo: **Postgres 18** in its own container, loopback only, the family's persistence
-  stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts).
+  stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts). **Built (0.15.0)**; the user chose
+  (2026-12-07) Hammurabi's full stack, Exposed on R2DBC with Flyway over pgjdbc, at Astrolabe's pins.
 - **Q5** (2026-12-06): a **dedicated read-only Anubis app** (§4.3), ported from the family's foundation, linkable from Toadie
   and Hammurabi. Still open: how its evidence links meet 6.9's https rule (recommended: https on loopback with a local
   certificate, mkcert; or a contract change), and its sign-in (default: the family's).
@@ -646,6 +667,17 @@ Not before M5.
   ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
   per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by
   verdict like any run; (4) on demand only until M3.
+- **Store and ratchet defaults, taken for the user to confirm** (2026-12-07, M3-1 and M2-2): (1) a baseline is keyed by (repo
+  address, pack id with its version, check, measurement), so a new pack version starts without one; (2) no baseline yet holds,
+  and the first kept run sets it; (3) a baseline moves only to a strictly better value of a kept run, whatever the pack's
+  verdict, with no tolerance; a check whose direction changes resets it; (4) kept runs are `--due` and `--all` with at least one
+  result (`--no-store` opts out); `--repo` reads baselines and keeps nothing; `try` never opens the store; (5) without a store,
+  `--repo` and `--all` show a ratchet as "no baseline yet" (it holds) while `--due` judges it `UNMEASURED`, so Toadie never gets
+  a PASS that no baseline backs; (6) store trouble never stops a run: a `store:` note, exit 3 unless a FAIL; in `--due` Toadie
+  is reported to first; (7) only `conventions.v1` ratchets, on `suppressions.count` (libyears move with the calendar, CI times
+  are noisy without a tolerance); (8) JSON becomes `anubis.run.v3`; the 6.9 message is unchanged, its delta comes with M3-2;
+  (9) the store's tests run inside `check` on a Testcontainers Postgres pinned by digest; opening the store migrates it; no
+  retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run.
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
   `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
   confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or
@@ -691,6 +723,9 @@ Not before M5.
 
 - **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
 - **Q8** The LLM provider and budget per run.
+- **Q15** How a ratchet's baseline is re-accepted after a justified regression (a new, explained suppression raises
+  `suppressions.count` for good): a command run by the user, a Hammurabi override, or a PR-reviewed file in the repo. Needed
+  before a ratcheted pack becomes `available`; until then the user deletes or edits the row (`.claude/docs/persistence.md`).
 - **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
   for now (§7.3).
 - **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), awaiting the user's confirmation: an isolated
@@ -794,7 +829,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   `HEAD`, a plain directory as files), `RepoFacts` (bounded: 100,000 files, 200 reads of at most 1 MiB), `appliesTo` per check
   entry in the manifests, `NOT_APPLICABLE` in the evaluator and the reports (JSON `anubis.run.v2`), `anubis facts`, and the
   sample repos under `fixtures/repos/`. Facts are lazy: a run without `appliesTo` never opens the workspace.
-- **M2-2** Ratchet thresholds and baselines (C4, C9).
+- **M2-2** Ratchet thresholds and baselines (C4, C9). **Built (0.15.0)**: a threshold may be `ratchet: true` (the user's choice
+  of grammar): no worse than the accepted baseline of (repo, pack version, check, measurement), "worse" by the measurement's
+  own direction; the evaluator takes the baselines as an input and stays deterministic. The first kept run sets a baseline, and
+  only a strictly better value advances it (the database enforces it). `conventions.v1` ratchets `suppressions.count`; on
+  2026-12-07 the first sweep set the eight baselines (Lettuce 27, Toadie 40, Covenant 9, Flow 21, Astrolabe 21, Astrid 47,
+  Adder 10, Hammurabi 8). Open: re-accepting a baseline after a justified regression (Q15), a tolerance for noisy measurements.
 - **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating`, so `--due` never polls it and no ADR can adopt
   it before its thresholds are set:
   - **What is used:** the Gradle version catalog's libraries (with a version) and plugins, read by hand (the subset the family
@@ -881,7 +921,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 ### M3 History and report
 
-- **M3-1** The history store (Q3) and the baselines persisted.
+- **M3-1** The history store (Q3) and the baselines persisted. **Built (0.15.0)**: Postgres 18.7 in its own container
+  (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, password in `~/.config/anubis/store.password`),
+  four tables (§10.2), Exposed on R2DBC with Flyway (the user's choice), every call bounded (connect 5 s, statement 30 s, 60 s a
+  call). `anubis run --due` and `--all` keep their runs; store trouble never stops a run (a `store:` note, exit 3 unless a
+  FAIL). Verified live on a throwaway instance; the real store is started by the user. Not yet: retention and backup.
 - **M3-2** The HTML report per run (§10.2) and its publication (Q5); `evidenceUrl` deep anchors.
 - **M3-3** The cross-repo overview with trend arrows.
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.

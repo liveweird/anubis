@@ -9,3 +9,6 @@ assessor's cost and time are themselves measured).
   (Astrolabe's: target = the median of at least ten green master runs rounded up to 30 s; alarm = the larger of 1.5 × target and
   1.2 × the slowest run, rounded up to a minute), and port `ci-times.mjs` for the report. A breach or a rising trend is an
   investigation entry here, never a reason to raise a number silently.
+- **The store's tests (M3-1, 2026-12-07):** one Testcontainers Postgres per test JVM (a few seconds to start with the image cached;
+  CI pre-pulls it), a scratch database per test (about 0.2 s each with its migration), and two lock tests that wait out a 2 s call
+  time-out. Watch this line first when the suite's time rises.

@@ -73,7 +73,7 @@ class DepsPackTest {
         assertEquals(listOf("gradle-update-gap", "npm-update-gap", "dependabot-bumps"), pack.checks.map { it.value })
         assertEquals(
             listOf("gradle-update-gap.libyears <= 3", "gradle-update-gap.majors_behind <= 2", "npm-update-gap.libyears <= 6"),
-            pack.thresholds.take(3).map { "${it.measurement} <= ${it.bound.limit.toInt()}" },
+            pack.thresholds.take(3).map { "${it.measurement} <= ${it.limit().toInt()}" },
         )
     }
 

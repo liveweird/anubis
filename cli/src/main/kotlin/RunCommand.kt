@@ -11,6 +11,8 @@ import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.report.JsonReport
 import ch.nokillswit.anubis.report.TextReport
+import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.StoreUrl
 import ch.nokillswit.anubis.toadie.DueWork
 import ch.nokillswit.anubis.toadie.ToadieReport
 import ch.nokillswit.anubis.toadie.ToadieUrl
@@ -36,7 +38,11 @@ import java.nio.file.Path
  *   prints the report
  *   and reports each result to the records it is due to, unless `--no-report-to-toadie`.
  *
- * Exits with [ExitCode.of] the verdicts; a due item that cannot be assessed or a row Toadie refuses counts as an `ERROR`.
+ * `--due` and `--all` runs that have results are also kept in the history store (M3-1), after the report and, for `--due`, after
+ * Toadie has its rows, unless `--no-store`; every run reads the baselines its ratchet thresholds need ([StoreSession]).
+ *
+ * Exits with [ExitCode.of] the verdicts; a due item that cannot be assessed, a row Toadie refuses or a store that failed counts as
+ * an `ERROR`.
  */
 internal class RunCommand(private val environment: Environment, private val version: String) : CoreCliktCommand(name = "run") {
     private val repos by option("--repo", metavar = "PATH|URL", help = "a repo to assess; repeat for several").repoRef().multiple()
@@ -45,7 +51,7 @@ internal class RunCommand(private val environment: Environment, private val vers
         .convert { id -> PackId.parse(id) ?: fail("'$id' is not a pack id: a lowercase letter or digit, then up to 63 of a-z 0-9 . _ -") }
         .multiple()
 
-    private val sweep by option("--all", help = "sweep the targets file with every pack that is not deprecated; reports nothing").flag()
+    private val sweep by option("--all", help = "sweep the targets file with every pack that is not deprecated, reporting nothing").flag()
 
     private val targetsFile by option("--targets", metavar = "FILE", help = "with --all: the repos to sweep, not the built-in ones")
         .convert { Path.of(it) }
@@ -68,6 +74,24 @@ internal class RunCommand(private val environment: Environment, private val vers
         .convert { Path.of(it) }
         .default(Environment.DEFAULT_TOADIE_KEY_FILE)
 
+    private val storeUrl by option("--store-url", metavar = "URL", help = "the history store (jdbc:postgresql://localhost:PORT/DATABASE)")
+        .convert { raw ->
+            try {
+                StoreUrl.parse(raw)
+            } catch (e: IllegalArgumentException) {
+                fail("${e.message}")
+            }
+        }
+        .default(StoreUrl.DEFAULT)
+
+    private val storePasswordFile by option("--store-password-file", metavar = "PATH", help = "the file holding the store's password")
+        .convert { Path.of(it) }
+        .default(Environment.DEFAULT_STORE_PASSWORD_FILE)
+
+    private val noStore by option("--no-store", help = "read no baselines and keep nothing: the history store is not used").flag()
+
+    private val session by lazy { StoreSession(environment.stacks, storeUrl, storePasswordFile, !noStore, ::note) }
+
     private val format by option("--format", help = "the report's format").choice("text", "json").default("text")
 
     override fun help(context: Context) =
@@ -84,7 +108,7 @@ internal class RunCommand(private val environment: Environment, private val vers
             sweep -> runAll(catalog, targets)
             else -> runLocal(catalog)
         }
-        val code = ExitCode.of(verdicts)
+        val code = ExitCode.of(verdicts + session.trouble)
         if (code != ExitCode.OK) throw ProgramResult(code)
     }
 
@@ -99,13 +123,16 @@ internal class RunCommand(private val environment: Environment, private val vers
         (!due && noReport) to "--no-report-to-toadie goes with --due: only a --due run reports to Toadie",
     ).firstOrNull { it.first }?.second
 
-    private fun runLocal(catalog: Catalog): List<Verdict> = print(assess(plan(catalog, repos, packs))).results.map { it.verdict }
+    private fun runLocal(catalog: Catalog): List<Verdict> =
+        print(assess(plan(catalog, repos, packs), strict = false)).results.map { it.verdict }
 
     private fun runAll(catalog: Catalog, targets: List<RepoRef>): List<Verdict> {
         val packIds = packs.ifEmpty { catalog.packs.filter { it.status != PackStatus.DEPRECATED }.map { it.id } }.sortedBy { it.value }
         val plan = plan(catalog, targets, packIds)
         note("sweeping ${targets.size} repo(s) with ${packIds.joinToString { it.value }}; nothing goes to Toadie")
-        return print(assess(plan)).results.map { it.verdict }
+        val run = print(assess(plan, strict = false))
+        session.keep(run, RunKind.SWEEP)
+        return run.results.map { it.verdict }
     }
 
     private fun plan(catalog: Catalog, repos: List<RepoRef>, packIds: List<PackId>): Plan = try {
@@ -120,22 +147,25 @@ internal class RunCommand(private val environment: Environment, private val vers
         packs.firstOrNull { id -> packs.count { it == id } > 1 }?.let { throw UsageError("pack $it is named twice") }
         // No ADR can adopt an incubating pack, so Toadie has no rule for it and answers 403: only an explicit --pack polls one.
         val packIds = packs.ifEmpty { catalog.packs.filter { it.status != PackStatus.INCUBATING }.map { it.id } }
-        val toadie = setUp { environment.toadie(toadieUrl, toadieKeyFile) }
+        val toadie = setUp { environment.stacks.toadie(toadieUrl, toadieKeyFile) }
         // What cannot be polled or assessed is a note, which makes the run an ERROR; the rest of the due work still runs.
         val work = DueWork.poll(toadie, Planner(catalog), packIds)
         work.notes.forEach { note("toadie: $it") }
         if (work.plan.repos.isEmpty()) note("toadie: nothing is due for ${packIds.joinToString()}")
-        val run = print(assess(work.plan))
+        val run = print(assess(work.plan, strict = true))
         val summary = if (noReport || run.results.isEmpty()) null else ToadieReport.report(toadie, run, work.targets)
         summary?.let {
             note("toadie: ${it.stored} result(s) stored")
             it.lines.forEach { line -> note("toadie: $line") }
         }
+        // Toadie has its rows first: a store that fails never costs it a result.
+        session.keep(run, RunKind.DUE)
         val trouble = work.notes.isNotEmpty() || summary?.failed == true
         return run.results.map { it.verdict } + listOfNotNull(Verdict.ERROR.takeIf { trouble })
     }
 
-    private fun assess(plan: Plan): Run = environment.assessor(version).run(plan)
+    /** The run of [plan], its ratchets judged against the store's baselines; [strict] (`--due`): no store means `UNMEASURED`. */
+    private fun assess(plan: Plan, strict: Boolean): Run = environment.assessor(version).run(plan, session.baselines(plan, strict))
 
     /** Prints the report; both renderings end with exactly one newline. */
     private fun print(run: Run): Run {

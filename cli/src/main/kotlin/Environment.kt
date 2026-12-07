@@ -12,6 +12,9 @@ import ch.nokillswit.anubis.registry.KtorMavenCentral
 import ch.nokillswit.anubis.registry.KtorNpmRegistry
 import ch.nokillswit.anubis.registry.RequestBudget
 import ch.nokillswit.anubis.secrets.SecretFile
+import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.Store
+import ch.nokillswit.anubis.store.StoreUrl
 import ch.nokillswit.anubis.toadie.KtorToadie
 import ch.nokillswit.anubis.toadie.Toadie
 import ch.nokillswit.anubis.workspace.GitWorkspace
@@ -19,6 +22,15 @@ import ch.nokillswit.anubis.workspace.Workspace
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
+
+/**
+ * The two stacks a run talks to, each built by a command only when it needs one: [toadie] at a base URL with the `report` key
+ * in a file (`--due`), and [store] at a URL with the password in a file, or null when there is no password file (M3-1).
+ */
+class Stacks(
+    val toadie: (url: String, keyFile: Path) -> Toadie,
+    val store: (url: StoreUrl, passwordFile: Path) -> Store? = { _, _ -> null },
+)
 
 /**
  * What a command runs with; tests replace the catalog, the clock and the run ids. The catalog is built on first use, so
@@ -29,8 +41,8 @@ class Environment(
     val runtime: CheckRuntime,
     val clock: Clock,
     val newRunId: (Instant) -> RunId,
-    /** Toadie at a base URL with the `report` key in a file; built only by `--due`. */
-    val toadie: (url: String, keyFile: Path) -> Toadie,
+    /** Toadie and the history store, each built only by a run that needs it. */
+    val stacks: Stacks,
     /** Where a repo's files come from (M2-1); asked for by a command that reads a repo, and only opened when a pack needs it. */
     val workspace: () -> Workspace,
 ) {
@@ -39,9 +51,9 @@ class Environment(
         runtime: CheckRuntime,
         clock: Clock,
         newRunId: (Instant) -> RunId,
-        toadie: (url: String, keyFile: Path) -> Toadie,
+        stacks: Stacks,
         workspace: () -> Workspace,
-    ) : this({ catalog }, runtime, clock, newRunId, toadie, workspace)
+    ) : this({ catalog }, runtime, clock, newRunId, stacks, workspace)
 
     /** What building the catalog had to say (an anonymous GitHub client); a command prints these on stderr. */
     val notes = mutableListOf<String>()
@@ -57,6 +69,9 @@ class Environment(
 
         /** Where the Toadie `report` key is kept (DESIGN.md M1-2: written there, `0600`, when the key was minted). */
         val DEFAULT_TOADIE_KEY_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "toadie-report.key")
+
+        /** Where the store's password is kept (`scripts/store.sh up` makes it, `0600`); without the file nothing is kept. */
+        val DEFAULT_STORE_PASSWORD_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "store.password")
 
         /** Where fetched repos are kept (`scripts/schedule.sh` reserves it and its `uninstall` leaves it alone). */
         val DEFAULT_WORKSPACE: Path = Path.of(System.getProperty("user.home"), ".local", "share", "anubis", "workspace")
@@ -79,11 +94,15 @@ class Environment(
                 runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
                 clock = clock,
                 newRunId = Assessor::randomRunId,
-                toadie = { url, keyFile ->
-                    val key = SecretFile.read(keyFile, "Toadie report key")
-                        ?: throw IllegalArgumentException("there is no Toadie report key file at $keyFile")
-                    KtorToadie.connect(url, key)
-                },
+                stacks = Stacks(
+                    toadie = { url, keyFile ->
+                        val key = SecretFile.read(keyFile, "Toadie report key")
+                            ?: throw IllegalArgumentException("there is no Toadie report key file at $keyFile")
+                        KtorToadie.connect(url, key)
+                    },
+                    // Lazy: building the store connects to nothing, its first call does.
+                    store = { url, file -> SecretFile.read(file, "store password")?.let { PostgresStore.connect(url, it) } },
+                ),
                 workspace = { GitWorkspace(DEFAULT_WORKSPACE, Git.hermetic(), clock) },
             )
         }
