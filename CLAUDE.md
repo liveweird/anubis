@@ -10,9 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.15.0** = M3-1 and M2-2: the history store (Postgres 18 in its own container, `scripts/store.sh`; Exposed
-on R2DBC with Flyway, `store/`): `anubis run --due` and `--all` keep their runs, and a threshold may be `ratchet: true`, judged
-against the repo's accepted baseline, which only moves the good way (`conventions.v1` ratchets the suppression count). 0.14.0
+**Current release: 0.16.0** = M3-2a: the store's schema V2 keeps every check, every threshold outcome and the first 200 findings
+per check; `anubis run --due` keeps the run first, then reports to Toadie, and Toadie's message carries the score's change since
+the last kept result. 0.15.0 was M3-1 and M2-2: the history store (Postgres 18 in its own container, `scripts/store.sh`; Exposed
+on R2DBC with Flyway, `store/`) and `ratchet: true` thresholds judged against the repo's accepted baseline. 0.14.0
 was M2-7: `conventions.v1` (incubating), its first check `suppressions` counts the `@Suppress`,
 `eslint-disable` and `@ts-…` directives in a repo's own sources and fails one without a comment that says why; a repo's files
 are read with one `git cat-file --batch`. 0.13.0 was hardening: GitHub and Toadie answers are bounded (`http/`), GitHub answers

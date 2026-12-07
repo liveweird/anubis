@@ -7,7 +7,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 
 - [new] **M1 accept** Hammurabi's ADR-0017 Conformance panel shows the eight verdicts with their `message` (2 COMPLIANT,
   6 NON_COMPLIANT after the first report, 2026-12-06), checked by the user. The evidence link waits for the published report
-  (Q5, M3-2).
+  (Q5, M3-2b).
 
 ## Next
 
@@ -23,12 +23,10 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
   and confirms the defaults (DESIGN §12).
 - [new] **Start the store** The user runs `scripts/store.sh up` (creates `~/.config/anubis/store.password`, starts Postgres on
-  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.15.0 (`scripts/schedule.sh install`), so hourly runs are kept.
+  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.16.0 (`scripts/schedule.sh install`), so hourly runs are kept.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
-- [new] **The store, next** findings and per-threshold outcomes in an additive V2 with the report (M3-2); the delta in the 6.9
-  message ("−3 since last"); a tolerance for noisy ratchets; retention and a backup of the volume; an index on
-  `results(repo, pack)` once the trend queries exist.
+- [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
 - [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
   grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses
   (a `// eslint-disable` inside a string counts, a directive on a later line of its block comment is missed, `@[A Suppress]`).

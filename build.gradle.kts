@@ -30,7 +30,7 @@ allprojects {
 
 // The ONE version of Anubis: the CLI prints it (`anubis --version`) and a pack report carries it as provenance.
 // Declared before `subprojects`, which copies it (CliTest pins the printed value to this line).
-version = "0.15.0"
+version = "0.16.0"
 
 subprojects {
     group = "ch.nokillswit"

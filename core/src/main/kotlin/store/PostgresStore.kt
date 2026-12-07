@@ -113,6 +113,9 @@ class PostgresStore private constructor(
         Flyway.configure()
             .dataSource(jdbc, USER, password)
             .locations("classpath:db/migration")
+            // An older release (the hourly agent may still run one) must keep working on a store a newer release migrated: it
+            // ignores the migrations it does not know. Flyway's default, pinned so a version bump cannot change it silently.
+            .ignoreMigrationPatterns("*:future")
             .connectRetries(0)
             .cleanDisabled(true)
             .load()

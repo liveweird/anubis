@@ -501,6 +501,52 @@ class ToadieTest {
         assertTrue(cut.endsWith("x…"), cut)
     }
 
+    @Test
+    fun `the message tells the score's change since the last kept result, and says nothing without one`() {
+        val passing = runOf("buildtime.v0" to Verdict.PASS).results.single()
+        assertEquals(100, passing.score)
+        assertEquals("score 100 (\u22123 since last) · all 1 thresholds hold", ToadieReport.message(passing, previous = 103))
+        assertEquals("score 100 (+3 since last) · all 1 thresholds hold", ToadieReport.message(passing, previous = 97))
+        assertEquals("score 100 (no change since last) · all 1 thresholds hold", ToadieReport.message(passing, previous = 100))
+        assertEquals("score 100 · all 1 thresholds hold", ToadieReport.message(passing, previous = null))
+        // No score, no change: a NOT_APPLICABLE result is told without one whatever the history says.
+        val none = Evaluator.evaluate(hammurabi, e2ePack, emptyList(), noReact)
+        assertEquals(null, none.score)
+        assertEquals("no threshold applies · not applicable: e2e (needs react)", ToadieReport.message(none, previous = 80))
+        // The 500-character cut still holds with the change in the message.
+        val failed = runOf("buildtime.v0" to Verdict.ERROR).results.single()
+        val longError = failed.checks.single().copy(outcome = CheckOutcome.failed("x".repeat(600)))
+        val long = ToadieReport.message(failed.copy(checks = listOf(longError)), previous = 5)
+        assertEquals(500, long.length)
+        assertTrue(long.startsWith("score 0 (\u22125 since last) · "), long)
+    }
+
+    @Test
+    fun `a report puts each result's change in its rows, by repo and pack, and a result without a predecessor has none`() {
+        val toadie = FakeToadie(
+            boundCheckIds = setOf("buildtime.v0", "tests.v1"),
+            entities = listOf(shared),
+            rules = mapOf(
+                "ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23)),
+                "ADR-2" to FakeToadie.Rule("tests.v1", scope = setOf(23)),
+            ),
+        )
+        val address = "https://github.com/liveweird/hammurabi"
+        val targets = mapOf(
+            address to PackId("buildtime.v0") to listOf(Target("ADR-1", 23)),
+            address to PackId("tests.v1") to listOf(Target("ADR-2", 23)),
+        )
+        val run = runOf("buildtime.v0" to Verdict.PASS, "tests.v1" to Verdict.PASS)
+        val previous = mapOf(
+            address to PackId("buildtime.v0") to 90,
+            "https://github.com/liveweird/other" to PackId("tests.v1") to 50,
+        )
+        assertEquals(ReportSummary(2, emptyList(), false), ToadieReport.report(toadie.client(), run, targets, previous))
+        val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
+        assertTrue(""""message":"score 100 (+10 since last) · all 1 thresholds hold"""" in sent, sent)
+        assertTrue(""""message":"score 100 · all 1 thresholds hold"""" in sent, sent)
+    }
+
     private val hammurabi = RepoRef.of("https://github.com/liveweird/hammurabi")
     private val e2ePack = pack("web.v1", atLeast("e2e", "pass_pct", 100.0), appliesTo = mapOf("e2e" to setOf(Trait.REACT)))
     private val partlyPack = pack(

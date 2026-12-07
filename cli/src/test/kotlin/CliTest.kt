@@ -235,7 +235,7 @@ class CliTest {
         )
         assertEquals(Instant.parse("2026-12-06T18:00:00Z"), rows.first().checkedAt)
         assertEquals("score 100 · all 1 thresholds hold", rows.first().message)
-        assertEquals("anubis: toadie: 3 result(s) stored\n$nothingKept", result.err)
+        assertEquals("${nothingKept}anubis: toadie: 3 result(s) stored\n", result.err)
     }
 
     @Test
@@ -284,9 +284,9 @@ class CliTest {
         val result = anubis("run", "--due")
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals(
-            "anubis: toadie: ADR-1: service:x25 (id 25) has no repository, so it cannot be assessed\n" +
+            "anubis: toadie: ADR-1: service:x25 (id 25) has no repository, so it cannot be assessed\n" + nothingKept +
                 "anubis: toadie: 0 result(s) stored\n" +
-                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n$nothingKept",
+                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n",
             result.err,
         )
 
@@ -299,7 +299,7 @@ class CliTest {
         val skipped = anubis("run", "--due")
         assertEquals(ExitCode.OK, skipped.code)
         assertEquals(
-            "anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n$nothingKept",
+            "${nothingKept}anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n",
             skipped.err,
         )
     }
@@ -394,7 +394,7 @@ class CliTest {
         }
         val result = anubis("run", "--due", env = env)
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("anubis: toadie: 3 result(s) stored\n$nothingKept", result.err)
+        assertEquals("${nothingKept}anubis: toadie: 3 result(s) stored\n", result.err)
         assertTrue(result.out.contains("abc  web.v1  NOT_APPLICABLE\n"), result.out)
         assertEquals(
             listOf("ADR-1 names.v1 PASS", "ADR-7 web.v1 NOT_APPLICABLE", "ADR-8 web.v1 NOT_APPLICABLE"),

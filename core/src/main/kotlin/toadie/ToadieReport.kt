@@ -19,7 +19,16 @@ object ToadieReport {
     /** Line and paragraph separators, which are not ISO control characters but break a line all the same. */
     private val LINE_BREAKS = setOf('\u2028', '\u2029')
 
-    fun report(toadie: Toadie, run: Run, targets: Map<Pair<String, PackId>, List<Target>>): ReportSummary {
+    /**
+     * Reports [run] to the records [targets] names. [previous] holds, per (repo address, pack id), the score the result had
+     * last time (the store's `Recorded.previous`); each message tells the change from it. It is empty without a store.
+     */
+    fun report(
+        toadie: Toadie,
+        run: Run,
+        targets: Map<Pair<String, PackId>, List<Target>>,
+        previous: Map<Pair<String, PackId>, Int> = emptyMap(),
+    ): ReportSummary {
         val rows = run.results.flatMap { result ->
             targets[result.repo.address to result.pack].orEmpty().map { target ->
                 target to ResultRow(
@@ -29,7 +38,7 @@ object ToadieReport {
                     verdict = result.verdict,
                     // The run's start, not its end: a re-check flagged after a repo was measured must not be cleared (6.10).
                     checkedAt = run.startedAt,
-                    message = message(result),
+                    message = message(result, previous[result.repo.address to result.pack]),
                 )
             }
         }
@@ -65,10 +74,11 @@ object ToadieReport {
     /**
      * The row's `message` (DESIGN.md §10.1): the score and what decided the verdict, one line of at most 500 characters, and
      * the checks that did not apply to the repo, if any. A pack that applies to nothing (`NOT_APPLICABLE`, A-CR-1) has no score
-     * and says why: "no threshold applies · not applicable: e2e (needs react)". The score's change since the last run arrives
-     * with the history (M3).
+     * and says why: "no threshold applies · not applicable: e2e (needs react)". After the score comes its change since the last
+     * kept result, when there is one ([previous]): "score 82 (−3 since last)" (U+2212 for a drop), "(+3 since last)" or "(no change
+     * since last)"; a first result and a result without a score say nothing of it.
      */
-    fun message(result: PackResult): String {
+    fun message(result: PackResult, previous: Int? = null): String {
         val applicable = result.thresholds.count { it.outcome != ThresholdOutcome.NOT_APPLICABLE }
         val broken = result.thresholds.filter { it.outcome == ThresholdOutcome.BREAKS }.map { it.threshold.measurement }
         val unmeasured = result.thresholds.filter { it.outcome == ThresholdOutcome.UNMEASURED }.map { it.threshold.measurement }
@@ -79,7 +89,7 @@ object ToadieReport {
             applicable == 0 -> "no threshold applies"
             else -> "all $applicable thresholds hold"
         }
-        val score = result.score?.let { "score $it · " }.orEmpty()
+        val score = result.score?.let { "score $it${change(it, previous)} · " }.orEmpty()
         val skipped = result.notApplicable.entries.joinToString { "${it.key} (${it.value})" }
         val rest = if (skipped.isEmpty()) "" else " · not applicable: $skipped"
         val text = "$score$why$rest".map { if (it.isISOControl() || it in LINE_BREAKS) ' ' else it }.joinToString("")
@@ -87,6 +97,14 @@ object ToadieReport {
         // Never split a surrogate pair: a lone half is not text.
         val cut = if (text[MAX_MESSAGE - 2].isHighSurrogate()) MAX_MESSAGE - 2 else MAX_MESSAGE - 1
         return text.take(cut) + "…"
+    }
+
+    /** The score's change since [previous] as " (−3 since last)", or "" when there is no previous score. */
+    private fun change(score: Int, previous: Int?): String = when {
+        previous == null -> ""
+        score > previous -> " (+${score - previous} since last)"
+        score < previous -> " (\u2212${previous - score} since last)"
+        else -> " (no change since last)"
     }
 
     /** The first check error of a result, as " (error)", or "" when no check failed. */

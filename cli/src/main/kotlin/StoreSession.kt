@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.engine.Plan
 import ch.nokillswit.anubis.model.Baselines
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
+import ch.nokillswit.anubis.store.Recorded
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
@@ -60,18 +61,29 @@ internal class StoreSession(
         }
     }
 
-    /** Keeps [run] as a [kind] run, unless it has no result; says what was kept, or why nothing was. */
-    fun keep(run: Run, kind: RunKind) {
-        if (run.results.isEmpty()) return
-        when (val current = access()) {
+    /**
+     * Keeps [run] as a [kind] run, unless it has no result; says what was kept, or why nothing was. Answers what the store
+     * recorded (with the scores the results had last time), or null when nothing was kept. A [Store] reports every failure as a
+     * [StoreException] (`PostgresStore` wraps them all), and only that is caught here: `--due` now keeps BEFORE it tells Toadie, so
+     * a store that threw anything else would cost Toadie its report. (Catching `Exception` here would be the robust form, but
+     * detekt's `TooGenericExceptionCaught` is on and the repo does not suppress it.)
+     */
+    fun keep(run: Run, kind: RunKind): Recorded? {
+        if (run.results.isEmpty()) return null
+        return when (val current = access()) {
             is Access.Ready -> try {
-                val kept = current.store.record(run, kind)
-                note("store: ${kept.results} result(s) kept, ${kept.baselines} baseline(s) set or advanced")
+                current.store.record(run, kind).also {
+                    note("store: ${it.results} result(s) kept, ${it.baselines} baseline(s) set or advanced")
+                }
             } catch (e: StoreException) {
                 giveUp("${e.message}")
+                null
             }
-            is Access.Without -> if (current.announce) note("store: nothing is kept: ${current.why} (scripts/store.sh up)")
-            is Access.Unusable -> Unit
+            is Access.Without -> {
+                if (current.announce) note("store: nothing is kept: ${current.why} (scripts/store.sh up)")
+                null
+            }
+            is Access.Unusable -> null
         }
     }
 
