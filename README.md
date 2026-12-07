@@ -5,12 +5,12 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.13.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
+Status: **0.14.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
-always-loaded docs). `--repo … --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts
-back to it. Packs are YAML manifests under [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check
-in a pack can apply only to repos with given traits (`appliesTo`), which `anubis facts` shows. The design and the plan are in
-[`DESIGN.md`](DESIGN.md).
+always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
+--pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
+manifests under [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
+repos with given traits (`appliesTo`), which `anubis facts` shows. The design and the plan are in [`DESIGN.md`](DESIGN.md).
 
 ## Use
 
@@ -26,6 +26,7 @@ anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detect
 anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap (incubating)
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out (incubating)
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs (incubating)
+anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason (incubating)
 anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie
 ```
 

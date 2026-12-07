@@ -19,8 +19,16 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; a doc naming another repo's file
   under a directory this repo also has reads as broken (6 in Anubis's own DESIGN.md, 1 in `.claude/docs/build-times.md`: Anubis
   fails its own pack); OpenAPI paths == routes (Q11).
-- [new] **A batch blob reader** `GitTree.head` starts a git process per file; reading every source file (M2-7's suppression
-  count) needs one `git cat-file --batch`.
+- [new] **conventions.v1 thresholds** The user sets the bars (provisional: no suppression without a comment that says why;
+  `count` has no bar until the ratchet, M2-2; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07) and
+  confirms the defaults (DESIGN §12).
+- [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
+  grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses
+  (a `// eslint-disable` inside a string counts, a directive on a later line of its block comment is missed, `@[A Suppress]`).
+  The own-files rule leaves out any directory named `build`, `samples`, `examples`, `testdata` (…) wherever it sits, so a Kotlin
+  package of that name is not read (shared with docs.v1 and the fact detector).
+- [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
+  they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
 - [new] **buildtime.v1 thresholds** The user sets the bars (provisional: a budgets file, no job p90 over its alarm, p90 <= 50%
   of `timeout-minutes`, no unreadable time-out; Hammurabi PASS, the other seven FAIL on 2026-12-07) and confirms the defaults (DESIGN §12).
 - [new] **M2-4b: test times** Ask the sibling sessions (through the user) to upload `**/build/test-results/` (JUnit XML) with
