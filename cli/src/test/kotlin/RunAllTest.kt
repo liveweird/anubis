@@ -121,7 +121,7 @@ class RunAllTest {
     @Test
     fun `the json sweep is one run with one id, repos in file order and packs by id`() {
         val json = Json.parseToJsonElement(anubis("run", "--all", "--format", "json").out).jsonObject
-        assertEquals("anubis.run.v2", json.getValue("format").jsonPrimitive.content)
+        assertEquals("anubis.run.v3", json.getValue("format").jsonPrimitive.content)
         assertEquals("sweep-run", json.getValue("runId").jsonPrimitive.content)
         val results = json.getValue("results").jsonArray.map { it.jsonObject }
         fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content

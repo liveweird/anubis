@@ -357,7 +357,7 @@ class CliTest {
         assertTrue(text.out.contains("1 result(s): 0 PASS · 0 FAIL · 0 ERROR · 1 NOT_APPLICABLE\n"), text.out)
         val asJson = anubis("run", "--repo", "$kotlinCli", "--pack", "web.v1", "--format", "json", env = withFixture)
         val json = Json.parseToJsonElement(asJson.out)
-        assertEquals("anubis.run.v2", json.jsonObject.getValue("format").jsonPrimitive.content)
+        assertEquals("anubis.run.v3", json.jsonObject.getValue("format").jsonPrimitive.content)
         val result = json.jsonObject.getValue("results").jsonArray.single().jsonObject
         assertEquals("NOT_APPLICABLE", result.getValue("verdict").jsonPrimitive.content)
         assertEquals("""{"name-length":"needs react"}""", result.getValue("notApplicable").toString())

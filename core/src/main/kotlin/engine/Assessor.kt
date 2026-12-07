@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis.engine
 
+import ch.nokillswit.anubis.model.Baselines
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
@@ -35,9 +36,10 @@ class Assessor(
     private val workspace: Workspace,
     private val newRunId: (Instant) -> RunId = ::randomRunId,
 ) {
-    fun run(plan: Plan): Run {
+    /** The run of [plan]; its ratchet thresholds are judged against [baselines] (M2-2), which the caller read for `plan.ratchets`. */
+    fun run(plan: Plan, baselines: Baselines = Baselines.NONE): Run {
         val startedAt = clock.instant()
-        val results = plan.repos.flatMap(::assess)
+        val results = plan.repos.flatMap { assess(it, baselines) }
         return Run(newRunId(startedAt), anubisVersion, startedAt, clock.instant(), results)
     }
 
@@ -52,7 +54,7 @@ class Assessor(
         data class Unknown(val reason: String) : Gate
     }
 
-    private fun assess(repoPlan: RepoPlan): List<PackResult> {
+    private fun assess(repoPlan: RepoPlan, baselines: Baselines): List<PackResult> {
         val repo = repoPlan.repo
         val reads = repoPlan.packs.any { it.appliesTo.isNotEmpty() } || repoPlan.checks.any { it is ReadsRepo }
         val lazySource = if (reads) LazyRepoSource(workspace, repo) else null
@@ -74,7 +76,7 @@ class Assessor(
                 }
             }
             val closed = packGates.filterValues { it is Gate.Closed }.mapValues { (it.value as Gate.Closed).reason }
-            Evaluator.evaluate(repo, pack, results, closed).copy(commit = commit)
+            Evaluator.evaluate(repo, pack, results, closed, baselines).copy(commit = commit)
         }
     }
 

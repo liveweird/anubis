@@ -47,7 +47,7 @@ class ConventionsPackTest {
         assertEquals(PackStatus.INCUBATING, pack.status)
         assertEquals("conventions", pack.dimension)
         assertEquals(listOf(Suppressions.ID), pack.checks)
-        assertEquals(listOf("suppressions.unjustified <= 0"), pack.thresholds.map { "${it.measurement} <= ${it.bound.limit.toInt()}" })
+        assertEquals(listOf("suppressions.unjustified <= 0"), pack.thresholds.map { "${it.measurement} <= ${it.limit().toInt()}" })
         assertEquals(emptyMap(), pack.appliesTo)
     }
 

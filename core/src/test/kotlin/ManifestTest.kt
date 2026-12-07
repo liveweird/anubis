@@ -58,6 +58,32 @@ class ManifestTest {
         assertFailsWith<ManifestException> { PackManifests.parse(text, path) }.message.orEmpty()
 
     @Test
+    fun `a ratchet threshold is written ratchet true, and reads into the ratchet bound`() {
+        val pack = PackManifests.parse(
+            manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, ratchet: true }\n"),
+            "tests/v1/pack.yaml",
+        )
+        assertEquals(listOf(ratchet("coverage", "line_pct")), pack.thresholds)
+        assertEquals("coverage.line_pct ratchet", pack.thresholds.single().toString())
+    }
+
+    @Test
+    fun `adding a ratchet to a released pack is a material change`() {
+        fun packWith(thresholds: String) =
+            PackManifests.parse(manifest(checks = "  - id: coverage\n    thresholds:\n$thresholds"), "tests/v1/pack.yaml")
+        val fixed = packWith("      - { measurement: line_pct, min: 90 }\n")
+        val ratcheted = packWith("      - { measurement: line_pct, min: 90 }\n      - { measurement: branch_pct, ratchet: true }\n")
+        val released = PackValidator.Released(PackSet(listOf(fixed), emptyList()), "v0.6.0")
+        assertEquals(
+            listOf(
+                "tests/v1/pack.yaml: the checks, thresholds or appliesTo of tests.v1 changed since v0.6.0, a material change: " +
+                    "ship it as the pack's next version, with a new or amended ADR (DESIGN.md §5.3)",
+            ),
+            PackValidator.problems(PackSet(listOf(ratcheted), emptyList()), listOf(coverage), released),
+        )
+    }
+
+    @Test
     fun `a manifest reads into the pack it describes`() {
         val pack = PackManifests.parse(
             manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, min: 90 }\n" +
@@ -94,9 +120,21 @@ class ManifestTest {
                 "the changelog entry 'v1: initial' does not end with (material) or (non-material)",
             manifest(checks = "  - id: Coverage\n") to "'Coverage' is not a check id",
             manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct }\n") to
-                "the threshold on coverage.line_pct needs exactly one of min, max",
+                "the threshold on coverage.line_pct needs exactly one of min, max, ratchet",
             manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, min: 1, max: 2 }\n") to
-                "the threshold on coverage.line_pct needs exactly one of min, max",
+                "the threshold on coverage.line_pct needs exactly one of min, max, ratchet",
+            manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, min: 1, ratchet: true }\n") to
+                "the threshold on coverage.line_pct needs exactly one of min, max, ratchet",
+            manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, max: 1, ratchet: true }\n") to
+                "the threshold on coverage.line_pct needs exactly one of min, max, ratchet",
+            manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, ratchet: false }\n") to
+                "the threshold on coverage.line_pct says ratchet: false; write min or max, or ratchet: true",
+            manifest(checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, min: 1, ratchet: false }\n") to
+                "the threshold on coverage.line_pct says ratchet: false; write min or max, or ratchet: true",
+            manifest(
+                checks = "  - id: coverage\n    thresholds:\n      - { measurement: line_pct, ratchet: true }\n" +
+                    "      - { measurement: line_pct, ratchet: true }\n",
+            ) to "pack tests.v1 ratchets a measurement twice: coverage.line_pct",
             manifest(checks = "  - id: coverage\n") to "pack tests.v1 needs at least one threshold: a pack decides something",
         ).forEach { (text, message) -> assertEquals("$path: $message", refused(text), text) }
     }

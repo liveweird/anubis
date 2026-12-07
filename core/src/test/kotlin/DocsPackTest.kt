@@ -50,7 +50,7 @@ class DocsPackTest {
                 "always-loaded-docs.always_loaded_bytes <= 36000",
                 "always-loaded-docs.missing_imports <= 0",
             ),
-            pack.thresholds.map { "${it.measurement} <= ${it.bound.limit.toInt()}" },
+            pack.thresholds.map { "${it.measurement} <= ${it.limit().toInt()}" },
         )
         assertEquals(emptyMap(), pack.appliesTo)
     }

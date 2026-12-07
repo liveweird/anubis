@@ -26,6 +26,8 @@ data class Pack(
         require(checks.isNotEmpty()) { "pack $id needs at least one check" }
         require(checks.toSet().size == checks.size) { "pack $id lists a check twice" }
         require(thresholds.isNotEmpty()) { "pack $id needs at least one threshold: a pack decides something" }
+        val ratcheted = thresholds.filter { it.bound is Bound.Ratchet }.map { it.measurement }
+        require(ratcheted.toSet().size == ratcheted.size) { "pack $id ratchets a measurement twice: ${ratcheted.repeated()}" }
         val strangers = thresholds.map { it.measurement.check }.filterNot { it in checks }.distinct()
         require(strangers.isEmpty()) { "pack $id has thresholds on checks it does not list: ${strangers.joinToString()}" }
         val unlisted = appliesTo.keys.filterNot { it in checks }
@@ -33,3 +35,5 @@ data class Pack(
         require(appliesTo.values.none { it.isEmpty() }) { "pack $id has an empty appliesTo: omit it to apply to every repo" }
     }
 }
+
+private fun <T> List<T>.repeated(): String = groupingBy { it }.eachCount().filterValues { it > 1 }.keys.joinToString()

@@ -38,20 +38,33 @@ enum class ThresholdOutcome { HOLDS, BREAKS, UNMEASURED, NOT_APPLICABLE }
 
 /**
  * One threshold of a pack against one repo: the [value] it saw, or `null` when it could not be measured. [notApplicable] says
- * why the threshold's check does not apply to the repo (then there is no value, and the threshold counts for nothing).
+ * why the threshold's check does not apply to the repo (then there is no value, and the threshold counts for nothing). [limit]
+ * is the bound the value is judged against: the pack's own for `min` and `max`, and for a ratchet the baseline made into a bound,
+ * or `null` when the ratchet has no baseline yet (it holds). [unreadable] says why the baselines could not be read: the ratchet
+ * is then unmeasured.
  */
-data class ThresholdResult(val threshold: Threshold, val value: Double?, val notApplicable: String? = null) {
+data class ThresholdResult(
+    val threshold: Threshold,
+    val value: Double?,
+    val notApplicable: String? = null,
+    val limit: Bound.Fixed? = threshold.bound as? Bound.Fixed,
+    val unreadable: String? = null,
+) {
     init {
         require(notApplicable == null || value == null) { "a threshold that does not apply has no value" }
     }
 
-    /** How far the value is inside the bound ([Bound.margin]); `null` when unmeasured or not applicable. */
-    val margin: Double? get() = value?.let(threshold.bound::margin)
+    /** How far the value is inside the limit ([Bound.Fixed.margin]); `null` when unmeasured, not applicable or without a limit. */
+    val margin: Double? get() = value?.let { limit?.margin(it) }
+
+    /** The accepted baseline a ratchet was judged against; `null` for a bound of the pack's and for a ratchet without one. */
+    val baseline: Double? get() = if (threshold.bound is Bound.Ratchet) limit?.limit else null
 
     val outcome: ThresholdOutcome
-        get() = when (val m = margin) {
-            null -> if (notApplicable == null) ThresholdOutcome.UNMEASURED else ThresholdOutcome.NOT_APPLICABLE
-            else -> if (m >= 0) ThresholdOutcome.HOLDS else ThresholdOutcome.BREAKS
+        get() = when {
+            notApplicable != null -> ThresholdOutcome.NOT_APPLICABLE
+            value == null || unreadable != null -> ThresholdOutcome.UNMEASURED
+            else -> margin.let { if (it != null && it < 0) ThresholdOutcome.BREAKS else ThresholdOutcome.HOLDS }
         }
 }
 

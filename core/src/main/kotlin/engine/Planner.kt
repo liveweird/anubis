@@ -1,5 +1,7 @@
 package ch.nokillswit.anubis.engine
 
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Bound
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
@@ -9,7 +11,14 @@ import ch.nokillswit.anubis.model.RepoRef
 data class RepoPlan(val repo: RepoRef, val packs: List<Pack>, val checks: List<Check>)
 
 /** A run's plan (DESIGN.md §4.2, component 1), in the order the reports list it. */
-data class Plan(val repos: List<RepoPlan>)
+data class Plan(val repos: List<RepoPlan>) {
+    /** The baseline of every ratchet threshold of every pack over every repo (C9): what the run reads, before it judges. */
+    val ratchets: Set<BaselineKey> = repos.flatMap { plan ->
+        plan.packs.flatMap { pack ->
+            pack.thresholds.filter { it.bound is Bound.Ratchet }.map { BaselineKey(plan.repo.address, pack.id, it.measurement) }
+        }
+    }.toSet()
+}
 
 /** Why a plan could not be made; the CLI shows [message] as a usage error. */
 class PlanException(message: String) : IllegalArgumentException(message)

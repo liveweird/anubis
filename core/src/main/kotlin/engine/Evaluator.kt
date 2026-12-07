@@ -1,10 +1,15 @@
 package ch.nokillswit.anubis.engine
 
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Baselines
+import ch.nokillswit.anubis.model.Bound
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Measurement
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.Threshold
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.ThresholdResult
 import ch.nokillswit.anubis.model.Verdict
@@ -19,9 +24,16 @@ object Evaluator {
     /**
      * The result of [pack] for [repo], from the results of the pack's checks that apply. [notApplicable] says why each of the
      * others does not (`appliesTo`): their thresholds are left out of the verdict and the score, and a pack with nothing left
-     * is `NOT_APPLICABLE`, without a score.
+     * is `NOT_APPLICABLE`, without a score. A ratchet threshold is judged against [baselines] (M2-2): with no baseline yet it
+     * holds, and when the baselines could not be read it is unmeasured.
      */
-    fun evaluate(repo: RepoRef, pack: Pack, results: List<CheckResult>, notApplicable: Map<CheckId, String> = emptyMap()): PackResult {
+    fun evaluate(
+        repo: RepoRef,
+        pack: Pack,
+        results: List<CheckResult>,
+        notApplicable: Map<CheckId, String> = emptyMap(),
+        baselines: Baselines = Baselines.NONE,
+    ): PackResult {
         val byCheck = results.associateBy { it.check }
         val missing = pack.checks.filterNot { it in byCheck || it in notApplicable }
         require(missing.isEmpty()) { "no result for the checks of pack ${pack.id}: ${missing.joinToString()}" }
@@ -30,7 +42,8 @@ object Evaluator {
             if (reason != null) {
                 ThresholdResult(threshold, value = null, notApplicable = reason)
             } else {
-                ThresholdResult(threshold, byCheck.getValue(threshold.measurement.check).measurement(threshold.measurement.name)?.value)
+                val measured = byCheck.getValue(threshold.measurement.check).measurement(threshold.measurement.name)
+                judge(threshold, measured, baselines, BaselineKey(repo.address, pack.id, threshold.measurement))
             }
         }
         val outcomes = thresholds.map { it.outcome }.filter { it != ThresholdOutcome.NOT_APPLICABLE }
@@ -44,5 +57,19 @@ object Evaluator {
         val score = if (outcomes.isEmpty()) null else FULL_SCORE * outcomes.count { it == ThresholdOutcome.HOLDS } / outcomes.size
         val checks = pack.checks.filterNot { it in notApplicable }.map(byCheck::getValue)
         return PackResult(repo, pack.id, verdict, score, thresholds, checks, notApplicable)
+    }
+
+    /** One threshold against its measurement; a ratchet's limit is its baseline made into a bound, in the measurement's direction. */
+    private fun judge(threshold: Threshold, measured: Measurement?, baselines: Baselines, key: BaselineKey): ThresholdResult {
+        val bound = threshold.bound
+        if (bound !is Bound.Ratchet) return ThresholdResult(threshold, measured?.value)
+        return when (baselines) {
+            is Baselines.Unreadable -> ThresholdResult(threshold, measured?.value, unreadable = baselines.reason)
+            is Baselines.Known -> {
+                val accepted = baselines.accepted[key]
+                val limit = if (measured != null && accepted != null) bound.against(accepted, measured.direction) else null
+                ThresholdResult(threshold, measured?.value, limit = limit)
+            }
+        }
     }
 }

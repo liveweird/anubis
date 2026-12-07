@@ -58,7 +58,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
 
-- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C8; C9 with M2-2), `engine/` (`Catalog`,
+- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, `MemoGitHub`: one
   memo per run, the token file), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,

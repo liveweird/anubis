@@ -220,12 +220,12 @@ For both forms:
 | C1 | **Check** | One executable unit with an id (`doc.links-resolve`) and a `run` that yields measurements and findings. Kind: `tool`, `script` or `llm`. Where it applies is the pack's to say, per check entry (`appliesTo`, M2-1). |
 | C2 | **Measurement** | A named number with a unit and a direction (`higher-is-better` / `lower-is-better`): `kover.line_pct = 98.85`. Raw and lossless; trends are computed on these. |
 | C3 | **Finding** | A located observation (`path:line`, severity, message). It explains a measurement; it is not the verdict. |
-| C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`≥ 98`) or a **ratchet** (no worse than the accepted baseline, which only moves in the good direction; the repos' "floors only go up" rule, generalised). |
+| C4 | **Threshold** | Maps a measurement to pass or fail: an absolute bound (`min`, `max`: `≥ 98`) or a **ratchet** (`ratchet: true`: no worse than the accepted baseline, "worse" being the measurement's own direction (C2); the baseline only moves in the good direction; the repos' "floors only go up" rule, generalised). A ratchet with no baseline yet holds. Built (M2-2, 0.15.0): the evaluator judges against the baselines it is given, the store that keeps them is M3-1. |
 | C5 | **Pack** | A versioned set of checks and thresholds for one quality dimension: `tests.v1`. **The pack id is the contract's `checkId`.** |
 | C6 | **Verdict** | Per (pack, repo): `PASS` when every applicable threshold holds, `FAIL` when any breaks, `ERROR` when a threshold could not be measured (its check failed or yielded no such measurement) and none broke: a known failure outranks an error (M1-3). `NOT_APPLICABLE` when no threshold applies (M2-1). This is what Toadie receives (`NOT_APPLICABLE` since 0.9.0, A-CR-1). |
 | C7 | **Score** | A 0–100 convenience number per (pack, repo): the share of the pack's applicable thresholds that hold, rounded down so only a full pass scores 100 (M1-3; a margin-weighted score can replace it later); none for `NOT_APPLICABLE`. Shown, never the source of truth; trends use C2. |
 | C8 | **Run** | One execution of one or more packs over one or more repos; it has a `runId` (6.9 idempotency) and produces one report. |
-| C9 | **Baseline** | The accepted value per (ratchet threshold, repo); it advances automatically when a run improves on it. |
+| C9 | **Baseline** | The accepted value per (repo, pack with its version, measurement) of a ratchet threshold; it advances automatically when a run improves on it, and a new pack version starts without one. In the model: `BaselineKey`, and `Baselines` (`Known`, or `Unreadable` with its reason: every ratchet is then unmeasured). |
 
 ### 5.2 The decision layer: one ADR per dimension, not per practice
 
@@ -383,10 +383,11 @@ status: available            # incubating | available | deprecated
 checks:
   - id: coverage-line
     thresholds:
-      - { measurement: line_pct, min: 90 }   # exactly one of min, max
+      - { measurement: line_pct, min: 90 }   # exactly one of min, max, ratchet
   - id: pyramid-shape
     thresholds:
       - { measurement: e2e_share_pct, max: 15 }
+      - { measurement: count, ratchet: true }  # no worse than the repo's accepted baseline; `ratchet: false` is refused
     appliesTo: [gradle, kotlin]             # optional: the traits a repo must have (all of them); default every repo
 changelog:
   - "v1: initial (material)" # every entry ends in (material) or (non-material)
@@ -399,9 +400,9 @@ language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor
 is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
 
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
-the jar with an index, since the launchd agent runs outside the repo. Still to come, with the checks that need them: a
-`ratchet: down` bound (M3, it needs history), and the `checks/` manifests (M2, with the tool
-adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
+the jar with an index, since the launchd agent runs outside the repo. A pack ratchets a measurement at most once; adding a
+ratchet to a released `available` pack is a material change (§5.3). Still to come, with the checks that need them: the `checks/`
+manifests (M2, with the tool adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
 
 Three kinds of check, from cheapest to write:
 

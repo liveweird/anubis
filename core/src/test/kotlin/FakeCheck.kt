@@ -45,6 +45,12 @@ fun atLeast(check: String, name: String, min: Double) = Threshold(MeasurementRef
 
 fun atMost(check: String, name: String, max: Double) = Threshold(MeasurementRef(CheckId(check), name), Bound.AtMost(max))
 
+/** A threshold that holds a measurement to its repo's accepted baseline (M2-2). */
+fun ratchet(check: String, name: String) = Threshold(MeasurementRef(CheckId(check), name), Bound.Ratchet)
+
+/** The value of a threshold that is a fixed bound (`min`, `max`). */
+fun Threshold.limit(): Double = (bound as Bound.Fixed).limit
+
 fun pack(
     id: String,
     vararg thresholds: Threshold,

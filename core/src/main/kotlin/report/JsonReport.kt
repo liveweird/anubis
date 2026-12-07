@@ -11,13 +11,15 @@ import kotlinx.serialization.json.Json
 
 /**
  * The machine-readable report of a run (`anubis run --format json`): everything the text report shows, and every finding. The
- * shape is versioned by [JsonRunReport.format]; a breaking change bumps it. v2 (M2-1) adds the verdict `NOT_APPLICABLE`: a pack
- * result's `score` is then `null` when no threshold applies, and `notApplicable` maps each check that does not apply to why.
- * A pack result's `commit` (an additive field of v2, no bump) is the full id of the commit the repo's files were read at, or
+ * shape is versioned by [JsonRunReport.format]; a breaking change bumps it. v3 (M2-2) adds the bound kind `RATCHET` and makes a
+ * bound's `value` nullable: it is the limit the value was judged against, `null` for a ratchet without a baseline yet. v2 (M2-1)
+ * adds the verdict `NOT_APPLICABLE`: a pack result's `score` is then `null` when no threshold applies, and `notApplicable` maps
+ * each check that does not apply to why. A pack result's `commit` (an additive field of v2, no bump) is the full id of the commit
+ * the repo's files were read at, or
  * `null` when the run never opened the repo.
  */
 object JsonReport {
-    const val FORMAT = "anubis.run.v2"
+    const val FORMAT = "anubis.run.v3"
 
     private val json = Json {
         prettyPrint = true
@@ -48,7 +50,7 @@ object JsonReport {
 
     private fun thresholdResult(result: ThresholdResult) = JsonThresholdResult(
         measurement = result.threshold.measurement.toString(),
-        bound = result.threshold.bound.let { JsonBound(it.kind.name, it.limit) },
+        bound = JsonBound(result.threshold.bound.kind.name, result.limit?.limit),
         value = result.value,
         margin = result.margin,
         outcome = result.outcome.name,
@@ -94,7 +96,7 @@ internal data class JsonPackResult(
 )
 
 @Serializable
-internal data class JsonBound(val kind: String, val value: Double)
+internal data class JsonBound(val kind: String, val value: Double?)
 
 @Serializable
 internal data class JsonThresholdResult(
