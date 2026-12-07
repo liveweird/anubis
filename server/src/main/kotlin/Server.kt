@@ -25,9 +25,13 @@ object Server {
         call = Duration.ofSeconds(CALL_SECONDS),
     )
 
-    /** The app over [history], not started: nothing listens until `start`. */
-    fun create(config: AppConfig, history: History): EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration> =
-        embeddedServer(Netty, port = config.httpPort, host = LOOPBACK) { app(history) }
+    /** The app over [history], not started: nothing listens until `start`. [signIn] is the real clock and randomness unless a test says. */
+    fun create(
+        config: AppConfig,
+        history: History,
+        signIn: SignIn = SignIn.of(config),
+    ): EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration> =
+        embeddedServer(Netty, port = config.httpPort, host = LOOPBACK) { app(history, signIn) }
 
     /** The store [config] points at, read as the SELECT-only role; nothing connects until the first read. */
     fun openHistory(config: AppConfig): History = PostgresHistory.connect(config.storeUrl, config.reportPassword, STORE_TIMEOUTS)

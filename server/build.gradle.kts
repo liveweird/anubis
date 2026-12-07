@@ -37,12 +37,14 @@ dependencies {
     }
     implementation(project(":core"))
     implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.ktor.server.auth)
     implementation(libs.ktor.server.body.limit)
     implementation(libs.ktor.server.caching.headers)
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.default.headers)
     implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.rate.limit)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.logback.classic)
     // Netty and Reactor alignment: see the `netty` and `reactor-bom` comments in gradle/libs.versions.toml (core's declarations, the

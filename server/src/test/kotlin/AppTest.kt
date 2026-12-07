@@ -146,6 +146,7 @@ class AppTest {
         val answers = listOf(
             client.get("/api/v1/health"),
             client.get("/api/v1/nothing-here"),
+            client.get("/api/v1/runs"),
             client.post("/api/v1/health"),
             client.get("/probe/boom"),
             client.post("/probe/echo") { setBody("x".repeat(MAX_REQUEST_BODY_BYTES.toInt() + 1)) },
@@ -159,7 +160,7 @@ class AppTest {
             assertEquals("geolocation=(), camera=(), microphone=(), payment=()", answer.headers["Permissions-Policy"], "$status")
             assertEquals(1, answer.headers.getAll("Content-Security-Policy")?.size, "$status")
         }
-        assertTrue(answers.map { it.status.value }.containsAll(listOf(200, 404, 405, 500, 413)))
+        assertTrue(answers.map { it.status.value }.containsAll(listOf(200, 401, 404, 405, 500, 413)))
     }
 
     @Test

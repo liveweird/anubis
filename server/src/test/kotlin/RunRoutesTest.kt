@@ -36,9 +36,9 @@ class RunRoutesTest {
         return Json.decodeFromString(ProblemDetail.serializer(), response.bodyAsText())
     }
 
-    private fun ApplicationTestBuilder.client(): HttpClient {
+    private suspend fun ApplicationTestBuilder.client(): HttpClient {
         appOver(history)
-        return jsonClient()
+        return signedInClient()
     }
 
     // ready

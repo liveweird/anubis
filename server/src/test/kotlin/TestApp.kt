@@ -3,8 +3,15 @@ package ch.nokillswit.anubis.server
 import ch.nokillswit.anubis.store.History
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
@@ -25,10 +32,22 @@ fun HttpClientConfig<*>.testClientDefaults() {
 /** A client that checks every `/api/` answer against the spec. */
 fun ApplicationTestBuilder.jsonClient(): HttpClient = createClient { testClientDefaults() }
 
-/** The app over [history], plus [extra] routes (probes for what the real routes cannot yet provoke). */
-fun ApplicationTestBuilder.appOver(history: History = UnreadHistory, extra: Route.() -> Unit = {}) {
+/** The app over [history] and [signIn], plus [extra] routes (open probes for what the real routes cannot yet provoke). */
+fun ApplicationTestBuilder.appOver(history: History = UnreadHistory, signIn: SignIn = TestSignIn().signIn, extra: Route.() -> Unit = {}) {
     application {
-        app(history)
+        app(history, signIn)
         routing(extra)
+    }
+}
+
+/** A client that signs in as the test account first and sends the access token with every request. The app must be set up already. */
+suspend fun ApplicationTestBuilder.signedInClient(): HttpClient {
+    val pair = jsonClient().post("/api/v1/login") {
+        contentType(ContentType.Application.Json)
+        setBody(LoginRequest(TEST_EMAIL, TEST_PASSWORD))
+    }.body<LoginResponse>()
+    return createClient {
+        testClientDefaults()
+        defaultRequest { header(HttpHeaders.Authorization, "Bearer ${pair.token}") }
     }
 }

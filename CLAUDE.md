@@ -89,8 +89,11 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (`create(config, history)`, the plain connector on 127.0.0.1) and opens the SELECT-only history; `App.kt` installs the body
   limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes:
   `GET /api/v1/health`, `/ready` (open) and the read API of `RunRoutes.kt` (`/runs`, `/runs/{runId}`, `/results/{id}`,
-  `/results/{id}/history`) inside `protectedRoutes`, with `RunDtos.kt`/`ResultDtos.kt` and `Paging.kt`; every store read goes through
-  `HistoryReads` (IO dispatcher, at most 4 at once).
+  `/results/{id}/history`) inside `protectedRoutes` (the bearer provider), with `RunDtos.kt`/`ResultDtos.kt` and `Paging.kt`; every
+  store read goes through `HistoryReads` (IO dispatcher, at most 4 at once). The sign-in (D2): ONE account from `ANUBIS_APP_EMAIL`
+  and `ANUBIS_APP_PASSWORD` (`Account`: digests, constant-time), opaque tokens in memory (`Sessions`: access 900 s, refresh 3600 s
+  rotating, 60 s replay grace, a reuse after it ends the session, 20 sessions), `LoginThrottle` (5 failures, 15 min), per-address
+  buckets, `AuthRoutes.kt`: `POST /api/v1/login`, `/refresh` (open), `/logout`; no users table, no JWT, no bcrypt, no dev bypass.
   The API is spec-first: `src/main/resources/openapi/documentation.yaml`, and the tests' `OpenApiConformance` client plugin
   validates every `/api/` interaction against it. `./gradlew :server:installDist` builds `server/build/install/server/bin/server`.
 

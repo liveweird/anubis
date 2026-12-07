@@ -18,8 +18,8 @@
   Approved for M3-2b (the report app, 2026-12-07: the donors' pins, "NOT taken": the Ktor Gradle plugin, a settings catalog,
   config-yaml, Swagger UI, CORS, CSRF, HSTS, forwarded headers, metrics, mail, bcrypt, auth-jwt) and added with `:server` (S5), at
   Astrolabe's pins: Ktor 3.6.2 server modules `ktor-server-core`, `-netty`, `-content-negotiation`, `-status-pages`,
-  `-default-headers`, `-caching-headers`, `-body-limit` and `ktor-serialization-kotlinx-json` (`-auth` and `-rate-limit` arrive with
-  the sign-in step), logback-classic 1.6.8, the Guava 33.8.0-jre floor (a constraint) and, for tests only,
+  `-default-headers`, `-caching-headers`, `-body-limit` and `ktor-serialization-kotlinx-json` (`-auth` and `-rate-limit` arrived with
+  the sign-in step, S7, at the same 3.6.2), logback-classic 1.6.8, the Guava 33.8.0-jre floor (a constraint) and, for tests only,
   `ktor-server-test-host`, `ktor-client-content-negotiation`, swagger-parser-v3 2.1.49, openapi-request-validator-core 3.0.0 and the
   Jackson 2.23.0 BOM. `:server:checkDependencyAlignment` is `:core`'s (Netty, Reactor, kotlin stdlib/reflect) plus the Jackson family on
   the test classpath. kotlinx-datetime needs no constraint here: `:server` resolves the same `-jvm` build as `:core`
@@ -41,6 +41,10 @@
   `kotlinx-io-bytestring`, `kotlinx-io-core` and `kotlinx-io-core-jvm` 0.6.0, `jspecify` 1.0.0 and `junit-bom` 5.14.1. Each one's
   SHA-256 equals the file Maven Central serves and its SHA-1 equals the `.sha1` it publishes (and, where it publishes one, its
   `.sha256`); the same repository, not independent proof, as above.
+  `ktor-server-rate-limit` (M3-2b S7, 2026-12-08) added 3 checksum entries (`ktor-server-rate-limit` 3.6.2's module file and
+  `ktor-server-rate-limit-jvm` 3.6.2's jar and module file), and every one equals the entry Astrolabe already records for the same
+  file: nothing new to the family. `ktor-server-auth` was already resolved and verified (a transitive of the other Ktor server modules); making it a
+  declared dependency changed the lockfile's compile classpath lines only.
 - **One place for versions:** `gradle/libs.versions.toml`, and every pin carries its reason in a comment above it (why this
   version, what it pairs with, what to check before bumping). Prefer the family's versions (`~/Sources/astrolabe` and
   `~/Sources/hammurabi` carry the newest line) so the siblings move together.

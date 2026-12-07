@@ -12,6 +12,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.log
+import io.ktor.server.auth.authenticate
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
@@ -41,8 +42,9 @@ data class HealthResponse(val status: String)
 /**
  * The report app: the plugins every answer goes through, then the routes. [history] is the store's read side, the one thing the
  * routes read besides the request; every read goes through [reads] (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once).
+ * [signIn] is the one account and its sessions: every route but the probes and the sign-in itself is behind it.
  */
-fun Application.app(history: History, reads: HistoryReads = HistoryReads(history)) {
+fun Application.app(history: History, signIn: SignIn, reads: HistoryReads = HistoryReads(history)) {
     install(RequestBodyLimit) {
         bodyLimit { MAX_REQUEST_BODY_BYTES }
     }
@@ -64,10 +66,12 @@ fun Application.app(history: History, reads: HistoryReads = HistoryReads(history
     install(ContentNegotiation) {
         json()
     }
+    installSignIn(signIn)
     install(StatusPages) {
         // Routing's rejections are bodiless: give them the problem body every other error carries.
         status(HttpStatusCode.NotFound) { call, status -> call.respondProblem(status, "Resource not found") }
         status(HttpStatusCode.MethodNotAllowed) { call, status -> call.respondProblem(status, "Method not allowed for this resource") }
+        signInProblems()
         // RequestBodyLimit rejects an oversized body with this exception.
         exception<PayloadTooLargeException> { call, _ ->
             call.respondProblem(HttpStatusCode.PayloadTooLarge, "Request body exceeds the size limit")
@@ -98,17 +102,19 @@ fun Application.app(history: History, reads: HistoryReads = HistoryReads(history
     routing {
         healthRoutes()
         readyRoutes(reads)
+        signInRoutes(signIn)
         protectedRoutes {
+            signOutRoute(signIn)
             runRoutes(reads)
         }
     }
 }
 
 /**
- * Everything that is not open to anyone goes inside this one block, so the sign-in wraps it in one place: until it does, the routes
- * are served without it.
+ * Everything that is not open to anyone goes inside this one block, which the bearer provider wraps in one place: a route added
+ * outside it is served to anyone (`AnonymousAccessTest` sweeps the spec for that).
  */
-fun Route.protectedRoutes(routes: Route.() -> Unit) = routes()
+fun Route.protectedRoutes(routes: Route.() -> Unit) = authenticate(BEARER_AUTH) { routes() }
 
 /** The public liveness probe: it proves the process answers and touches nothing else (no store), so it needs no sign-in. */
 fun Route.healthRoutes() {
