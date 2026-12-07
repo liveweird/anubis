@@ -1,0 +1,126 @@
+package ch.nokillswit.anubis.checks
+
+import ch.nokillswit.anubis.model.oneLine
+import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlException
+import com.charleskorn.kaml.YamlMap
+import com.charleskorn.kaml.YamlNode
+import com.charleskorn.kaml.YamlScalar
+
+private const val EXPRESSION_START = "\${{"
+private val EXPRESSION = Regex("""\$\{\{.*?}}""")
+
+/** A workflow file that cannot be read as GitHub Actions: not YAML, or without jobs. One line, with the file. */
+class InvalidWorkflow(val reason: String, cause: Throwable? = null) : IllegalArgumentException(reason, cause)
+
+/** What a job's `timeout-minutes` says. */
+sealed interface TimeOut {
+    /** A positive number of minutes. */
+    data class Minutes(val value: Double) : TimeOut
+
+    /** None declared: GitHub's default applies, [WorkflowJobs.DEFAULT_MINUTES]. */
+    data object Missing : TimeOut
+
+    /** Not known without running the workflow: an expression, a number that is not positive, a workflow that is not in the repo. */
+    data class Unknown(val reason: String) : TimeOut
+}
+
+/**
+ * One job of a workflow as the GitHub jobs API will name it: [name] is that name as a template (an expression such as
+ * `${{ matrix.os }}` stands for any text), [matrix] whether the job fans out into legs, which the API names `<name> (<values>)`.
+ * Every leg of a matrix job has the job's own [timeout]. [path] and [line] point at the job's key (the callee's, for a job of a
+ * reusable workflow).
+ */
+data class WorkflowJob(val name: String, val timeout: TimeOut, val matrix: Boolean, val path: String, val line: Int) {
+    /** Whether the name has an expression in it, so only [pattern] can match it. */
+    val dynamic: Boolean get() = name.contains(EXPRESSION_START)
+
+    /** The names the API gives this job: the template, and the legs of a matrix job (`<name> (<values>)`). */
+    val pattern: Regex by lazy {
+        val literal = name.split(EXPRESSION).joinToString(".+") { Regex.escape(it) }
+        Regex(if (matrix) "$literal(?: \\(.+\\))?" else literal)
+    }
+}
+
+/**
+ * The jobs of one workflow file and their time-outs (DESIGN.md M2-4), read as YAML without running anything: `jobs.<id>` has
+ * the display name (`name`, else the id; `<caller> / <callee job>` for a job that calls a local reusable workflow, read from the
+ * repo too, one level deep) and `timeout-minutes`. [find] maps the name the API reports for a job of a run to its declaration.
+ */
+class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
+    /** The job the API's [name] belongs to: a job of exactly that name first, else the first whose template matches it. */
+    fun find(name: String): WorkflowJob? = jobs.firstOrNull { !it.dynamic && !it.matrix && it.name == name }
+        ?: jobs.firstOrNull { it.pattern.matches(name) }
+
+    companion object {
+        /** GitHub's time-out for a job that declares none. */
+        const val DEFAULT_MINUTES = 360.0
+
+        private const val ANY = "\${{ any }}"
+        private const val LOCAL = "./"
+        private val yaml = Yaml.default
+
+        /**
+         * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
+         * there), for the reusable workflows a job calls. A workflow that is not YAML or has no jobs: [InvalidWorkflow].
+         */
+        fun parse(path: String, text: String, local: (String) -> String?): WorkflowJobs = WorkflowJobs(path, jobsOf(path, text, local))
+
+        private fun jobsOf(path: String, text: String, local: ((String) -> String?)?): List<WorkflowJob> {
+            val root = try {
+                yaml.parseToYamlNode(text)
+            } catch (e: YamlException) {
+                refuse("$path is not valid YAML: ${e.oneLine()}", e)
+            }
+            val jobs = (root as? YamlMap)?.member("jobs")?.value as? YamlMap ?: refuse("$path has no jobs")
+            return jobs.entries.flatMap { (id, node) ->
+                val job = node as? YamlMap ?: refuse("$path: job ${id.content} is not a mapping")
+                declared(path, id, job, local)
+            }
+        }
+
+        private fun declared(path: String, id: YamlScalar, job: YamlMap, local: ((String) -> String?)?): List<WorkflowJob> {
+            val name = job.text("name").takeUnless { it.isBlank() } ?: id.content
+            val matrix = (job.member("strategy")?.value as? YamlMap)?.member("matrix") != null
+            val uses = job.text("uses")
+            return if (uses.isEmpty()) {
+                listOf(WorkflowJob(name, timeout(job.member("timeout-minutes")?.value), matrix, path, id.location.line))
+            } else {
+                called(path, id, name, uses, local)
+            }
+        }
+
+        /** The jobs a caller job stands for: `<caller> / <job>` for each job of the local workflow it calls. */
+        private fun called(path: String, id: YamlScalar, caller: String, uses: String, local: ((String) -> String?)?): List<WorkflowJob> {
+            val file = uses.removePrefix(LOCAL).takeIf { uses.startsWith(LOCAL) }
+            val text = file?.let { local?.invoke(it) }
+            return if (file == null || local == null || text == null) {
+                val reason = when {
+                    local == null -> "a reusable workflow that calls another one is not followed"
+                    file == null -> "the reusable workflow $uses is not in this repo"
+                    else -> "the reusable workflow $file is not in the repo"
+                }
+                listOf(WorkflowJob("$caller / $ANY", TimeOut.Unknown(reason), false, path, id.location.line))
+            } else {
+                jobsOf(file, text, null).map { it.copy(name = "$caller / ${it.name}") }
+            }
+        }
+
+        private fun timeout(node: YamlNode?): TimeOut {
+            if (node == null) return TimeOut.Missing
+            val minutes = (node as? YamlScalar)?.content.orEmpty().toDoubleOrNull()
+            return if (minutes != null && minutes.isFinite() && minutes > 0) {
+                TimeOut.Minutes(minutes)
+            } else {
+                TimeOut.Unknown("timeout-minutes is not a positive number")
+            }
+        }
+
+        private fun refuse(reason: String, cause: Throwable? = null): Nothing = throw InvalidWorkflow(reason, cause)
+
+        /** The scalar [name] of the map as text, empty when it has none. */
+        private fun YamlMap.text(name: String): String = (member(name)?.value as? YamlScalar)?.content.orEmpty()
+
+        private fun YamlMap.member(name: String): Map.Entry<YamlScalar, YamlNode>? = entries.entries.firstOrNull { it.key.content == name }
+    }
+}

@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.checks.Budget
 import ch.nokillswit.anubis.checks.Budgets
 import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.checks.CiDurations
+import ch.nokillswit.anubis.checks.CiJobTimes
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.Evaluator
 import ch.nokillswit.anubis.github.Job
@@ -200,9 +201,10 @@ class BuildTimeTest {
     }
 
     @Test
-    fun `the built-in catalog ships buildtime-v0 over ci-durations, and deps-v1`() {
+    fun `the built-in catalog ships buildtime-v0 over ci-durations, buildtime-v1 over ci-job-times, and deps-v1`() {
         val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), Clock.systemUTC())
-        assertEquals(listOf(PackId("buildtime.v0"), PackId("deps.v1")), catalog.packs.map { it.id })
+        assertEquals(listOf(PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("deps.v1")), catalog.packs.map { it.id })
         assertEquals(CiDurations.ID, catalog.check(CiDurations.ID).id)
+        assertEquals(CiJobTimes.ID, catalog.check(CiJobTimes.ID).id)
     }
 }

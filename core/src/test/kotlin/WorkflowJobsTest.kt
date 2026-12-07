@@ -1,0 +1,202 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.checks.InvalidWorkflow
+import ch.nokillswit.anubis.checks.TimeOut
+import ch.nokillswit.anubis.checks.WorkflowJob
+import ch.nokillswit.anubis.checks.WorkflowJobs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+class WorkflowJobsTest {
+    private val ci = ".github/workflows/ci.yml"
+
+    private fun parse(text: String, files: Map<String, String> = emptyMap()) = WorkflowJobs.parse(ci, text.trimIndent(), files::get)
+
+    private fun refusal(text: String): String? = assertFailsWith<InvalidWorkflow> { parse(text) }.reason
+
+    @Test
+    fun `a job is named by its name, else its id, and has its timeout-minutes`() {
+        val jobs = parse(
+            """
+            name: ci
+            on: [push]
+            jobs:
+              backend:
+                name: Backend
+                runs-on: ubuntu-latest
+                timeout-minutes: 20
+              lint:
+                timeout-minutes: 2.5
+              plain:
+                name: ""
+                runs-on: ubuntu-latest
+              nameless:
+                name:
+            """,
+        )
+        assertEquals(ci, jobs.path)
+        assertEquals(
+            listOf(
+                WorkflowJob("Backend", TimeOut.Minutes(20.0), false, ci, 4),
+                WorkflowJob("lint", TimeOut.Minutes(2.5), false, ci, 8),
+                WorkflowJob("plain", TimeOut.Missing, false, ci, 10),
+                WorkflowJob("nameless", TimeOut.Missing, false, ci, 13),
+            ),
+            jobs.jobs,
+        )
+    }
+
+    @Test
+    fun `a timeout that is an expression or not a positive number is unknown, never a guess`() {
+        val unknown = TimeOut.Unknown("timeout-minutes is not a positive number")
+        val jobs = parse(
+            """
+            jobs:
+              expr:
+                timeout-minutes: ${'$'}{{ inputs.minutes }}
+              zero:
+                timeout-minutes: 0
+              negative:
+                timeout-minutes: -5
+              infinite:
+                timeout-minutes: 1e999
+              list:
+                timeout-minutes: [1]
+            """,
+        )
+        assertEquals(List(5) { unknown }, jobs.jobs.map { it.timeout })
+    }
+
+    @Test
+    fun `a job that calls a local reusable workflow is named caller slash callee, with the callee's timeout`() {
+        val callee = """
+            on: workflow_call
+            jobs:
+              e2e:
+                timeout-minutes: 30
+              Named:
+                name: Journeys
+                timeout-minutes: 45
+        """.trimIndent()
+        val jobs = parse(
+            """
+            jobs:
+              e2e:
+                name: Browser journeys
+                uses: ./.github/workflows/e2e.yml
+              build:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+            """,
+            mapOf(".github/workflows/e2e.yml" to callee),
+        )
+        val called = ".github/workflows/e2e.yml"
+        assertEquals(
+            listOf(
+                WorkflowJob("Browser journeys / e2e", TimeOut.Minutes(30.0), false, called, 3),
+                WorkflowJob("Browser journeys / Journeys", TimeOut.Minutes(45.0), false, called, 5),
+                WorkflowJob("build", TimeOut.Minutes(10.0), false, ci, 5),
+            ),
+            jobs.jobs,
+        )
+        assertEquals(30.0 to called, jobs.find("Browser journeys / e2e")?.let { (it.timeout as TimeOut.Minutes).value to it.path })
+        assertNull(jobs.find("e2e"))
+    }
+
+    @Test
+    fun `a reusable workflow that cannot be followed makes the jobs it names unknown`() {
+        val jobs = parse(
+            """
+            jobs:
+              remote:
+                uses: acme/shared/.github/workflows/build.yml@v1
+              missing:
+                name: Gone
+                uses: ./.github/workflows/gone.yml
+              chain:
+                uses: ./.github/workflows/outer.yml
+            """,
+            mapOf(".github/workflows/outer.yml" to "jobs:\n  inner:\n    uses: ./.github/workflows/inner.yml\n"),
+        )
+        val other = "acme/shared/.github/workflows/build.yml@v1"
+        assertEquals(
+            listOf(
+                "remote / \${{ any }}" to TimeOut.Unknown("the reusable workflow $other is not in this repo"),
+                "Gone / \${{ any }}" to TimeOut.Unknown("the reusable workflow .github/workflows/gone.yml is not in the repo"),
+                "chain / inner / \${{ any }}" to TimeOut.Unknown("a reusable workflow that calls another one is not followed"),
+            ),
+            jobs.jobs.map { it.name to it.timeout },
+        )
+        assertEquals("chain", jobs.find("chain / inner / anything")?.name?.substringBefore(" / "))
+        assertEquals("remote", jobs.find("remote / build")?.name?.substringBefore(" / "))
+    }
+
+    @Test
+    fun `a matrix job's legs, and a name with an expression, map to the job's own declaration`() {
+        val jobs = parse(
+            """
+            jobs:
+              test:
+                timeout-minutes: 12
+                strategy:
+                  matrix:
+                    os: [ubuntu, macos]
+              named:
+                name: Build on ${'$'}{{ matrix.os }}
+                timeout-minutes: 7
+                strategy:
+                  matrix: ${'$'}{{ fromJSON(needs.plan.outputs.matrix) }}
+              literal:
+                name: Docs
+                timeout-minutes: 3
+                strategy:
+                  fail-fast: false
+              exact:
+                timeout-minutes: 9
+            """,
+        )
+        assertEquals(listOf(true, true, false, false), jobs.jobs.map { it.matrix })
+        assertEquals(12.0, (jobs.find("test (ubuntu)")?.timeout as TimeOut.Minutes).value)
+        assertEquals(12.0, (jobs.find("test (ubuntu, 21)")?.timeout as TimeOut.Minutes).value)
+        assertEquals(12.0, (jobs.find("test")?.timeout as TimeOut.Minutes).value)
+        assertEquals(7.0, (jobs.find("Build on macos")?.timeout as TimeOut.Minutes).value)
+        assertEquals(7.0, (jobs.find("Build on macos (extra)")?.timeout as TimeOut.Minutes).value)
+        assertEquals(3.0, (jobs.find("Docs")?.timeout as TimeOut.Minutes).value)
+        assertEquals(9.0, (jobs.find("exact")?.timeout as TimeOut.Minutes).value)
+        assertNull(jobs.find("Docs (a)"))
+        assertNull(jobs.find("test (ubuntu"))
+        assertNull(jobs.find("Build on "))
+        assertNull(jobs.find("unknown"))
+    }
+
+    @Test
+    fun `an exact name wins over a template that also matches it`() {
+        val jobs = parse(
+            """
+            jobs:
+              wide:
+                name: ${'$'}{{ inputs.name }}
+                timeout-minutes: 99
+              narrow:
+                name: server
+                timeout-minutes: 5
+            """,
+        )
+        assertEquals(5.0, (jobs.find("server")?.timeout as TimeOut.Minutes).value)
+        assertEquals(99.0, (jobs.find("web")?.timeout as TimeOut.Minutes).value)
+    }
+
+    @Test
+    fun `a workflow that is not valid YAML or has no jobs is refused with the reason`() {
+        assertEquals(true, refusal("jobs: [unclosed")!!.startsWith("$ci is not valid YAML: "))
+        assertEquals(true, refusal("")!!.startsWith("$ci is not valid YAML: "))
+        assertEquals(true, refusal("a: b\na: c")!!.startsWith("$ci is not valid YAML: "))
+        assertEquals("$ci has no jobs", refusal("on: push"))
+        assertEquals("$ci has no jobs", refusal("just text"))
+        assertEquals("$ci has no jobs", refusal("jobs: []"))
+        assertEquals("$ci: job build is not a mapping", refusal("jobs:\n  build: nope"))
+        assertEquals(emptyList(), parse("jobs: {}").jobs)
+    }
+}

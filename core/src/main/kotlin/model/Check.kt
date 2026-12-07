@@ -28,6 +28,13 @@ interface Check {
     fun run(context: CheckContext): CheckOutcome
 }
 
+/**
+ * A check that reads the repo's files (`context.source`) whatever the packs say about applicability. A run opens the repo's
+ * workspace (M2-1) only when a pack of the repo has an `appliesTo` or one of its checks is a [ReadsRepo]; a check that does not
+ * read the repo never causes it to be opened.
+ */
+interface ReadsRepo
+
 /** Who measured: the tool and its version, or (for an `llm` check) the model and the prompt version. */
 data class Provenance(val source: String, val version: String)
 

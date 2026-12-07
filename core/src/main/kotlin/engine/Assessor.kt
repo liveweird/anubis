@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
 import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.ReadsRepo
 import ch.nokillswit.anubis.model.RepoSource
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
@@ -21,9 +22,10 @@ import java.time.format.DateTimeFormatter
  * evaluated over those results. Repos run one after another; checks within a repo run in parallel ([CheckRuntime]).
  *
  * Applicability (M2-1): a pack may say a check applies only to repos with certain traits (`Pack.appliesTo`). The repo's files
- * come from [workspace] and its traits from the facts, once per repo and only when some pack of the repo says so: a run whose
- * packs have no `appliesTo` never opens the workspace. A check runs once per repo, if it applies in at least one pack; in a
- * pack where it does not, its thresholds are not applicable. When the repo cannot be read, a check with an `appliesTo` has
+ * come from [workspace] and its traits from the facts, once per repo and only when some pack of the repo says so, or a check of
+ * the repo reads its files (`ReadsRepo`): a run whose packs have no `appliesTo` and whose checks read nothing never opens
+ * the workspace. A check runs once per repo, if it applies in at least one pack; in a pack where it does not, its thresholds are
+ * not applicable. When the repo cannot be read, a check with an `appliesTo` has
  * failed in that pack (an `ERROR`), and the checks without one still run.
  */
 class Assessor(
@@ -52,8 +54,9 @@ class Assessor(
 
     private fun assess(repoPlan: RepoPlan): List<PackResult> {
         val repo = repoPlan.repo
-        val source = if (repoPlan.packs.any { it.appliesTo.isNotEmpty() }) LazyRepoSource(workspace, repo) else RepoSource.None
-        // Lazy, so a run without any appliesTo never reads the repo.
+        val reads = repoPlan.packs.any { it.appliesTo.isNotEmpty() } || repoPlan.checks.any { it is ReadsRepo }
+        val source = if (reads) LazyRepoSource(workspace, repo) else RepoSource.None
+        // Lazy, so a run without any appliesTo or any check that reads the repo never opens it.
         val traits by lazy { runCatching { source.facts.traits } }
         val gates = repoPlan.packs.associateWith { pack -> pack.checks.associateWith { gate(pack.appliesTo[it], traits) } }
         val toRun = repoPlan.checks.filter { check -> gates.values.any { it[check.id] == Gate.Open } }

@@ -2,8 +2,6 @@ package ch.nokillswit.anubis.checks
 
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.github.GitHubRepo
-import ch.nokillswit.anubis.github.Job
-import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckId
@@ -12,10 +10,7 @@ import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.Measurement
-import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.Severity
-import java.time.Duration
-import java.time.Instant
 import kotlin.math.roundToLong
 
 /**
@@ -30,8 +25,8 @@ import kotlin.math.roundToLong
  */
 class CiDurations(
     private val github: GitHub,
-    private val workflows: List<String> = DEFAULT_WORKFLOWS,
-    private val runsPerWorkflow: Int = DEFAULT_RUNS,
+    private val workflows: List<String> = CiSamples.DEFAULT_WORKFLOWS,
+    private val runsPerWorkflow: Int = CiSamples.DEFAULT_RUNS,
 ) : Check {
     override val id = ID
     override val kind = CheckKind.TOOL
@@ -56,30 +51,9 @@ class CiDurations(
                 throw Unmeasurable(e.reason, e)
             }
         }
-        val jobs = samples(repo, branch) ?: throw Unmeasurable("none of ${workflows.joinToString()} exists on $branch")
+        val jobs = CiSamples.collect(github, repo, branch, workflows, runsPerWorkflow)
+            ?: throw Unmeasurable("none of ${workflows.joinToString()} exists on $branch")
         return Assessment(budgets).apply { jobs.toSortedMap().forEach(::add) }.outcome()
-    }
-
-    /** Each job's durations in seconds, oldest first, with the workflow it ran in; null when none of the workflows exists. */
-    private fun samples(repo: GitHubRepo, branch: String): Map<String, JobSamples>? {
-        val found = workflows.mapNotNull { workflow ->
-            github.successfulRuns(repo, workflow, branch, runsPerWorkflow)?.let { runs -> workflow to runs }
-        }
-        if (found.isEmpty()) return null
-        val rows = found.flatMap { (workflow, runs) ->
-            runs.flatMap { run -> github.jobs(repo, run.id).mapNotNull { job -> sample(run.createdAt, workflow, job) } }
-        }
-        return rows.sortedBy { it.at }.groupBy { it.job }.mapValues { (_, all) -> JobSamples(all.first().workflow, all.map { it.seconds }) }
-    }
-
-    private fun sample(at: Instant, workflow: String, job: Job): Sample? {
-        val started = job.startedAt
-        val completed = job.completedAt
-        return if (job.conclusion == "success" && started != null && completed != null) {
-            Sample(at, workflow, job.name, Duration.between(started, completed).toMillis() / MILLIS)
-        } else {
-            null
-        }
     }
 
     /** The measurements and findings of one repo, built job by job. */
@@ -135,22 +109,12 @@ class CiDurations(
     /** A job or a budgets file that cannot be measured: an `ERROR`, never a verdict. */
     private class Unmeasurable(val reason: String, cause: Throwable? = null) : Exception(reason, cause)
 
-    private data class Sample(val at: Instant, val workflow: String, val job: String, val seconds: Double)
-
-    private data class JobSamples(val workflow: String, val seconds: List<Double>) {
-        val path get() = ".github/workflows/$workflow"
-    }
-
     companion object {
         val ID = CheckId("ci-durations")
 
-        /** The main workflow (`ci.yml`; Lettuce's `quality.yml`) and the nightly `e2e.yml`, as `ci-times.mjs` reads them. */
-        private val DEFAULT_WORKFLOWS = listOf("ci.yml", "e2e.yml", "quality.yml")
-        private const val DEFAULT_RUNS = 20 // Budgets.MAX_WINDOW
-        private val PROVENANCE = Provenance("github-actions-api", KtorGitHub.API_VERSION)
+        private val PROVENANCE = CiSamples.PROVENANCE
         private const val SECONDS = "s"
         private const val COUNT = "count"
-        private const val MILLIS = 1000.0
         private const val MAX_KEY = 52
         private const val MINUTE = 60L
         private const val HOUR = 3600L
