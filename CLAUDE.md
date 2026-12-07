@@ -10,7 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.9.0** = A-CR-1: a pack that applies to none of a repo's checks is reported to Toadie as
+**Current release: 0.10.0** = M2-4a: `buildtime.v1` (incubating), per CI job the p90 of the newest 20 successful
+runs against the repo's own alarm and against the job's `timeout-minutes`. 0.9.0 was A-CR-1: a pack that applies to none of a repo's checks is reported to Toadie as
 `NOT_APPLICABLE` (the contract's seventh status; Hammurabi 1.9.3, Toadie 2.52.0). 0.8.0 was M2-3: `deps.v1` (incubating), the dependency update gap: libyears and majors behind for the
 Gradle catalog (Maven Central) and npm (the registry), and the oldest open Dependabot bump; `--due` skips incubating packs.
 0.7.0 was M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits
@@ -55,13 +56,14 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, the token file),
   `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan, `ToadieReport`: a run to rows),
-  `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`;
-  `GradleUpdateGap`, `NpmUpdateGap`, `DependabotBumps`, and the hand-read manifests they use: `VersionCatalog`,
-  `SettingsLockfile`, `NpmLock`, `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack
-  YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git
-  runner, hermetic, bounded), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a checkout),
-  `facts/` (`FactDetector`: `RepoFacts`), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a
-  request budget; Maven and semver ordering). The store comes later. It knows nothing about the command line.
+  `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`, `CiSamples`;
+  `CiJobTimes` and `WorkflowJobs` (job time-outs); `GradleUpdateGap`, `NpmUpdateGap`, `DependabotBumps`, and the hand-read
+  manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`, `ManifestFiles`; each check declares its `measures`),
+  `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a release's packs read
+  from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a
+  repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`), `registry/` (Maven Central and the npm registry: two
+  fixed hosts, bounded, memoised, a request budget; Maven and semver ordering). The store comes later. It knows nothing about
+  the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt`, `ValidateCommand.kt` and
   `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3
