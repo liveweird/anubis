@@ -10,21 +10,23 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.11.0** = M2-6a: `docs.v1` (incubating), Markdown references to the repo's own files resolve, and the
-always-loaded docs stay within a byte budget. 0.10.0 was M2-4a: `buildtime.v1` (incubating), per CI job the p90 of the newest 20
-successful runs against the repo's own alarm and against the job's `timeout-minutes`. 0.9.0 was A-CR-1: a pack that applies to
-none of a repo's checks is reported to Toadie as `NOT_APPLICABLE` (the contract's seventh status; Hammurabi 1.9.3, Toadie
-2.52.0). 0.8.0 was M2-3: `deps.v1` (incubating), the dependency update gap: libyears and majors behind for the Gradle catalog
-(Maven Central) and npm (the registry), and the oldest open Dependabot bump; `--due` skips incubating packs. 0.7.0 was M2-1:
-`RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits (`appliesTo: [gradle, kotlin]`),
-the verdict leaves the rest out (`NOT_APPLICABLE`), repos are read from a cached shallow git snapshot in
-`~/.local/share/anubis/workspace` only when a pack needs facts, and `anubis facts --repo X` prints them. 0.6.0 was M1-3a: packs
-as YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in the jar), `anubis validate [--since TAG]` (CI
-runs it against the nearest tag) and `anubis try <pack|check> --repo X`. 0.5.0 was M1-2a, the hourly launchd agent
-(`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client: `anubis run --due` asks Toadie (6.8) what is due per pack, runs it
-and reports each result (6.9) to the records it is due to; the key is read from `~/.config/anubis/toadie-report.key`, Toadie is
-`http://localhost:8081` unless `--toadie-url`. `anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the
-GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine), 0.1.0 the M1-1 scaffold.
+**Current release: 0.12.0** = M2-9a: `targets.yaml` (the eight repos, in the jar) and `anubis run --all`, every pack that is not
+deprecated over every target in one run, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating), Markdown references
+to the repo's own files resolve, and the always-loaded docs stay within a byte budget. 0.10.0 was M2-4a: `buildtime.v1`
+(incubating), per CI job the p90 of the newest 20 successful runs against the repo's own alarm and against the job's
+`timeout-minutes`. 0.9.0 was A-CR-1: a pack that applies to none of a repo's checks is reported to Toadie as `NOT_APPLICABLE`
+(the contract's seventh status; Hammurabi 1.9.3, Toadie 2.52.0). 0.8.0 was M2-3: `deps.v1` (incubating), the dependency update
+gap: libyears and majors behind for the Gradle catalog (Maven Central) and npm (the registry), and the oldest open Dependabot
+bump; `--due` skips incubating packs. 0.7.0 was M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to
+repos with given traits (`appliesTo: [gradle, kotlin]`), the verdict leaves the rest out (`NOT_APPLICABLE`), repos are read from
+a cached shallow git snapshot in `~/.local/share/anubis/workspace` only when a pack needs facts, and `anubis facts --repo X`
+prints them. 0.6.0 was M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in the jar),
+`anubis validate [--since TAG]` (CI runs it against the nearest tag) and `anubis try <pack|check> --repo X`. 0.5.0 was M1-2a,
+the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client: `anubis run --due` asks Toadie (6.8) what
+is due per pack, runs it and reports each result (6.9) to the records it is due to; the key is read from
+`~/.config/anubis/toadie-report.key`, Toadie is `http://localhost:8081` unless `--toadie-url`. `anubis run --repo … --pack …`
+stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine),
+0.1.0 the M1-1 scaffold.
 
 ## Donors
 
@@ -61,15 +63,16 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs` (with `Markdown`, `Inline`, `Unfenced`,
   `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `GradleUpdateGap`, `NpmUpdateGap`, `DependabotBumps`, and
   the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`, `ManifestFiles`; each check declares its
-  `measures`), `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a release's
-  packs read from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/` (`GitWorkspace`, `GitTree`,
-  `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is
-  `model/OwnFiles`), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request budget;
-  Maven and semver ordering). The store comes later. It knows nothing about the command line.
+  `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`; `PackValidator`: `anubis validate`'s
+  rules; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/`
+  (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`; the
+  own-files rule is `model/OwnFiles`), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a
+  request budget; Maven and semver ordering). The store comes later. It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
-  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt`, `ValidateCommand.kt` and
-  `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3
-  ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie and the workspace).
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`,
+  `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
+  PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie
+  and the workspace).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in

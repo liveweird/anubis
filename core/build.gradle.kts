@@ -37,8 +37,9 @@ dependencies {
 }
 
 // The pack manifests ship inside the jar, since the launchd agent runs outside the repo (DESIGN.md M1-2a), with an index of
-// their paths: a jar cannot be listed (PackManifests.builtIn).
+// their paths: a jar cannot be listed (PackManifests.builtIn). So does the targets file of `anubis run --all` (Targets.builtIn).
 tasks.processResources {
+    from(rootDir.resolve("targets.yaml"))
     from(rootDir.resolve("packs")) {
         into("packs")
         include("**/pack.yaml")
@@ -58,6 +59,8 @@ tasks.withType<Test> {
     inputs.dir(rootDir.resolve(".claude/docs")).withPropertyName("claudeDocs")
     // ManifestTest validates the repo's own packs/ (the built-in ones reach the tests through the jar's resources anyway).
     inputs.dir(rootDir.resolve("packs")).withPropertyName("packs")
+    // TargetsTest compares the built-in targets with the repo's own targets.yaml.
+    inputs.file(rootDir.resolve("targets.yaml")).withPropertyName("targets")
     // The fixture repos (M2-1) are read through `repo.root`: an edit to one alone must re-run the tests that read it.
     inputs.dir(rootDir.resolve("fixtures")).withPropertyName("fixtures")
 }

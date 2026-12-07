@@ -291,7 +291,7 @@ Not every rule is a decision. Three homes, by kind:
 |---|---|---|---|
 | **The catalogue**: every check and pack, the industry knowledge (SRP, libyears, pyramid shape…) | **the assessor repo**, as code plus a generated catalogue page per pack version | the assessor, when run | only when an ADR adopts the pack |
 | **A repo's own ground rules**: the conventions in its `CLAUDE.md` and `.claude/docs`, its budgets and floors | **that repo** (docs, convention tests, gates), as today | the repo's gates, on every commit | no; the generic `conventions.v1` pack may *measure* them (§8) |
-| **Advisory measurements**: catalogue packs nobody has adopted yet | the assessor's **targets file** (which repos, which packs) | nobody: they inform only | no; report and history only |
+| **Advisory measurements**: catalogue packs nobody has adopted yet | the assessor's **targets file** (which repos; every pack that is not deprecated runs) | nobody: they inform only | no; report and history only |
 
 **A pack's life cycle in the catalogue:**
 
@@ -313,8 +313,11 @@ enforced, so there is nothing to waive (tier-1 suppressions are still counted). 
 proposes an ADR for it, and how the cross-repo trend covers dimensions nobody has decided on yet.
 
 **The targets file** (`targets.yaml` in the assessor repo, reviewed in PRs) lists the repos the assessor knows outside Toadie: the
-clone address and optional per-repo hints for the fact detector. Toadie stays the authority for scope; the file is only for the
-advisory sweep and local runs.
+clone address (no per-repo packs or fact hints: `appliesTo` decides what applies, and a repo cannot exempt itself, Q4). Toadie
+stays the authority for scope; the file is only for the advisory sweep and local runs. **Built (M2-9a, 0.12.0):** shipped in the
+jar, strict (`repos: [{ url: https://… }]`, canonical addresses, no duplicates); `anubis run --all [--pack …] [--targets FILE]`
+sweeps it with every pack that is not `deprecated`, as one run, and never contacts Toadie. On demand only until the store
+exists (M3): no history, so no schedule yet.
 
 ## 6. The check interface (sketch, language-neutral)
 
@@ -635,6 +638,10 @@ Not before M5.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
+- **M2-9a defaults, taken overnight for the user to confirm** (2026-12-07): (1) `targets.yaml` lives in the Anubis repo and
+  ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
+  per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by
+  verdict like any run; (4) on demand only until M3.
 - **`docs.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-6a): (1) `broken_refs <= 0` (`<= 2` would
   pass five repos instead of one); (2) one shared bar of 36,000 bytes for the always-loaded docs (alternative: each repo's own
   number, as `buildtime` does); (3) `AGENTS.md` and nested `CLAUDE.md` are outside the always-loaded set (nested is measured
@@ -829,6 +836,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack.
 - **M2-9** The catalogue: the pack life cycle (incubating, available, deprecated; adopted derived from 6.8), a generated page per pack version (the page an ADR links), the targets file and the advisory sweep (§5.5).
+  **M2-9a built (0.12.0)**: `targets.yaml` and `anubis run --all` (§5.5). The first sweep (2026-12-07, 8 repos × 4 packs, 3–4
+  minutes, two runs identical): 10 PASS, 22 FAIL, no ERROR. `buildtime.v0` PASS: Adder, Hammurabi; `buildtime.v1` PASS:
+  Hammurabi; `deps.v1` PASS: Toadie, Flow, Astrolabe, Astrid, Adder, Hammurabi; `docs.v1` PASS: Covenant. Not yet (M2-9b):
+  the catalogue page per pack version and "adopted" from 6.8; the scheduled sweep waits for the store (M3).
 - **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
   `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).

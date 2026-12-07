@@ -12,6 +12,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 ## Next
 
 - [new] **The schedule off macOS** A systemd timer around `ops/launchd/anubis-due` for a Linux host (today launchd only).
+- [new] **M2-9b: the catalogue** a generated page per pack version (the page an ADR links) and "adopted" derived from 6.8;
+  then the scheduled advisory sweep once the store exists (M3).
+- [new] **Memoised GitHub answers** `buildtime.v0` and `buildtime.v1` ask GitHub the same questions in one run (up to ~720
+  requests a sweep); one memo per run, like the registries'.
+- [new] **The commit in the report** a run's report could name each repo's assessed commit (the snapshot's sha).
 - [new] **docs.v1 thresholds** The user sets the bars (provisional: no broken reference, always-loaded docs <= 36,000 bytes,
   no missing import; Covenant PASS, the other seven FAIL on 2026-12-07) and confirms the defaults (DESIGN §12).
 - [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; a doc naming another repo's file
