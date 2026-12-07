@@ -14,8 +14,10 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   pin means REVERT the edit (a clarification goes here), never update the value. Today: **V1** `runs`, `results`, `measurements`
   and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only.
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
-  objects in `StoreTables.kt` are query-only: they describe the schema, never create it. Statements live in `StoreStatements.kt`;
-  `PostgresStore.kt` is the connection, the bounds and the bridge.
+  objects in `StoreTables.kt` are query-only: they describe the schema, never create it. The write side's statements live in
+  `StoreStatements.kt`, the read side's in `HistoryStatements.kt` (runs, a run) and `DetailStatements.kt` (a result, a trend);
+  `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
+  `PostgresHistory.kt` the read side's.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,
   UTC. `runs`, `results`, `measurements`, `checks`, `thresholds` and `findings` are append-only (inserted once, never updated); `baselines` holds the accepted value now.
 
@@ -42,17 +44,30 @@ run is kept BEFORE Toadie is told, so the 6.9 message can say `score 82 (−3 si
 
 ## The read side (M3-2b)
 
-`History` (`store/History.kt`, `PostgresHistory`) is what the report app reads: `schemaVersion()` (from `flyway_schema_history`;
-`null` when the database was never migrated), `runs(offset, limit)` (newest first, with the total and each run's verdict counts),
-`run(id)`, `result(id)` (thresholds, checks with their findings, measurements) and `trend(id, limit)` (that repo and pack up to the
-result, oldest first). It never migrates and never writes, and shares the connection, the bounds and the one-line failures with
-`PostgresStore` (`StoreCalls`). A result's `previousScore` is `lastScore` of `StoreStatements.kt`, the very rule of the 6.9
-message's delta, read over the results kept before it. The app connects as `anubis_report`, made by `ops/postgres/report-role.sql`:
-plain SQL run by the store's owner (`psql`, idempotent, no password, no database name), `NOLOGIN` as written (whoever runs it
-gives the role its login password separately), `SELECT` on every table of `public` now and on the tables the owner creates later
-(`ALTER DEFAULT PRIVILEGES`). `ReportRoleTest` holds it: the role reads everything and `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`
-and DDL are refused. The app reaches the store by its compose service name: `StoreUrl.onComposeNetwork` admits one single-label
-host; `StoreUrl.parse`, the CLI's, stays loopback-only.
+`History` (`store/History.kt`, `PostgresHistory`) is what the report app reads: `schemaVersion()` (from `flyway_schema_history`,
+rows with a version and `success`; `null` when the database was never migrated, or the role cannot read the table), `runs(offset,
+limit)` (newest first, with the total and each run's verdict counts), `run(id)`, `result(id)` (thresholds, checks with their
+findings, measurements) and `trend(id, limit)` (that repo and pack up to the result, oldest first). It never migrates and never
+writes: every one of its transactions is **read-only** (`StoreCalls.call(readOnly = true)`, Exposed's `readOnly`, which the server
+enforces; a test holds it). It shares the connection, the bounds and the one-line failures with `PostgresStore` (`StoreCalls`). A
+result's `previousScore` is `lastScore` of `StoreStatements.kt`, the very rule of the 6.9 message's delta, read over the results kept
+before it.
+
+The app connects as `anubis_report`, made by `ops/postgres/report-role.sql`: plain SQL run by the store's owner (a superuser;
+`psql -v ON_ERROR_STOP=1 -1`, idempotent, no password, no database name: it reads `current_database()`). It makes the role `NOLOGIN`
+if absent (whoever runs it gives the role its login password separately, and running it again keeps both) and brings an existing
+role back to the intended state each time: no superuser, `CREATEDB`, `CREATEROLE`, replication or row-security bypass, no
+memberships in other roles. What the role **can** do: connect, `USAGE` on `public`, `SELECT` on every table of `public` now and on
+the tables the owner creates later (`ALTER DEFAULT PRIVILEGES`), and its transactions default to read-only
+(`default_transaction_read_only`). What it **cannot**: any `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` or DDL, create temporary tables
+(`TEMPORARY` is revoked from `PUBLIC` on the database), use a sequence (`nextval`, `setval`), execute a function the owner creates
+later (new functions are not executable by `PUBLIC`), create a large object (`lo_creat`, `lo_create` and `lo_from_bytea`
+are revoked from `PUBLIC`; the store's database is its own, so this takes nothing from anyone else), and, once its read-only default
+is switched off, which the role may do for itself, still nothing above: the privileges are the wall, the default is a second line.
+`ReportRoleTest` holds all of it, including a pre-existing role made `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`REPLICATION`/`BYPASSRLS`, a
+member of two roles and holding stray grants, which the file brings back with its login and password kept. The app reaches the
+store by its compose service name: `StoreUrl.onComposeNetwork` admits one single-label host; `StoreUrl.parse`, the CLI's, stays
+loopback-only.
 
 ## The baseline rule
 

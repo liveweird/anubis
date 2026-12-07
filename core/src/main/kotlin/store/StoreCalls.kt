@@ -41,9 +41,14 @@ internal class StoreCalls(
         r2dbcOptions()
     }
 
-    /** Runs [block] in one transaction; [what] finishes "the store at URL could not ...", [ifTimedOut] is added to the time-out message. */
-    fun <T> call(what: String, ifTimedOut: String, block: suspend R2dbcTransaction.() -> T): T {
-        val answer = workers.submit<T> { pooled { database -> runBlocking { suspendTransaction(database) { block() } } } }
+    /**
+     * Runs [block] in one transaction, a read-only one when [readOnly] (the server refuses any write in it); [what] finishes "the
+     * store at URL could not ...", [ifTimedOut] is added to the time-out message.
+     */
+    fun <T> call(what: String, ifTimedOut: String, readOnly: Boolean = false, block: suspend R2dbcTransaction.() -> T): T {
+        val answer = workers.submit<T> {
+            pooled { database -> runBlocking { suspendTransaction(database, readOnly = readOnly) { block() } } }
+        }
         return try {
             answer.get(timeouts.call.toMillis(), TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {

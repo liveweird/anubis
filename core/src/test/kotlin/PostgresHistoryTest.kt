@@ -23,6 +23,7 @@ import ch.nokillswit.anubis.store.KeptMeasurement
 import ch.nokillswit.anubis.store.PostgresHistory
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.StoreCalls
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreTimeouts
 import ch.nokillswit.anubis.store.StoreUrl
@@ -96,7 +97,8 @@ class PostgresHistoryTest {
     fun `an empty schema history has no schema version either, and a migrated store is at the newest`() {
         exec("CREATE TABLE flyway_schema_history (version TEXT, success BOOLEAN NOT NULL)")
         assertNull(history.schemaVersion())
-        exec("INSERT INTO flyway_schema_history VALUES ('1', true), ('1.5', true), ('3', false)")
+        // A row without a version (a repeatable migration) is no version; a failed one does not count.
+        exec("INSERT INTO flyway_schema_history VALUES ('1', true), ('1.5', true), ('3', false), (NULL, true)")
         assertEquals(1, history.schemaVersion())
 
         val migrated = PostgresTestSupport.newDatabase()
@@ -365,6 +367,18 @@ class PostgresHistoryTest {
         val wrong = PostgresHistory.connect(url, "not-the-password-1", user = PostgresTestSupport.USER)
         val refused = assertFailsWith<StoreException> { wrong.runs(0, 10) }
         assertTrue("not-the-password-1" !in refused.message.orEmpty() && PostgresTestSupport.PASSWORD !in refused.message.orEmpty())
+    }
+
+    @Test
+    fun `a read-only transaction refuses a write that the owner could make, and a plain one keeps it`() {
+        keepFourRuns()
+        val calls = StoreCalls(url, PostgresTestSupport.USER, PostgresTestSupport.PASSWORD, StoreTimeouts.DEFAULT)
+        val refused = assertFailsWith<StoreException> { calls.call("delete", "", readOnly = true) { exec("DELETE FROM measurements") } }
+        assertTrue("read-only transaction" in refused.message.orEmpty(), refused.message)
+        assertEquals(4L, history.runs(0, 10).total)
+        // The control: the same statement, not read-only, goes through (and the history's own calls never write).
+        calls.call("delete", "") { exec("DELETE FROM measurements") }
+        assertEquals(emptyList(), history.trend(1, 5).flatMap { it.measurements })
     }
 
     @Test

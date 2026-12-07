@@ -16,20 +16,20 @@ class PostgresHistory private constructor(
 ) : History {
     private val calls = StoreCalls(url, user, password, timeouts)
 
-    override fun schemaVersion(): Int? = calls.call("read the schema version", "") { readSchemaVersion() }
+    override fun schemaVersion(): Int? = calls.call("read the schema version", "", readOnly = true) { readSchemaVersion() }
 
     override fun runs(offset: Long, limit: Int): KeptRuns {
         require(offset >= 0 && limit >= 1) { "a page starts at 0 or later and holds at least one run" }
-        return calls.call("read the runs", "") { readRuns(offset, limit) }
+        return calls.call("read the runs", "", readOnly = true) { readRuns(offset, limit) }
     }
 
-    override fun run(id: RunId): KeptRun? = calls.call("read the run", "") { readRun(id) }
+    override fun run(id: RunId): KeptRun? = calls.call("read the run", "", readOnly = true) { readRun(id) }
 
-    override fun result(id: Long): KeptDetail? = calls.call("read the result", "") { readDetail(id) }
+    override fun result(id: Long): KeptDetail? = calls.call("read the result", "", readOnly = true) { readDetail(id) }
 
     override fun trend(id: Long, limit: Int): List<TrendPoint> {
         require(limit >= 1) { "a trend holds at least one point" }
-        return calls.call("read the trend", "") { readTrend(id, limit) }
+        return calls.call("read the trend", "", readOnly = true) { readTrend(id, limit) }
     }
 
     companion object {

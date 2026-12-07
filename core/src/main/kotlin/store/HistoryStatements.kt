@@ -14,6 +14,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
@@ -23,14 +24,17 @@ import java.time.Instant
 
 private const val SCHEMA = "public"
 
-/** The newest successfully applied migration's version, or `null` when the schema history is absent (never migrated) or empty. */
+/**
+ * The newest successfully applied migration's version, or `null` when the schema history is absent (never migrated) or empty;
+ * a row without a version (a repeatable migration) is no version.
+ */
 internal suspend fun R2dbcTransaction.readSchemaVersion(): Int? {
     val migrated = InformationSchemaTables.selectAll()
         .where { (InformationSchemaTables.schema eq SCHEMA) and (InformationSchemaTables.name eq FlywayHistoryTable.tableName) }
         .count() > 0
     if (!migrated) return null
     return FlywayHistoryTable.select(FlywayHistoryTable.version)
-        .where { FlywayHistoryTable.success eq true }
+        .where { (FlywayHistoryTable.success eq true) and FlywayHistoryTable.version.isNotNull() }
         .map { it[FlywayHistoryTable.version].substringBefore('.').toInt() }
         .toList()
         .maxOrNull()

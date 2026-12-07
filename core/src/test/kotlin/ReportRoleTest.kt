@@ -11,6 +11,7 @@ import ch.nokillswit.anubis.store.PostgresHistory
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.RunKind
 import java.io.File
+import java.sql.ResultSet
 import java.sql.SQLException
 import java.time.Instant
 import kotlin.test.Test
@@ -71,9 +72,11 @@ class ReportRoleTest {
         assertEquals(listOf(result.id), history.trend(result.id, 5).map { it.resultId })
     }
 
+    // The role's session default is read-only, which it may switch off: the privileges must refuse on their own.
     private fun assertRefused(statement: String) {
         PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).use { connection ->
             connection.createStatement().use {
+                it.execute("SET default_transaction_read_only = off")
                 val refused = assertFailsWith<SQLException>(statement) { it.execute(statement) }
                 val why = refused.message.orEmpty()
                 assertTrue("permission denied" in why || "must be owner" in why, "$statement: $why")
@@ -97,6 +100,10 @@ class ReportRoleTest {
             "CREATE TABLE public.sneaky (id int)",
             "ALTER TABLE runs ADD COLUMN sneaky int",
             "DROP TABLE findings",
+            "CREATE TEMP TABLE scratch (id int)",
+            "SELECT lo_from_bytea(0, 'x'::bytea)",
+            "SELECT nextval('results_id_seq')",
+            "SELECT setval('results_id_seq', 1)",
         ).forEach(::assertRefused)
         assertEquals(1L, asReport().runs(0, 10).total)
     }
@@ -140,6 +147,66 @@ class ReportRoleTest {
         assertEquals(before, rows(privileges))
         assertEquals(listOf(listOf("anubis_report", "true")), rows(canLogin))
         assertReads()
+    }
+
+    /** The first column of [query]'s rows, read as the owner or, with [asReport], as the report role in a new session. */
+    private fun rows(query: String, asReport: Boolean = false): List<String?> {
+        val connection = if (asReport) {
+            PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE)
+        } else {
+            PostgresTestSupport.connect(database)
+        }
+        return connection.use { it.createStatement().use { statement -> statement.executeQuery(query).use(::firstColumn) } }
+    }
+
+    private fun firstColumn(rows: ResultSet) = buildList { while (rows.next()) add(rows.getString(1)) }
+
+    @Test
+    fun `an existing role that was made powerful is brought back, with its login and password kept`() {
+        keepARun()
+        admin(
+            "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'report_role_test_group') THEN " +
+                "CREATE ROLE report_role_test_group NOLOGIN; END IF; END \$\$",
+            "ALTER ROLE anubis_report LOGIN PASSWORD '$loginPassword' SUPERUSER CREATEDB CREATEROLE REPLICATION BYPASSRLS",
+            "GRANT report_role_test_group TO anubis_report",
+            "GRANT pg_read_all_data TO anubis_report",
+            "GRANT INSERT, UPDATE, DELETE ON runs TO anubis_report",
+            "GRANT USAGE ON SEQUENCE results_id_seq TO anubis_report",
+            "GRANT CREATE, TEMPORARY ON DATABASE $database TO anubis_report",
+        )
+        applyRole()
+        try {
+            val flags = "SELECT CONCAT_WS(',', rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolcanlogin) " +
+                "FROM pg_roles WHERE rolname = 'anubis_report'"
+            assertEquals(listOf("f,f,f,f,f,t"), rows(flags))
+            assertEquals(
+                emptyList(),
+                rows("SELECT roleid::regrole::text FROM pg_auth_members WHERE member = 'anubis_report'::regrole"),
+            )
+            assertEquals(
+                listOf("SELECT"),
+                rows("SELECT DISTINCT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'anubis_report'"),
+            )
+            assertEquals(
+                listOf("false", "false"),
+                rows(
+                    "SELECT has_database_privilege('anubis_report', '$database', 'CREATE')::text " +
+                        "UNION ALL SELECT has_database_privilege('anubis_report', '$database', 'TEMPORARY')::text",
+                ),
+            )
+            assertReads()
+            listOf(
+                "INSERT INTO runs VALUES ('run-x', 'DUE', '0', 1, 2)",
+                "DELETE FROM runs",
+                "SELECT nextval('results_id_seq')",
+                "CREATE TEMP TABLE scratch (id int)",
+                "CREATE ROLE sneaky",
+                "CREATE DATABASE sneaky",
+            ).forEach(::assertRefused)
+            assertEquals("on", rows("SHOW default_transaction_read_only", asReport = true).single())
+        } finally {
+            admin("DROP ROLE IF EXISTS report_role_test_group")
+        }
     }
 
     @Test

@@ -3,7 +3,8 @@ package ch.nokillswit.anubis.store
 /**
  * Where the store is: a Postgres on this machine, `jdbc:postgresql://localhost:PORT/DATABASE`, the form every Postgres tool
  * knows. Credentials, options (`?`, `;`) and other hosts are refused, so a store URL can never carry a password into a log line:
- * the user is always `anubis` and the password comes from a 0600 file. The report app, inside the compose network, reaches the
+ * the user is chosen by the caller (the store's owner `anubis` for [PostgresStore], the SELECT-only `anubis_report` for
+ * [PostgresHistory]) and the password comes from a 0600 file. The report app, inside the compose network, reaches the
  * store by its service name: [onComposeNetwork] also admits one single-label host (and nothing else changes); [parse], the one the
  * CLI uses, stays loopback-only.
  */
