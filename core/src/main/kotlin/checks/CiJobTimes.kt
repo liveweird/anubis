@@ -13,22 +13,28 @@ import ch.nokillswit.anubis.model.Measurement
 import ch.nokillswit.anubis.model.ReadsRepo
 import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.Severity
-import kotlin.math.roundToLong
+import java.util.Locale
 
 /**
- * CI job durations against the repo's own alarms and against the jobs' time-outs (DESIGN.md M2-4): for each job of the
- * [workflows] on the default branch, the median and the p90 (nearest rank) of its newest [runsPerWorkflow] successful runs, as
- * [CiSamples] takes them. The repo's budgets (`scripts/timings/budgets.json`) and workflows (`.github/workflows/<name>`) are
- * read from the repo's snapshot, never from the API, so a measurement is a function of the snapshot's commit and the API's
- * answers; nothing a repo holds is run. A job is held against `budgets.ci.<job>` by the name the API gives it, and against the
- * `timeout-minutes` of the job that name belongs to ([WorkflowJobs]; every leg of a matrix job has the job's own).
+ * CI job durations against the repo's own alarms and against the jobs' time-outs (DESIGN.md M2-4). The window: each of the
+ * [workflows] on the default branch gives its newest [runsPerWorkflow] successful runs ([CiSamples]); a job's samples are pooled
+ * per job NAME across the workflows (a name two workflows share pools both) and cut to the newest [runsPerWorkflow] samples.
+ * For each job, the median and the p90 (nearest rank) of that window. The repo's budgets (`scripts/timings/budgets.json`) and
+ * workflows (`.github/workflows/<name>`) are read from the repo's snapshot, never from the API, so a measurement is a function
+ * of the snapshot's commit and the API's answers; nothing a repo holds is run. A job is held against `budgets.ci.<job>` by the
+ * name the API gives it, and against the `timeout-minutes` of the job that name belongs to ([WorkflowJobs]; every leg of a
+ * matrix job has the job's own).
  *
  * Measurements: `budget_declared` (1 or 0), `jobs_p90_over_alarm`, `jobs_over_target` (p90 over the budget's target, alarm or
- * not), `jobs_without_timeout` (declared with none: GitHub's 360 minutes apply, and count in `timeout_use_pct`),
- * `timeout_use_pct` (the highest p90 as a share of its job's time-out, 0 when none is known), `budgets_unmeasured` (rows no
- * job matched), and per job `<job>_median_s`, `<job>_p90_s`, and when budgeted `<job>_alarm_s` and when known `<job>_timeout_s`.
- * A job whose time-out is not known (an expression, or not declared in the workflow file) is left out of `timeout_use_pct` and
- * says so in a finding. A repo without a budgets file is measured, with `budget_declared` 0.
+ * not), `jobs_without_timeout` (declarations with none that a run named: GitHub's 360 minutes apply, and count in
+ * `timeout_use_pct`; a declaration counts once, however many legs its matrix has), `jobs_timeout_unknown` (the jobs DECLARED in
+ * the sampled workflows, those a sampled job ran in, whose `timeout-minutes` is there but unusable: an expression, not a
+ * positive number, a merge key, a reusable workflow that is not followed; a declaration counts once, a run named it or not; a
+ * job the API names that no workflow declares is not counted, it has its own finding), `timeout_use_pct` (the highest p90 as a
+ * share of its job's time-out, 0 when none is known), `budgets_unmeasured` (rows no job matched), and per job `<job>_median_s`,
+ * `<job>_p90_s`, and when budgeted `<job>_alarm_s` and when known `<job>_timeout_s`. A job whose time-out is not known (an
+ * expression, or not declared in the workflow file) is left out of `timeout_use_pct` and says so in a finding; so does a
+ * declared job with an unusable time-out that no run named. A repo without a budgets file is measured, with `budget_declared` 0.
  */
 class CiJobTimes(
     private val github: GitHub,
@@ -43,6 +49,7 @@ class CiJobTimes(
         "timeout_use_pct",
         "jobs_over_target",
         "jobs_without_timeout",
+        "jobs_timeout_unknown",
         "budgets_unmeasured",
     )
 
@@ -94,11 +101,14 @@ class CiJobTimes(
         private val measuredJobs = mutableSetOf<String>()
         private var overAlarm = 0
         private var overTarget = 0
-        private var withoutTimeout = 0
+        private val withoutTimeout = mutableSetOf<WorkflowJob>()
+        private val unknownSeen = mutableSetOf<WorkflowJob>()
+        private val sampledWorkflows = mutableSetOf<String>()
         private var highestUse = 0.0
 
         fun add(job: String, samples: JobSamples) {
             measuredJobs += job
+            sampledWorkflows += samples.workflow
             val recent = samples.seconds.takeLast(runs)
             val p90 = percentile90(recent)
             val timeout = timeout(job, samples)
@@ -119,17 +129,22 @@ class CiJobTimes(
         /** The job's time-out in seconds (GitHub's default when it declares none), or null when it is not known. */
         private fun timeout(job: String, samples: JobSamples): Double? {
             val declaration = declared[samples.workflow]?.find(job)
-            val at = if (declaration == null) samples.path else declaration.path
-            val line = declaration?.line
-            val limit = if (declaration == null) TimeOut.Unknown("it is not declared in ${samples.path}") else declaration.timeout
-            return when (limit) {
+            if (declaration == null) {
+                val message = "job $job: it is not declared in ${samples.path}, so its time-out is not known"
+                findings += Finding(samples.path, null, Severity.LOW, message)
+                return null
+            }
+            val at = declaration.path
+            val line = declaration.line
+            return when (val limit = declaration.timeout) {
                 is TimeOut.Minutes -> limit.value * MINUTE
                 is TimeOut.Unknown -> {
+                    unknownSeen += declaration
                     findings += Finding(at, line, Severity.LOW, "job $job: ${limit.reason}, so its time-out is not known")
                     null
                 }
-                else -> {
-                    withoutTimeout++
+                is TimeOut.Missing -> {
+                    withoutTimeout += declaration
                     val message = "job $job has no timeout-minutes: GitHub's ${WorkflowJobs.DEFAULT_MINUTES.toInt()} minutes apply"
                     findings += Finding(at, line, Severity.LOW, message)
                     WorkflowJobs.DEFAULT_MINUTES * MINUTE
@@ -141,7 +156,7 @@ class CiJobTimes(
             val use = p90 / timeout * PERCENT
             highestUse = maxOf(highestUse, use)
             if (use > HEADROOM_PCT) {
-                val used = "$of is ${use.roundToLong()}% of its time-out ${human(timeout)}"
+                val used = "$of is ${String.format(Locale.ROOT, "%.1f", use)}% of its time-out ${human(timeout)}"
                 val message = "$used, over the ${HEADROOM_PCT.toInt()}% headroom"
                 findings += Finding(path, null, Severity.MEDIUM, message)
             }
@@ -162,7 +177,19 @@ class CiJobTimes(
             }
         }
 
+        /** The declared jobs of the sampled workflows whose time-out is unusable: their count, a finding for those no run named. */
+        private fun unusableTimeouts(): Int {
+            val unusable = declared.filterKeys { it in sampledWorkflows }.values.filterNotNull().flatMap { workflow ->
+                workflow.jobs.mapNotNull { job -> (job.timeout as? TimeOut.Unknown)?.let { job to it.reason } }
+            }
+            unusable.filter { (job, _) -> job !in unknownSeen }.forEach { (job, reason) ->
+                findings += Finding(job.path, job.line, Severity.LOW, "job ${job.name}: $reason, so its time-out is not known")
+            }
+            return unusable.size
+        }
+
         fun outcome(): CheckOutcome {
+            val unknown = unusableTimeouts()
             val unmeasured = budgets?.ci.orEmpty().keys.filter { it !in measuredJobs }
             unmeasured.forEach {
                 findings += Finding(Budgets.PATH, null, Severity.LOW, "budget ci.$it: no successful job of that name in the recent runs")
@@ -174,7 +201,8 @@ class CiJobTimes(
             measurements += Measurement("jobs_p90_over_alarm", overAlarm.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
             measurements += Measurement("timeout_use_pct", highestUse, "pct", Direction.LOWER_IS_BETTER)
             measurements += Measurement("jobs_over_target", overTarget.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
-            measurements += Measurement("jobs_without_timeout", withoutTimeout.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
+            measurements += Measurement("jobs_without_timeout", withoutTimeout.size.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
+            measurements += Measurement("jobs_timeout_unknown", unknown.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
             measurements += Measurement("budgets_unmeasured", unmeasured.size.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
             return CheckOutcome(measurements, findings, CiSamples.PROVENANCE)
         }

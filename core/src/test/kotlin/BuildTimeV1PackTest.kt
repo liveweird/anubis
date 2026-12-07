@@ -66,7 +66,10 @@ class BuildTimeV1PackTest {
         assertEquals("build-times", pack.dimension)
         assertEquals(listOf("ci-job-times"), pack.checks.map { it.value })
         assertEquals(
-            listOf("ci-job-times.budget_declared >= 1", "ci-job-times.jobs_p90_over_alarm <= 0", "ci-job-times.timeout_use_pct <= 50"),
+            listOf(
+                "ci-job-times.budget_declared >= 1", "ci-job-times.jobs_p90_over_alarm <= 0", "ci-job-times.timeout_use_pct <= 50",
+                "ci-job-times.jobs_timeout_unknown <= 0",
+            ),
             pack.thresholds.map { "${it.measurement} ${if (it.bound.limit == 1.0) ">=" else "<="} ${it.bound.limit.toInt()}" },
         )
         assertEquals(emptyMap(), pack.appliesTo)
@@ -78,10 +81,11 @@ class BuildTimeV1PackTest {
         val run = assess(builds(200, 250, 300), workspace, "kotlin-service", "buildtime.v1")
         val result = v1(run)
         assertEquals(Verdict.PASS, result.verdict, TextReport.render(run))
-        assertEquals(List(3) { ThresholdOutcome.HOLDS }, result.thresholds.map { it.outcome })
+        assertEquals(List(4) { ThresholdOutcome.HOLDS }, result.thresholds.map { it.outcome })
         val measured = result.checks.single().outcome.measurements.associate { it.name to it.value }
         assertEquals(1.0, measured["budget_declared"])
         assertEquals(0.0, measured["jobs_p90_over_alarm"])
+        assertEquals(0.0, measured["jobs_timeout_unknown"])
         assertEquals(1.0, measured["jobs_without_timeout"])
         assertEquals(300.0 / 21600.0 * 100, measured["timeout_use_pct"])
         assertEquals(
@@ -95,7 +99,10 @@ class BuildTimeV1PackTest {
     fun `a job over its alarm fails the pack, and a repo that declares no budgets fails it too`() {
         val over = v1(assess(builds(700, 650), fixture("kotlin-service"), "kotlin-service", "buildtime.v1"))
         assertEquals(Verdict.FAIL, over.verdict)
-        assertEquals(listOf(ThresholdOutcome.HOLDS, ThresholdOutcome.BREAKS, ThresholdOutcome.HOLDS), over.thresholds.map { it.outcome })
+        assertEquals(
+            listOf(ThresholdOutcome.HOLDS, ThresholdOutcome.BREAKS, ThresholdOutcome.HOLDS, ThresholdOutcome.HOLDS),
+            over.thresholds.map { it.outcome },
+        )
         val none = v1(assess(builds(10), fixture("docs-only"), "docs-only", "buildtime.v1"))
         assertEquals(Verdict.FAIL, none.verdict)
         assertEquals(ThresholdOutcome.BREAKS, none.thresholds.first().outcome)

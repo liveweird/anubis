@@ -1,10 +1,13 @@
 package ch.nokillswit.anubis.checks
 
 import ch.nokillswit.anubis.model.oneLine
+import com.charleskorn.kaml.AnchorsAndAliases
 import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlException
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
+import com.charleskorn.kaml.YamlPathSegment
 import com.charleskorn.kaml.YamlScalar
 
 private const val EXPRESSION_START = "\${{"
@@ -21,7 +24,7 @@ sealed interface TimeOut {
     /** None declared: GitHub's default applies, [WorkflowJobs.DEFAULT_MINUTES]. */
     data object Missing : TimeOut
 
-    /** Not known without running the workflow: an expression, a number that is not positive, a workflow that is not in the repo. */
+    /** Not known without running the workflow: an expression, a number not positive, a merge key, a workflow not in the repo. */
     data class Unknown(val reason: String) : TimeOut
 }
 
@@ -34,6 +37,9 @@ sealed interface TimeOut {
 data class WorkflowJob(val name: String, val timeout: TimeOut, val matrix: Boolean, val path: String, val line: Int) {
     /** Whether the name has an expression in it, so only [pattern] can match it. */
     val dynamic: Boolean get() = name.contains(EXPRESSION_START)
+
+    /** Whether the name has text besides expressions: a name made only of expressions (`${{ matrix.os }}`) could be any job's. */
+    val literal: Boolean get() = name.replace(EXPRESSION, "").isNotBlank()
 
     /** The names the API gives this job: the template, and the legs of a matrix job (`<name> (<values>)`). */
     val pattern: Regex by lazy {
@@ -48,9 +54,13 @@ data class WorkflowJob(val name: String, val timeout: TimeOut, val matrix: Boole
  * repo too, one level deep) and `timeout-minutes`. [find] maps the name the API reports for a job of a run to its declaration.
  */
 class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
-    /** The job the API's [name] belongs to: a job of exactly that name first, else the first whose template matches it. */
+    /**
+     * The job the API's [name] belongs to: a job of exactly that name first, else the first whose template matches it. A
+     * template with no literal text (only expressions, such as `${{ matrix.os }}`, which reads as `.+`) is never that fallback:
+     * it would claim any name no job declares, so such a name is not declared (null).
+     */
     fun find(name: String): WorkflowJob? = jobs.firstOrNull { !it.dynamic && !it.matrix && it.name == name }
-        ?: jobs.firstOrNull { it.pattern.matches(name) }
+        ?: jobs.firstOrNull { it.literal && it.pattern.matches(name) }
 
     companion object {
         /** GitHub's time-out for a job that declares none. */
@@ -58,7 +68,9 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
 
         private const val ANY = "\${{ any }}"
         private const val LOCAL = "./"
-        private val yaml = Yaml.default
+        private const val MERGED = "a merge key (<<) may bring in timeout-minutes, which is not followed"
+        /** Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. */
+        private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
 
         /**
          * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
@@ -84,7 +96,7 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
             val matrix = (job.member("strategy")?.value as? YamlMap)?.member("matrix") != null
             val uses = job.text("uses")
             return if (uses.isEmpty()) {
-                listOf(WorkflowJob(name, timeout(job.member("timeout-minutes")?.value), matrix, path, id.location.line))
+                listOf(WorkflowJob(name, timeout(job), matrix, path, id.location.line))
             } else {
                 called(path, id, name, uses, local)
             }
@@ -106,15 +118,30 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
             }
         }
 
-        private fun timeout(node: YamlNode?): TimeOut {
-            if (node == null) return TimeOut.Missing
-            val minutes = (node as? YamlScalar)?.content.orEmpty().toDoubleOrNull()
-            return if (minutes != null && minutes.isFinite() && minutes > 0) {
-                TimeOut.Minutes(minutes)
-            } else {
-                TimeOut.Unknown("timeout-minutes is not a positive number")
+        /**
+         * The job's `timeout-minutes`. kaml resolves a merge key (`<<: *base`) by adding the merged entries to the mapping, with
+         * a merge step in the path of their keys, and the job's own entries win. GitHub does not take a merge key as a given, so
+         * a job that merges is [TimeOut.Unknown] unless it sets `timeout-minutes` itself: never [TimeOut.Missing].
+         */
+        private fun timeout(job: YamlMap): TimeOut {
+            val entry = job.member("timeout-minutes")
+            return when {
+                entry == null -> if (job.merges()) TimeOut.Unknown(MERGED) else TimeOut.Missing
+                entry.key.merged() -> TimeOut.Unknown(MERGED)
+                else -> {
+                    val minutes = (entry.value as? YamlScalar)?.content.orEmpty().toDoubleOrNull()
+                    if (minutes != null && minutes.isFinite() && minutes > 0) {
+                        TimeOut.Minutes(minutes)
+                    } else {
+                        TimeOut.Unknown("timeout-minutes is not a positive number")
+                    }
+                }
             }
         }
+
+        private fun YamlMap.merges(): Boolean = entries.keys.any { it.merged() }
+
+        private fun YamlNode.merged(): Boolean = path.segments.any { it is YamlPathSegment.Merge }
 
         private fun refuse(reason: String, cause: Throwable? = null): Nothing = throw InvalidWorkflow(reason, cause)
 

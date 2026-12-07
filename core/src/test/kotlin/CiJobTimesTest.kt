@@ -84,7 +84,7 @@ class CiJobTimesTest {
                 "server_median_s" to 570.0, "server_p90_s" to 600.0, "server_timeout_s" to 900.0, "server_alarm_s" to 540.0,
                 "web_median_s" to 100.0, "web_p90_s" to 130.0, "web_timeout_s" to 21600.0, "web_alarm_s" to 240.0,
                 "budget_declared" to 1.0, "jobs_p90_over_alarm" to 1.0, "timeout_use_pct" to 600.0 / 900.0 * 100,
-                "jobs_over_target" to 2.0, "jobs_without_timeout" to 1.0, "budgets_unmeasured" to 1.0,
+                "jobs_over_target" to 2.0, "jobs_without_timeout" to 1.0, "jobs_timeout_unknown" to 1.0, "budgets_unmeasured" to 1.0,
             ),
             outcome.measurements.map { it.name to it.value },
         )
@@ -92,7 +92,7 @@ class CiJobTimesTest {
             listOf(
                 "$ciPath:10: job changes: timeout-minutes is not a positive number, so its time-out is not known",
                 "$ciPath: job orphan: it is not declared in $ciPath, so its time-out is not known",
-                "$ciPath: job server: p90 10m00s of 4 run(s) is 67% of its time-out 15m00s, over the 50% headroom",
+                "$ciPath: job server: p90 10m00s of 4 run(s) is 66.7% of its time-out 15m00s, over the 50% headroom",
                 "$ciPath: job server: p90 10m00s of 4 run(s) is over the alarm 9m00s",
                 "$ciPath:7: job web has no timeout-minutes: GitHub's 360 minutes apply",
                 "$ciPath: job web: p90 2m10s of 4 run(s) is over the target 1m40s",
@@ -151,7 +151,7 @@ class CiJobTimesTest {
             mapOf(
                 "quality_median_s" to 75.0, "quality_p90_s" to 75.0, "quality_timeout_s" to 600.0, "budget_declared" to 0.0,
                 "jobs_p90_over_alarm" to 0.0, "timeout_use_pct" to 12.5, "jobs_over_target" to 0.0, "jobs_without_timeout" to 0.0,
-                "budgets_unmeasured" to 0.0,
+                "jobs_timeout_unknown" to 0.0, "budgets_unmeasured" to 0.0,
             ),
             measured(outcome),
         )
@@ -169,7 +169,7 @@ class CiJobTimesTest {
             mapOf(
                 "journeys_median_s" to 120.0, "journeys_p90_s" to 120.0, "journeys_alarm_s" to 300.0, "budget_declared" to 1.0,
                 "jobs_p90_over_alarm" to 0.0, "timeout_use_pct" to 0.0, "jobs_over_target" to 0.0, "jobs_without_timeout" to 0.0,
-                "budgets_unmeasured" to 0.0,
+                "jobs_timeout_unknown" to 0.0, "budgets_unmeasured" to 0.0,
             ),
             measured(outcome),
         )
@@ -188,7 +188,7 @@ class CiJobTimesTest {
         assertEquals(
             listOf(
                 "build_x_median_s", "build_x_p90_s", "build_x_timeout_s", "build_x_alarm_s", "budget_declared", "jobs_p90_over_alarm",
-                "timeout_use_pct", "jobs_over_target", "jobs_without_timeout", "budgets_unmeasured",
+                "timeout_use_pct", "jobs_over_target", "jobs_without_timeout", "jobs_timeout_unknown", "budgets_unmeasured",
             ),
             outcome.measurements.map { it.name },
         )
@@ -196,6 +196,85 @@ class CiJobTimesTest {
         assertEquals(
             listOf("$ciPath: job build-x is not recorded: its name reads as build_x, like job Build X"),
             outcome.findings.map { it.toString() }.filter { "not recorded" in it },
+        )
+    }
+
+    @Test
+    fun `a declaration without a time-out counts once, however many legs of its matrix ran`() {
+        val github = FakeGitHub(
+            runs = mapOf("ci.yml" to listOf(run(1))),
+            jobs = mapOf(1L to listOf(ok("test (ubuntu)", 60), ok("test (macos)", 60), ok("lint", 30), ok("fast (a)", 5))),
+        )
+        val workflow = """
+            jobs:
+              test:
+                strategy:
+                  matrix:
+                    os: [ubuntu, macos]
+              lint: {}
+              fast:
+                timeout-minutes: 5
+                strategy:
+                  matrix:
+                    x: [a]
+        """.trimIndent()
+        val outcome = CiJobTimes(github).run(context(mapOf(ciPath to workflow)))
+        assertEquals(2.0, measured(outcome).getValue("jobs_without_timeout"))
+        assertEquals(0.0, measured(outcome).getValue("jobs_timeout_unknown"))
+        assertEquals(3, outcome.findings.count { "has no timeout-minutes" in it.message }, "a finding for each name the API gave")
+    }
+
+    @Test
+    fun `an unusable time-out is counted by declaration in the sampled workflows, seen in a run or not, never an undeclared job`() {
+        val github = FakeGitHub(
+            runs = mapOf("ci.yml" to listOf(run(1))),
+            jobs = mapOf(
+                1L to listOf(
+                    ok("expr (a)", 60), ok("expr (b)", 60), ok("known", 60), ok("renamed", 60), ok("Plain / ${'$'}{{ any }}", 60),
+                ),
+            ),
+        )
+        val files = mapOf(
+            ciPath to """
+                jobs:
+                  expr:
+                    timeout-minutes: ${'$'}{{ inputs.minutes }}
+                    strategy:
+                      matrix:
+                        x: [a, b]
+                  known:
+                    timeout-minutes: 10
+                  never-ran:
+                    timeout-minutes: -1
+                  Plain:
+                    uses: acme/shared/.github/workflows/build.yml@v1
+            """.trimIndent(),
+            // quality.yml is in the snapshot, but no job of it was sampled: its declarations are not counted.
+            ".github/workflows/quality.yml" to "jobs:\n  slow:\n    timeout-minutes: ${'$'}{{ x }}\n",
+        )
+        val outcome = CiJobTimes(github).run(context(files))
+        // expr (one declaration, two legs), never-ran, and the remote reusable workflow; `renamed` is in no file.
+        assertEquals(3.0, measured(outcome).getValue("jobs_timeout_unknown"))
+        val remote = "the reusable workflow acme/shared/.github/workflows/build.yml@v1 is not in this repo"
+        assertEquals(
+            listOf(
+                "$ciPath:11: job Plain / \${{ any }}: $remote, so its time-out is not known",
+                "$ciPath:2: job expr (a): timeout-minutes is not a positive number, so its time-out is not known",
+                "$ciPath:2: job expr (b): timeout-minutes is not a positive number, so its time-out is not known",
+                "$ciPath: job renamed: it is not declared in $ciPath, so its time-out is not known",
+                "$ciPath:9: job never-ran: timeout-minutes is not a positive number, so its time-out is not known",
+            ),
+            outcome.findings.map { it.toString() }.filter { "time-out is not known" in it },
+        )
+    }
+
+    @Test
+    fun `the headroom finding reads one decimal, so a p90 just over the bar never reads as equal to it`() {
+        val github = FakeGitHub(runs = mapOf("ci.yml" to listOf(run(1))), jobs = mapOf(1L to listOf(ok("build", 756))))
+        val outcome = CiJobTimes(github).run(context(mapOf(ciPath to "jobs:\n  build:\n    timeout-minutes: 25\n")))
+        assertEquals(
+            listOf("$ciPath: job build: p90 12m36s of 1 run(s) is 50.4% of its time-out 25m00s, over the 50% headroom"),
+            outcome.findings.map { it.toString() }.filter { "headroom" in it },
         )
     }
 

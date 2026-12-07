@@ -486,7 +486,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
-| `buildtime.v1` (**M2-4a built, 0.10.0, incubating**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); M2-4b, the slowest test classes and tests near their time-out, needs JUnit XML in the siblings' CI artifacts | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out; per job median/p90/alarm/time-out (s) |
+| `buildtime.v1` (**M2-4a built, 0.10.0, incubating**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); M2-4b, the slowest test classes and tests near their time-out, needs JUnit XML in the siblings' CI artifacts | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
 
 The checkup dimensions 6 (UI consistency), 7 (authn/authz) and 9 (infrastructure) can become packs later. Authn/authz stays
 with `security-auditor` until then.
@@ -796,7 +796,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     the job's `timeout-minutes`, read from the workflow at the snapshot's sha (a local reusable workflow one level deep as
     `caller / callee`, matrix legs share their job's time-out, a job without one counts GitHub's 360 minutes). A check that
     reads the repo opens the workspace even without `appliesTo`; a `buildtime.v0`-only run still never does.
-  - Provisional thresholds: a budgets file, no job's p90 over its alarm, p90 ≤ 50% of the time-out. Measured 2026-12-07
+  - Provisional thresholds: a budgets file, no job's p90 over its alarm, p90 ≤ 50% of the time-out, and no declared job whose
+    `timeout-minutes` cannot be read (an expression, a non-number, set only through a `<<:` merge), so an unreadable time-out
+    never passes by omission. YAML anchors are accepted, as GitHub accepts them. Measured 2026-12-07
     (budget, jobs over alarm, % of time-out): Hammurabi 1, 0, 32 (PASS); Covenant 0, 0, 35; Toadie 0, 0, 77; Lettuce 0, 0, 54;
     Astrid 0, 0, 94; Astrolabe 1, 1, 60; Adder 1, 1, 52; Flow 1, 4, 83 (FAIL). A GitHub 5xx is an `ERROR` for that run.
   - **M2-4b** (not built): the slowest test classes and tests near their time-out. Only Toadie uploads JUnit XML (the others

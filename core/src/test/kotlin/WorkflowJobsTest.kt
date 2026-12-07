@@ -185,7 +185,88 @@ class WorkflowJobsTest {
             """,
         )
         assertEquals(5.0, (jobs.find("server")?.timeout as TimeOut.Minutes).value)
-        assertEquals(99.0, (jobs.find("web")?.timeout as TimeOut.Minutes).value)
+    }
+
+    @Test
+    fun `a template made only of expressions is never a fallback match, one with literal text is`() {
+        val jobs = parse(
+            """
+            jobs:
+              wide:
+                name: ${'$'}{{ inputs.name }}
+                timeout-minutes: 99
+              legs:
+                name: ${'$'}{{ matrix.os }}
+                timeout-minutes: 98
+                strategy:
+                  matrix:
+                    os: [a]
+              spaced:
+                name: ${'$'}{{ a }} ${'$'}{{ b }}
+                timeout-minutes: 97
+              narrow:
+                name: server
+                timeout-minutes: 5
+              partial:
+                name: Build ${'$'}{{ inputs.name }}
+                timeout-minutes: 7
+            """,
+        )
+        assertEquals(listOf(false, false, false, true, true), jobs.jobs.map { it.literal })
+        assertNull(jobs.find("web"))
+        assertNull(jobs.find("ubuntu"))
+        assertNull(jobs.find("a b"))
+        assertEquals(5.0, (jobs.find("server")?.timeout as TimeOut.Minutes).value)
+        assertEquals(7.0, (jobs.find("Build web")?.timeout as TimeOut.Minutes).value)
+    }
+
+    @Test
+    fun `an anchor and its alias resolve to the same time-out`() {
+        val jobs = parse(
+            """
+            jobs:
+              first:
+                timeout-minutes: &t 9
+              second:
+                timeout-minutes: *t
+              third:
+                timeout-minutes: &expr ${'$'}{{ inputs.minutes }}
+              fourth:
+                timeout-minutes: *expr
+            """,
+        )
+        val unknown = TimeOut.Unknown("timeout-minutes is not a positive number")
+        assertEquals(listOf(TimeOut.Minutes(9.0), TimeOut.Minutes(9.0), unknown, unknown), jobs.jobs.map { it.timeout })
+    }
+
+    @Test
+    fun `a job that merges another mapping has an unknown time-out unless it sets one itself, never a missing one`() {
+        val merged = TimeOut.Unknown("a merge key (<<) may bring in timeout-minutes, which is not followed")
+        val jobs = parse(
+            """
+            defaults: &defaults
+              runs-on: ubuntu-latest
+            limits: &limits
+              timeout-minutes: 5
+            jobs:
+              plain:
+                <<: *defaults
+              bringing:
+                <<: *limits
+              own:
+                <<: *limits
+                timeout-minutes: 12
+              own-with-defaults:
+                <<: *defaults
+                timeout-minutes: 3
+              none:
+                runs-on: ubuntu-latest
+            """,
+        )
+        assertEquals(
+            listOf(merged, merged, TimeOut.Minutes(12.0), TimeOut.Minutes(3.0), TimeOut.Missing),
+            jobs.jobs.map { it.timeout },
+        )
     }
 
     @Test
