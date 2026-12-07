@@ -10,7 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.14.0** = M2-7: `conventions.v1` (incubating), its first check `suppressions` counts the `@Suppress`,
+**Current release: 0.15.0** = M3-1 and M2-2: the history store (Postgres 18 in its own container, `scripts/store.sh`; Exposed
+on R2DBC with Flyway, `store/`): `anubis run --due` and `--all` keep their runs, and a threshold may be `ratchet: true`, judged
+against the repo's accepted baseline, which only moves the good way (`conventions.v1` ratchets the suppression count). 0.14.0
+was M2-7: `conventions.v1` (incubating), its first check `suppressions` counts the `@Suppress`,
 `eslint-disable` and `@ts-…` directives in a repo's own sources and fails one without a comment that says why; a repo's files
 are read with one `git cat-file --batch`. 0.13.0 was hardening: GitHub and Toadie answers are bounded (`http/`), GitHub answers
 memoised per run, the text report rounds values, and a report names each repo's assessed commit. 0.12.0 was M2-9a:
@@ -77,8 +80,9 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`,
   `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
-  PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, Toadie
-  and the workspace).
+  PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
+  `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
+  `LibraryLogs.kt` the store libraries' loggers turned off).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` is one area, so its files sit directly in

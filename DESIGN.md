@@ -543,8 +543,10 @@ with `security-auditor` until then.
 
 ### 10.2 The assessor's own report and history
 
-- **History store:** append-only measurements `(runAt, repo, pack, measurement, value, packVersion, provenance)` plus the
-  baselines (C9). Start small: a SQLite or JSON-lines file kept in the assessor's storage (Q3).
+- **History store** (**built, M3-1, 0.15.0**): Postgres 18 (Q3), schema V1 (`core/src/main/resources/db/migration`): `runs`,
+  `results` (verdict, score and commit per repo and pack), `measurements` (each value, with the baseline a ratchet judged it
+  against) and `baselines` (C9), the first three append-only. `--due` and `--all` runs are kept; findings and per-threshold
+  outcomes come with the report (M3-2), in an additive V2. How it is run and changed: `.claude/docs/persistence.md`.
 - **Report per run:** static HTML, published where `evidenceUrl` can reach it over https (Q5). It contains, per repo and pack: the
   verdict, the score, each threshold with its margin, findings, a sparkline per measurement over the last N runs, the exceptions
   in effect (tiers 0–3), and the provenance.
@@ -649,7 +651,8 @@ Not before M5.
   (permanent), enforced by Toadie. Tier 0 stays detection only: Anubis skips a check that cannot apply (by `RepoFacts`, M2-1)
   and lists it in the report.
 - **Q3** (2026-12-06): a store, not the repo: **Postgres 18** in its own container, loopback only, the family's persistence
-  stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts).
+  stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts). **Built (0.15.0)**; the user chose
+  (2026-12-07) Hammurabi's full stack, Exposed on R2DBC with Flyway over pgjdbc, at Astrolabe's pins.
 - **Q5** (2026-12-06): a **dedicated read-only Anubis app** (§4.3), ported from the family's foundation, linkable from Toadie
   and Hammurabi. Still open: how its evidence links meet 6.9's https rule (recommended: https on loopback with a local
   certificate, mkcert; or a contract change), and its sign-in (default: the family's).
@@ -664,6 +667,17 @@ Not before M5.
   ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
   per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by
   verdict like any run; (4) on demand only until M3.
+- **Store and ratchet defaults, taken for the user to confirm** (2026-12-07, M3-1 and M2-2): (1) a baseline is keyed by (repo
+  address, pack id with its version, check, measurement), so a new pack version starts without one; (2) no baseline yet holds,
+  and the first kept run sets it; (3) a baseline moves only to a strictly better value of a kept run, whatever the pack's
+  verdict, with no tolerance; a check whose direction changes resets it; (4) kept runs are `--due` and `--all` with at least one
+  result (`--no-store` opts out); `--repo` reads baselines and keeps nothing; `try` never opens the store; (5) without a store,
+  `--repo` and `--all` show a ratchet as "no baseline yet" (it holds) while `--due` judges it `UNMEASURED`, so Toadie never gets
+  a PASS that no baseline backs; (6) store trouble never stops a run: a `store:` note, exit 3 unless a FAIL; in `--due` Toadie
+  is reported to first; (7) only `conventions.v1` ratchets, on `suppressions.count` (libyears move with the calendar, CI times
+  are noisy without a tolerance); (8) JSON becomes `anubis.run.v3`; the 6.9 message is unchanged, its delta comes with M3-2;
+  (9) the store's tests run inside `check` on a Testcontainers Postgres pinned by digest; opening the store migrates it; no
+  retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run.
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
   `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
   confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or
@@ -709,6 +723,9 @@ Not before M5.
 
 - **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
 - **Q8** The LLM provider and budget per run.
+- **Q15** How a ratchet's baseline is re-accepted after a justified regression (a new, explained suppression raises
+  `suppressions.count` for good): a command run by the user, a Hammurabi override, or a PR-reviewed file in the repo. Needed
+  before a ratcheted pack becomes `available`; until then the user deletes or edits the row (`.claude/docs/persistence.md`).
 - **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
   for now (§7.3).
 - **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), awaiting the user's confirmation: an isolated
@@ -812,7 +829,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   `HEAD`, a plain directory as files), `RepoFacts` (bounded: 100,000 files, 200 reads of at most 1 MiB), `appliesTo` per check
   entry in the manifests, `NOT_APPLICABLE` in the evaluator and the reports (JSON `anubis.run.v2`), `anubis facts`, and the
   sample repos under `fixtures/repos/`. Facts are lazy: a run without `appliesTo` never opens the workspace.
-- **M2-2** Ratchet thresholds and baselines (C4, C9).
+- **M2-2** Ratchet thresholds and baselines (C4, C9). **Built (0.15.0)**: a threshold may be `ratchet: true` (the user's choice
+  of grammar): no worse than the accepted baseline of (repo, pack version, check, measurement), "worse" by the measurement's
+  own direction; the evaluator takes the baselines as an input and stays deterministic. The first kept run sets a baseline, and
+  only a strictly better value advances it (the database enforces it). `conventions.v1` ratchets `suppressions.count`; on
+  2026-12-07 the first sweep set the eight baselines (Lettuce 27, Toadie 40, Covenant 9, Flow 21, Astrolabe 21, Astrid 47,
+  Adder 10, Hammurabi 8). Open: re-accepting a baseline after a justified regression (Q15), a tolerance for noisy measurements.
 - **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating`, so `--due` never polls it and no ADR can adopt
   it before its thresholds are set:
   - **What is used:** the Gradle version catalog's libraries (with a version) and plugins, read by hand (the subset the family
@@ -899,7 +921,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 ### M3 History and report
 
-- **M3-1** The history store (Q3) and the baselines persisted.
+- **M3-1** The history store (Q3) and the baselines persisted. **Built (0.15.0)**: Postgres 18.7 in its own container
+  (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, password in `~/.config/anubis/store.password`),
+  four tables (§10.2), Exposed on R2DBC with Flyway (the user's choice), every call bounded (connect 5 s, statement 30 s, 60 s a
+  call). `anubis run --due` and `--all` keep their runs; store trouble never stops a run (a `store:` note, exit 3 unless a
+  FAIL). Verified live on a throwaway instance; the real store is started by the user. Not yet: retention and backup.
 - **M3-2** The HTML report per run (§10.2) and its publication (Q5); `evidenceUrl` deep anchors.
 - **M3-3** The cross-repo overview with trend arrows.
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
