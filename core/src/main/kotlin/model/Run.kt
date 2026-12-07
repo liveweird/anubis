@@ -6,8 +6,8 @@ import java.time.Instant
  * The verdict per (pack, repo) (DESIGN.md C6), the one Toadie receives. A threshold that breaks makes it [FAIL]; a threshold
  * that could not be measured (its check failed, or it yielded no such measurement) makes it [ERROR] — unless another threshold
  * broke: a known failure is reported as [FAIL] even when part of the pack could not run. A threshold of a check that does not
- * apply to the repo (`appliesTo`) counts for nothing; a pack none of whose thresholds applies is [NOT_APPLICABLE]. That
- * verdict is Anubis's own: `conformance/v1` has no such verdict, so it never goes to Toadie.
+ * apply to the repo (`appliesTo`) counts for nothing; a pack none of whose thresholds applies is [NOT_APPLICABLE], which
+ * Toadie receives too (`conformance/v1` 6.9, A-CR-1) and shows as the status of that name.
  */
 enum class Verdict { PASS, FAIL, ERROR, NOT_APPLICABLE }
 

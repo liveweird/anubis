@@ -150,7 +150,7 @@ class FakeToadie(
         val verdict = row.text("verdict")
         val checkedAt = (row.member("checkedAt") as? JsonPrimitive)?.longOrNull
         val message = row.text("message")
-        return verdict in setOf("PASS", "FAIL", "ERROR") &&
+        return verdict in setOf("PASS", "FAIL", "ERROR", "NOT_APPLICABLE") &&
             checkedAt != null && checkedAt in (now - THIRTY_DAYS)..(now + FIVE_MINUTES) &&
             (message == null || (message.length <= MAX_MESSAGE && message.none { it.isISOControl() }))
     }
