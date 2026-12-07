@@ -15,10 +15,17 @@ import ch.nokillswit.anubis.workspace.Workspace
  */
 class LazyRepoSource(private val workspace: Workspace, private val repo: RepoRef, private val limits: Limits = Limits()) : RepoSource {
     // runCatching on purpose: whatever the workspace or the detector throws is the repo being unreadable, for every asker.
-    private val opened: Result<RepoTree> by lazy { runCatching { workspace.open(repo) } }
+    private val openedOnce = lazy { runCatching { workspace.open(repo) } }
+    private val opened: Result<RepoTree> by openedOnce
     private val detected: Result<RepoFacts> by lazy { runCatching { FactDetector.detect(tree, limits) } }
 
     override val tree: RepoTree get() = opened.getOrThrow()
 
     override val facts: RepoFacts get() = detected.getOrThrow()
+
+    /**
+     * The commit of the tree, when the workspace has been opened and read; `null` when nobody asked for the tree, it could not be
+     * read, or it is a plain directory. Asking never opens the workspace.
+     */
+    val openedCommit: String? get() = if (openedOnce.isInitialized()) opened.getOrNull()?.commit else null
 }

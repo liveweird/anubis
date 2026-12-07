@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.engine.CheckRuntime
 import ch.nokillswit.anubis.git.Git
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
+import ch.nokillswit.anubis.github.MemoGitHub
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.registry.KtorMavenCentral
 import ch.nokillswit.anubis.registry.KtorNpmRegistry
@@ -61,8 +62,8 @@ class Environment(
         val DEFAULT_WORKSPACE: Path = Path.of(System.getProperty("user.home"), ".local", "share", "anubis", "workspace")
 
         /**
-         * The real one: the built-in catalog over the GitHub API and the two public registries (one request budget between them),
-         * the default check time-out, the system clock, random run ids.
+         * The real one: the built-in catalog over the GitHub API (each question asked once per process) and the two public
+         * registries (one request budget between them), the default check time-out, the system clock, random run ids.
          */
         fun production(gitHubTokenFile: Path = DEFAULT_GITHUB_TOKEN_FILE): Environment {
             val clock = Clock.systemUTC()
@@ -71,7 +72,9 @@ class Environment(
                     val token = GitHubToken.read(gitHubTokenFile)
                     if (token == null) notes += "no GitHub token at $gitHubTokenFile: the API is called anonymously, 60 requests an hour"
                     val budget = RequestBudget()
-                    Catalog.builtIn(KtorGitHub.connect(token), KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), clock)
+                    // One memo for the process, so one for the run: buildtime.v0 and buildtime.v1 ask GitHub the same questions.
+                    val github = MemoGitHub(KtorGitHub.connect(token))
+                    Catalog.builtIn(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), clock)
                 },
                 runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
                 clock = clock,

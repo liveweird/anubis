@@ -7,7 +7,7 @@ import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.ThresholdResult
 import ch.nokillswit.anubis.model.Verdict
-import ch.nokillswit.anubis.model.plain
+import ch.nokillswit.anubis.model.display
 import java.time.Duration
 
 /**
@@ -18,6 +18,9 @@ import java.time.Duration
 object TextReport {
     /** Findings shown per check; the JSON report carries all of them. */
     const val FINDINGS_SHOWN = 5
+
+    /** The characters of the assessed commit shown after the repo; the JSON report carries all of it. */
+    const val COMMIT_SHOWN = 12
 
     fun render(run: Run): String = buildString {
         val took = Duration.between(run.startedAt, run.finishedAt).toMillis()
@@ -38,14 +41,15 @@ object TextReport {
         appendLine("${repo.name}  check ${result.check}  ${result.durationMs} ms")
         result.outcome.error?.let { appendLine("  could not measure: $it") }
         if (!result.failed) {
-            result.outcome.measurements.forEach { appendLine("  ${it.name} = ${it.value.plain()} ${it.unit}") }
+            result.outcome.measurements.forEach { appendLine("  ${it.name} = ${it.value.display()} ${it.unit}") }
         }
         result.outcome.findings.forEach { appendLine("  $it") }
         result.outcome.provenance?.let { appendLine("  measured by ${it.source} ${it.version}") }
     }
 
     private fun StringBuilder.renderPack(result: PackResult) {
-        appendLine("${result.repo}  ${result.pack}  ${result.verdict}${result.score?.let { "  score $it" }.orEmpty()}")
+        val at = result.commit?.let { " @ ${it.take(COMMIT_SHOWN)}" }.orEmpty()
+        appendLine("${result.repo}$at  ${result.pack}  ${result.verdict}${result.score?.let { "  score $it" }.orEmpty()}")
         result.thresholds.forEach { appendLine("  ${line(it)}") }
         result.checks.forEach { renderCheck(it) }
     }
@@ -55,8 +59,8 @@ object TextReport {
         return when {
             result.notApplicable != null -> "NOT_APPLICABLE  ${result.threshold}  (${result.notApplicable})"
             value == null -> "UNMEASURED  ${result.threshold}  (no value)"
-            else -> "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value ${value.plain()}, " +
-                "margin ${result.threshold.bound.margin(value).plain()}"
+            else -> "${result.outcome.name.padEnd(UNMEASURED_WIDTH)}  ${result.threshold}  value ${value.display()}, " +
+                "margin ${result.threshold.bound.margin(value).display()}"
         }
     }
 

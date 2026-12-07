@@ -1,19 +1,21 @@
 package ch.nokillswit.anubis.toadie
 
+import ch.nokillswit.anubis.http.boundedText
+import ch.nokillswit.anubis.http.describeBound
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RunId
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
-import io.ktor.client.request.post
+import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.runBlocking
@@ -24,15 +26,27 @@ import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import java.io.IOException
 
+/** A 6.8 answer holds at most 200 items and a 6.9 answer at most 200 outcomes: 8 MiB bounds either, counted after decoding. */
+private const val MAX_ANSWER_BYTES = 8 * 1024 * 1024
+
+/** An error body is an RFC 9457 problem document, of which only the `detail` (300 characters) is shown: 64 KiB bounds it. */
+private const val MAX_PROBLEM_BYTES = 64 * 1024
+
 /**
  * [Toadie] over `/integration/conformance/v1` with Ktor, the `report` key as `Authorization: Bearer`. The client follows no
  * redirect, so the key goes to [baseUrl] only, and refusals are read the way Toadie's reference runner (`report.sh`) reads them.
+ * An answer is read as far as [maxAnswerBytes] decoded bytes and an error body as far as [maxProblemBytes]; a longer one is a
+ * [ToadieException] naming the host and the bound, never the body.
  */
 class KtorToadie internal constructor(
     private val client: HttpClient,
     private val key: String,
     private val baseUrl: String,
+    private val maxAnswerBytes: Int = MAX_ANSWER_BYTES,
+    private val maxProblemBytes: Int = MAX_PROBLEM_BYTES,
 ) : Toadie {
+    private val host = Url(baseUrl).host
+
     override fun due(checkId: PackId, limit: Int): List<DueItem> {
         require(limit in 1..Toadie.MAX_ROWS) { "a due-work limit is 1–${Toadie.MAX_ROWS}" }
         val body = call(DUE) {
@@ -74,15 +88,22 @@ class KtorToadie internal constructor(
     )
 
     private fun call(path: String, post: Boolean = false, configure: HttpRequestBuilder.() -> Unit): String = runBlocking {
-        val response = try {
-            if (post) client.post(baseUrl + path) { prepare(configure) } else client.get(baseUrl + path) { prepare(configure) }
+        try {
+            // Read inside execute: a saved response (client.get) holds the whole body in memory before any bound could apply.
+            client.prepareRequest(baseUrl + path) {
+                method = if (post) HttpMethod.Post else HttpMethod.Get
+                prepare(configure)
+            }.execute { response ->
+                if (!response.status.isSuccess()) throw ToadieException(refusal(path, response))
+                response.boundedText(maxAnswerBytes) ?: throw ToadieException(overBound(maxAnswerBytes))
+            }
         } catch (e: IOException) {
             // Connection refused, a time-out (Ktor's are IOExceptions too): the message names the URL, never the key.
             throw ToadieException("Toadie at $baseUrl could not be reached (${e.javaClass.simpleName})", e)
         }
-        if (!response.status.isSuccess()) throw ToadieException(refusal(path, response))
-        response.bodyAsText()
     }
+
+    private fun overBound(bound: Int) = "Toadie at $host sent an answer over the ${describeBound(bound)} bound"
 
     private fun HttpRequestBuilder.prepare(configure: HttpRequestBuilder.() -> Unit) {
         header("Accept", "application/json")
@@ -107,8 +128,10 @@ class KtorToadie internal constructor(
             retryAfter != null -> " (Retry-After: $retryAfter seconds)"
             else -> ""
         }
-        val detail = problemDetail(response.bodyAsText())
-        return "Toadie answered $code for $path$note" + if (detail == null) "" else ": $detail"
+        val head = "Toadie answered $code for $path$note"
+        val body = response.boundedText(maxProblemBytes) ?: return "$head; ${overBound(maxProblemBytes)}"
+        val detail = problemDetail(body)
+        return if (detail == null) head else "$head: $detail"
     }
 
     companion object {
