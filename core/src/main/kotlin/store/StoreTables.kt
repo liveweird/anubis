@@ -44,3 +44,37 @@ internal object BaselinesTable : Table("baselines") {
     val runId = text("run_id")
     val setAt = long("set_at")
 }
+
+internal object ChecksTable : Table("checks") {
+    val resultId = long("result_id")
+    val checkId = text("check_id")
+    val durationMs = long("duration_ms").nullable()
+    val error = text("error").nullable()
+    val notApplicable = text("not_applicable").nullable()
+    val provenanceSource = text("provenance_source").nullable()
+    val provenanceVersion = text("provenance_version").nullable()
+    val findingCount = integer("finding_count")
+}
+
+internal object ThresholdsTable : Table("thresholds") {
+    val resultId = long("result_id")
+    val ordinal = integer("ordinal")
+    val checkId = text("check_id")
+    val measurement = text("measurement")
+    val boundKind = text("bound_kind")
+    val boundLimit = double("bound_limit").nullable()
+    val value = double("value").nullable()
+    val margin = double("margin").nullable()
+    val outcome = text("outcome")
+    val reason = text("reason").nullable()
+}
+
+internal object FindingsTable : Table("findings") {
+    val resultId = long("result_id")
+    val checkId = text("check_id")
+    val ordinal = integer("ordinal")
+    val path = text("path")
+    val line = integer("line").nullable()
+    val severity = text("severity")
+    val message = text("message")
+}

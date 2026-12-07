@@ -1,7 +1,7 @@
 # Persistence
 
 Anubis keeps its history in **Postgres 18**, in a container of its own on loopback (DESIGN.md §10.2, Q3, M3-1): the runs a sweep
-kept (`runs`, `results`, `measurements`) and the **baselines** the ratchet thresholds are judged against (`baselines`, C9). The
+kept (`runs`, `results`, `measurements`, and the detail of each result: `checks`, `thresholds`, `findings`) and the **baselines** the ratchet thresholds are judged against (`baselines`, C9). The
 code is `core/src/main/kotlin/store/`; it knows nothing about the command line. The stack is the family's, ported from Hammurabi
 and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job needs.
 
@@ -12,12 +12,24 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   anywhere. **An applied migration's bytes are immutable, comments included**: Flyway validates the stored checksums, so an edit
   makes every existing store refuse to open. `MigrationChecksumTest` pins each file's checksum; a new migration adds one line, a red
   pin means REVERT the edit (a clarification goes here), never update the value. Today: **V1** `runs`, `results`, `measurements`
-  and `baselines`.
+  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only.
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
   objects in `StoreTables.kt` are query-only: they describe the schema, never create it. Statements live in `StoreStatements.kt`;
   `PostgresStore.kt` is the connection, the bounds and the bridge.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,
-  UTC. `runs`, `results` and `measurements` are append-only (inserted once, never updated); `baselines` holds the accepted value now.
+  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds` and `findings` are append-only (inserted once, never updated); `baselines` holds the accepted value now.
+
+## The detail of a result (V2, M3-2)
+
+Besides its measurements, a kept result keeps what the report shows of it: a `checks` row per check that ran (its duration in
+ms, its error, its provenance, and `finding_count`, how many findings it reported) and per check that does not apply (no duration,
+`not_applicable` says why); a `thresholds` row per threshold, in the pack's order (`ordinal`), mapped as `anubis.run.v3` maps it
+(`bound_kind`, `bound_limit` null for a ratchet without a baseline, `value`, `margin`, `outcome`; `reason` is why it does not
+apply, or why the baselines could not be read; `measurement` is the name, its check has a column); and a `findings` row for the
+**first 200** findings of each check (`MAX_FINDINGS_KEPT`; `finding_count` stays the full number). A result with no `thresholds`
+row was kept by 0.15.0, before V2 (every pack has a threshold): "kept without detail". A 0.15.0 CLI keeps working on a V2 store
+(Flyway ignores a migration newer than itself), and keeps results without detail. V2 adds the indexes the report reads by:
+`results (repo, pack, id DESC)` and `runs (started_at DESC)`.
 
 ## The baseline rule
 

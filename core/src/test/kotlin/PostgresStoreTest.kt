@@ -7,6 +7,7 @@ import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
 import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.MeasurementRef
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackResult
@@ -14,12 +15,14 @@ import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.Recorded
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreTimeouts
 import ch.nokillswit.anubis.store.StoreUrl
+import org.flywaydb.core.Flyway
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.time.Duration
@@ -70,6 +73,8 @@ class PostgresStoreTest {
         }
     }
 
+    private val keptTables = listOf("runs", "results", "measurements", "baselines", "checks", "thresholds", "findings")
+
     private fun baselineOf(name: String = "count"): List<List<String?>> =
         query("SELECT value, run_id FROM baselines WHERE measurement = '$name'")
 
@@ -77,16 +82,16 @@ class PostgresStoreTest {
     fun `the first call migrates a fresh database, and a second store finds it migrated`() {
         assertEquals(emptyMap(), store.baselines(setOf(key())))
         assertEquals(
-            listOf(listOf("1", "create store", "true")),
-            query("SELECT version, description, CAST(success AS text) FROM flyway_schema_history"),
+            listOf(listOf("1", "create store", "true"), listOf("2", "keep detail", "true")),
+            query("SELECT version, description, CAST(success AS text) FROM flyway_schema_history ORDER BY installed_rank"),
         )
         assertEquals(
-            listOf("baselines", "flyway_schema_history", "measurements", "results", "runs"),
+            listOf("baselines", "checks", "findings", "flyway_schema_history", "measurements", "results", "runs", "thresholds"),
             query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1").map { it.single() },
         )
         // A second store on the same database finds it migrated and changes nothing.
         assertEquals(emptyMap(), PostgresStore.connect(url, PostgresTestSupport.PASSWORD).baselines(setOf(key())))
-        assertEquals(1, query("SELECT version FROM flyway_schema_history").size)
+        assertEquals(2, query("SELECT version FROM flyway_schema_history").size)
     }
 
     @Test
@@ -149,6 +154,129 @@ class PostgresStoreTest {
             query("SELECT repo, pack, check_id, measurement, value, direction, run_id FROM baselines ORDER BY repo"),
         )
         assertEquals(listOf(listOf(finished.toEpochMilli().toString())), query("SELECT DISTINCT set_at FROM baselines"))
+    }
+
+    /** A pack of four checks: one measured (with findings), one that failed, one that does not apply, and a ratchet to judge. */
+    private val detailed = pack(
+        "detail.v1",
+        ratchet("suppressions", "count"),
+        atMost("suppressions", "unjustified", 0.0),
+        atLeast("docs", "coverage", 80.0),
+        atLeast("gone", "x", 1.0),
+    )
+
+    private fun detailedResult(repo: RepoRef, baselines: Baselines, findings: List<Finding> = emptyList()): PackResult {
+        val measured = CheckOutcome(
+            listOf(measurement("count", 7.0, Direction.LOWER_IS_BETTER), measurement("unjustified", 0.0)),
+            findings,
+            Provenance("suppressions-scan", "1.2"),
+        )
+        return Evaluator.evaluate(
+            repo,
+            detailed,
+            listOf(CheckResult(CheckId("suppressions"), measured, 12), CheckResult(CheckId("docs"), CheckOutcome.failed("no source"), 5)),
+            notApplicable = mapOf(CheckId("gone") to "no Kotlin"),
+            baselines = baselines,
+        )
+    }
+
+    @Test
+    fun `a kept result keeps its checks, thresholds and findings`() {
+        val findings = listOf(
+            Finding("src/A.kt", 3, Severity.HIGH, "an unexplained suppression"),
+            Finding("src/B.kt", null, Severity.LOW, "a whole-file one"),
+        )
+        val gadgets = RepoRef.of("https://github.com/acme/gadgets")
+        // widgets: a ratchet with no baseline yet; gadgets: baselines that could not be read.
+        val widgets = detailedResult(repo, Baselines.NONE, findings)
+        store.record(run(widgets, detailedResult(gadgets, Baselines.Unreadable("the store was down"))), RunKind.DUE)
+
+        assertEquals(
+            listOf(
+                listOf("https://github.com/acme/gadgets", "docs", "5", "no source", null, null, null, "0"),
+                listOf("https://github.com/acme/gadgets", "gone", null, null, "no Kotlin", null, null, "0"),
+                listOf("https://github.com/acme/gadgets", "suppressions", "12", null, null, "suppressions-scan", "1.2", "0"),
+                listOf("https://github.com/acme/widgets", "docs", "5", "no source", null, null, null, "0"),
+                listOf("https://github.com/acme/widgets", "gone", null, null, "no Kotlin", null, null, "0"),
+                listOf("https://github.com/acme/widgets", "suppressions", "12", null, null, "suppressions-scan", "1.2", "2"),
+            ),
+            query(
+                "SELECT r.repo, c.check_id, c.duration_ms, c.error, c.not_applicable, c.provenance_source, c.provenance_version, " +
+                    "c.finding_count FROM checks c JOIN results r ON r.id = c.result_id ORDER BY r.repo, c.check_id",
+            ),
+        )
+        val thresholdColumns = "t.ordinal, t.check_id, t.measurement, t.bound_kind, t.bound_limit, t.value, t.margin, t.outcome, t.reason"
+        assertEquals(
+            listOf(
+                listOf("0", "suppressions", "count", "RATCHET", null, "7", null, "HOLDS", null),
+                listOf("1", "suppressions", "unjustified", "AT_MOST", "0", "0", "0", "HOLDS", null),
+                listOf("2", "docs", "coverage", "AT_LEAST", "80", null, null, "UNMEASURED", null),
+                listOf("3", "gone", "x", "AT_LEAST", "1", null, null, "NOT_APPLICABLE", "no Kotlin"),
+            ),
+            query(
+                "SELECT $thresholdColumns FROM thresholds t JOIN results r ON r.id = t.result_id " +
+                    "WHERE r.repo LIKE '%widgets' ORDER BY t.ordinal",
+            ),
+        )
+        assertEquals(
+            listOf(
+                listOf("0", "suppressions", "count", "RATCHET", null, "7", null, "UNMEASURED", "the store was down"),
+                listOf("1", "suppressions", "unjustified", "AT_MOST", "0", "0", "0", "HOLDS", null),
+                listOf("2", "docs", "coverage", "AT_LEAST", "80", null, null, "UNMEASURED", null),
+                listOf("3", "gone", "x", "AT_LEAST", "1", null, null, "NOT_APPLICABLE", "no Kotlin"),
+            ),
+            query(
+                "SELECT $thresholdColumns FROM thresholds t JOIN results r ON r.id = t.result_id " +
+                    "WHERE r.repo LIKE '%gadgets' ORDER BY t.ordinal",
+            ),
+        )
+        assertEquals(
+            listOf(
+                listOf("suppressions", "0", "src/A.kt", "3", "HIGH", "an unexplained suppression"),
+                listOf("suppressions", "1", "src/B.kt", null, "LOW", "a whole-file one"),
+            ),
+            query("SELECT check_id, ordinal, path, line, severity, message FROM findings ORDER BY check_id, ordinal"),
+        )
+    }
+
+    @Test
+    fun `a check keeps its first 200 findings and counts them all`() {
+        val many = (1..205).map { Finding("src/F$it.kt", it, Severity.MEDIUM, "finding $it") }
+        store.record(run(detailedResult(repo, Baselines.NONE, many)), RunKind.DUE)
+        assertEquals(listOf(listOf("205")), query("SELECT finding_count FROM checks WHERE check_id = 'suppressions'"))
+        assertEquals(listOf(listOf("200", "0", "199")), query("SELECT count(*), min(ordinal), max(ordinal) FROM findings"))
+        assertEquals(listOf(listOf("src/F200.kt")), query("SELECT path FROM findings WHERE ordinal = 199"))
+    }
+
+    @Test
+    fun `a store a 0 point 15 run was kept in is upgraded, its rows intact and without detail`() {
+        val old = PostgresTestSupport.newDatabase()
+        Flyway.configure().dataSource(PostgresTestSupport.jdbcUrl(old), PostgresTestSupport.USER, PostgresTestSupport.PASSWORD)
+            .locations("classpath:db/migration").target("1").load().migrate()
+        PostgresTestSupport.connect(old).use { connection ->
+            connection.createStatement().use {
+                it.execute("INSERT INTO runs VALUES ('run-old', 'DUE', '0.15.0', 1, 2)")
+                it.execute(
+                    "INSERT INTO results (run_id, repo, pack, verdict, score) " +
+                        "VALUES ('run-old', 'https://github.com/acme/widgets', 'conv.v1', 'PASS', 100)",
+                )
+            }
+        }
+        val upgraded = PostgresStore.connect(PostgresTestSupport.storeUrl(old), PostgresTestSupport.PASSWORD)
+        assertEquals(Recorded(1, 1), upgraded.record(run(result(4.0), id = "run-new"), RunKind.DUE))
+        fun rows(sql: String) = PostgresTestSupport.connect(old).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
+            }
+        }
+        assertEquals(listOf("1", "2"), rows("SELECT version FROM flyway_schema_history ORDER BY installed_rank"))
+        assertEquals(listOf("run-old", "run-new"), rows("SELECT run_id FROM results ORDER BY id"))
+        // The old result has no detail rows; the new one has them.
+        assertEquals(
+            listOf("run-new"),
+            rows("SELECT DISTINCT r.run_id FROM results r JOIN thresholds t ON t.result_id = r.id"),
+        )
+        assertEquals(listOf("run-new"), rows("SELECT DISTINCT r.run_id FROM results r JOIN checks c ON c.result_id = r.id"))
     }
 
     @Test
@@ -241,11 +369,11 @@ class PostgresStoreTest {
     @Test
     fun `the same run twice is refused and nothing of the second call stays`() {
         store.record(run(result(10.0), id = "run-x"), RunKind.DUE)
-        val before = listOf("runs", "results", "measurements", "baselines").map { query("SELECT count(*) FROM $it") }
+        val before = keptTables.map { query("SELECT count(*) FROM $it") }
         val refused = assertFailsWith<StoreException> { store.record(run(result(5.0), id = "run-x"), RunKind.DUE) }
         assertTrue(refused.message.orEmpty().startsWith("the store at $url could not keep the run: "), refused.message)
         assertEquals(1, refused.message.orEmpty().lines().size)
-        assertEquals(before, listOf("runs", "results", "measurements", "baselines").map { query("SELECT count(*) FROM $it") })
+        assertEquals(before, keptTables.map { query("SELECT count(*) FROM $it") })
         assertEquals(listOf(listOf("10", "run-x")), baselineOf())
     }
 
@@ -254,7 +382,7 @@ class PostgresStoreTest {
         val twice = run(result(4.0), result(5.0), id = "run-y")
         val refused = assertFailsWith<StoreException> { store.record(twice, RunKind.DUE) }
         assertTrue("could not keep the run" in refused.message.orEmpty())
-        listOf("runs", "results", "measurements", "baselines").forEach {
+        keptTables.forEach {
             assertEquals(listOf(listOf("0")), query("SELECT count(*) FROM $it"), it)
         }
     }

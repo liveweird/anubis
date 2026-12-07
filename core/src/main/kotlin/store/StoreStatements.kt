@@ -23,6 +23,9 @@ import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 
+/** How many findings of one check a result keeps; the check's `finding_count` says how many it reported. */
+internal const val MAX_FINDINGS_KEPT = 200
+
 /**
  * The baseline upsert: the database enforces "only better". A first value inserts; a later one replaces the stored value only when
  * it is strictly better the way the measurement's direction NOW says (the evaluator judges by the same direction), and a stored
@@ -55,7 +58,7 @@ private fun baselineKey(row: ResultRow) = BaselineKey(
     measurement = MeasurementRef(CheckId(row[BaselinesTable.checkId]), row[BaselinesTable.measurement]),
 )
 
-/** Keeps [run] row for row: the run, each result, the measurements of the checks that measured, and the baselines they advance. */
+/** Keeps [run] row for row: the run, each result with its detail and measurements, and the baselines the ratchets advance. */
 internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded {
     RunsTable.insert {
         it[runId] = run.id.value
@@ -67,7 +70,10 @@ internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded
     return Recorded(run.results.size, run.results.sumOf { keepResult(run, it) })
 }
 
-/** Keeps one result with its measurements; the number of baselines it set or advanced. */
+/**
+ * Keeps one result with what it was made of: its thresholds, its checks (those that ran and those that do not apply) with their
+ * first findings, and the measurements; the number of baselines it set or advanced.
+ */
 private suspend fun R2dbcTransaction.keepResult(run: Run, result: PackResult): Int {
     val resultId = ResultsTable.insert {
         it[runId] = run.id.value
@@ -77,6 +83,9 @@ private suspend fun R2dbcTransaction.keepResult(run: Run, result: PackResult): I
         it[score] = result.score
         it[commitSha] = result.commit
     }[ResultsTable.id].value
+    result.thresholds.forEachIndexed { ordinal, threshold -> keepThreshold(resultId, ordinal, threshold) }
+    result.checks.forEach { keepCheck(resultId, it) }
+    result.notApplicable.forEach { (check, why) -> keepNotApplicable(resultId, check, why) }
     val ratchets = result.thresholds.filter { it.threshold.bound is Bound.Ratchet }.associateBy { it.threshold.measurement }
     val kept = KeptResult(run, result, resultId)
     return result.checks.filterNot { it.failed }.sumOf { check ->
@@ -86,6 +95,59 @@ private suspend fun R2dbcTransaction.keepResult(run: Run, result: PackResult): I
 
 /** The result a measurement is kept under: its run, the result itself and the id the database gave its row. */
 private class KeptResult(val run: Run, val result: PackResult, val id: Long)
+
+/**
+ * One threshold as the JSON report maps it, the measurement by its name (its check has a column). The reason is why it does not
+ * apply, or why the baselines could not be read.
+ */
+private suspend fun R2dbcTransaction.keepThreshold(resultId: Long, position: Int, result: ThresholdResult) {
+    ThresholdsTable.insert {
+        it[ThresholdsTable.resultId] = resultId
+        it[ordinal] = position
+        it[checkId] = result.threshold.measurement.check.value
+        it[measurement] = result.threshold.measurement.name
+        it[boundKind] = result.threshold.bound.kind.name
+        it[boundLimit] = result.limit?.limit
+        it[value] = result.value
+        it[margin] = result.margin
+        it[outcome] = result.outcome.name
+        it[reason] = result.notApplicable ?: result.unreadable
+    }
+}
+
+/** One check that ran, with its error and provenance, and the first [MAX_FINDINGS_KEPT] of its findings (the count is all of them). */
+private suspend fun R2dbcTransaction.keepCheck(resultId: Long, check: CheckResult) {
+    ChecksTable.insert {
+        it[ChecksTable.resultId] = resultId
+        it[checkId] = check.check.value
+        it[durationMs] = check.durationMs
+        it[error] = check.outcome.error
+        it[provenanceSource] = check.outcome.provenance?.source
+        it[provenanceVersion] = check.outcome.provenance?.version
+        it[findingCount] = check.outcome.findings.size
+    }
+    check.outcome.findings.take(MAX_FINDINGS_KEPT).forEachIndexed { position, finding ->
+        FindingsTable.insert {
+            it[FindingsTable.resultId] = resultId
+            it[checkId] = check.check.value
+            it[ordinal] = position
+            it[path] = finding.path
+            it[line] = finding.line
+            it[severity] = finding.severity.name
+            it[message] = finding.message
+        }
+    }
+}
+
+/** One check that does not apply to the repo: it never ran, so it has no duration, and says why. */
+private suspend fun R2dbcTransaction.keepNotApplicable(resultId: Long, check: CheckId, why: String) {
+    ChecksTable.insert {
+        it[ChecksTable.resultId] = resultId
+        it[checkId] = check.value
+        it[notApplicable] = why
+        it[findingCount] = 0
+    }
+}
 
 /**
  * Keeps one measurement, with the baseline a ratchet judged it against; 1 when the ratchet then set or advanced its baseline.

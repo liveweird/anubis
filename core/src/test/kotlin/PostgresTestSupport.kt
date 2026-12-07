@@ -56,6 +56,9 @@ object PostgresTestSupport {
         return name
     }
 
+    /** The JDBC URL of [database] on the container (no credentials), for a test that migrates by hand. */
+    fun jdbcUrl(database: String): String = "jdbc:postgresql://${container.host}:${container.firstMappedPort}/$database"
+
     /** The store URL of [database] on the container, in the form the store accepts. */
     fun storeUrl(database: String): StoreUrl = StoreUrl.parse("jdbc:postgresql://${container.host}:${container.firstMappedPort}/$database")
 }
