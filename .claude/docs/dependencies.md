@@ -7,10 +7,22 @@
   does not mean added: a dependency enters with the work item that uses it. Added so far: clikt-core 5.2.1 and
   kotlinx-serialization-json 1.11.0 (M1-3); the Ktor client 3.6.2 with the OkHttp engine, and ktor-client-mock for tests
   (M1-4); kaml 0.79.0 for the pack manifests (M1-3a), the version and checksums Hammurabi and Astrolabe already verified (it
-  brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there).
+  brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there). Approved for M3-1 (the history store, 2026-12-07:
+  the user chose Hammurabi's full stack) and added with it, at Astrolabe's pins (Hammurabi's where it has the same):
+  exposed-core and exposed-r2dbc 1.6.0, r2dbc-postgresql 1.1.3.RELEASE, r2dbc-pool 1.0.2.RELEASE, the Reactor BOM 2026.0.0
+  (reactor-pool, reactor-netty-core), the Netty BOM 4.2.21.Final, flyway-core and flyway-database-postgresql 13.13.0, the
+  pgjdbc `postgresql` 42.7.15 (Flyway's driver only), `kotlin("reflect")` (the plugin's 2.5.0), the scram-client/-common 3.4
+  floor (a constraint), and testcontainers-postgresql 2.0.5 (tests). `:core:checkDependencyAlignment` (rides `check`) fails when
+  the Netty modules, kotlin stdlib/reflect, or a Reactor module against its BOM resolve to more than one version.
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
-  proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine).
+  proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum
+  entries: every one equals the entry Astrolabe or Hammurabi already records for the same file, except 13 files no sibling
+  verified (resolved by the graph here, at other versions than theirs): the jars `jackson-annotations` 2.20 and `commons-lang3`
+  3.18.0 (Testcontainers' docker-java), and the POM/module files of `oss-parent` 70, `jackson-parent` 2.20, `jackson-annotations`
+  2.20, `commons-lang3` 3.18.0, `okio` 3.12.0, `reactor-core` 3.5.20, `reactor-pool` 1.0.8, `reactive-streams` 1.0.3 and the SLF4J
+  2.0.9 `slf4j-api`/`slf4j-bom`/`slf4j-parent`. Each one's SHA-256 equals the file Maven Central serves and its SHA-1 equals the
+  `.sha1` it publishes (the same repository, not independent proof, as above).
 - **One place for versions:** `gradle/libs.versions.toml`, and every pin carries its reason in a comment above it (why this
   version, what it pairs with, what to check before bumping). Prefer the family's versions (`~/Sources/astrolabe` and
   `~/Sources/hammurabi` carry the newest line) so the siblings move together.
@@ -29,6 +41,10 @@ export JAVA_HOME=$(mise where java)
 
 Then regenerate `gradle/verification-metadata.xml` from an empty `GRADLE_USER_HOME` and validate it from a second one
 (`dependency-reproducibility.md` "Regenerating verification metadata").
+
+When the change adds modules the metadata does not cover yet, the lock command above stops at "Dependency verification failed"
+(verification is never switched off): run it once together with `--write-verification-metadata sha256` from an empty
+`GRADLE_USER_HOME` (the same task list), then repeat the commands separately as the check that both are stable.
 
 ## Dependabot's Gradle bump
 

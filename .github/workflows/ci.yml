@@ -33,6 +33,10 @@ jobs:
           # The exact patch of mise.toml's pin, so CI compiles and tests on the JDK the repo was verified on.
           java-version: 21.0.13
           cache: gradle
+      # Pre-pull the store tests' Postgres image in the background so the first Testcontainers start finds it (pinned by digest in
+      # PostgresTestSupport.IMAGE, and equal to ops/postgres/compose.yaml's); a failed pull is not an error here, the test pulls itself.
+      - name: Pre-pull the store tests' Postgres image
+        run: (docker pull --quiet "$(grep -o 'postgres:[^"]*' core/src/test/kotlin/PostgresTestSupport.kt)" >/dev/null 2>&1 &)
       - name: Check lockfiles and verification metadata are present
         run: |
           for state in gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile; do

@@ -6,6 +6,10 @@ Test classes are named `*Test`; test names are sentences in backticks that state
 - **Deterministic and offline.** A unit test never touches the network, the user's running stacks (Toadie `:8081`, Hammurabi
   `:8090`), the GitHub API or an LLM. Those are reached through interfaces in `core` with an in-process fake behind them; the
   Toadie fake answers from the contract fixtures copied **verbatim** from `conformance-contract/v1` (DESIGN.md M1-5).
+- **The store's tests** (`PostgresStoreTest`, from M3-1) run against a throwaway Postgres that Testcontainers starts (one container
+  per test JVM, the image of `ops/postgres/compose.yaml` by digest), so they need Docker (`scripts/gates.sh` sets `DOCKER_HOST`
+  for OrbStack); a scratch database per test, never the real store on `:5441` and never another stack's container
+  (`.claude/docs/persistence.md`).
 - **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the
   test's working directory. A test that reads a file declares it as a task input so an edit alone re-runs it.
 - **Error paths are tested, not excluded.** A defensive branch gets a test (pass the failing input in); a Kover exclusion is

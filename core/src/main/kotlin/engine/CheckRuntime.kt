@@ -63,15 +63,16 @@ class CheckRuntime(
         return if (message == null) "failed: ${error.javaClass.name}" else "failed: ${error.javaClass.simpleName}: $message"
     }
 
-    private fun daemonThreads(prefix: String): ThreadFactory {
-        val counter = AtomicInteger()
-        return ThreadFactory { task -> Thread(task, "$prefix-${counter.incrementAndGet()}").apply { isDaemon = true } }
-    }
-
     companion object {
         const val DEFAULT_PARALLELISM = 4
         private val MIN_TIMEOUT: Duration = Duration.ofMillis(1)
         private val MAX_TIMEOUT: Duration = Duration.ofDays(1)
         val DEFAULT_TIMEOUT: Duration = Duration.ofMinutes(10)
     }
+}
+
+/** A thread factory whose threads are daemons named `<prefix>-1`, `<prefix>-2`, …: work abandoned on one never holds the process open. */
+internal fun daemonThreads(prefix: String): ThreadFactory {
+    val counter = AtomicInteger()
+    return ThreadFactory { task -> Thread(task, "$prefix-${counter.incrementAndGet()}").apply { isDaemon = true } }
 }

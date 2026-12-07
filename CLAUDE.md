@@ -72,7 +72,8 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
-  budget; Maven and semver ordering). The store comes later. It knows nothing about the command line.
+  budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
+  Flyway), `StoreUrl`; the migrations are `resources/db/migration`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`,
   `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
@@ -111,6 +112,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/dependencies.md` | any dependency or toolchain pin (adding one needs the user's OK) |
 | `.claude/docs/dependency-reproducibility.md` | lockfiles or `gradle/verification-metadata.xml` (the empty-`GRADLE_USER_HOME` rule) |
 | `.claude/docs/build-times.md` | any build/test-time change |
+| `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 
