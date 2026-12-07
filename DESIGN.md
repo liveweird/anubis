@@ -479,7 +479,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 
 | Pack | Candidate checks | Main measurements |
 |---|---|---|
-| `docs.v1` | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
+| `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
 | `conventions.v1` | U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | violations confirmed per rule |
 | `complexity.v1` | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
@@ -635,6 +635,10 @@ Not before M5.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
+- **`docs.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-6a): (1) `broken_refs <= 0` (`<= 2` would
+  pass five repos instead of one); (2) one shared bar of 36,000 bytes for the always-loaded docs (alternative: each repo's own
+  number, as `buildtime` does); (3) `AGENTS.md` and nested `CLAUDE.md` are outside the always-loaded set (nested is measured
+  without a bar); (4) no `CLAUDE.md` or no Markdown is 0 with a finding; (5) a `path:line` into a file over 4 MiB is an `ERROR`.
 - **`buildtime.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-4a): (1) the bar per job is the p90
   of the newest 20 successful runs within the repo's own alarm (not v0's median of 5); (2) time-out headroom p90 ≤ 50% of
   `timeout-minutes` (DESIGN's figure; 75% would pass Covenant, Lettuce, Adder and Astrolabe on this measure); (3) per-test timing
@@ -806,7 +810,18 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     `**/build/test-results/` (their sessions' change, the user's call) and, perhaps, the token to read artifacts. Running the
     suites on an isolated builder (Q11) would time the wrong machine, so it does not wait for Q11.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate).
-- **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts).
+- **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts). **M2-6a built (0.11.0)**: `docs.v1`,
+  `incubating`, read from the snapshot only (no build, no network):
+  - `doc-references`: in every own `.md`, relative links, path-shaped code spans rooted in the repo and `path:line` must name a
+    file (and a line) of the repo; a hand-written line scanner (fenced blocks skipped, `...` stands for any segments). Anchors,
+    bare file names, directories and external URLs are not counted. `broken_refs` = broken links + paths + lines.
+  - `always-loaded-docs`: root `CLAUDE.md` plus its `@` imports (recursive, depth 5), in bytes; missing imports; the largest
+    nested `CLAUDE.md` (measured, no bar). No `CLAUDE.md` is 0 with a finding (the pack does not mandate docs).
+  - Provisional thresholds: no broken reference, at most 36,000 bytes (the four siblings that gate theirs use that number),
+    no missing import. Measured 2026-12-07 (refs, broken, always-loaded bytes): Covenant 362, 0, 23,061 (PASS); Toadie 839, 1,
+    52,257; Hammurabi 479, 1, 35,995; Lettuce 964, 2, 91,585; Flow 875, 2, 35,951; Astrolabe 652, 2, 35,611; Astrid 968, 3,
+    58,126; Adder 445, 1, 34,594 (FAIL). Two runs on the same sha are equal.
+  - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack.
 - **M2-9** The catalogue: the pack life cycle (incubating, available, deprecated; adopted derived from 6.8), a generated page per pack version (the page an ADR links), the targets file and the advisory sweep (§5.5).
 - **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
