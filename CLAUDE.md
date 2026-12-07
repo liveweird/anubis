@@ -54,12 +54,13 @@ Two Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, the token file),
   `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan, `ToadieReport`: a run to rows),
-  `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`; each declares
-  its `measures`), `manifest/` (`PackManifests`: the pack YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a
-  release's packs read from git), `git/` (`Git`: the one git runner, hermetic, bounded), `workspace/` (`GitWorkspace`,
-  `GitTree`, `DirectoryTree`: a repo's files without a checkout), `facts/` (`FactDetector`: `RepoFacts`), `registry/` (Maven
-  Central and the npm registry: two fixed hosts, bounded, memoised, a request budget; Maven and semver ordering). The store
-  comes later. It knows nothing about the command line.
+  `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks: `CiDurations`, `Budgets`;
+  `GradleUpdateGap`, `NpmUpdateGap`, `DependabotBumps`, and the hand-read manifests they use: `VersionCatalog`,
+  `SettingsLockfile`, `NpmLock`, `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack
+  YAML; `PackValidator`: `anubis validate`'s rules; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git
+  runner, hermetic, bounded), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a checkout),
+  `facts/` (`FactDetector`: `RepoFacts`), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a
+  request budget; Maven and semver ordering). The store comes later. It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run`, `TryCommand.kt`, `ValidateCommand.kt` and
   `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0 PASS, 1 FAIL, 2 usage, 3

@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.github.KtorGitHub
+import ch.nokillswit.anubis.registry.AnswerOverBound
 import ch.nokillswit.anubis.registry.KtorMavenCentral
 import ch.nokillswit.anubis.registry.KtorNpmRegistry
 import ch.nokillswit.anubis.registry.MavenModule
@@ -143,17 +144,22 @@ class RegistriesTest {
     }
 
     @Test
-    fun `a body one byte over the bound is null, one at the bound is read, counted in bytes`() {
+    fun `a body one byte over the bound is no answer, not a missing module, and one at the bound is read, counted in bytes`() {
         val padded = { size: Int -> metadata.replace("</metadata>", "<!--${"x".repeat(size - metadata.length - 7)}--></metadata>") }
         val atBound = padded(2048)
         assertEquals(2048, atBound.toByteArray().size)
         assertEquals(4, central { respond(atBound, HttpStatusCode.OK) }.versions(netty)?.size)
-        assertNull(central { respond(padded(2049), HttpStatusCode.OK) }.versions(netty))
+        val over = assertFailsWith<AnswerOverBound> { central { respond(padded(2049), HttpStatusCode.OK) }.versions(netty) }
+        assertEquals(2048, over.limitBytes)
+        assertEquals("2048 bytes", over.bound)
+        assertEquals("the answer is over the 2048 bytes bound", over.message)
+        assertEquals("2 MiB", AnswerOverBound(2 * 1024 * 1024).bound)
+        assertEquals("the answer is over the 64 MiB bound", AnswerOverBound(64 * 1024 * 1024).message)
         // Bytes, not characters: 1024 two-byte characters are 2048 bytes, one more is over.
         val wide = { count: Int -> "<versions><version>1.0</version></versions><!--${"é".repeat(count)}-->" }
         val bound = wide(1000).toByteArray().size
         assertEquals(listOf("1.0"), central(maxBytes = bound) { respond(wide(1000), HttpStatusCode.OK) }.versions(netty))
-        assertNull(central(maxBytes = bound) { respond(wide(1001), HttpStatusCode.OK) }.versions(netty))
+        assertFailsWith<AnswerOverBound> { central(maxBytes = bound) { respond(wide(1001), HttpStatusCode.OK) }.versions(netty) }
     }
 
     @Test
@@ -277,7 +283,12 @@ class RegistriesTest {
         )
         val body = "{" + " ".repeat(4094) + "}"
         assertEquals(NpmPackument(null, emptyMap()), npm { respond(body, HttpStatusCode.OK) }.packument("a"))
-        assertNull(npm { respond(body + " ", HttpStatusCode.OK) }.packument("a"))
+        assertEquals(4096, assertFailsWith<AnswerOverBound> { npm { respond(body + " ", HttpStatusCode.OK) }.packument("a") }.limitBytes)
+        // The failure is remembered: one request, whoever asks again.
+        requests.clear()
+        val big = npm { respond(body + " ", HttpStatusCode.OK) }
+        repeat(2) { assertFailsWith<AnswerOverBound> { big.packument("a") } }
+        assertEquals(1, requests.size)
         requests.clear()
         val registry = npm { respond(packument, HttpStatusCode.OK) }
         val bad = listOf("", "a b", "../x", "@scope", "@/x", "@a/b/c", "a/b", "-a", ".a", "a".repeat(215))
@@ -303,6 +314,7 @@ class RegistriesTest {
 
     @Test
     fun `the production client asks for gzip, and the bound counts what a gzip body unpacks to`() {
+        // Loopback only and in-process: the real OkHttp client talks to it, so that the bound is pinned on decoded bytes.
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         val encodings = mutableListOf<String?>()
         var serveHuge = false
@@ -323,7 +335,7 @@ class RegistriesTest {
             serveHuge = true
             val bound = metadata.length + 1024
             assertTrue(gzip(metadata + " ".repeat(8192)).size < bound)
-            assertNull(KtorMavenCentral(client, RequestBudget(), base, bound).versions(netty))
+            assertFailsWith<AnswerOverBound> { KtorMavenCentral(client, RequestBudget(), base, bound).versions(netty) }
         } finally {
             client.close()
             server.stop(0)

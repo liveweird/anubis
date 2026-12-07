@@ -771,7 +771,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     pre-release, a qualifier such as `-jre` must match, date-style strays never compete) with release dates from a `.pom`'s
     `Last-Modified`; npm's `latest` dist-tag and the packument's `time`.
   - **libyears** = the sum over dependencies of published(newest) − published(used); **majors behind** = dependencies whose
-    newest major is higher. Not found or not from the public registry: `unresolved`, a finding. A registry failure (3xx, 429,
+    newest major is higher. Not found, not from the public registry, an answer over its bound, or a `package.json` whose
+    lockfile is not `package-lock.json` (yarn, pnpm, bun) or that has none: `unresolved`, a finding (at most ten, then a
+    count); a repo with no readable `package-lock.json` at all fails the npm check (`ERROR`), never a PASS on nothing measured.
+    An aliased dependency (`npm:bar@…`) is measured as the package it resolves to. The lockfile's version is what is measured. A registry failure (3xx, 429,
     5xx, time-out, the 1,000-request budget per run) fails the check: `ERROR`, never a partial sum.
   - Two fixed https hosts (`repo1.maven.org`, `registry.npmjs.org`); no URL from a repo is fetched; bodies bounded after
     decompression (2 MiB metadata, 64 MiB packument); answers memoised per run.

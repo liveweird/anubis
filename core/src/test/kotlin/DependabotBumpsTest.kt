@@ -20,8 +20,8 @@ class DependabotBumpsTest {
     private val now = Instant.parse("2026-12-07T12:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
 
-    private fun context(configured: Boolean = true, at: RepoRef = repo): CheckContext {
-        val files = if (configured) mapOf(".github/dependabot.yml" to "version: 2") else mapOf("README.md" to "")
+    private fun context(configured: Boolean = true, at: RepoRef = repo, config: String = ".github/dependabot.yml"): CheckContext {
+        val files = if (configured) mapOf(config to "version: 2") else mapOf("README.md" to "")
         return CheckContext(at, LazyRepoSource(FakeWorkspace(mapOf(at.name to MemoryTree(files))), at))
     }
 
@@ -68,6 +68,16 @@ class DependabotBumpsTest {
         val short = DependabotBumps(FakeGitHub(pulls = queue.take(99)), clock).run(context())
         assertEquals(99.0, measured(short).getValue("open_bumps"))
         assertEquals(emptyList(), short.findings)
+    }
+
+    @Test
+    fun `a finding points at the configuration file the repo has, yml or yaml`() {
+        val queue = (1..100).map { bump(it, Duration.ofDays(200L - it)) }
+        val outcome = DependabotBumps(FakeGitHub(pulls = queue), clock).run(context(config = ".github/dependabot.yaml"))
+        assertEquals(
+            listOf(".github/dependabot.yaml: at least 100 Dependabot pull requests are open; only the oldest 100 are counted"),
+            outcome.findings.map { it.toString() },
+        )
     }
 
     @Test

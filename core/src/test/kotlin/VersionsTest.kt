@@ -78,6 +78,23 @@ class VersionsTest {
     }
 
     @Test
+    fun `a year-numbered version competes with years only, not with a full date nor a release number`() {
+        // (used, available, newest)
+        val table = listOf(
+            Triple("2025.0.8", listOf("20040616", "2025.0.9"), "2025.0.9"),
+            Triple("2025.0.8", listOf("20040616", "2.0"), "2025.0.8"),
+            Triple("2025.0.8", listOf("9999.1.0", "1000.0", "2026.0.1"), "9999.1.0"),
+            Triple("20030203.000129", listOf("2025.0.9", "20040616", "20031231"), "20040616"),
+            Triple("20030203", listOf("2025.0.9", "999.0"), "20030203"),
+            Triple("3.4", listOf("2025.0.9", "20040616", "3.5"), "3.5"),
+            Triple("9999.0", listOf("10000.0", "10001"), "9999.0"),
+        )
+        table.forEach { (used, available, newest) ->
+            assertEquals(newest, MavenVersion.newest(maven(used), available).raw, "$used among $available")
+        }
+    }
+
+    @Test
     fun `of equal versions the one that sorts first is taken, whatever the order of the list`() {
         val forwards = MavenVersion.newest(maven("3.4"), listOf("3.5", "3.5.0")).raw
         val backwards = MavenVersion.newest(maven("3.4"), listOf("3.5.0", "3.5")).raw

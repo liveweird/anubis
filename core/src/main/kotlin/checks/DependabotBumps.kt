@@ -32,16 +32,18 @@ class DependabotBumps(private val github: GitHub, private val clock: Clock) : Ch
     override fun run(context: CheckContext): CheckOutcome {
         val repo = GitHubRepo.of(context.repo.address)
             ?: return CheckOutcome.failed("${context.repo.address} is not a github.com repository")
-        return if (context.source.facts.ci.dependabot) measure(repo) else unconfigured()
+        // The path FactDetector looks for (`.yml` or `.yaml`): the finding points at the file that is there.
+        val config = CONFIGS.firstOrNull { path -> context.source.tree.files.any { it.path == path } }
+        return if (config != null) measure(repo, config) else unconfigured()
     }
 
-    private fun measure(repo: GitHubRepo): CheckOutcome {
+    private fun measure(repo: GitHubRepo, config: String): CheckOutcome {
         val bumps = github.openPullRequests(repo, AUTHOR, LIMIT)
         val oldest = bumps.minOfOrNull { it.createdAt }
         val days = oldest?.let { Duration.between(it, clock.instant()).toDays().coerceAtLeast(0) } ?: 0L
         val findings = if (bumps.size >= LIMIT) {
             val message = "at least $LIMIT Dependabot pull requests are open; only the oldest $LIMIT are counted"
-            listOf(Finding(CONFIG, null, Severity.LOW, message))
+            listOf(Finding(config, null, Severity.LOW, message))
         } else {
             emptyList()
         }
@@ -50,7 +52,7 @@ class DependabotBumps(private val github: GitHub, private val clock: Clock) : Ch
 
     private fun unconfigured() = CheckOutcome(
         measurements(0, 0),
-        listOf(Finding(CONFIG, null, Severity.LOW, "the repo has no Dependabot configuration (.github/dependabot.yml)")),
+        listOf(Finding(CONFIGS.first(), null, Severity.LOW, "the repo has no Dependabot configuration (${CONFIGS.first()})")),
         PROVENANCE,
     )
 
@@ -65,7 +67,7 @@ class DependabotBumps(private val github: GitHub, private val clock: Clock) : Ch
         /** The most pull requests one request lists (GitHub's page size). */
         const val LIMIT = 100
         private const val AUTHOR = "dependabot[bot]"
-        private const val CONFIG = ".github/dependabot.yml"
+        private val CONFIGS = listOf(".github/dependabot.yml", ".github/dependabot.yaml")
         private val PROVENANCE = Provenance("github-issues-api", KtorGitHub.API_VERSION)
     }
 }

@@ -24,7 +24,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
 - [new] **Not measured by deps.v1 yet** the Gradle wrapper, build-script constraints, GitHub Actions versions, Docker base
-  images, yarn and pnpm lockfiles.
+  images; yarn, pnpm and bun lockfiles (their packages count as `unresolved`, and a repo with no `package-lock.json` at all is
+  `ERROR`); whether a lockfile still satisfies its `package.json` range (the lockfile's version is measured as installed).
 - [new] **Rounded values in reports** fractional measurements print at full precision (`libyears 10.17320987654321`); round
   them for display (text report, Toadie message), keep them exact in JSON.
 - [new] **git on the schedule's PATH** `scripts/schedule.sh install` should check for git once a file-reading pack ships.

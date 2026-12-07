@@ -6,6 +6,16 @@ private const val MAX_VERSION_LENGTH = 64
 /** A leading number from here up is a date-style stray (`20040616`), which never competes with a release-numbered version. */
 private const val DATE_STYLE_FROM = 1000L
 
+/** From here up a leading number is a full date (`20040616`), which does not compete with a year (`2025`) either. */
+private const val FULL_DATE_FROM = 10_000L
+
+/** The order of magnitude of a leading number: release-numbered (0), year-numbered (1), date-stamped (2). Only equals compete. */
+private fun numbering(leading: Long): Int = when {
+    leading >= FULL_DATE_FROM -> 2
+    leading >= DATE_STYLE_FROM -> 1
+    else -> 0
+}
+
 /** Qualifiers that mark a plain release (Maven's own spellings). */
 private val PLAIN_QUALIFIERS = setOf("final", "release", "ga")
 
@@ -52,10 +62,10 @@ class MavenVersion private constructor(
 
     /**
      * Whether this version may be the newest of [used]: the same flavour, no pre-release unless [used] is one, and on the same
-     * side of the date-style line (a version numbered like a date never competes with one numbered like a release).
+     * kind of numbering (a version numbered like a date never competes with one numbered like a release or like a year).
      */
     fun competesWith(used: MavenVersion): Boolean =
-        flavour == used.flavour && (!isPreRelease || used.isPreRelease) && (major >= DATE_STYLE_FROM) == (used.major >= DATE_STYLE_FROM)
+        flavour == used.flavour && (!isPreRelease || used.isPreRelease) && numbering(major) == numbering(used.major)
 
     override fun toString(): String = raw
 

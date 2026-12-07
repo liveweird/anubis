@@ -14,13 +14,18 @@ private const val OLDEST_PATH_LOCKFILE = 2
 private const val NEWEST_PATH_LOCKFILE = 3
 private val PATH_LOCKFILES = setOf(OLDEST_PATH_LOCKFILE, NEWEST_PATH_LOCKFILE)
 
-/** A package a lockfile installed at the top of `node_modules`: its [version] and whether it came from the public registry. */
-data class LockedPackage(val version: String, val publicRegistry: Boolean)
+/**
+ * A package a lockfile installed at the top of `node_modules`: its [version] and whether it came from the public registry.
+ * [name] is the real package name of an aliased dependency (`"foo": "npm:bar@^1"` installs `bar` at `node_modules/foo`), null
+ * when the package is installed under its own name.
+ */
+data class LockedPackage(val version: String, val publicRegistry: Boolean, val name: String? = null)
 
 /**
  * Reads an npm `package-lock.json` (lockfileVersion 2 or 3): the packages installed at `node_modules/<name>` by their `version`,
  * and whether `resolved` points into the public registry (a git, file or other-registry package has no public release history).
- * A nested copy (`node_modules/a/node_modules/b`) is not the package the repo asks for, and a `link` has no version: both are left out.
+ * An entry whose `name` differs from its key is an alias of that package. A nested copy (`node_modules/a/node_modules/b`) is
+ * not the package the repo asks for, and a `link` has no version: both are left out.
  */
 object NpmLock {
     /** Where the public registry's tarballs are. */
@@ -45,7 +50,8 @@ object NpmLock {
     private fun locked(path: String, key: String, value: JsonElement): Pair<String, LockedPackage>? {
         val name = key.removePrefix(MODULES).takeIf { key.startsWith(MODULES) && MODULES !in it } ?: return null
         val entry = value as? JsonObject ?: refuse("$path: the entry $key is not an object")
-        return entry["version"].text()?.let { name to LockedPackage(it, entry["resolved"].text()?.startsWith(REGISTRY) == true) }
+        val real = entry["name"].text()?.takeIf { it != name }
+        return entry["version"].text()?.let { name to LockedPackage(it, entry["resolved"].text()?.startsWith(REGISTRY) == true, real) }
     }
 
     private fun refuse(reason: String): Nothing = throw UnreadableManifest(reason)

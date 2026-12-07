@@ -328,11 +328,28 @@ class UpdateGapTest {
         val none = NpmUpdateGap(registry).run(context(mapOf("build.gradle.kts" to "")))
         assertEquals("the repo has no package.json", none.error)
         val unlocked = NpmUpdateGap(registry).run(context(mapOf("web/package.json" to packageJson(listOf("react")))))
-        assertEquals("the package.json in web has no lockfile beside it", unlocked.error)
+        assertEquals("no package.json has a package-lock.json beside it: web/package.json (no lockfile beside it)", unlocked.error)
         val yarn = NpmUpdateGap(registry).run(
-            context(mapOf("package.json" to packageJson(listOf("react")), "yarn.lock" to "# yarn lockfile v1")),
+            context(
+                mapOf(
+                    "package.json" to packageJson(listOf("react")),
+                    "yarn.lock" to "# yarn lockfile v1",
+                    "web/package.json" to packageJson(listOf("react")),
+                    "web/pnpm-lock.yaml" to "lockfileVersion: 9",
+                    "docs/package.json" to packageJson(listOf("react")),
+                ),
+            ),
         )
-        assertEquals("yarn.lock is not valid JSON", yarn.error)
+        assertEquals(
+            "no package.json has a package-lock.json beside it: package.json (an unsupported lockfile, yarn.lock), " +
+                "docs/package.json (no lockfile beside it), web/package.json (an unsupported lockfile, pnpm-lock.yaml)",
+            yarn.error,
+        )
+        assertEquals(emptyList(), yarn.measurements)
+        val broken = NpmUpdateGap(registry).run(
+            context(mapOf("package.json" to packageJson(listOf("react")), "package-lock.json" to "{ not json")),
+        )
+        assertEquals("package-lock.json is not valid JSON", broken.error)
         val old = NpmUpdateGap(registry).run(
             context(
                 mapOf("package.json" to packageJson(listOf("react")), "package-lock.json" to """{"lockfileVersion":1,"packages":{}}"""),
@@ -340,5 +357,129 @@ class UpdateGapTest {
         )
         assertEquals("package-lock.json has lockfileVersion 1: only 2 and 3 are read", old.error)
         assertEquals(listOf("react"), registry.asked)
+    }
+
+    @Test
+    fun `a package json with an unsupported lockfile or none is counted unresolved with one finding, and the rest is measured`() {
+        val registry = FakeNpmRegistry(mapOf("react" to packument("20.0.0", "19.2.0" to 0, "20.0.0" to year)))
+        val outcome = NpmUpdateGap(registry).run(
+            context(
+                mapOf(
+                    "package.json" to packageJson(listOf("react")),
+                    "package-lock.json" to lock(locked("react", "19.2.0")),
+                    "apps/yarn/package.json" to packageJson(listOf("a", "b", "c")),
+                    "apps/yarn/yarn.lock" to "# yarn lockfile v1",
+                    "apps/pnpm/package.json" to packageJson(listOf("a")),
+                    "apps/pnpm/pnpm-lock.yaml" to "lockfileVersion: 9",
+                    "apps/bun/package.json" to packageJson(listOf("d")),
+                    "apps/bun/bun.lock" to "{}",
+                    "packages/vendored/package.json" to packageJson(listOf("a", "b")),
+                    "packages/empty/package.json" to "{}",
+                ),
+            ),
+        )
+        assertEquals(
+            mapOf("libyears" to 1.0, "majors_behind" to 1.0, "outdated" to 1.0, "dependencies" to 8.0, "unresolved" to 7.0),
+            measured(outcome),
+        )
+        assertEquals(
+            listOf(
+                "package.json: react 19.2.0 -> 20.0.0: 1.0 year(s) behind, a new major version",
+                "apps/bun/package.json: an unsupported lockfile, bun.lock: 1 dependency not measured",
+                "apps/pnpm/package.json: an unsupported lockfile, pnpm-lock.yaml: 1 dependency not measured",
+                "apps/yarn/package.json: an unsupported lockfile, yarn.lock: 3 dependencies not measured",
+                "packages/vendored/package.json: no lockfile beside it: 2 dependencies not measured",
+            ),
+            lines(outcome),
+        )
+        assertEquals(listOf("react"), registry.asked)
+    }
+
+    @Test
+    fun `an aliased npm dependency is looked up under its real name, and the finding names both`() {
+        val registry = FakeNpmRegistry(
+            mapOf(
+                "bar" to packument("2.0.0", "1.0.0" to 0, "2.0.0" to year),
+                "foo" to packument("1.0.0", "1.0.0" to 0),
+                "same" to packument("1.1.0", "1.0.0" to 0, "1.1.0" to day),
+            ),
+        )
+        val aliased = """"node_modules/foo":{"name":"bar","version":"1.0.0","resolved":"https://registry.npmjs.org/bar/-/bar-1.0.0.tgz"}"""
+        val itself = locked("same", "1.0.0").replace("\"version\"", "\"name\":\"same\",\"version\"")
+        val outcome = NpmUpdateGap(registry).run(
+            context(
+                mapOf(
+                    "package.json" to packageJson(listOf("foo", "same")),
+                    "package-lock.json" to lock(aliased, itself),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "package.json: foo (npm:bar) 1.0.0 -> 2.0.0: 1.0 year(s) behind, a new major version",
+                "package.json: same 1.0.0 -> 1.1.0: 1 day(s) behind",
+            ),
+            lines(outcome),
+        )
+        assertEquals(listOf("bar", "same"), registry.asked)
+        // An alias whose real name is no package name is refused by the same grammar as any name: no such package, unresolved.
+        val odd = """"node_modules/foo":{"name":"../etc","version":"1.0.0","resolved":"https://registry.npmjs.org/x/-/x-1.0.0.tgz"}"""
+        val refused = NpmUpdateGap(FakeNpmRegistry()).run(
+            context(mapOf("package.json" to packageJson(listOf("foo")), "package-lock.json" to lock(odd))),
+        )
+        assertEquals(listOf("package.json: foo (npm:../etc) 1.0.0: the npm registry has no package ../etc"), lines(refused))
+    }
+
+    @Test
+    fun `an answer over the registry's bound is unresolved, with its own reason, and the rest is measured`() {
+        val big = MavenModule("g", "big")
+        val maven = FakeMavenRepository(
+            mapOf(big to releases("1.0" to 0), MavenModule("g", "fine") to releases("1.0" to 0, "1.1" to day)),
+            overBound = setOf(big),
+        )
+        val gradle = GradleUpdateGap(maven).run(gradle("[libraries]\nbig = \"g:big:1.0\"\nfine = \"g:fine:1.0\""))
+        assertEquals(mapOf("outdated" to 1.0, "unresolved" to 1.0), measured(gradle).filterKeys { it in setOf("outdated", "unresolved") })
+        assertEquals(
+            listOf(
+                "gradle/libs.versions.toml:3: g:fine 1.0 -> 1.1: 1 day(s) behind",
+                "gradle/libs.versions.toml:2: g:big 1.0: the answer is over the 2 MiB bound",
+            ),
+            lines(gradle),
+        )
+        val registry = FakeNpmRegistry(mapOf("vite" to packument("1.0.0", "1.0.0" to 0)), overBound = setOf("vite"))
+        val npm = NpmUpdateGap(registry).run(
+            context(mapOf("package.json" to packageJson(listOf("vite")), "package-lock.json" to lock(locked("vite", "1.0.0")))),
+        )
+        assertEquals(listOf("package.json: vite 1.0.0: the answer is over the 64 MiB bound"), lines(npm))
+        assertEquals(1.0, measured(npm).getValue("unresolved"))
+        assertEquals(null, npm.error)
+    }
+
+    @Test
+    fun `only the ten first unresolved findings are kept, and one line counts the rest`() {
+        val text = "[libraries]\n" + (1..12).joinToString("\n") { "m$it = \"g:m$it:1.0\"" }
+        val outcome = GradleUpdateGap(FakeMavenRepository()).run(gradle(text))
+        assertEquals(12.0, measured(outcome).getValue("unresolved"))
+        assertEquals(
+            (1..10).map { "gradle/libs.versions.toml:${it + 1}: g:m$it 1.0: Maven Central has no g:m$it" } +
+                "gradle/libs.versions.toml: and 2 more unresolved",
+            lines(outcome),
+        )
+        assertEquals(setOf(Severity.LOW), outcome.findings.map { it.severity }.toSet())
+        val exact = GradleUpdateGap(FakeMavenRepository()).run(gradle(text.lines().take(11).joinToString("\n")))
+        assertEquals(10, exact.findings.size)
+        assertTrue(exact.findings.none { it.message.startsWith("and ") })
+    }
+
+    @Test
+    fun `a skipped package json counts for all its dependencies in the line that counts the unresolved rest`() {
+        val files = mutableMapOf("package.json" to packageJson(emptyList()), "package-lock.json" to lock(locked("x", "1.0.0")))
+        (1..10).forEach { files["w$it/package.json"] = packageJson(listOf("a$it")) }
+        files["zz/package.json"] = packageJson(listOf("x", "y", "z"))
+        val outcome = NpmUpdateGap(FakeNpmRegistry()).run(context(files))
+        assertEquals(13.0, measured(outcome).getValue("unresolved"))
+        assertEquals(13.0, measured(outcome).getValue("dependencies"))
+        assertEquals(11, outcome.findings.size)
+        assertEquals("zz/package.json: and 3 more unresolved", outcome.findings.last().toString())
     }
 }

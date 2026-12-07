@@ -96,10 +96,11 @@ private class RegistryCall(private val client: HttpClient, private val budget: R
     }
 }
 
-/** The body as text, or null when it is longer than [max] bytes (decoded: a gzip bomb is as large as it unpacks to). */
-private suspend fun HttpResponse.boundedText(max: Int): String? {
+/** The body as text; [AnswerOverBound] when it is longer than [max] bytes (decoded: a gzip bomb is as large as it unpacks to). */
+private suspend fun HttpResponse.boundedText(max: Int): String {
     val bytes = bodyAsChannel().readBuffer(max.toLong() + 1).readByteArray()
-    return if (bytes.size > max) null else bytes.decodeToString()
+    if (bytes.size > max) throw AnswerOverBound(max)
+    return bytes.decodeToString()
 }
 
 private val MavenModule.isSafe: Boolean
