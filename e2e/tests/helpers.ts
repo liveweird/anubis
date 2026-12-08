@@ -1,5 +1,5 @@
 import { expect, type Page, test as base } from "@playwright/test";
-import { appPassword, APP_EMAIL } from "../stack.ts";
+import { APP_EMAIL, APP_PASSWORD } from "../stack.ts";
 
 export { expect };
 
@@ -63,7 +63,7 @@ export async function submitSignIn(page: Page, password: string, labels = { emai
 export async function loginViaForm(page: Page, path = "/login"): Promise<void> {
   await page.goto(path);
   await expect(signInButton(page)).toBeVisible();
-  await submitSignIn(page, appPassword());
+  await submitSignIn(page, APP_PASSWORD);
   await expect(signOutButton(page)).toBeVisible({ timeout: 15_000 });
 }
 
@@ -84,7 +84,7 @@ interface LoginBody {
  */
 async function mintSession(page: Page): Promise<LoginBody> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const answer = await page.request.post("/api/v1/login", { data: { email: APP_EMAIL, password: appPassword() } });
+    const answer = await page.request.post("/api/v1/login", { data: { email: APP_EMAIL, password: APP_PASSWORD } });
     if (answer.ok()) return (await answer.json()) as LoginBody;
     if (answer.status() !== 429) throw new Error(`the sign-in answered ${answer.status()}`);
     const seconds = Number(answer.headers()["retry-after"] ?? "5");

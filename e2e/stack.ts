@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { request } from "@playwright/test";
@@ -8,7 +8,8 @@ import { request } from "@playwright/test";
  * The stack the suite runs against, started by global-setup.ts and removed again by its teardown: a store project `anubis-e2e` on
  * 25441 and an app project `anubis-app-e2e` on 28091, both made by the repo's own scripts (`scripts/store.sh`, `scripts/app.sh`)
  * through their override variables, so nothing here touches the real store (`anubis`, 5441), the real app (`anubis-app`, 8091),
- * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. Every file the stack needs is under `.stack/`.
+ * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. The only files it makes are the throwaway keystore in
+ * `.stack/` (until the keystore lives in a volume).
  */
 const ROOT = resolve(import.meta.dirname, "..");
 const STACK_DIR = join(import.meta.dirname, ".stack");
@@ -18,13 +19,12 @@ const STORE_PROJECT = "anubis-e2e";
 const APP_PROJECT = "anubis-app-e2e";
 const STORE_PORT = 25441;
 const APP_PORT = 28091;
-/** The one account's sign-in email; its password is the file `app.password` that `scripts/app.sh up` makes in the stack's directory. */
-export const APP_EMAIL = "e2e@anubis.localhost";
+/** The one account's sign-in: the committed defaults of `ops/app/compose.yaml` (the family's way), which the app's log warns about at start. */
+export const APP_EMAIL = "admin@anubis.local";
+export const APP_PASSWORD = "changeme";
 /** The app, single origin (the SPA and the API), on the host's loopback; the keystore's SAN holds this address. */
 export const BASE_URL = `https://127.0.0.1:${APP_PORT}`;
 
-const REPORT_PASSWORD_FILE = join(STACK_DIR, "report.password");
-const APP_PASSWORD_FILE = join(STACK_DIR, "app.password");
 const TLS_DIR = join(STACK_DIR, "tls");
 const KEYSTORE = join(TLS_DIR, "anubis.localhost.p12");
 /** The keystore's fixed PKCS#12 password, which the compose file hands the app; it guards a throwaway file here. */
@@ -48,7 +48,7 @@ function javaHome(): string | undefined {
   }
 }
 
-/** The environment of every script and tool call: the override variables of `store.sh` and `app.sh`, ALL of them, pointing into the stack. */
+/** The environment of every script and tool call: the override variables of `store.sh` and `app.sh`, ALL of them, pointing into the stack or at the defaults. */
 function stackEnv(): NodeJS.ProcessEnv {
   const home = javaHome();
   return {
@@ -60,8 +60,7 @@ function stackEnv(): NodeJS.ProcessEnv {
     ANUBIS_APP_PROJECT: APP_PROJECT,
     ANUBIS_APP_PORT: String(APP_PORT),
     ANUBIS_APP_EMAIL: APP_EMAIL,
-    ANUBIS_APP_REPORT_PASSWORD_FILE: REPORT_PASSWORD_FILE,
-    ANUBIS_APP_PASSWORD_FILE: APP_PASSWORD_FILE,
+    ANUBIS_APP_PASSWORD: APP_PASSWORD,
     ANUBIS_APP_TLS_DIR: TLS_DIR,
   };
 }
@@ -114,11 +113,6 @@ async function waitUntilReady(): Promise<void> {
   } finally {
     await client.dispose();
   }
-}
-
-/** The one account's password, read from the stack's own file (it is never printed). */
-export function appPassword(): string {
-  return readFileSync(APP_PASSWORD_FILE, "utf8").trim();
 }
 
 /** The last lines of every container's log of the suite's two projects, one file per project, so a red run can be read after the stack is gone. */

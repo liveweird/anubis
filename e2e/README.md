@@ -23,9 +23,11 @@ Every run starts from nothing and ends with nothing running:
 2. `./gradlew :core:seedStore` keeps four runs of two repos (the fourth a partial due run: one result) through `PostgresStore.record` (`core/src/test/kotlin/SeedStore.kt`:
    a falling score, a rising one, a result without a score, findings, a ratchet; one repo is called `odd name`);
 3. a PKCS#12 keystore made with the JDK's `keytool` (CN and SAN `anubis.localhost`, plus `127.0.0.1`);
-4. `scripts/app.sh up` with `ANUBIS_APP_PROJECT=anubis-app-e2e`, port `28091` and **every** file override pointing into `e2e/.stack/`;
-5. the suite browses `https://127.0.0.1:28091` (`ignoreHTTPSErrors`), signing in as `e2e@anubis.localhost` with the password
-   `app.sh` made in `e2e/.stack/app.password`.
+4. `scripts/app.sh up` with `ANUBIS_APP_PROJECT=anubis-app-e2e`, port `28091` and the keystore directory pointing into `e2e/.stack/`
+   (the report role's and the sign-in's passwords are fixed local values: no file);
+5. the suite browses `https://127.0.0.1:28091` (`ignoreHTTPSErrors`), signing in as the default account, `admin@anubis.local` with
+   `changeme` (`APP_EMAIL` and `APP_PASSWORD` in `stack.ts` mirror the defaults of `ops/app/compose.yaml`; the app logs a warning about
+   them at start).
 
 Teardown (and the start of the next run, which clears a crashed one) runs `app.sh down`, `store.sh down` and removes ONLY the volumes
 named `anubis-e2e_*` and `anubis-app-e2e_*`, then `e2e/.stack/`. The real store (`anubis`, 5441), the real app (8091),

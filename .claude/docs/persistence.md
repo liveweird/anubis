@@ -55,8 +55,8 @@ result's `previousScore` is `lastScore` of `StoreStatements.kt`, the very rule o
 before it.
 
 The app connects as `anubis_report`, made by `ops/postgres/report-role.sql`: plain SQL run by the store's owner (a superuser;
-`psql -v ON_ERROR_STOP=1 -1`, idempotent, no password, no database name: it reads `current_database()`). It makes the role `NOLOGIN`
-if absent (whoever runs it gives the role its login password separately, and running it again keeps both) and brings an existing
+`psql -v ON_ERROR_STOP=1 -1`, idempotent, password-free, no database name: it reads `current_database()`). It makes the role `NOLOGIN`
+if absent (whoever runs it gives the role its login and its fixed password separately: `scripts/app.sh up` does, with `ALTER ROLE anubis_report LOGIN PASSWORD 'anubis_report'`, the literal of `ops/app/compose.yaml`; running the file again keeps both) and brings an existing
 role back to the intended state each time: no superuser, `CREATEDB`, `CREATEROLE`, replication or row-security bypass, no
 memberships in other roles. What the role **can** do: connect (to the store's database only), `USAGE` on `public`, `SELECT` on every table of `public` now and on
 the tables the owner creates later (`ALTER DEFAULT PRIVILEGES`), and its transactions default to read-only
@@ -70,7 +70,7 @@ store's database is granted to it explicitly), hold more than 8 connections (`CO
 each), take an advisory lock (`pg_advisory_lock` and its `try`, `xact` and `shared` forms are revoked from `PUBLIC` in the store's
 database; the owner, a superuser, keeps the keep lock and Flyway's), or keep a setting of its own: every run starts with `ALTER ROLE …
 RESET ALL`, role-wide and `IN DATABASE` each database, before the read-only default is set. What stays open because Postgres lets every
-role do it: **a role can change its own password**; that can only lock the app out, and `scripts/app.sh up` sets it back.
+role do it: **a role can change its own password**; that can only lock the app out, and `scripts/app.sh up` sets it back. The role's password is a committed literal like the store's (the family's way); it can read the history the store's own port already gives, so it adds no exposure (`.claude/docs/app.md`, "The boundary").
 `ReportRoleTest` holds all of it, including a pre-existing role made `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`REPLICATION`/`BYPASSRLS`, a
 member of two roles and holding stray grants, which the file brings back with its login and password kept. The app reaches the
 store by its compose service name, and the hourly runner by the alias `anubis-store` (the store's `networks.default.aliases`, because a container on two networks also meets Toadie's `postgres`): `StoreUrl.onComposeNetwork` admits one single-label host, and the CLI reads `ANUBIS_STORE_URL` with it; `StoreUrl.parse`, the CLI's, stays
@@ -142,7 +142,7 @@ restore), never a merged Dependabot PR alone. Minor and patch bumps open the sam
   need it; Toadie still gets its rows.
 
 The report app's container (`scripts/app.sh up`, `.claude/docs/app.md`) applies `ops/postgres/report-role.sql` to this store and sets the
-role's login password over `docker exec`, so the store's container must be running first.
+role's login and fixed password over `docker exec -i` (on stdin: the SQL file, then the `ALTER ROLE`), so the store's container must be running first.
 
 Never run the real store from a test, and never stop or reuse another stack's container.
 

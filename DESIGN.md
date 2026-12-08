@@ -720,8 +720,9 @@ Not before M5.
   every check, every threshold outcome and the first 200 findings per check; older results show as kept without detail.
 - **Report app defaults, taken for the user to confirm** (2026-12-08, M3-2b, 0.17.0): (1) the app reads the store as its own
   Postgres role `anubis_report`, `SELECT` only (it never holds the store superuser's password, so a flaw in it cannot write or
-  alter history); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from a
-  `0600` file (at least 24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
+  alter history); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from
+  `ANUBIS_APP_PASSWORD` (at least 8 characters; since 0.20.0 a fixed local value, see the note below; until then a `0600` file of at least
+  24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
   3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
   bypass; (3) https is the app's own, from a PKCS#12 keystore (a self-signed `anubis.localhost` leaf since 0.18.1), on `anubis.localhost:8091` (container 8443, published on the
   host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until a run is given the app's URL** (`--report-url` or `ANUBIS_REPORT_URL`; until 0.20.0 the file
@@ -734,6 +735,13 @@ Not before M5.
   can exhaust them: accepted for a loopback app); (10) a session ends 12 h after its sign-in however often it is refreshed;
   (11) a **cross-site guard**: an `/api/` request whose `Sec-Fetch-Site` is neither `same-origin` nor `none` is a 403 (no CORS, no
   CSRF token).
+- **Fixed local credentials, like the siblings'** (2026-12-08, the user's decision, 0.20.0): the report role's password
+  (`anubis_report`) and the sign-in (`admin@anubis.local` / `changeme`) are committed values in `ops/app/compose.yaml`, as Toadie, Flow,
+  Lettuce and Hammurabi commit theirs; no password file is made or read, `scripts/app.sh` writes nothing on the host. The boundary is
+  the loopback publishing of `:8091` and `:5441`. Unchanged: the lockout, the rate limits, the cross-site guard, the sessions and https.
+  Changed: the app reads `ANUBIS_APP_PASSWORD` and `ANUBIS_REPORT_PASSWORD` as values (the `_FILE` names are not read), the minimum is 8
+  characters instead of 24, and the app warns once at start while the account has the default password. An own password is exported
+  as `ANUBIS_APP_PASSWORD` at every `scripts/app.sh up` (it is not remembered).
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
   `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
   confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or

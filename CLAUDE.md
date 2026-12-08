@@ -101,8 +101,9 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   `/results/{id}/history`) and of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) inside `protectedRoutes` (the bearer provider), with
   `RunDtos.kt`/`ResultDtos.kt`/`OverviewDtos.kt` and `Paging.kt`; every
   store read goes through `HistoryReads` (IO dispatcher, at most 4 at once). The sign-in (D2): ONE account from `ANUBIS_APP_EMAIL`
-  and the password in the file `ANUBIS_APP_PASSWORD_FILE` names (at least 24 characters; the store role's password likewise in
-  `ANUBIS_REPORT_PASSWORD_FILE`; passwords come by file, never as an env value; `Account`: digests, constant-time), opaque tokens in
+  and `ANUBIS_APP_PASSWORD` (at least 8 characters; the store role's password is `ANUBIS_REPORT_PASSWORD`; both are the committed local values
+  of `ops/app/compose.yaml`, `admin@anubis.local` / `changeme` and `anubis_report`, the family's way, with a warning at start while the default
+  stands; `Account`: digests, constant-time), opaque tokens in
   memory (`Sessions`: access 900 s, refresh 3600 s rotating, a session ends 12 h after its sign-in, 60 s replay grace, a reuse after
   it ends the session, 20 sessions, 10,000 retired tokens), `LoginThrottle` (5 failures, 15 min), per-address buckets
   (`RateLimits.kt`: login 10, refresh 30, ready 60 a minute, keyed by the TCP peer, one rejection line per bucket per minute),

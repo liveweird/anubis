@@ -1,4 +1,4 @@
-import { appPassword } from "../stack.ts";
+import { APP_PASSWORD } from "../stack.ts";
 import { expect, FULL_RUN, login, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
 test("the sign-in page switches to Polish and the choice follows the sign-in", async ({ page }) => {
@@ -8,7 +8,7 @@ test("the sign-in page switches to Polish and the choice follows the sign-in", a
   await expect(page.getByRole("button", { name: "Zaloguj się", exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "pl");
 
-  await submitSignIn(page, appPassword(), { email: "E-mail", password: "Hasło", submit: "Zaloguj się" });
+  await submitSignIn(page, APP_PASSWORD, { email: "E-mail", password: "Hasło", submit: "Zaloguj się" });
   await expect(page.getByRole("button", { name: "Wyloguj" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Zestawienie", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Zestawienie", exact: true })).toBeVisible();

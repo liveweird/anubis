@@ -1,7 +1,6 @@
 package ch.nokillswit.anubis.server
 
 import java.io.File
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,8 +8,9 @@ import kotlin.test.assertTrue
 
 /**
  * The report app's image and compose file (M3-2b S11): the Dockerfile's base images are pinned by digest and agree with the
- * toolchain pins; the compose file publishes the https connector on the host's loopback and nothing else, hands every secret over
- * as a file, sets only variables [AppConfig] reads, and what it sets is a configuration [AppConfig.fromEnv] accepts.
+ * toolchain pins; the compose file publishes the https connector on the host's loopback and nothing else, gives the passwords as the
+ * fixed local values of the family's way (no password file), sets only variables [AppConfig] reads, and what it sets, resolved with
+ * its defaults, is a configuration [AppConfig.fromEnv] accepts that the committed sign-in opens.
  */
 class ComposeAppTest {
     private val repo = File(System.getProperty("repo.root"))
@@ -28,6 +28,10 @@ class ComposeAppTest {
         val (name, value) = it.trim().split(": ", limit = 2)
         name to value.trim('"')
     }
+
+    /** The environment as compose resolves it with nothing exported: every `${NAME:-default}` takes its default. */
+    private fun resolved(): Map<String, String> =
+        environment().mapValues { (_, value) -> Regex("""\$\{[A-Z_]+:-([^}]*)}""").replace(value) { it.groupValues[1] } }
 
     @Test
     fun `every base image of the Dockerfile is pinned by digest`() {
@@ -122,50 +126,46 @@ class ComposeAppTest {
     }
 
     @Test
-    fun `the three secrets are read-only file mounts and no password is an environment value`() {
+    fun `the passwords are fixed local values as in the siblings, and no password file is mounted`() {
+        val env = environment()
+        assertEquals("anubis_report", env.getValue(AppConfig.REPORT_PASSWORD), "the literal scripts/app.sh gives the role")
+        assertEquals("\${${AppConfig.PASSWORD}:-changeme}", env.getValue(AppConfig.PASSWORD))
+        assertEquals("\${${AppConfig.EMAIL}:-admin@anubis.local}", env.getValue(AppConfig.EMAIL))
+        assertTrue(env.keys.none { it.endsWith("_FILE") }, "no variable names a file")
         val mounts = block("volumes", 4)
-        assertEquals(3, mounts.count { it.trim() == "read_only: true" }, mounts.toString())
-        assertEquals(3, mounts.count { it.trim().startsWith("source: \${ANUBIS_APP_HOST_") })
-        environment().forEach { (name, value) ->
-            if ("PASSWORD" in name && name != AppConfig.TLS_KEYSTORE_PASSWORD) {
-                assertTrue(name.endsWith("_FILE") && value.startsWith("/run/secrets/"), "$name must name a mounted file")
-            }
-        }
-        assertEquals("changeit", environment().getValue(AppConfig.TLS_KEYSTORE_PASSWORD), "the keystore's fixed PKCS#12 password")
+        assertEquals(1, mounts.count { it.trim() == "read_only: true" }, mounts.toString())
+        assertEquals(listOf("target: /run/tls"), mounts.map { it.trim() }.filter { it.startsWith("target:") })
+        assertTrue(compose.none { "/run/secrets" in it }, "nothing is mounted under /run/secrets")
+        assertEquals("changeit", env.getValue(AppConfig.TLS_KEYSTORE_PASSWORD), "the keystore's fixed PKCS#12 password")
     }
 
     @Test
     fun `the compose file sets only variables the app reads, and the app accepts what it sets`() {
         val env = environment()
         val known = setOf(
-            AppConfig.STORE_URL, AppConfig.REPORT_PASSWORD_FILE, AppConfig.EMAIL, AppConfig.PASSWORD_FILE, AppConfig.HTTP_PORT,
+            AppConfig.STORE_URL, AppConfig.REPORT_PASSWORD, AppConfig.EMAIL, AppConfig.PASSWORD, AppConfig.HTTP_PORT,
             AppConfig.TLS_PORT, AppConfig.TLS_HOST, AppConfig.TLS_KEYSTORE, AppConfig.TLS_KEYSTORE_PASSWORD, AppConfig.WEB_STATIC_DIR,
         )
         assertEquals(known, env.keys)
-        // The container's paths are the mounts' targets.
+        // The container's keystore path is under the mount's target.
         val targets = block("volumes", 4).filter { it.trim().startsWith("target:") }.map { it.substringAfter("target:").trim() }
-        assertTrue(env.getValue(AppConfig.REPORT_PASSWORD_FILE) in targets)
-        assertTrue(env.getValue(AppConfig.PASSWORD_FILE) in targets)
         assertTrue(env.getValue(AppConfig.TLS_KEYSTORE).startsWith(targets.single { it == "/run/tls" } + "/"))
 
-        val dir = Files.createTempDirectory("anubis-compose-app")
-        try {
-            val report = dir.resolve("report.password").also { Files.writeString(it, "report-password\n") }
-            val app = dir.resolve("app.password").also { Files.writeString(it, "a".repeat(AppConfig.MIN_APP_PASSWORD_CHARS) + "\n") }
-            val config = AppConfig.fromEnv(
-                env + mapOf(
-                    AppConfig.EMAIL to "me@anubis.localhost",
-                    AppConfig.REPORT_PASSWORD_FILE to report.toString(),
-                    AppConfig.PASSWORD_FILE to app.toString(),
-                ),
-            )
-            assertEquals("jdbc:postgresql://postgres:5432/anubis", config.storeUrl.jdbc)
-            assertEquals(8080, config.httpPort)
-            assertEquals(8443, config.tls?.port)
-            assertEquals("0.0.0.0", config.tls?.host, "the container's own interface; the published port is loopback-only")
-            assertEquals("/app/web", config.webStaticDir.toString())
-        } finally {
-            dir.toFile().deleteRecursively()
-        }
+        val config = AppConfig.fromEnv(resolved())
+        assertEquals("jdbc:postgresql://postgres:5432/anubis", config.storeUrl.jdbc)
+        assertEquals("anubis_report", config.reportPassword)
+        assertEquals(8080, config.httpPort)
+        assertEquals(8443, config.tls?.port)
+        assertEquals("0.0.0.0", config.tls?.host, "the container's own interface; the published port is loopback-only")
+        assertEquals("/app/web", config.webStaticDir.toString())
+    }
+
+    @Test
+    fun `the compose file's defaults sign in`() {
+        val config = AppConfig.fromEnv(resolved())
+
+        assertEquals(Credentials.VALID, config.account.check("admin@anubis.local", AppConfig.DEFAULT_APP_PASSWORD))
+        assertEquals("admin@anubis.local", config.email)
+        assertEquals("changeme", AppConfig.DEFAULT_APP_PASSWORD)
     }
 }

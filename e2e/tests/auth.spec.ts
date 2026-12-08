@@ -1,4 +1,4 @@
-import { appPassword } from "../stack.ts";
+import { APP_PASSWORD } from "../stack.ts";
 import { expect, login, loginViaForm, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
 test("the account signs in with its password and lands on the overview", async ({ page }) => {
@@ -38,7 +38,7 @@ test("a missing session sends a protected address to the sign-in and back after 
   await expect(signInButton(page)).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 
-  await submitSignIn(page, appPassword());
+  await submitSignIn(page, APP_PASSWORD);
   await expect(page).toHaveURL(/\/runs\?page=1$/);
   await expect(signOutButton(page)).toBeVisible();
 });

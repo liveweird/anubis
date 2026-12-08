@@ -1,4 +1,4 @@
-import { appPassword } from "../stack.ts";
+import { APP_PASSWORD } from "../stack.ts";
 import { expect, FULL_RUN, login, NEWEST_RUN, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
 // What the seed keeps (core/src/test/kotlin/SeedStore.kt): four runs a day apart; the first three keep the same four results, the
@@ -119,7 +119,7 @@ test("a deep link opened signed out lands on its card, opened and in view, after
   await expect(signInButton(page)).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 
-  await submitSignIn(page, appPassword());
+  await submitSignIn(page, APP_PASSWORD);
   await expect(signOutButton(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/runs/${FULL_RUN}#odd(%20| )name/tests\\.v1$`));
 
