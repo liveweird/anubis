@@ -81,12 +81,30 @@ interface Toadie {
     }
 }
 
-/** Where Toadie is: https, or http for a stack on this machine only (Toadie's own `report.sh` rule). */
+/**
+ * Where Toadie is: https, or http for a stack on this machine only (Toadie's own `report.sh` rule). [onComposeNetwork] also lets
+ * a runner in a container name Toadie's container on a shared compose network.
+ */
 object ToadieUrl {
     private val LOCAL_HOSTS = setOf("localhost", "127.0.0.1")
 
+    /** One DNS label, the rule of `StoreUrl.onComposeNetwork`: a compose service name, never a dotted name or an address. */
+    private val COMPOSE_HOST = Regex("[a-z][a-z0-9-]{0,62}")
+
     /** [raw] as a base URL without a trailing `/`; anything else is refused with an [IllegalArgumentException]. */
-    fun parse(raw: String): String {
+    fun parse(raw: String): String =
+        check(raw, "the Toadie URL must be https, or http on localhost or 127.0.0.1") { it in LOCAL_HOSTS }
+
+    /**
+     * [raw] as [parse] has it, and plain http is also allowed to one single-label host (`toadie-app`): the name of a container on
+     * a compose network both stacks share. A dotted name or an address is still refused.
+     */
+    fun onComposeNetwork(raw: String): String =
+        check(raw, "the Toadie URL must be https, or http on localhost, 127.0.0.1 or one single-label host") {
+            it in LOCAL_HOSTS || COMPOSE_HOST.matches(it)
+        }
+
+    private fun check(raw: String, schemeRefusal: String, httpHost: (String) -> Boolean): String {
         val uri = try {
             URI(raw.trim())
         } catch (e: URISyntaxException) {
@@ -97,9 +115,7 @@ object ToadieUrl {
             "the Toadie URL must be scheme://host[:port][/path], without credentials, query or fragment"
         }
         val scheme = uri.scheme?.lowercase()
-        require(scheme == "https" || (scheme == "http" && host in LOCAL_HOSTS)) {
-            "the Toadie URL must be https, or http on localhost or 127.0.0.1"
-        }
+        require(scheme == "https" || (scheme == "http" && httpHost(host))) { schemeRefusal }
         return uri.toString().trimEnd('/')
     }
 }

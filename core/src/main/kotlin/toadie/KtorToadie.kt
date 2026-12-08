@@ -155,8 +155,8 @@ class KtorToadie internal constructor(
             413 to "the request is too large",
         )
 
-        /** The production client for the Toadie at [baseUrl] (see [ToadieUrl]) with the `report` [key]. */
-        fun connect(baseUrl: String, key: String): Toadie = KtorToadie(httpClient(), key, ToadieUrl.parse(baseUrl))
+        /** The production client for the Toadie at [baseUrl] (see [ToadieUrl.onComposeNetwork]) with the `report` [key]. */
+        fun connect(baseUrl: String, key: String): Toadie = KtorToadie(httpClient(), key, ToadieUrl.onComposeNetwork(baseUrl))
 
         /** OkHttp, no redirects, no retries; the contract's times: connect 5 s, the whole call 10 s. */
         internal fun httpClient(): HttpClient = HttpClient(OkHttp) {

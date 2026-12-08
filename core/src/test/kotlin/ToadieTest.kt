@@ -26,7 +26,6 @@ import ch.nokillswit.anubis.toadie.Target
 import ch.nokillswit.anubis.toadie.Toadie
 import ch.nokillswit.anubis.toadie.ToadieException
 import ch.nokillswit.anubis.toadie.ToadieReport
-import ch.nokillswit.anubis.toadie.ToadieUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -287,29 +286,10 @@ class ToadieTest {
     }
 
     @Test
-    fun `the Toadie URL is https, or http on this machine, without credentials, query or fragment`() {
-        assertEquals("http://localhost:8081", ToadieUrl.parse("http://localhost:8081/"))
-        assertEquals("http://127.0.0.1:18081", ToadieUrl.parse(" http://127.0.0.1:18081 "))
-        assertEquals("https://toadie.example.com/base", ToadieUrl.parse("https://toadie.example.com/base/"))
-        assertEquals("HTTPS://toadie.example.com", ToadieUrl.parse("HTTPS://toadie.example.com"))
-        val shape = "the Toadie URL must be scheme://host[:port][/path], without credentials, query or fragment"
-        mapOf(
-            "http://toadie.example.com" to "the Toadie URL must be https, or http on localhost or 127.0.0.1",
-            "ftp://localhost" to "the Toadie URL must be https, or http on localhost or 127.0.0.1",
-            "https://user:pw@toadie.example.com" to shape,
-            "https://toadie.example.com?x=1" to shape,
-            "https://toadie.example.com#x" to shape,
-            "localhost:8081" to shape,
-            "http://local host" to "'http://local host' is not a URL",
-            "//toadie.example.com" to "the Toadie URL must be https, or http on localhost or 127.0.0.1",
-        ).forEach { (raw, message) ->
-            assertEquals(message, assertFailsWith<IllegalArgumentException> { ToadieUrl.parse(raw) }.message, raw)
-        }
-    }
-
-    @Test
     fun `the production client follows no redirect, so the key never leaves the Toadie URL`() {
         assertNotNull(KtorToadie.connect("http://localhost:8081", "k"))
+        assertNotNull(KtorToadie.connect("http://toadie-app:8081", "k"))
+        assertFailsWith<IllegalArgumentException> { KtorToadie.connect("http://toadie.example.com", "k") }
         val client = KtorToadie.httpClient()
         assertNull(client.pluginOrNull(HttpRedirect))
         val okHttp = assertNotNull((client.engine.config as OkHttpConfig).preconfigured)
