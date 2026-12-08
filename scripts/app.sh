@@ -2,7 +2,8 @@
 # The report app's container (DESIGN.md §4.3, M3-2b; `.claude/docs/app.md`): the service of `ops/app/compose.yaml`, https on
 # 127.0.0.1:8091, joined to the store's network.
 #
-#   scripts/app.sh cert                make the https keystore with mkcert (never installs a CA: that is the user's command)
+#   scripts/app.sh cert                make the https keystore: a self-signed certificate for anubis.localhost only, with the JDK's
+#                                      keytool (no certificate authority anywhere; trusting it is the user's one command)
 #   scripts/app.sh up                  make the two password files when absent, give the store's SELECT-only role its password,
 #                                      build the image, start the app and wait until it is healthy
 #   scripts/app.sh status              the container's state and which files exist
@@ -32,6 +33,9 @@ app_password_file="${ANUBIS_APP_PASSWORD_FILE:-$HOME/.config/anubis/app.password
 tls_dir="${ANUBIS_APP_TLS_DIR:-$HOME/.config/anubis/tls}"
 report_url_file="${ANUBIS_APP_REPORT_URL_FILE:-$HOME/.config/anubis/report.url}"
 keystore="$tls_dir/anubis.localhost.p12"
+certificate="$tls_dir/anubis.localhost.crt"
+# The keystore's fixed password (also in ops/app/compose.yaml): it guards a file that never leaves its 0700 directory, no secret of the app.
+keystore_password=changeit
 compose_file="$root/ops/app/compose.yaml"
 role_sql="$root/ops/postgres/report-role.sql"
 # The shortest app password the server accepts (AppConfig.MIN_APP_PASSWORD_CHARS).
@@ -102,22 +106,51 @@ private_dir() { # <dir>
   fi
 }
 
-cert() {
-  if ! command -v mkcert > /dev/null 2>&1; then
-    echo "app: mkcert is not on the PATH. This script never installs a certificate authority; run these two commands yourself" >&2
-    echo "(once), then scripts/app.sh cert again:" >&2
-    echo "  brew install mkcert" >&2
-    echo "  mkcert -install" >&2
-    exit 1
+# The JDK's keytool: JAVA_HOME's, else mise's pinned JDK, else one on the PATH; nothing is installed.
+keytool_bin() {
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then
+    echo "$JAVA_HOME/bin/keytool"
+  elif command -v mise > /dev/null 2>&1 && [ -x "$(mise where java 2> /dev/null)/bin/keytool" ]; then
+    echo "$(mise where java)/bin/keytool"
+  elif command -v keytool > /dev/null 2>&1; then
+    command -v keytool
   fi
+}
+
+# A self-signed leaf certificate for anubis.localhost ONLY (CA:false, server authentication, 825 days: macOS's limit for a TLS
+# certificate), its key in the keystore, and its public half beside it for the user to trust. No certificate authority is made
+# or trusted: a trusted leaf vouches for this one name and nothing else, whoever reads its key. An existing keystore is kept, so
+# a trust the user already gave stays valid; remove both files to make a new one.
+cert() {
+  if [ -e "$keystore" ]; then
+    echo "app: the keystore $keystore exists; kept (remove it and $certificate to make a new one)"
+    return 0
+  fi
+  local keytool
+  keytool="$(keytool_bin)"
+  [ -n "$keytool" ] || die "cert needs a JDK's keytool: set JAVA_HOME, or run 'mise install' in the repo"
   private_dir "$tls_dir"
-  (
+  local said
+  # keytool's chatter is shown only when it fails.
+  said="$(
     umask 077
-    mkcert -pkcs12 -p12-file "$keystore" anubis.localhost
-  ) || die "mkcert could not make $keystore"
-  chmod 600 "$keystore"
-  echo "app: made the keystore $keystore (https://anubis.localhost:$port once the app is up)"
-  echo "app: the browser trusts it only after your one-time \`mkcert -install\`"
+    {
+      "$keytool" -genkeypair -alias anubis -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA -validity 825 \
+        -storetype PKCS12 -keystore "$keystore" -storepass "$keystore_password" -keypass "$keystore_password" \
+        -dname "CN=anubis.localhost, O=Anubis report app (this machine only)" \
+        -ext "SAN=dns:anubis.localhost" -ext "BC:c=ca:false" -ext "KU:c=digitalSignature" -ext "EKU=serverAuth" \
+        && "$keytool" -exportcert -rfc -alias anubis -keystore "$keystore" -storepass "$keystore_password" -file "$certificate"
+    } 2>&1
+  )" || {
+    rm -f "$keystore" "$certificate"
+    [ -z "$said" ] || echo "$said" >&2
+    die "keytool could not make $keystore"
+  }
+  chmod 600 "$keystore" "$certificate"
+  echo "app: made the keystore $keystore and its certificate $certificate (anubis.localhost only, self-signed, no CA)"
+  echo "app: to have this Mac's browsers trust it, run once yourself (it asks for your password; trusts it for https to anubis.localhost only):"
+  echo "  security add-trusted-cert -r trustRoot -p ssl -s anubis.localhost -k ~/Library/Keychains/login.keychain-db $certificate"
+  echo "app: to undo: security remove-trusted-cert $certificate && security delete-certificate -c anubis.localhost ~/Library/Keychains/login.keychain-db"
 }
 
 # The id of the running store container (the Postgres service of the store's compose project), or nothing.

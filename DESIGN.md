@@ -198,7 +198,7 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, as a Postgres role that holds
   `SELECT` and nothing else, through a read API of its own (`server/`, spec-first in `documentation.yaml`). It is **one container,
   one account**: the family's sign-in shape (opaque tokens in memory, refresh rotation, lockout, rate limits; no users table, no
-  database write) and https by the app itself from a mkcert keystore, at `https://anubis.localhost:8091`
+  database write) and https by the app itself from a self-signed keystore (no CA), at `https://anubis.localhost:8091`
   (`.claude/docs/app.md`). **What it shows today:** the cross-repo overview at `/` (M3-3, 0.18.0: repos × packs, each cell the newest kept result of its
   pair, whichever run kept it, with its verdict, score, age and the arrow since the previous kept score) and a pair's trend page (its
   scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
@@ -682,9 +682,11 @@ Not before M5.
   (2026-12-07) Hammurabi's full stack, Exposed on R2DBC with Flyway over pgjdbc, at Astrolabe's pins.
 - **Q5** (2026-12-06; answered as built, M3-2b, 2026-12-08): a **dedicated read-only Anubis app** (§4.3), ported from the family's
   foundation, linkable from Toadie and Hammurabi. Its evidence links meet 6.9's https rule with **https on loopback and a local
-  certificate**: the app serves https itself from a mkcert keystore at `https://anubis.localhost:8091` (a name with a dot, as
+  certificate**: the app serves https itself from a keystore at `https://anubis.localhost:8091` (a name with a dot, as
   Hammurabi's `TOADIE_EVIDENCE_HOSTS` needs; `*.localhost` resolves to loopback by itself), no contract change. Its sign-in is the
-  family's, with **one account** (D2 of the 0.17.0 plan). The user installs mkcert and its CA; Anubis never does.
+  family's, with **one account** (D2 of the 0.17.0 plan). Since 0.18.1 that keystore holds a self-signed certificate for
+  `anubis.localhost` only (`scripts/app.sh cert`, the JDK's keytool), never a certificate authority; the user trusts that one certificate
+  in the login keychain (optional), Anubis never does. (0.17.0 to 0.18.0 used mkcert, whose CA could vouch for any site.)
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
@@ -714,7 +716,7 @@ Not before M5.
   alter history); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from a
   `0600` file (at least 24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
   3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
-  bypass; (3) https is the app's own, from a mkcert PKCS#12 keystore, on `anubis.localhost:8091` (container 8443, published on the
+  bypass; (3) https is the app's own, from a PKCS#12 keystore (a self-signed `anubis.localhost` leaf since 0.18.1), on `anubis.localhost:8091` (container 8443, published on the
   host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until
   `~/.config/anubis/report.url` exists** (`scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
   pages are in English and Polish; (6) the app has its own compose project (`anubis-app`) on the store's network, started by
@@ -977,7 +979,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   threshold outcome with its margin, the first 200 findings per check; results kept by 0.15.0 show as kept without detail), `--due`
   keeps the run first and then reports, and Toadie's 6.9 message carries the score's change since the last kept result.
 - **M3-2b** The report app over the store (§10.2) and its publication (Q5); `evidenceUrl` deep anchors. **Built (0.17.0)**: the
-  `:server` module (a SELECT-only read API, the one-account sign-in, https from a mkcert keystore), `web/` (the runs list and a run's
+  `:server` module (a SELECT-only read API, the one-account sign-in, https from a keystore: mkcert's until 0.18.1, a self-signed one since), `web/` (the runs list and a run's
   report, EN and PL), the image, `ops/app/compose.yaml` and `scripts/app.sh`, `e2e/` (Playwright, nightly), and evidence links in the
   6.9 rows, off until `~/.config/anubis/report.url` exists. **M3-2 is done.** The real store and app are started by the user (BACKLOG).
 - **M3-3** The cross-repo overview with trend arrows. (The app's trends, search and statistics views belong here and after.)
@@ -987,7 +989,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
 - **Accept:** after three runs, the report shows sparklines and the deltas since the last run, and Toadie's `message` carries
   the delta. **Built and tested** (0.16.0, 0.17.0; the e2e seed keeps three runs); what remains is the user's: start the store and
-  the app, install mkcert, turn the links on and see the report once on the real data (actions on the running stacks are the user's, not Anubis's),
+  the app (`scripts/app.sh cert`, trusting its one certificate), turn the links on and see the report once on the real data (actions on the running stacks are the user's, not Anubis's),
   and M3-4 (Hammurabi's `TOADIE_EVIDENCE_HOSTS`, through its session and the user's OK).
 
 ### M4 LLM checks

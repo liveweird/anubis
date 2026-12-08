@@ -15,9 +15,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * `scripts/app.sh` (M3-2b S11): the report app's container. Offline and never near a real engine: a stub `docker` (and a stub
- * `mkcert`), first on PATH, record their arguments and only the LENGTH of the password variable; stdin of `docker exec` goes to a
- * file the test reads. Every file the script touches, and HOME, point into a temporary directory.
+ * `scripts/app.sh` (M3-2b S11): the report app's container. Offline and never near a real engine: a stub `docker`, first on PATH,
+ * records its arguments and only the LENGTH of the password variable; stdin of `docker exec` goes to a file the test reads. Every
+ * file the script touches, and HOME, point into a temporary directory. `cert` is `AppCertScriptTest`'s.
  */
 class AppScriptTest {
     private val repo = File(System.getProperty("repo.root"))
@@ -29,7 +29,6 @@ class AppScriptTest {
     private val urlFile = tmp.resolve("config/report.url")
     private val dockerCalls = tmp.resolve("docker.calls")
     private val dockerStdin = tmp.resolve("docker.stdin")
-    private val mkcertCalls = tmp.resolve("mkcert.calls")
 
     @AfterTest
     fun `remove the temporary directory`() {
@@ -91,22 +90,6 @@ class AppScriptTest {
                 """.trimIndent() + "\n",
             )
             docker.toFile().setExecutable(true)
-            val mkcert = dir.resolve("mkcert")
-            mkcert.writeText(
-                """
-                #!/bin/bash
-                echo "${'$'}* | umask $(umask)" >> "$mkcertCalls"
-                file=""
-                while [ "${'$'}#" -gt 0 ]; do
-                  [ "${'$'}1" != "-p12-file" ] || file="${'$'}2"
-                  shift
-                done
-                [ -z "${'$'}file" ] || echo "stub p12" > "${'$'}file"
-                echo "stub mkcert output"
-                exit "${'$'}{STUB_MKCERT_EXIT:-0}"
-                """.trimIndent() + "\n",
-            )
-            mkcert.toFile().setExecutable(true)
         }
         return dir
     }
@@ -460,37 +443,6 @@ class AppScriptTest {
         } finally {
             reportPassword.parent.toFile().setWritable(true)
         }
-    }
-
-    @Test
-    fun `cert makes the keystore with mkcert under umask 077 in a 0700 directory`() {
-        val result = app("cert")
-        assertEquals(0, result.code, result.err)
-        assertTrue(keystore.exists())
-        assertEquals("rw-------", mode(keystore))
-        assertEquals("rwx------", mode(tlsDir))
-        assertEquals("rwx------", mode(tlsDir.parent), "the config directory the script made is private too")
-        assertEquals("-pkcs12 -p12-file $keystore anubis.localhost | umask 0077", mkcertCalls.readText().trim())
-        assertTrue(result.out.contains("app: made the keystore $keystore"), result.out)
-        assertTrue(result.out.contains("mkcert -install"), "names the user's one-time command: ${result.out}")
-        assertTrue(calls().isEmpty(), "cert never needs docker")
-    }
-
-    @Test
-    fun `cert without mkcert names the two commands the user runs and installs nothing`() {
-        val result = app("cert", path = bare(withDocker = false))
-        assertEquals(1, result.code)
-        assertTrue(result.err.contains("brew install mkcert\n"), result.err)
-        assertTrue(result.err.contains("mkcert -install\n"), result.err)
-        assertFalse(tlsDir.exists())
-        assertFalse(mkcertCalls.exists())
-    }
-
-    @Test
-    fun `a failing mkcert fails cert`() {
-        val result = app("cert", extra = files() + mapOf("STUB_MKCERT_EXIT" to "4"))
-        assertEquals(1, result.code)
-        assertEquals("app: mkcert could not make $keystore\n", result.err)
     }
 
     @Test
