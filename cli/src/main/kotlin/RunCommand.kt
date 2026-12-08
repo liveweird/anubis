@@ -12,7 +12,6 @@ import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.report.JsonReport
 import ch.nokillswit.anubis.report.TextReport
 import ch.nokillswit.anubis.store.RunKind
-import ch.nokillswit.anubis.store.StoreUrl
 import ch.nokillswit.anubis.toadie.DueWork
 import ch.nokillswit.anubis.toadie.ToadieReport
 import ch.nokillswit.anubis.toadie.ToadieUrl
@@ -54,7 +53,7 @@ internal class RunCommand(private val environment: Environment, private val vers
     private val repos by option("--repo", metavar = "PATH|URL", help = "a repo to assess; repeat for several").repoRef().multiple()
 
     private val packs by option("--pack", metavar = "ID", help = "a pack to run, for example tests.v1; repeat for several")
-        .convert { id -> PackId.parse(id) ?: fail("'$id' is not a pack id: a lowercase letter or digit, then up to 63 of a-z 0-9 . _ -") }
+        .packId()
         .multiple()
 
     private val sweep by option("--all", help = "sweep the targets file with every pack that is not deprecated, reporting nothing").flag()
@@ -79,13 +78,7 @@ internal class RunCommand(private val environment: Environment, private val vers
         .convert { Path.of(it) }
 
     private val storeUrl by option("--store-url", metavar = "URL", help = "the history store (jdbc:postgresql://localhost:PORT/DATABASE)")
-        .convert { raw ->
-            try {
-                StoreUrl.parse(raw)
-            } catch (e: IllegalArgumentException) {
-                fail("${e.message}")
-            }
-        }
+        .storeUrl()
 
     private val reportUrl by option("--report-url", metavar = "URL", help = "with --due: the report app's URL, for the evidence links")
 

@@ -111,6 +111,27 @@ class GoldensTest {
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
         ),
+        "conventions.v1 docs-drift" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
+        "conventions.v1 docs-only" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
+        "conventions.v1 kotlin-cli" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
+        "conventions.v1 kotlin-service" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
+        "conventions.v1 neglected" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
+        "conventions.v1 slow-ci" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
+        "conventions.v1 suppressed" to listOf(
+            "FAIL", "suppressions.unjustified <= 0: BREAKS at 6", "suppressions.count ratchet: HOLDS at 12",
+        ),
         "deps.v1 docs-drift" to listOf(
             "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
             "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",

@@ -112,7 +112,7 @@ class PostgresHistoryTest {
             PostgresTestSupport.PASSWORD,
             user = PostgresTestSupport.USER,
         )
-        assertEquals(2, reader.schemaVersion())
+        assertEquals(3, reader.schemaVersion())
     }
 
     @Test

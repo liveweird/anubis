@@ -1,9 +1,11 @@
 package ch.nokillswit.anubis.store
 
 import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Run
 import org.flywaydb.core.Flyway
 import java.time.Duration
+import java.time.Instant
 
 /**
  * The bounds on every store call (`.claude/docs/persistence.md` "Bounds"): [connect] caps reaching the server (the TCP connect, the
@@ -42,6 +44,12 @@ class PostgresStore private constructor(
 
     override fun record(run: Run, kind: RunKind): Recorded =
         calls.call("keep the run", " (it may have been kept)") { keepRun(run, kind) }
+
+    override fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline> =
+        calls.call("list the baselines", "", readOnly = true) { listBaselines(repo, pack?.value) }
+
+    override fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome =
+        calls.call("accept the baseline", " (it may have been accepted)") { acceptBaseline(acceptance, at.toEpochMilli()) }
 
     private fun migrate() {
         // pgjdbc's defaults wait forever to connect, to log in and on every read; Flyway never retries (a run is not a service).

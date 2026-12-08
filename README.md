@@ -5,9 +5,10 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.20.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
-dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
-always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
+Status: **0.21.0**: `anubis run` with five available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
+always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
+ratcheted; `anubis baseline accept` re-accepts a baseline with a reason). `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
 manifests under [`packs/`](packs), started with `anubis new pack`, checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
 repos with given traits (`appliesTo`), which `anubis facts` shows. `--due` and `--all` runs are kept in a Postgres history store
@@ -27,10 +28,10 @@ anubis validate --since v0.6.0                      # the pack manifests, and no
 anubis try buildtime.v0 --repo ../hammurabi         # one pack (or one check, e.g. ci-durations) on one repo
 anubis try buildtime.v0 --repo ../hammurabi --packs packs   # with edited manifests, before they are built in
 anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detects in a repo (the traits appliesTo uses)
-anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap (incubating)
-anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out (incubating)
-anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs (incubating)
-anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason (incubating)
+anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap
+anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out
+anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs
+anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason
 anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie, the run is kept
 anubis run --all --no-store         # the same, reading no baselines and keeping nothing
 anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis
@@ -38,7 +39,9 @@ anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis
 
 `scripts/schedule.sh up` starts the hourly run as a container (it joins Toadie's and the store's Docker networks and publishes nothing; the
 log is `docker`'s: `scripts/schedule.sh status`; `run-now` and `down` go with it). Nothing of Anubis runs on the host
-(`.claude/docs/schedule.md`).
+(`.claude/docs/schedule.md`). `scripts/schedule.sh baseline list` shows the ratchets' baselines, and `scripts/schedule.sh baseline accept
+--repo … --pack conventions.v1 --check suppressions --measurement count --reason "…"` re-accepts one after a justified regression,
+in a one-off container on the store's network.
 
 Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, raises GitHub's rate limit) and
 `~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another). The history

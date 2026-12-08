@@ -34,6 +34,7 @@ CLI) and Toadie as `http://toadie-app:8081`, plain http inside the host's Docker
 scripts/schedule.sh up [--evidence]   build the image, (re)create the runner, wait until it runs
 scripts/schedule.sh status            state, CLI version, evidence setting, the last 40 log lines, the two files present or missing
 scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: anubis run --due ARGS…; the exit code is the run's
+scripts/schedule.sh baseline list|accept ARGS…   anubis baseline … in a one-off container (below); the exit code is the command's
 scripts/schedule.sh down              remove the runner, its image and the workspace volume
 ```
 
@@ -45,6 +46,26 @@ links to the report app (`app.md` "Evidence links"); the setting lives in the co
 whether it is on. `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
 kept or reported). `down` removes only this project's runner, image and workspace volume; the store, its data, the report app and
 Toadie are never touched.
+
+## Re-accepting a baseline
+
+`scripts/schedule.sh baseline list|accept ARGS…` is how the user re-accepts a ratchet's baseline (DESIGN.md Q15, `persistence.md`
+"Re-accepting a baseline"): `anubis baseline list|accept ARGS…` in a **one-off container of the runner's image**, because nothing of Anubis runs
+on the host. It builds the runner's image first (`compose build`, the layer cache makes that quick, so the CLI is this checkout's), then
+`docker run --rm` on **the store's network only** (`<store project>_default`, the store's alias `anubis-store` through `ANUBIS_STORE_URL`),
+with a read-only root and a 128 MB `/tmp`, `cap_drop ALL`, `no-new-privileges`, 1 GB and 256 processes, and the runner's DNS bounds.
+It mounts nothing and publishes nothing: **no Toadie network, no report key, no GitHub token**, so none of them need exist, and the runner
+need not be up (the store must). The image's own user (10001) runs it; stdout and the exit code are the command's (2 usage, 3 refused or the
+store did not answer), the build output goes to stderr. The arguments reach the CLI untouched (a reason with spaces or quotes is one argument).
+
+```
+scripts/schedule.sh baseline list [--repo URL] [--pack ID]
+scripts/schedule.sh baseline accept --repo URL --pack ID --check ID --measurement NAME --reason TEXT
+```
+
+The fuse's store half holds here: a project other than `anubis-schedule` is refused the real store project (`anubis`) and Toadie's network
+as its store's (`check_store_fuse`, before any docker call), so a throwaway can never accept a baseline in the user's history. The tests
+(`ScheduleScriptTest`) run it against the stub `docker`, like the other subcommands.
 
 ## Settings
 
@@ -61,6 +82,8 @@ All environment variables of the script; none is remembered.
 | `ANUBIS_SCHEDULE_FIRST_DELAY`, `ANUBIS_SCHEDULE_INTERVAL` | `300`, `3600` seconds (digits; the interval at least 60) |
 | `ANUBIS_SCHEDULE_REPORT_URL` (with `--evidence` only) | `https://anubis.localhost:${ANUBIS_APP_PORT:-8091}`; the CLI's rule (`ReportUrl.parse`): https, a DNS name with a dot (no address), an optional port, no credentials, path, query or fragment |
 | `ANUBIS_STORE_PROJECT` | `anubis` |
+
+`baseline` checks the settings' shape like every subcommand, but reads no file and no setting but the two project names matter to it.
 
 `up` refuses, before any compose call: root (the container runs as your uid:gid, to read two `0600` files; the CLI refuses a secret that
 group or others can read, and so does the script), a project equal to the store's, a relative or missing, empty or group/other-readable

@@ -1,7 +1,7 @@
 # Persistence
 
 Anubis keeps its history in **Postgres 19**, in a container of its own on loopback (DESIGN.md §10.2, Q3, M3-1): the runs a sweep
-kept (`runs`, `results`, `measurements`, and the detail of each result: `checks`, `thresholds`, `findings`) and the **baselines** the ratchet thresholds are judged against (`baselines`, C9). The
+kept (`runs`, `results`, `measurements`, and the detail of each result: `checks`, `thresholds`, `findings`), the **baselines** the ratchet thresholds are judged against (`baselines`, C9) and the **acceptances** that moved one against the rule (`baseline_acceptances`). The
 code is `core/src/main/kotlin/store/`; it knows nothing about the command line. The stack is the family's, ported from Hammurabi
 and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job needs.
 
@@ -12,7 +12,7 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   anywhere. **An applied migration's bytes are immutable, comments included**: Flyway validates the stored checksums, so an edit
   makes every existing store refuse to open. `MigrationChecksumTest` pins each file's checksum; a new migration adds one line, a red
   pin means REVERT the edit (a clarification goes here), never update the value. Today: **V1** `runs`, `results`, `measurements`
-  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only.
+  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only; **V3** `baseline_acceptances` (below), creating only.
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
   objects in `StoreTables.kt` are query-only: they describe the schema, never create it. The write side's statements live in
   `StoreStatements.kt`, the read side's in `HistoryStatements.kt` (runs, a run), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
@@ -20,7 +20,7 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
   `PostgresHistory.kt` the read side's.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,
-  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds` and `findings` are append-only (inserted once, never updated); `baselines` holds the accepted value now.
+  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated); `baselines` holds the accepted value now.
 
 ## The detail of a result (V2, M3-2)
 
@@ -89,7 +89,27 @@ upsert in `StoreStatements.kt` makes the **database** enforce "only better": a f
 stored value only when it is strictly better the way the measurement's direction now says (`LOWER_IS_BETTER`: lower;
 `HIGHER_IS_BETTER`: higher), the direction the evaluator judges by. A stored baseline whose direction differs (a check that
 changed its direction in a later Anubis) is reset to the new value. Equal or worse changes nothing. It advances whatever the pack's verdict was; a ratchet that was not measured (its check
-failed, or the baselines could not be read) moves nothing. How a baseline is re-accepted after a justified regression is open (DESIGN.md Q15).
+failed, or the baselines could not be read) moves nothing. A run never moves a baseline to a worse value, with no
+tolerance: that is the user's decision, below.
+
+## Re-accepting a baseline (V3, DESIGN.md Q15)
+
+After a justified regression (a new, explained suppression raises `suppressions.count` for good) the **user** re-accepts the baseline with
+`anubis baseline accept --repo URL --pack ID --check ID --measurement NAME --reason TEXT`, run by `scripts/schedule.sh baseline accept ARGS…`
+(`.claude/docs/schedule.md`: a one-off container, never on the host). It sets the baseline to the measurement's value in the **newest kept
+result** of that (repo, pack), whatever its verdict, and writes `baseline_acceptances` in the same transaction: repo, pack, check,
+measurement, `old_value` (null when the pair had no baseline), `new_value`, `reason`, `accepted_at` (epoch ms) and `result_id` (the
+result the value came from). The baseline row gets that result's run as `run_id`, the direction the measurement had, and `accepted_at` as
+`set_at`. So only an explicit acceptance moves a baseline to a worse value, and every one leaves a row.
+
+It refuses, changing nothing: a reason that is blank or over 500 characters, or a (pack, check, measurement) the built-in pack does not
+put a `ratchet: true` threshold on (usage, exit 2); no kept result for the pair, a newest result without that measurement (its check
+failed or did not apply: wait for a run that measures it), or a newest value that is not worse than the baseline ("nothing to accept: the
+baseline already holds it"; exit 3). It takes the keep lock (`KEEP_LOCK_KEY`) first, so no run moves the baseline between its read and its
+write. `anubis baseline list [--repo URL] [--pack ID]` shows the baselines and what set each: a baseline is an acceptance's while a
+`baseline_acceptances` row has its value and its `accepted_at` as the baseline's `set_at` (a later run that advances it replaces both, and the
+list says `run` again). The report role reads the new table like any other (default privileges, no change to `report-role.sql`); the report
+app does not use it.
 
 ## Calls and bounds
 

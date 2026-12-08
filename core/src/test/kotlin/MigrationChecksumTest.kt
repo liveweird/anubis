@@ -16,6 +16,7 @@ class MigrationChecksumTest {
     private val pinned = mapOf(
         "V1__create_store.sql" to -1186696498,
         "V2__keep_detail.sql" to 1777546050,
+        "V3__baseline_acceptances.sql" to 1400145739,
     )
 
     @Test

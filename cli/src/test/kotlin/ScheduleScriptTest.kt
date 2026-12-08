@@ -1,182 +1,31 @@
 package ch.nokillswit.anubis.cli
 
-import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * `scripts/schedule.sh` (M1-2b): the hourly runner's container. Offline and never near a real engine: a stub `docker`, first on PATH,
- * records every call (its arguments, and the variables the script gives compose: names and values, no secret among them) and answers
- * like a small engine. HOME is a temporary directory holding the two 0600 files the script mounts; the script must make nothing in
- * it, and no output of it may contain what the files hold.
- */
-class ScheduleScriptTest {
-    private val repo = File(System.getProperty("repo.root"))
-    private val tmp: Path = Files.createTempDirectory("anubis-schedule-script").toRealPath()
-    private val home = Files.createDirectories(tmp.resolve("home"))
-    private val config = Files.createDirectories(home.resolve(".config/anubis"))
-    private val key = config.resolve("toadie-report.key")
-    private val token = config.resolve("github.token")
-    private val stubBin = Files.createDirectories(tmp.resolve("stub-bin"))
-    private val callsFile = tmp.resolve("docker.calls")
-    private val outputs = mutableListOf<String>()
-
-    private val keyContent = "THE-KEY-CONTENT-NEVER-SHOWN"
-    private val tokenContent = "THE-TOKEN-CONTENT-NEVER-SHOWN"
-
-    private val variables = listOf(
-        "ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_TOADIE_URL", "ANUBIS_SCHEDULE_TOADIE_NETWORK", "ANUBIS_SCHEDULE_EVIDENCE_URL",
-        "ANUBIS_SCHEDULE_FIRST_DELAY", "ANUBIS_SCHEDULE_INTERVAL", "ANUBIS_SCHEDULE_HOST_TOADIE_KEY", "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN",
-        "ANUBIS_STORE_PROJECT",
-    )
-
-    init {
-        write(key, keyContent)
-        write(token, tokenContent)
-        val docker = stubBin.resolve("docker")
-        docker.writeText(dockerStub())
-        docker.toFile().setExecutable(true)
-    }
-
-    @AfterTest
-    fun `no output showed a file's content, and the temporary directory is removed`() {
-        outputs.forEach {
-            assertFalse(keyContent in it || tokenContent in it, "an output showed a credential")
-        }
-        tmp.toFile().deleteRecursively()
-    }
-
-    private fun write(file: Path, content: String, mode: String = "rw-------") {
-        file.writeText(content)
-        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(mode))
-    }
-
-    private data class Result(val code: Int, val out: String, val err: String)
-
-    /** One docker call: the arguments, and the variables the script gave it as `NAME=value` (`<unset>` for a name it did not set). */
-    private data class Call(val args: List<String>, val env: Map<String, String>) {
-        val first get() = args.first()
-        val isCompose get() = first == "compose"
-        fun composeVerb(): String = args.drop(args.indexOf("-f") + 2).first()
-        fun line() = args.joinToString(" ")
-    }
-
-    private fun dockerStub(): String {
-        val names = variables.joinToString(" ")
-        return """
-            #!/bin/bash
-            printf '%s\037' "${'$'}@" >> "$callsFile"
-            printf '\036' >> "$callsFile"
-            for name in $names; do
-              printf '%s=%s\037' "${'$'}name" "${'$'}{!name-<unset>}" >> "$callsFile"
-            done
-            printf '\n' >> "$callsFile"
-            case "${'$'}1" in
-              ps)
-                case " ${'$'}* " in
-                  *" --filter network="*) [ -z "${'$'}{STUB_TOADIE_IDS-toadiec1}" ] || echo "${'$'}{STUB_TOADIE_IDS-toadiec1}" ;;
-                  *) [ -z "${'$'}{STUB_STORE-abc123}" ] || echo "${'$'}{STUB_STORE-abc123}" ;;
-                esac
-                ;;
-              inspect)
-                echo "${'$'}{STUB_TOADIE_NAMES-/toadie-app toadie-app app }"
-                ;;
-              network)
-                exit "${'$'}{STUB_NETWORK_EXIT:-0}"
-                ;;
-              compose)
-                for argument in "${'$'}@"; do
-                  case "${'$'}argument" in
-                    ps)
-                      case " ${'$'}* " in
-                        *" -q "*) [ "${'$'}{STUB_RUNNING-1}" != 1 ] || echo "runner123" ;;
-                        *) echo "stub compose ps" ;;
-                      esac
-                      exit 0
-                      ;;
-                    printenv) echo "${'$'}{STUB_REPORT_URL-}"; exit 0 ;;
-                    --version) echo "anubis 9.9.9"; exit 0 ;;
-                    logs) echo "the runner's log line"; exit 0 ;;
-                    /app/anubis-due)
-                      while [ "${'$'}1" != /app/anubis-due ]; do shift; done
-                      shift
-                      echo "stub run: ${'$'}*"
-                      exit "${'$'}{STUB_EXEC_EXIT:-0}"
-                      ;;
-                  esac
-                done
-                echo "stub compose output"
-                ;;
-            esac
-            exit 0
-        """.trimIndent() + "\n"
-    }
-
-    private fun calls(): List<Call> = if (callsFile.exists()) {
-        callsFile.readText().lines().filter { it.isNotEmpty() }.map { line ->
-            val args = line.substringBefore('\u001e').split('\u001f').dropLast(1)
-            val env = line.substringAfter('\u001e').split('\u001f').filter { it.isNotEmpty() }.associate {
-                it.substringBefore('=') to it.substringAfter('=')
-            }
-            Call(args, env)
-        }
-    } else {
-        emptyList()
-    }
-
-    private fun id(flag: String): String {
-        val process = ProcessBuilder("id", flag).start()
-        return process.inputStream.readBytes().decodeToString().trim().also { process.waitFor() }
-    }
-
-    /** A PATH of the stub docker and, optionally, a stub `id`; the rest is the system's. */
-    private fun schedule(
-        vararg args: String,
-        extra: Map<String, String> = emptyMap(),
-        path: String = "$stubBin:${System.getenv("PATH")}",
-    ): Result {
-        val out = tmp.resolve("out.txt").toFile()
-        val err = tmp.resolve("err.txt").toFile()
-        val process = ProcessBuilder("bash", "scripts/schedule.sh", *args).directory(repo).redirectOutput(out).redirectError(err).apply {
-            environment().apply {
-                keys.filter { it.startsWith("ANUBIS_") || it.startsWith("STUB_") }.forEach { remove(it) }
-                put("HOME", home.toString())
-                put("PATH", path)
-                putAll(extra)
-            }
-        }.start()
-        assertTrue(process.waitFor(30, TimeUnit.SECONDS), "schedule.sh ${args.toList()} did not finish")
-        return Result(process.exitValue(), out.readText(), err.readText()).also { outputs += it.out + it.err }
-    }
-
-    private fun assertRefused(result: Result, message: String) {
-        assertEquals(1, result.code, result.out + result.err)
-        assertEquals("schedule: $message\n", result.err)
-        assertEquals("", result.out)
-    }
-
-    private fun composeCalls() = calls().filter { it.isCompose }
-
+/** `scripts/schedule.sh up|status|run-now|down` (M1-2b), over the stub `docker` of [ScheduleScriptBase]. */
+class ScheduleScriptTest : ScheduleScriptBase() {
     @Test
     fun `a wrong command line is a usage error and calls nothing`() {
         listOf(
             emptyList(), listOf("start"), listOf("up", "--bogus"), listOf("up", "--evidence", "extra"),
             listOf("up", "--evidence", "--evidence"),
             listOf("status", "extra"), listOf("down", "--volumes"), listOf("render"), listOf("install"),
+            listOf("baseline"), listOf("baseline", "frobnicate"), listOf("baseline", "--help"), listOf("baseline", "", "list"),
         ).forEach { args ->
             val result = schedule(*args.toTypedArray())
             assertEquals(2, result.code, "$args: ${result.err}")
-            assertEquals("usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | down\n", result.err)
+            assertEquals(
+                "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | baseline list|accept [ARGS...] | down\n",
+                result.err,
+            )
         }
         assertEquals(emptyList(), calls())
     }
@@ -414,25 +263,6 @@ class ScheduleScriptTest {
         assertEquals(emptyList(), composeCalls())
     }
 
-    /** A throwaway: a project, a Toadie network, a store project and both files of its own (nothing real among them). */
-    private fun throwaway(): Map<String, String> {
-        val other = Files.createDirectories(tmp.resolve("other"))
-        if (!other.resolve("toadie.key").exists()) {
-            write(other.resolve("toadie.key"), keyContent)
-            write(other.resolve("github.token"), tokenContent)
-        }
-        return mapOf(
-            "ANUBIS_SCHEDULE_PROJECT" to "anubis-check-schedule",
-            "ANUBIS_SCHEDULE_TOADIE_NETWORK" to "anubis-check-toadie",
-            "ANUBIS_SCHEDULE_TOADIE_KEY_FILE" to "${other.resolve("toadie.key")}",
-            "ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE" to "${other.resolve("github.token")}",
-            "ANUBIS_STORE_PROJECT" to "anubis-check",
-        )
-    }
-
-    private val project = "project anubis-check-schedule"
-    private val onlyDefault = "only anubis-schedule does"
-    private val realFiles = "may not use the real Toadie report key or the real GitHub token"
 
     @Test
     fun `a project other than anubis-schedule may not use Toadie's network, the store's, the real store or the real files`() {
@@ -635,7 +465,9 @@ class ScheduleScriptTest {
         fun tree() = Files.walk(home).use { stream -> stream.map { home.relativize(it).toString() }.sorted().toList() }
         val before = tree()
         val contents = listOf(key, token).map { it.readText() }
-        listOf(listOf("up"), listOf("up", "--evidence"), listOf("status"), listOf("run-now"), listOf("down")).forEach {
+        listOf(
+            listOf("up"), listOf("up", "--evidence"), listOf("status"), listOf("run-now"), listOf("baseline", "list"), listOf("down"),
+        ).forEach {
             assertEquals(0, schedule(*it.toTypedArray()).code, "$it")
         }
         assertEquals(before, tree())

@@ -945,9 +945,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   own direction; the evaluator takes the baselines as an input and stays deterministic. The first kept run sets a baseline, and
   only a strictly better value advances it (the database enforces it). `conventions.v1` ratchets `suppressions.count`; on
   2026-12-07 the first sweep set the eight baselines (Lettuce 27, Toadie 40, Covenant 9, Flow 21, Astrolabe 21, Astrid 47,
-  Adder 10, Hammurabi 8). Open: re-accepting a baseline after a justified regression (Q15), a tolerance for noisy measurements.
-- **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating`, so `--due` never polls it and no ADR can adopt
-  it before its thresholds are set:
+  Adder 10, Hammurabi 8). A baseline is re-accepted after a justified regression with `anubis baseline accept` (Q15, 0.21.0). Open: a tolerance for noisy measurements.
+- **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating` until the user confirmed its thresholds; **`available` since 0.21.0**
+  (2026-12-08):
   - **What is used:** the Gradle version catalog's libraries (with a version) and plugins, read by hand (the subset the family
     uses; anything else is refused with its line), plus the catalogs imported in settings (`settings-gradle.lockfile`, where
     Ktor's comes from); npm's direct dependencies (dev ones included) at their `package-lock.json` versions.
@@ -968,7 +968,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
     16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
     thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
-- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`:
+- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`; **`available` since 0.21.0** (the user's bars, 2026-12-08):
   - `ci-job-times`: per job of `ci.yml`, `e2e.yml`, `quality.yml` (as v0), the median and the nearest-rank p90 of the newest 20
     successful default-branch runs (latest attempt, queue time excluded); the p90 against the repo's own `alarm` and against
     the job's `timeout-minutes`, read from the workflow at the snapshot's sha (a local reusable workflow one level deep as
@@ -985,7 +985,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     suites on an isolated builder (Q11) would time the wrong machine, so it does not wait for Q11.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate).
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts). **M2-6a built (0.11.0)**: `docs.v1`,
-  `incubating`, read from the snapshot only (no build, no network):
+  `incubating` (**`available` since 0.21.0**, the user's bars, 2026-12-08), read from the snapshot only (no build, no network):
   - `doc-references`: in every own `.md`, relative links, path-shaped code spans rooted in the repo and `path:line` must name a
     file (and a line) of the repo; a hand-written line scanner (fenced blocks skipped, `...` stands for any segments). Anchors,
     bare file names, directories and external URLs are not counted. `broken_refs` = broken links + paths + lines.
@@ -1006,7 +1006,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     say. Anubis passes its own pack since 0.21.0 (with `scripts/timings/budgets.json` of its own).
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
-  `conventions.v1` (`incubating`; the user chose the pack, §12):
+  `conventions.v1` (`incubating`, **`available` since 0.21.0** with Q15's `anubis baseline accept`; the user chose the pack, §12):
   - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every
     `@Suppress`/`@SuppressWarnings` annotation (Kotlin is lexed, so one in a string or a comment is not code), every
     `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and every `@ts-ignore`, `@ts-expect-error`,

@@ -66,7 +66,7 @@ class ReportRoleTest {
     /** Everything the report app reads, as the role. */
     private fun assertReads() {
         val history = asReport()
-        assertEquals(2, history.schemaVersion())
+        assertEquals(3, history.schemaVersion())
         assertEquals(1L, history.runs(0, 10).total)
         val result = assertNotNull(history.run(RunId("run-1"))).results.single()
         assertEquals(1, assertNotNull(history.result(result.id)).thresholds.size)
@@ -139,7 +139,10 @@ class ReportRoleTest {
         }
         val before = rows(privileges)
         assertEquals(
-            listOf("baselines", "checks", "findings", "flyway_schema_history", "measurements", "results", "runs", "thresholds"),
+            listOf(
+                "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "measurements", "results", "runs",
+                "thresholds",
+            ),
             before.map { it.first() }.distinct(),
         )
         assertEquals(setOf("SELECT"), before.map { it.last() }.toSet())
