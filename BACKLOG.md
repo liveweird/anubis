@@ -58,4 +58,5 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the links are clickable there (until then Hammurabi shows only the host as text).
 - [new] **Build-time budgets for the new jobs** `web`, `e2e-static` and `images` get budgets in `scripts/timings/budgets.json` after
   ten green master runs (`.claude/docs/build-times.md` has the first local numbers).
-- [new] **Bump the Temurin image digests with the family** The Dockerfile's JDK/JRE pins follow Hammurabi's and Astrolabe's.
+- [new] **Tell the family about Temurin 21.0.13.1** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`, 2026-12-08)
+  ahead of Hammurabi and Astrolabe; through the user, so the siblings can move too.

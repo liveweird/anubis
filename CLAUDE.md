@@ -36,7 +36,7 @@ capability a sibling already has (the Toadie client transport, `ci-times.mjs`'s 
 
 ## Commands
 
-Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.toml`: `temurin-21.0.13+9.0.LTS`). Run
+Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.toml`: `temurin-21.0.13.1+2.0.LTS`). Run
 `mise install`, then `mise exec -- <command>`, or point Gradle at it: `JAVA_HOME=$(mise where java) ./gradlew build`.
 
 - All local gates, the way CI's `build` and `web` jobs run them: `scripts/gates.sh [jvm|web|all]` (default all; stops at the first
