@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router-dom";
+import { Link, Route, Routes } from "react-router-dom";
 import { act, renderWithProviders, screen, waitFor, within } from "../test/render";
 import { history, problem, resultDetail, resultSummary, run } from "../test/fixtures";
 import { answerBy, jsonResponse } from "../test/http";
@@ -19,18 +19,23 @@ const RUN_URL = `/api/v1/runs/${RUN_ID}`;
 
 function renderReport(route = `/runs/${RUN_ID}`) {
   return renderWithProviders(
-    <Routes>
-      <Route path="/runs/:runId" element={<RunReport />} />
-      <Route path="/runs" element={<p>the runs</p>} />
-    </Routes>,
+    <>
+      <Routes>
+        <Route path="/runs/:runId" element={<RunReport />} />
+        <Route path="/runs" element={<p>the runs</p>} />
+      </Routes>
+      {/* What the skip link does without its click handler: the address changes to another fragment. */}
+      <Link to="#main-content">elsewhere</Link>
+    </>,
     { route },
   );
 }
 
-describe("RunReport", () => {
-  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
-  let scrolled: Element[];
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+let scrolled: Element[];
 
+/** What every describe of the report page shares: a fetch to answer (`serve`) and the scrolls into view to watch. */
+function useReportHarness() {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
@@ -45,23 +50,27 @@ describe("RunReport", () => {
     vi.unstubAllGlobals();
     await act(() => i18n.changeLanguage("en"));
   });
+}
 
-  const hammurabi = resultSummary();
-  const toadie = resultSummary({ id: 12, name: "toadie", pack: "docs.v1", score: 90, previousScore: 87, commit: null });
-  const same = resultSummary({ id: 13, name: "astrolabe", pack: "docs.v1", score: 70, previousScore: 70 });
-  const first = resultSummary({ id: 14, name: "anubis", pack: "docs.v1", score: 60, previousScore: null });
-  const unscored = resultSummary({ id: 15, name: "hermes", pack: "docs.v1", verdict: "NOT_APPLICABLE", score: null, previousScore: 50 });
+const hammurabi = resultSummary();
+const toadie = resultSummary({ id: 12, name: "toadie", pack: "docs.v1", score: 90, previousScore: 87, commit: null });
+const same = resultSummary({ id: 13, name: "astrolabe", pack: "docs.v1", score: 70, previousScore: 70 });
+const first = resultSummary({ id: 14, name: "anubis", pack: "docs.v1", score: 60, previousScore: null });
+const unscored = resultSummary({ id: 15, name: "hermes", pack: "docs.v1", verdict: "NOT_APPLICABLE", score: null, previousScore: 50 });
 
-  function serve(extra: Record<string, () => Response> = {}, results = [hammurabi, toadie, same, first, unscored]) {
-    fetchMock.mockImplementation(
-      answerBy({
-        [RUN_URL]: () => jsonResponse(200, run(results)),
-        "/api/v1/results/11": () => jsonResponse(200, resultDetail(hammurabi)),
-        "/api/v1/results/11/history?limit=100": () => jsonResponse(200, history([700, 600, 540])),
-        ...extra,
-      }),
-    );
-  }
+function serve(extra: Record<string, () => Response> = {}, results = [hammurabi, toadie, same, first, unscored]) {
+  fetchMock.mockImplementation(
+    answerBy({
+      [RUN_URL]: () => jsonResponse(200, run(results)),
+      "/api/v1/results/11": () => jsonResponse(200, resultDetail(hammurabi)),
+      "/api/v1/results/11/history?limit=100": () => jsonResponse(200, history([700, 600, 540])),
+      ...extra,
+    }),
+  );
+}
+
+describe("RunReport", () => {
+  useReportHarness();
 
   test("a header and one card per result, whose id is repoName/pack, with verdict, score, delta and short commit", async () => {
     serve();
@@ -71,7 +80,7 @@ describe("RunReport", () => {
     const card = await screen.findByRole("article", { name: "hammurabi/buildtime.v0" });
 
     expect(document.title).toBe(`Run ${RUN_ID} · Anubis`);
-    expect(screen.getByRole("heading", { level: 2, name: `Run ${RUN_ID}` })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: `Run ${RUN_ID}` })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All runs" })).toHaveAttribute("href", "/runs");
     const facts = screen.getByText("Kind").closest("dl") as HTMLElement;
     expect(facts).toHaveTextContent("Sweep");
@@ -81,7 +90,7 @@ describe("RunReport", () => {
     expect(within(facts).getByText("5")).toBeInTheDocument();
     expect(card.id).toBe("hammurabi/buildtime.v0");
     expect(document.getElementById("toadie/docs.v1")).not.toBeNull();
-    expect(within(card).getByRole("heading", { level: 3 })).toHaveTextContent("hammurabi/buildtime.v0");
+    expect(within(card).getByRole("heading", { level: 2 })).toHaveTextContent("hammurabi/buildtime.v0");
     expect(within(card).getByText("Pass")).toBeInTheDocument();
     expect(within(card).getByText("Score 82")).toBeInTheDocument();
     expect(within(card).getByText("−3 since last")).toBeInTheDocument();
@@ -110,6 +119,71 @@ describe("RunReport", () => {
     expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual(
       [RUN_URL, "/api/v1/results/11", "/api/v1/results/11/history?limit=100"].sort(),
     );
+  });
+
+  test("the card the fragment names takes focus on its button, after the scroll", async () => {
+    serve();
+    renderReport(`/runs/${RUN_ID}#toadie/docs.v1`);
+
+    const card = await screen.findByRole("article", { name: "toadie/docs.v1" });
+
+    await waitFor(() => expect(within(card).getByRole("button")).toHaveFocus());
+    expect(scrolled).toEqual([card]);
+  });
+
+  test("a later change of the fragment does not close the card the reader came for, nor open another", async () => {
+    serve();
+    renderReport(`/runs/${RUN_ID}#hammurabi/buildtime.v0`);
+    const card = await screen.findByRole("article", { name: "hammurabi/buildtime.v0" });
+    await within(card).findByRole("table", { name: "Thresholds of hammurabi/buildtime.v0" });
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "elsewhere" }));
+
+    expect(within(card).getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(1);
+    expect(scrolled).toEqual([card]);
+  });
+
+  test("two results with one repo name and pack share the fragment: the first card opens, and each toggles alone", async () => {
+    const twin = resultSummary({ id: 31, name: "hammurabi", pack: "buildtime.v0" });
+    serve(
+      {
+        "/api/v1/results/31": () => jsonResponse(200, resultDetail(twin)),
+        "/api/v1/results/31/history?limit=100": () => jsonResponse(200, history([1])),
+      },
+      [hammurabi, twin],
+    );
+    renderReport(`/runs/${RUN_ID}#hammurabi/buildtime.v0`);
+    const user = userEvent.setup();
+
+    const cards = await screen.findAllByRole("article", { name: "hammurabi/buildtime.v0" });
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    expect(within(cards[1]).getByRole("button")).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(within(cards[1]).getByRole("button"));
+    expect(within(cards[0]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    expect(within(cards[1]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await user.click(within(cards[0]).getByRole("button"));
+    expect(within(cards[0]).getByRole("button")).toHaveAttribute("aria-expanded", "false");
+    expect(within(cards[1]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("the shared vector: the link of run a/b for repo `my repo#?ü&=+` lands on that card", async () => {
+    const odd = resultSummary({ id: 41, name: "my repo#?ü&=+", pack: "buildtime.v0" });
+    fetchMock.mockImplementation(
+      answerBy({
+        "/api/v1/runs/a%2Fb": () => jsonResponse(200, run([hammurabi, odd], { id: "a/b" })),
+        "/api/v1/results/41": () => jsonResponse(200, resultDetail(odd)),
+        "/api/v1/results/41/history?limit=100": () => jsonResponse(200, history([1])),
+      }),
+    );
+    renderReport("/runs/a%2Fb#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0");
+
+    const card = await screen.findByRole("article", { name: "my repo#?ü&=+/buildtime.v0" });
+
+    expect(within(card).getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    expect(scrolled).toEqual([card]);
   });
 
   test("a fragment with a percent escape still finds its card, and one that matches nothing opens nothing", async () => {
@@ -152,6 +226,10 @@ describe("RunReport", () => {
     await user.click(within(other).getByRole("button"));
     expect(within(other).getByRole("button")).toHaveAttribute("aria-expanded", "true");
   });
+});
+
+describe("RunReport detail", () => {
+  useReportHarness();
 
   test("an opened card shows its thresholds with bound, limit, value, margin, outcome and reason", async () => {
     serve();
@@ -192,7 +270,7 @@ describe("RunReport", () => {
 
     expect(within(table).getByText("Breaks")).toBeInTheDocument();
     expect(within(table).getByText("at least")).toBeInTheDocument();
-    expect(within(table).getByText("-10")).toBeInTheDocument();
+    expect(within(table).getByText("−10")).toBeInTheDocument();
   });
 
   test("measurements carry the unit, the baseline, the change since the previous point and a sparkline that says its values", async () => {
@@ -276,8 +354,8 @@ describe("RunReport", () => {
     serve();
     renderReport(`/runs/${RUN_ID}#hammurabi/buildtime.v0`);
 
-    expect(await screen.findByRole("heading", { level: 4, name: "Checks" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 5, name: "ci-times" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 3, name: "Checks" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "ci-times" })).toBeInTheDocument();
     expect(screen.getByText("1,250 ms · Source: anubis 0.16.0")).toBeInTheDocument();
     expect(screen.getByText("2 of 12 kept")).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Findings of ci-times" });
@@ -394,7 +472,7 @@ describe("RunReport", () => {
     renderReport("/runs/a%2Fb");
 
     expect(await screen.findByRole("article", { name: "hammurabi/buildtime.v0" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Run a/b" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Run a/b" })).toBeInTheDocument();
   });
 
   test("it speaks Polish, deltas and all", async () => {

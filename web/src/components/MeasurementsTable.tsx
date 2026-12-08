@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Loader, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { History, Measurement } from "../api/runs";
-import { formatNumber, formatSigned, isImprovement, lastChange, trendValues } from "../utils/report";
+import { formatNumber, formatSigned, isImprovement, lastChange, trendValues, withUnit } from "../utils/report";
 
 const Sparkline = lazy(() => import("./Sparkline"));
 
@@ -51,8 +51,8 @@ function MeasurementRow({ measurement, trend }: { measurement: Measurement; tren
   return (
     <Table.Tr>
       <Table.Th scope="row" fw={500}>{`${measurement.check} · ${measurement.name}`}</Table.Th>
-      <Table.Td ta="end">{`${number(measurement.value)} ${measurement.unit}`}</Table.Td>
-      <Table.Td ta="end">{measurement.baseline === null ? "—" : `${number(measurement.baseline)} ${measurement.unit}`}</Table.Td>
+      <Table.Td ta="end">{withUnit(number(measurement.value), measurement.unit)}</Table.Td>
+      <Table.Td ta="end">{measurement.baseline === null ? "—" : withUnit(number(measurement.baseline), measurement.unit)}</Table.Td>
       <Table.Td>
         <ChangeCell change={change} direction={measurement.direction} trend={trend} />
       </Table.Td>

@@ -12,9 +12,17 @@ export function shortCommit(commit: string): string {
   return commit.slice(0, 7);
 }
 
-/** A number in the reader's locale, at most two decimals (a measurement is not more precise than that); a missing one is a dash. */
+/**
+ * A number in the reader's locale, at most two decimals (a measurement is not more precise than that), a fall's minus as U+2212 (as
+ * the change column spells it); a missing one is a dash.
+ */
 export function formatNumber(value: number | null, locale: string): string {
-  return value === null ? "—" : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+  return value === null ? "—" : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value).replace("-", "−");
+}
+
+/** A formatted number and its unit, a space between; a unit-less measurement (a count) has no trailing space. */
+export function withUnit(text: string, unit: string): string {
+  return unit === "" ? text : `${text} ${unit}`;
 }
 
 /** A signed number: U+2212 for a fall, `+` for a rise (the sign rule of the 6.9 message), none for zero. */
@@ -46,6 +54,14 @@ export function lastChange(values: readonly number[]): number | null {
 export function isImprovement(change: number, direction: Measurement["direction"]): boolean | null {
   if (change === 0) return null;
   return direction === "HIGHER_IS_BETTER" ? change > 0 : change < 0;
+}
+
+/**
+ * The element id of a result's card, and so the fragment of its evidence link: `<repo name>/<pack>` (`hammurabi/buildtime.v0`). Two
+ * results of one run with the same repo name and pack share it (names are unique in targets.yaml today): the first card owns it.
+ */
+export function cardId(result: { name: string; pack: string }): string {
+  return `${result.name}/${result.pack}`;
 }
 
 /** The card a link's fragment names (`#hammurabi/buildtime.v0`), or null for none; a malformed escape is taken as written. */

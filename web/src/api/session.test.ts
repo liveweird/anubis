@@ -61,19 +61,29 @@ describe("the session", () => {
     expect(getToken()).toBe("newest");
   });
 
-  test("an answer that is not newer than the stored pair is dropped, and so is one for a session that was ended", () => {
+  test("an answer that expires before the stored pair is dropped, and so is one for a session that was ended", () => {
     persistSession(pair("a", "ra", 10));
     const sent = getSessionSnapshot();
     localStorage.setItem("anubis.auth.token", "other");
     localStorage.setItem("anubis.auth.refreshToken", "other-r");
     localStorage.setItem("anubis.auth.refreshExpiresAt", "11");
 
-    expect(persistRefreshedSession(pair("older", "older-r", 11), sent)).toBeNull();
+    expect(persistRefreshedSession(pair("older", "older-r", 10), sent)).toBeNull();
     expect(getToken()).toBe("other");
 
     clearSession();
     expect(persistRefreshedSession(pair("late", "late-r", 99), sent)).toBeNull();
     expect(getToken()).toBeNull();
+  });
+
+  test("an answer that expires at the very instant the stored pair does is the newer one, of the same session", () => {
+    persistSession(pair("a", "ra", 10));
+    const sent = getSessionSnapshot();
+    localStorage.setItem("anubis.auth.token", "other");
+    localStorage.setItem("anubis.auth.refreshToken", "other-r");
+    localStorage.setItem("anubis.auth.refreshExpiresAt", "11");
+
+    expect(persistRefreshedSession(pair("equal", "equal-r", 11), sent)).toMatchObject({ token: "equal" });
   });
 
   test("a stored pair with no recorded expiry is replaced by an answer of the same session", () => {

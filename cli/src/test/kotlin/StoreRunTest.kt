@@ -385,6 +385,20 @@ class StoreRunTest {
     }
 
     @Test
+    fun `a report URL file that is wrong is a note and an ERROR even when the run was not kept, so a mistyped URL is found at once`() {
+        stub()
+        val file = reportUrlFile("https://anubis.8091\n")
+        val why = "the report URL must be https://host.name[:port], a DNS name with a dot, without credentials, path, query or fragment"
+
+        toadie = dueNames()
+        val unkept = anubis("run", "--due", "--pack", "names.v1", "--no-store", "--report-url-file", file)
+
+        assertEquals(ExitCode.ERROR, unkept.code, unkept.err)
+        assertTrue("anubis: report: the report URL file $file: $why\n" in unkept.err, unkept.err)
+        assertEquals(listOf(null, null), links())
+    }
+
+    @Test
     fun `only a reporting --due run reads the report URL file`() {
         stub()
         val file = reportUrlFile("not a url")

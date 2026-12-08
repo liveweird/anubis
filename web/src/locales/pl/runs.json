@@ -37,6 +37,8 @@
   "problem": {
     "unavailableTitle": "Magazyn nie odpowiada",
     "unavailable": "Magazyn historii jest nieosiągalny albo jeszcze nie gotowy. Spróbuj za chwilę.",
+    "olderTitle": "Magazyn jest starszy niż ta aplikacja",
+    "older": "Magazyn historii zapisał starszy Anubis, niż czyta ta aplikacja. Uruchom raz nowszego anubis (anubis run --all), żeby go zaktualizować, i spróbuj ponownie.",
     "failedTitle": "Nie udało się wczytać raportu",
     "failed": "Coś poszło nie tak podczas wczytywania. Spróbuj ponownie.",
     "retry": "Spróbuj ponownie"

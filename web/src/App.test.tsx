@@ -60,6 +60,33 @@ describe("App", () => {
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
   });
 
+  test("the skip link moves focus to the main area and leaves the address, and so a deep link's card, alone", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/runs?page=1#anubis/docs.v1" });
+    await screen.findByRole("heading", { name: "Runs" });
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "Skip to content" }));
+
+    expect(document.getElementById("main-content")).toHaveFocus();
+    expect(screen.getByTestId("where")).toHaveTextContent("/runs?page=1#anubis/docs.v1");
+  });
+
+  test("every page has exactly one h1, its title: the sign-in page, the runs, a run and the not-found page", async () => {
+    const h1 = () => screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent);
+    const login = renderWithProviders(<App />, { route: "/login" });
+    await screen.findByLabelText("Email");
+    expect(h1()).toEqual(["Anubis"]);
+    login.unmount();
+
+    persistSession(SESSION);
+    for (const [route, title] of [["/runs", "Runs"], ["/runs/abc", "Run abc"], ["/nothing/here", "Page not found"]]) {
+      const page = renderWithProviders(<App />, { route });
+      await screen.findByRole("heading", { level: 1, name: title });
+      expect(h1()).toEqual([title]);
+      page.unmount();
+    }
+  });
+
   test("the root goes to the runs, keeping a query and fragment", async () => {
     persistSession(SESSION);
     renderWithProviders(<><App /><LocationProbe /></>, { route: "/?a=1#b" });

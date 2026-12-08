@@ -45,7 +45,7 @@ export default function ResultDetailPanel({ result }: { result: ResultSummary })
     <Stack gap="lg">
       {result.detailed ? (
         <section>
-          <Title order={4} mb="xs">
+          <Title order={3} size="h4" mb="xs">
             {t("runs.detail.thresholds")}
           </Title>
           {thresholds.length === 0 ? (
@@ -60,7 +60,7 @@ export default function ResultDetailPanel({ result }: { result: ResultSummary })
         </Alert>
       )}
       <section>
-        <Title order={4} mb="xs">
+        <Title order={3} size="h4" mb="xs">
           {t("runs.detail.measurements")}
         </Title>
         {trend.state === "failed" && (
@@ -76,7 +76,7 @@ export default function ResultDetailPanel({ result }: { result: ResultSummary })
       </section>
       {result.detailed && (
         <section>
-          <Title order={4} mb="xs">
+          <Title order={3} size="h4" mb="xs">
             {t("runs.detail.checks")}
           </Title>
           {checks.length === 0 ? <Text c="dimmed">{t("runs.detail.noChecks")}</Text> : <ChecksList checks={checks} />}

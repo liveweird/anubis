@@ -52,7 +52,7 @@ describe("Runs", () => {
     expect(screen.getByLabelText("Loading")).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Kept runs" });
 
-    expect(screen.getByRole("heading", { name: "Runs", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Runs", level: 1 })).toBeInTheDocument();
     expect(document.title).toBe("Runs · Anubis");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "Started",
@@ -84,6 +84,23 @@ describe("Runs", () => {
     expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", "/runs/anubis-20261207T100000Z-ab12cd");
     await user.click(rows[1].querySelectorAll("td")[0]);
     expect(await screen.findByTestId("where")).toHaveTextContent("/runs/anubis-20261206T100000Z-000000");
+  });
+
+  test("a Ctrl or Cmd click on a row leaves it where it is, for the link to open in another tab", async () => {
+    fetchMock.mockImplementation(answerBy({ "/api/v1/runs?page=1&pageSize=20": () => jsonResponse(200, runPage([first])) }));
+    renderRuns();
+    const user = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "Kept runs" });
+    const cell = within(table).getAllByRole("row")[1].querySelectorAll("td")[0];
+
+    await user.keyboard("{Control>}");
+    await user.click(cell);
+    await user.keyboard("{/Control}{Meta>}");
+    await user.click(cell);
+    await user.keyboard("{/Meta}");
+
+    expect(screen.getByTestId("where")).toHaveTextContent("/runs");
+    expect(screen.getByTestId("where")).not.toHaveTextContent("/runs/");
   });
 
   test("the started link navigates without the row navigating a second time", async () => {

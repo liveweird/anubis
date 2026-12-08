@@ -99,7 +99,7 @@ function storeSession(data: LoginSuccess): void {
   localStorage.setItem(REFRESH_EXPIRES_KEY, String(data.refreshExpiresAt));
 }
 
-/** When the stored refresh token expires (epoch ms), or 0 when none is stored: a later one is a newer rotation. */
+/** When the stored refresh token expires (epoch ms), or 0 when none is stored: a later or equal one is a newer rotation. */
 function storedRefreshExpiry(): number {
   return Number(localStorage.getItem(REFRESH_EXPIRES_KEY)) || 0;
 }
@@ -116,7 +116,7 @@ export function persistSession(data: LoginSuccess): void {
  * Publish a rotated token pair if the exact credentials sent to /refresh still own storage. The server keeps ONE live pair per session:
  * every refresh retires the previous refresh token and deletes the previous access token. So when storage moved on meanwhile (two
  * tabs refreshed at once, the second inside the server's replay grace) the answer is still the newest pair when it belongs to the SAME
- * logical session and its refresh token outlives the stored one (a later rotation expires later): it is kept, and the older pair
+ * logical session and its refresh token does not expire before the stored one (a later rotation expires later or, within the clock's resolution, at the same instant): it is kept, and the older pair
  * the other tab stored is dropped. An answer for a session that was replaced or ended is never published.
  */
 export function persistRefreshedSession(
@@ -125,7 +125,7 @@ export function persistRefreshedSession(
 ): SessionSnapshot | null {
   const stored = getSessionSnapshot();
   const current = isSameSession(expected, stored);
-  const newerOfSameSession = isSameSessionIdentity(expected, stored) && stored.token !== null && data.refreshExpiresAt > storedRefreshExpiry();
+  const newerOfSameSession = isSameSessionIdentity(expected, stored) && stored.token !== null && data.refreshExpiresAt >= storedRefreshExpiry();
   if (!current && !newerOfSameSession) return null;
   storeSession(data);
   return getSessionSnapshot();

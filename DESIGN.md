@@ -540,10 +540,14 @@ with `security-auditor` until then.
 - `evidenceUrl` (M3-2b, built; **off until `~/.config/anubis/report.url` exists**): `<base>/runs/<runId>#<repo name>/<pack id>`,
   the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
   segment, the repo name as a URI component. The file holds one line, the app's https URL: a DNS host with a dot, an optional
-  port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows). `--report-url-file` names
+  port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows), whose last label starts with a
+  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). `--report-url-file` names
   another. Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
   mislead), never on a `NOT_APPLICABLE` row. No file: no links, silently. A file that is wrong: one `report:` note, an `ERROR`
   (a `FAIL` outranks it), the rows go without links. `--all` reports nothing and `--repo` keeps nothing, so neither has one.
+  **Limitation:** the fragment names a repo and pack, not a result, so two results of one run with the same repo name and pack (a
+  `targets.yaml` with two repos of one name; names are unique today) share it: the card of the first one opens (the app keys each
+  card's state by result id, so they still open and shut apart).
 - `entity`: `{ "id": <from 6.8> }` (6.2); the repository form only for a pair that never came from 6.8.
 - `runId`: one per request, not per row: the run's id, `anubis-<UTC stamp>-<6 hex>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
   record for the rule), so a retried POST is safe, and reusing one `runId` across all the POSTs of a run is safe too (each record

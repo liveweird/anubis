@@ -215,6 +215,13 @@ export function hasStatus(error: unknown, status: number): boolean {
   return error instanceof ApiError && error.status === status;
 }
 
+/** The `detail` of the problem body an `ApiError` carries, or null (an error of another kind, a body that is not a problem). */
+export function problemDetail(error: unknown): string | null {
+  if (!(error instanceof ApiError) || typeof error.body !== "object" || error.body === null) return null;
+  const { detail } = error.body as { detail?: unknown };
+  return typeof detail === "string" ? detail : null;
+}
+
 /**
  * The QueryClient's retry policy (wired in main.tsx): never retry a 4xx (the server's answer
  * won't change, and retrying only delays the error UI); transient failures (network, timeout, 5xx)

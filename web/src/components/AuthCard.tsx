@@ -23,9 +23,9 @@ export default function AuthCard({ title, children }: Props) {
           <Stack>
             <Stack align="center" gap="xs">
               <BrandLogo size={48} />
-              <Title order={2}>{t("appShell.brand")}</Title>
+              <Title order={1} size="h2">{t("appShell.brand")}</Title>
             </Stack>
-            <Title order={3} ta="center" c="dimmed" fw={500} size="h4">
+            <Title order={2} ta="center" c="dimmed" fw={500} size="h4">
               {title}
             </Title>
             {children}

@@ -518,7 +518,11 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description The store cannot answer, or is not ready */
+        /**
+         * @description The store cannot answer, or is not ready. The problem's `detail` is one of a few fixed sentences: `The store cannot answer`
+         *     (a read failed), and, as the readiness probe also says, `The store's schema is older than this app needs` (the store is
+         *     reachable but its schema is older than this app reads: run a newer anubis once to migrate it; trying again will not help).
+         */
         Unavailable: {
             headers: {
                 [name: string]: unknown;

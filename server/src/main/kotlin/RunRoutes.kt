@@ -13,6 +13,12 @@ import io.ktor.server.util.getOrFail
 /** The oldest schema this app reads: V2 added the detail of a result. */
 const val MIN_SCHEMA_VERSION = 2
 
+/**
+ * The fixed detail of a `503` for a store whose schema is older than [MIN_SCHEMA_VERSION]: the readiness probe's, and the read
+ * routes' when a read fails on such a store. The web app tells it from the other `503`s by this exact sentence (`ProblemAlert`).
+ */
+const val SCHEMA_OLDER_DETAIL = "The store's schema is older than this app needs"
+
 /** How many points of a history a request gets when it does not say. */
 const val DEFAULT_HISTORY_LIMIT = 20
 
@@ -32,7 +38,7 @@ fun Route.readyRoutes(reads: HistoryReads) {
             }
             when {
                 version == null -> call.respondUnavailable("The store's schema is not migrated or not readable")
-                version < MIN_SCHEMA_VERSION -> call.respondUnavailable("The store's schema is older than this app needs")
+                version < MIN_SCHEMA_VERSION -> call.respondUnavailable(SCHEMA_OLDER_DETAIL)
                 else -> call.respond(ReadyResponse("ok"))
             }
         }
@@ -69,6 +75,17 @@ fun Route.runRoutes(reads: HistoryReads) {
         call.respond(HistoryDto(points.map { it.toDto() }))
     }
 }
+
+/**
+ * Whether a failed read was the store's schema being older than this app reads (a column or table a newer migration adds is not
+ * there): the schema version, asked once more, says so. A store that cannot even say its version, or says nothing, is not "old".
+ */
+internal suspend fun schemaIsOlder(reads: HistoryReads): Boolean =
+    try {
+        reads.read { schemaVersion() }?.let { it < MIN_SCHEMA_VERSION } == true
+    } catch (_: StoreException) {
+        false
+    }
 
 /** A `503` problem: the store cannot serve the request, in [detail]'s fixed words. */
 internal suspend fun ApplicationCall.respondUnavailable(detail: String) = respondProblem(HttpStatusCode.ServiceUnavailable, detail)

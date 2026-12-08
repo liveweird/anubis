@@ -60,15 +60,17 @@ web_gates() {
   local seed="$RANDOM$RANDOM"
   echo "vitest shuffle seed: $seed"
   # --legacy-peer-deps: openapi-typescript declares a TypeScript ^5 peer while the repo uses TS 6 (web/README.md).
+  # Chained with `&&`, not left to `set -e` (which does not apply here: run_gate calls this function as the left side of `||`),
+  # so the first failing step is the status of the stage.
   (
-    cd "$root/web"
-    npm ci --legacy-peer-deps --no-audit --no-fund
-    npm run check:api
-    npm run lint
-    npm run knip
-    npm run test:coverage -- --sequence.shuffle --sequence.seed="$seed"
-    npm run build
-    npm audit --omit=dev --audit-level=high
+    cd "$root/web" &&
+      npm ci --legacy-peer-deps --no-audit --no-fund &&
+      npm run check:api &&
+      npm run lint &&
+      npm run knip &&
+      npm run test:coverage -- --sequence.shuffle --sequence.seed="$seed" &&
+      npm run build &&
+      npm audit --omit=dev --audit-level=high
   )
 }
 

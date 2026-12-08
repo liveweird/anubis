@@ -35,6 +35,8 @@
   "problem": {
     "unavailableTitle": "The store cannot answer",
     "unavailable": "The history store is not reachable or not ready yet. Try again in a moment.",
+    "olderTitle": "The store is older than this app",
+    "older": "The history store was written by an older Anubis than this app reads. Run the newer anubis once (anubis run --all) to bring it up to date, then try again.",
     "failedTitle": "The report could not be loaded",
     "failed": "Something went wrong while loading. Try again.",
     "retry": "Try again"

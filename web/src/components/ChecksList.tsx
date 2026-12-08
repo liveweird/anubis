@@ -14,7 +14,7 @@ function CheckBlock({ check }: { check: Check }) {
   const duration = check.durationMs === null ? t("runs.detail.noDuration") : t("runs.detail.duration", { ms: formatNumber(check.durationMs, i18n.language) });
   return (
     <Stack gap={4}>
-      <Title order={5}>{check.id}</Title>
+      <Title order={4} size="h5">{check.id}</Title>
       <Text size="sm" c="dimmed">
         {provenance ? `${duration} · ${provenance}` : duration}
       </Text>

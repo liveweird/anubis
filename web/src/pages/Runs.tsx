@@ -46,7 +46,7 @@ export default function Runs() {
   } else if (runs.data.total === 0) {
     body = (
       <Stack gap="xs">
-        <Title order={3}>{t("runs.empty.title")}</Title>
+        <Title order={2} size="h3">{t("runs.empty.title")}</Title>
         <Text c="dimmed">
           <Trans i18nKey="runs.empty.hint" components={{ code: <Code /> }} />
         </Text>
@@ -73,7 +73,15 @@ export default function Runs() {
               </Table.Thead>
               <Table.Tbody>
                 {items.map((run) => (
-                  <Table.Tr key={run.id} style={{ cursor: "pointer" }} onClick={() => void navigate(runPath(run))}>
+                  <Table.Tr
+                    key={run.id}
+                    style={{ cursor: "pointer" }}
+                    onClick={(event) => {
+                      // A Ctrl/Cmd-click is the reader asking for another tab: only the link (below) knows how, so the row leaves it.
+                      if (event.ctrlKey || event.metaKey) return;
+                      void navigate(runPath(run));
+                    }}
+                  >
                     <Table.Th scope="row" fw={500}>
                       {/* The row is clickable for a pointer; the link is what a keyboard and a screen reader reach. */}
                       <Anchor component={RouterLink} to={runPath(run)} onClick={(event) => event.stopPropagation()}>
@@ -118,7 +126,7 @@ export default function Runs() {
 
   return (
     <Stack>
-      <Title order={2}>{t("runs.title")}</Title>
+      <Title order={1} size="h2">{t("runs.title")}</Title>
       {body}
     </Stack>
   );

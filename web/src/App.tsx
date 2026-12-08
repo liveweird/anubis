@@ -46,7 +46,17 @@ function Shell() {
       padding="md"
     >
       <AppShell.Header>
-        <a href="#main-content" className="skip-link">
+        {/* The href stays for a browser without scripts; with them the click only moves focus: following the fragment would rewrite
+            the address (and a page that reads it, a run report's deep link, would lose its place). */}
+        <a
+          href="#main-content"
+          className="skip-link"
+          onClick={(event) => {
+            event.preventDefault();
+            // The shell below always renders it.
+            (document.getElementById("main-content") as HTMLElement).focus();
+          }}
+        >
           {t("appShell.skipToContent")}
         </a>
         <Group h={48} px="md" justify="space-between" wrap="nowrap">

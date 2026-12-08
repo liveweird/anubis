@@ -2,7 +2,7 @@ import { Group, Paper, Text, Title, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { ResultSummary } from "../api/runs";
-import { formatNumber, scoreDelta, shortCommit } from "../utils/report";
+import { cardId, formatNumber, scoreDelta, shortCommit } from "../utils/report";
 import ResultDetailPanel from "./ResultDetailPanel";
 import VerdictBadge from "./VerdictBadge";
 
@@ -26,12 +26,12 @@ function Delta({ score, previousScore }: { score: number | null; previousScore: 
  */
 export default function ResultCard({ result, open, onToggle }: { result: ResultSummary; open: boolean; onToggle: () => void }) {
   const { t, i18n } = useTranslation();
-  const id = `${result.name}/${result.pack}`;
+  const id = cardId(result);
   const panelId = `result-${result.id}-detail`;
   return (
     <Paper component="article" id={id} withBorder p="md" aria-label={id}>
       <Group justify="space-between" wrap="wrap" gap="sm">
-        <Title order={3} size="h4">
+        <Title order={2} size="h4">
           <UnstyledButton onClick={onToggle} aria-expanded={open} aria-controls={open ? panelId : undefined}>
             <Group gap={6} wrap="nowrap">
               {open ? <IconChevronDown size={16} aria-hidden /> : <IconChevronRight size={16} aria-hidden />}

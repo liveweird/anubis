@@ -318,6 +318,31 @@ class RunRoutesTest {
     }
 
     @Test
+    fun `a read that fails on a store whose schema is older says so, in the fixed words of the readiness probe`() = testApplication {
+        history.readFailure = "the store at $FAKE_STORE_ADDRESS could not read the runs: column \"detail\" does not exist"
+        history.schema = 1
+        val http = client()
+
+        for (path in listOf("/api/v1/runs", "/api/v1/runs/run-46", "/api/v1/results/7", "/api/v1/results/7/history")) {
+            val response = http.get(path)
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status, path)
+            assertEquals("The store's schema is older than this app needs", problem(response).detail, path)
+            assertFalse("column" in response.bodyAsText() || "jdbc" in response.bodyAsText(), path)
+        }
+    }
+
+    @Test
+    fun `a read that fails on a current, unmigrated or unreadable schema stays the plain 503`() = testApplication {
+        history.readFailure = "the store at $FAKE_STORE_ADDRESS could not read the runs: boom"
+        val http = client()
+
+        history.schema = 2
+        assertEquals("The store cannot answer", problem(http.get("/api/v1/runs")).detail)
+        history.schema = null
+        assertEquals("The store cannot answer", problem(http.get("/api/v1/runs")).detail)
+    }
+
+    @Test
     fun `the store is read off the request thread`() = testApplication {
         client().get("/api/v1/runs")
 

@@ -10,7 +10,7 @@ export default function NotFound() {
   useDocumentTitle(t("common.notFound.title"));
   return (
     <Stack>
-      <Title order={2}>{t("common.notFound.title")}</Title>
+      <Title order={1} size="h2">{t("common.notFound.title")}</Title>
       <Text>{t("common.notFound.message")}</Text>
       <Anchor component={RouterLink} to={RUNS_PATH}>
         {t("common.notFound.toRuns")}

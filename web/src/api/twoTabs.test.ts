@@ -8,8 +8,11 @@ import { jsonResponse } from "../test/http";
 
 type Pair = { token: string; expiresAt: number; refreshToken: string; refreshExpiresAt: number };
 
-/** The server of the contract above, expiring the first access token so that every request starts with a 401. */
-function fakeServer() {
+/**
+ * The server of the contract above, expiring the first access token so that every request starts with a 401. With `sameExpiry` every
+ * rotation expires its refresh token at the same instant (two refreshes within the clock's resolution).
+ */
+function fakeServer({ sameExpiry = false }: { sameExpiry?: boolean } = {}) {
   let n = 1;
   let live: Pair = { token: "t1", expiresAt: 1, refreshToken: "r1", refreshExpiresAt: 1001 };
   let accessExpired = true;
@@ -19,7 +22,7 @@ function fakeServer() {
 
   const rotate = (): Pair => {
     n += 1;
-    live = { token: `t${n}`, expiresAt: n, refreshToken: `r${n}`, refreshExpiresAt: 1000 + n };
+    live = { token: `t${n}`, expiresAt: n, refreshToken: `r${n}`, refreshExpiresAt: sameExpiry ? 1001 : 1000 + n };
     accessExpired = false;
     return live;
   };
@@ -102,6 +105,20 @@ describe("two tabs of one session", () => {
     // And the session goes on: a later request with what is stored is answered.
     expect((await tabA.authedFetch("/api/v1/runs")).status).toBe(200);
     expect((await tabB.authedFetch("/api/v1/runs")).status).toBe(200);
+  });
+
+  test("a rotation that expires at the very instant the stored one does is still the newer pair", async () => {
+    const server = fakeServer({ sameExpiry: true });
+    const { tabA, tabB } = await twoTabsSignedIn(server);
+
+    await Promise.all([tabA.authedFetch("/api/v1/runs"), tabB.authedFetch("/api/v1/runs")]);
+
+    // Equal expiries tell nothing apart, so the later answer (the server's live pair) wins over what the other tab stored.
+    expect(server.calls.refresh).toBe(2);
+    expect(localStorage.getItem("anubis.auth.token")).toBe(server.live().token);
+    expect(localStorage.getItem("anubis.auth.refreshToken")).toBe(server.live().refreshToken);
+    expect((await tabA.authedFetch("/api/v1/runs")).status).toBe(200);
+    expect(tabB.signedOut()).toBe(false);
   });
 
   test("with Web Locks the second tab adopts the pair the first stored: one refresh, both requests answered", async () => {

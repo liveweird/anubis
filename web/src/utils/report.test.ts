@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { history } from "../test/fixtures";
 import {
+  cardId,
   cardIdFromHash,
   formatInstant,
   formatNumber,
@@ -10,6 +11,7 @@ import {
   scoreDelta,
   shortCommit,
   trendValues,
+  withUnit,
 } from "./report";
 
 describe("report rules", () => {
@@ -26,6 +28,25 @@ describe("report rules", () => {
     expect(formatNumber(1234.567, "en")).toBe("1,234.57");
     expect(formatNumber(1.5, "pl")).toBe("1,5");
     expect(formatNumber(null, "en")).toBe("—");
+  });
+
+  test("a negative number takes U+2212 like the change column, in every locale", () => {
+    expect(formatNumber(-10, "en")).toBe("−10");
+    expect(formatNumber(-12.5, "pl")).toBe("−12,5");
+    expect(formatNumber(10, "en")).toBe("10");
+  });
+
+  test("the shared vector: the evidence link's fragment for an odd repo name finds its card", () => {
+    // The same string ReportUrlTest pins as the link the Kotlin side builds for run `a/b`: repo `my repo#?ü&=+`, pack buildtime.v0.
+    const fragment = "#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0";
+    const id = cardIdFromHash(fragment);
+    expect(id).toBe("my repo#?ü&=+/buildtime.v0");
+    expect(cardId({ name: "my repo#?ü&=+", pack: "buildtime.v0" })).toBe(id);
+  });
+
+  test("a unit follows its number after a space, and a unit-less number has no trailing space", () => {
+    expect(withUnit("540", "s")).toBe("540 s");
+    expect(withUnit("9", "")).toBe("9");
   });
 
   test("a signed number takes U+2212 for a fall, plus for a rise and none for zero", () => {

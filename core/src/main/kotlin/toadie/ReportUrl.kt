@@ -4,13 +4,16 @@ import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Verdict
 import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 import java.nio.file.Files
 import java.nio.file.Path
 
 /**
  * Where the report app is, for the `evidenceUrl` of a 6.9 row (DESIGN.md §10.1): the one line of `~/.config/anubis/report.url`.
  * What goes into a row must pass Toadie's own test for an evidence link and Hammurabi's rule for showing one (an https URL whose
- * host is a DNS name with a dot, ASCII only, no credentials), so the base is held to the stricter of the two.
+ * host is a DNS name with a dot, ASCII only, no credentials), so the base is held to the stricter of the two, and to what
+ * `java.net.URI` calls a host (the last label starts with a letter: never an address, never `anubis.8091`).
  */
 object ReportUrl {
     /** The longest `evidenceUrl` Toadie accepts. */
@@ -22,7 +25,6 @@ object ReportUrl {
     private const val MAX_PORT = 65_535
     private val BASE = Regex("^https://([^/:@?#]+)(?::([0-9]{1,5}))?/?$", RegexOption.IGNORE_CASE)
     private val LABEL = Regex("[a-z0-9]([a-z0-9-]*[a-z0-9])?")
-    private val NUMBER = Regex("(0x[0-9a-f]+|[0-9]+)")
     private const val REFUSAL =
         "the report URL must be https://host.name[:port], a DNS name with a dot, without credentials, path, query or fragment"
 
@@ -35,8 +37,20 @@ object ReportUrl {
         require(match != null) { REFUSAL }
         val host = match.groupValues[1].lowercase()
         val port = match.groupValues[2].takeIf { it.isNotEmpty() }?.toInt()
-        require(isDnsName(host) && (port == null || port in 1..MAX_PORT)) { REFUSAL }
-        return "https://$host" + if (port == null) "" else ":$port"
+        val base = "https://$host" + if (port == null) "" else ":$port"
+        require(javaHost(base) == host && isDnsName(host) && (port == null || port in 1..MAX_PORT)) { REFUSAL }
+        return base
+    }
+
+    /**
+     * The host `java.net.URI` finds in [base], or null: Toadie reads an `evidenceUrl` with it, and `java.net.URI` takes an
+     * authority whose last label starts with a digit (`anubis.8091`) for a registry name, which has no host, so every link on such
+     * a base would be refused as `INVALID`.
+     */
+    private fun javaHost(base: String): String? = try {
+        URI("$base/").host
+    } catch (_: URISyntaxException) {
+        null
     }
 
     /**
@@ -65,7 +79,7 @@ object ReportUrl {
     private fun isDnsName(host: String): Boolean {
         val labels = host.split('.')
         return host.length <= MAX_HOST && '.' in host && labels.all { it.length <= MAX_LABEL && LABEL.matches(it) } &&
-            !labels.all { NUMBER.matches(it) }
+            labels.last().first().isLetter()
     }
 }
 

@@ -98,9 +98,10 @@ fun Application.app(
         // A parameter the routes refuse: its message is fixed wording (Paging.kt), never the input.
         exception<BadInput> { call, cause -> call.respondProblem(HttpStatusCode.BadRequest, cause.message) }
         // The store did not answer: its own message names its address and the driver's words, so neither reaches the caller or the log.
+        // A store whose schema is older than the app reads is told apart (the web app says to update, not to try again).
         exception<StoreException> { call, _ ->
             call.application.log.warn("A read of the store failed: ${call.request.httpMethod.value} ${call.request.path()}")
-            call.respondUnavailable("The store cannot answer")
+            call.respondUnavailable(if (schemaIsOlder(reads)) SCHEMA_OLDER_DETAIL else "The store cannot answer")
         }
         exception<Throwable> { call, cause ->
             val request = "${call.request.httpMethod.value} ${call.request.path()}"

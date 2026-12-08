@@ -38,6 +38,9 @@ class FakeHistory(
 ) : History {
     /** When set, every read throws a [StoreException] with this message. */
     var failure: String? = null
+
+    /** When set, every read but the schema version throws a [StoreException] with this message (an older schema's reads fail). */
+    var readFailure: String? = null
     val calls = mutableListOf<String>()
     var thread: String? = null
 
@@ -50,17 +53,23 @@ class FakeHistory(
 
     override fun schemaVersion(): Int? = read("schemaVersion") { schema }
 
+    private fun <T> data(call: String, answer: () -> T): T =
+        read(call) {
+            readFailure?.let { throw StoreException(it, IllegalStateException("column does not exist")) }
+            answer()
+        }
+
     override fun runs(offset: Long, limit: Int): KeptRuns =
-        read("runs($offset,$limit)") {
+        data("runs($offset,$limit)") {
             KeptRuns(runs.drop(offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(limit), runs.size.toLong())
         }
 
-    override fun run(id: RunId): KeptRun? = read("run($id)") { kept[id] }
+    override fun run(id: RunId): KeptRun? = data("run($id)") { kept[id] }
 
-    override fun result(id: Long): KeptDetail? = read("result($id)") { details[id] }
+    override fun result(id: Long): KeptDetail? = data("result($id)") { details[id] }
 
     override fun trend(id: Long, limit: Int): List<TrendPoint> =
-        read("trend($id,$limit)") { trends[id].orEmpty().takeLast(limit) }
+        data("trend($id,$limit)") { trends[id].orEmpty().takeLast(limit) }
 }
 
 object Samples {

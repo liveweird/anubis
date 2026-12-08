@@ -4,13 +4,18 @@ import ch.nokillswit.anubis.engine.Evaluator
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Verdict
+import ch.nokillswit.anubis.toadie.EntityRef
 import ch.nokillswit.anubis.toadie.EvidenceLinks
 import ch.nokillswit.anubis.toadie.ReportUrl
+import ch.nokillswit.anubis.toadie.ResultRow
+import ch.nokillswit.anubis.toadie.RowStatus
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -115,6 +120,57 @@ class ReportUrlTest {
             "https://anubis.localhost:8091/runs/r#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0",
             links.of(RunId("r"), odd),
         )
+    }
+
+    /** The vector the report app's `cardIdFromHash` is pinned to as well (`web/src/pages/report.test.ts`). */
+    @Test
+    fun `the shared vector, an odd repo name and a run id with a slash, is this exact link`() {
+        val odd = result.copy(repo = RepoRef("my repo#?\u00fc&=+", "/src/x"))
+        assertEquals(
+            "https://anubis.localhost:8091/runs/a%2Fb#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0",
+            EvidenceLinks("https://anubis.localhost:8091").of(RunId("a/b"), odd),
+        )
+    }
+
+    @Test
+    fun `a base that is accepted never makes Toadie find a row INVALID, whatever the names in the link`() {
+        val toadie = FakeToadie(
+            boundCheckIds = setOf("buildtime.v0"),
+            entities = listOf(FakeToadie.Entity(23, "service", "hammurabi", "https://github.com/liveweird/hammurabi")),
+            rules = mapOf("ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23))),
+        )
+        val bases = listOf(
+            "https://anubis.localhost:8091",
+            "https://Anubis.Example.COM/",
+            "https://a.b",
+            "https://a-b.c1.example.com:65535",
+            "https://example.com1",
+            "https://anubis.localhost1.x-1",
+            "https://${"a".repeat(63)}.${"b".repeat(63)}.com:443",
+            "https://anubis.8091",
+            "https://a.1b",
+            "https://anubis.localhost.8091",
+            "https://1.2.3.4",
+            "https://0x7f.1",
+        )
+        val names = listOf("hammurabi", "my repo#?\u00fc&=+", "a b", "x".repeat(300), "\u4e2d\u6587")
+        var accepted = 0
+        var count = 0
+        for (raw in bases) {
+            val links = runCatching { EvidenceLinks(raw) }.getOrNull() ?: continue
+            accepted++
+            for (name in names) {
+                val url = links.of(RunId("a/b"), result.copy(repo = RepoRef(name, "/src/x"))) ?: continue
+                val row = ResultRow(
+                    "ADR-1", PackId("buildtime.v0"), EntityRef.ByRepository("https://github.com/liveweird/hammurabi"),
+                    Verdict.PASS, Instant.ofEpochMilli(1_795_900_000_000L), url, null,
+                )
+                val status = toadie.client().report(RunId("run-${count++}"), listOf(row)).single().status
+                assertEquals(RowStatus.ACCEPTED, status, url)
+            }
+        }
+        assertEquals(7, accepted)
+        assertEquals(accepted * names.size, count)
     }
 
     @Test

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { consumeSignedOut } from "../authStore";
 import { jsonResponse } from "../test/http";
-import { ApiError, authedFetch, hasStatus, isTimeoutError, jsonRequest, refreshPairDetached, safeJson, shouldRetryQuery, timeoutSignal } from "./http";
+import { ApiError, authedFetch, hasStatus, isTimeoutError, jsonRequest, problemDetail, refreshPairDetached, safeJson, shouldRetryQuery, timeoutSignal } from "./http";
 import type { components } from "./schema";
 import { getRefreshToken, getToken, persistSession } from "./session";
 
@@ -404,5 +404,16 @@ describe("jsonRequest and hasStatus", () => {
     expect(hasStatus(error, 503)).toBe(true);
     expect(hasStatus(error, 404)).toBe(false);
     expect(hasStatus(new Error("API 503"), 503)).toBe(false);
+  });
+});
+
+describe("problemDetail", () => {
+  test("is the detail sentence of a problem body, and null for anything that is not one", () => {
+    expect(problemDetail(new ApiError(503, { status: 503, detail: "The store cannot answer" }))).toBe("The store cannot answer");
+    expect(problemDetail(new ApiError(503, { detail: 5 }))).toBeNull();
+    expect(problemDetail(new ApiError(503, {}))).toBeNull();
+    expect(problemDetail(new ApiError(503, null))).toBeNull();
+    expect(problemDetail(new ApiError(503, "text"))).toBeNull();
+    expect(problemDetail(new Error("API 503"))).toBeNull();
   });
 });
