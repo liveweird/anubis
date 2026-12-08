@@ -332,7 +332,7 @@ class DueLoopTest {
     }
 
     @Test
-    fun `neither run's exit code stops the other or the loop, a time limit and a skipped lock included`() {
+    fun `neither run's exit code stops the other or the loop, a time limit included`() {
         val loop = start(
             env = mapOf(
                 "ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1", "STUB_EXIT" to "1", "STUB_EXIT_SWEEP" to "124",

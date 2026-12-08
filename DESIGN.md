@@ -623,9 +623,10 @@ Not before M5.
   and `--all` hold them with "no baseline yet".
 - **Regular:** the runner container on the user's machine (§4.2). Hourly, it runs `--due` (which is what picks up `RECHECK` flags) and,
   since 0.22.0, adds every known pair (§7.2) last tried 7 or more days ago (`--known-older-than 7`, M2-8), so each is re-assessed weekly. It checks out each repo at its default branch,
-  runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
-- **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
-  known pairs that are 7 or more days old; a full sweep of the targets file is `--all`.
+  runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept. Since 0.23.0 each hourly round then runs the advisory
+  sweep (`--all --since-last 24`), which sweeps once a day (§5.5).
+- **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`) and adds the
+  known pairs that are 7 or more days old; a full sweep of the targets file is `--all`, daily in the runner (`--since-last 24`).
 - **Places (0.20.0):** where a run finds Toadie, its key, the store, the report app, the GitHub token and the workspace comes from the flag
   (`--toadie-url`, `--toadie-key-file`, `--store-url`, `--report-url`), else the environment (`ANUBIS_TOADIE_URL`, `ANUBIS_TOADIE_KEY_FILE`,
   `ANUBIS_STORE_URL`, `ANUBIS_REPORT_URL`, `ANUBIS_GITHUB_TOKEN_FILE`, `ANUBIS_WORKSPACE`; `Places.kt`), else the built-in place. Only the

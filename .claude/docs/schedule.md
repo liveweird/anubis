@@ -44,7 +44,10 @@ only when the newest kept sweep started HOURS or more ago**, or none was kept; o
 sweep started <instant>, under 24 hours ago; skipped` and exits 0 (so the usual hourly log is a header, that line and `=== exit 0`), and a store
 that cannot answer is the `store:` note and exit 3, never a sweep that could not be kept. The sweep is therefore tried every hour and made once a
 day: its start is the due run's start plus the due run's duration, so the next day's try can fall a little under 24 h after it, and that hour skips
-(a sweep every 24 to 25 hours). The due run's code does not stop the sweep and the sweep's code (1 is normal: some result `FAIL`s; 124: stopped)
+(a sweep every 24 to 25 hours). Two accepted costs (review, 0.23.0): a sweep that is not kept (stopped at 3000 s, or a store that
+refuses the keep) leaves the old sweep newest, so the next hour sweeps again, with no backoff; and a sweep kept while GitHub or a registry
+was down holds its `ERROR` results for a day before the next one. The 3000 s limit is per run, so a worst-case round (due run and sweep
+both at the limit) is longer than the interval and the loop runs back to back. The due run's code does not stop the sweep and the sweep's code (1 is normal: some result `FAIL`s; 124: stopped)
 does not stop the loop; a TERM during the sweep stops it cleanly like a due run. A `run-now` that holds the lock when the sweep's turn comes makes
 it `skipped: run N is still going` (75): it is tried again the next hour. **`ANUBIS_SWEEP_HOURS`** (`off` or a whole number of hours, at least 1,
 nine digits at most; else exit 64 before anything runs) is read by the loop only, like `ANUBIS_DUE_KNOWN_DAYS`: `once` (so `run-now`) never
