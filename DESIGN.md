@@ -781,6 +781,18 @@ Not before M5.
   Toadie 2.52.0 on `:8081`; Anubis sends it from 0.9.0 (the contract file and `results-request-not-applicable.json` copied
   byte for byte). A fresh `NOT_APPLICABLE` is not due in 6.8; after `freshnessDays` it reads `STALE` and is re-assessed.
 
+- **Confirmed by the user (2026-12-08):**
+  - **The pack bars:** `deps.v1` as written; `buildtime.v1` with time-out use at most 50% (not 75%); `docs.v1` with no broken
+    reference and one shared 36,000-byte bar, once the cross-repo false positive is fixed; `conventions.v1` as written, once
+    Q15's command exists. Each becomes `available` in turn (0.21.0).
+  - **The overnight defaults above, as a batch:** M2-9a's, the store and ratchet defaults (a baseline has no tolerance; the store
+    keeps everything, with no retention or backup for now), the report app's, `conventions.v1`'s and the `docs.v1`, `buildtime.v1` and
+    `deps.v1` lists.
+  - **The sign-in** stays the committed `admin@anubis.local` / `changeme` (no own password to persist).
+  - **The overview** dims a (repo, pack) whose newest kept result is more than 30 days old.
+  - **The runner reaches Toadie over https** (R2), not plain http. That needs Toadie to serve TLS on its Docker network, so it is asked of
+    Toadie's session through the user. Until then the runner stays on `http://toadie-app:8081`.
+
 ### Answered by the Hammurabi session (2026-12-06)
 
 - **H1** `runId` is per request (contract 6.9), not per row; one `runId` per run, reused across its POSTs, is safe (§10.1). The
@@ -794,8 +806,14 @@ Not before M5.
 
 ### Open questions (for the user)
 
-- **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
-- **Q8** The LLM provider and budget per run.
+- **Q6** (2026-12-08, answered by the user: **yes**) ADRs may carry check parameters, e.g. the expected coverage percentage, so a
+  team can raise its expectations step by step without a new pack version. A contract change (6.8 carries them, Hammurabi's ADR
+  holds them), drafted as a CR when the first pack with a parameter worth setting lands (`tests.v1`, M2-5). Proposed guard rails:
+  a pack declares which thresholds take a parameter, the default and the allowed range; a result records the parameters it was
+  judged with, so a verdict stays reproducible.
+- **Q8** (2026-12-08, the user: the provider is reached **with an API key**) The LLM provider and budget per run. The key is the
+  user's own file, mounted read-only into the runner like the other two; the model, the per-run budget and the transport (Ktor
+  over HTTP needs no new dependency; an SDK would) are settled at M4-0 from the prototype's measurements.
 - **Q16** (2026-12-08, answered by the user, 0.20.0) Where the schedule runs. **Every process of the running environment runs in a
   container; nothing of Anubis is on the host** (no launchd agent, no log or password or key file of its own: the user's own
   `toadie-report.key` and `github.token` are mounted read-only). Hence: **D2** the runner joins Toadie's `toadie_default` network and calls
@@ -804,12 +822,13 @@ Not before M5.
   `changeme`, the keystore `changeit`), as the siblings'; **U2** a run that needs the store when none answers is an `ERROR` (one
   `anubis: store: <why>` line, exit 3 unless a `FAIL`), `--no-store` is the opt-out. The keystore is a Docker volume made by keytool in
   the app's image, and evidence links are a value (`--report-url`, `ANUBIS_REPORT_URL`), not a file. Supersedes H4 and M1-2a.
-- **Q15** How a ratchet's baseline is re-accepted after a justified regression (a new, explained suppression raises
-  `suppressions.count` for good): a command run by the user, a Hammurabi override, or a PR-reviewed file in the repo. Needed
-  before a ratcheted pack becomes `available`; until then the user deletes or edits the row (`.claude/docs/persistence.md`).
-- **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
-  for now (§7.3).
-- **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), awaiting the user's confirmation: an isolated
+- **Q15** (2026-12-08, answered by the user: **a command run by the user**) How a ratchet's baseline is re-accepted after a
+  justified regression (a new, explained suppression raises `suppressions.count` for good): a command the user runs, with a
+  required reason, recorded in the store (not a Hammurabi override, not a file in the repo, which Q4 rules out). Needed before a
+  ratcheted pack becomes `available`.
+- **Q10** (2026-12-08, answered by the user: **a page is a must**) A single list of every exception: a cross-ADR page in
+  Hammurabi, which owns the exceptions (§7.3); asked of Hammurabi's session through the user.
+- **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), the user asked for more options first (2026-12-08): an isolated
   **Linux builder reached over SSH**, with its own container engine (every repo's tests use Testcontainers, so a container on
   the stacks' engine, through its socket or Docker-in-Docker, would not isolate them); any runtime can host it (an OrbStack or
   Podman machine, Colima/Lima, a Linux box), OrbStack's first. Rejected: GitHub-hosted CI (couples Anubis to each repo's CI)
