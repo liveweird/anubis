@@ -1,5 +1,6 @@
 # Weekly dependency bumps, grouped so one PR per ecosystem per week carries the minor/patch set and majors arrive alone
-# (Hammurabi's file, trimmed to this repo's ecosystems: Gradle, npm for web/ and e2e/, GitHub Actions, the Dockerfile's base images).
+# (Hammurabi's file, trimmed to this repo's ecosystems: Gradle, npm for web/ and e2e/, GitHub Actions, the Dockerfile's base images, the
+# store's Postgres image).
 version: 2
 updates:
   # Gradle: Dependabot regenerates the module lockfiles but has no story for `gradle/verification-metadata.xml`. EVERY Gradle
@@ -54,5 +55,12 @@ updates:
   # (`.claude/docs/ci.md`).
   - package-ecosystem: docker
     directory: /
+    schedule:
+      interval: weekly
+  # docker-compose: the store's Postgres image (`ops/postgres/compose.yaml`, tag AND digest). Dependabot's `docker` ecosystem reads
+  # Dockerfiles only, so a compose file is the `docker-compose` one. A bump must move `PostgresTestSupport.IMAGE` with it
+  # (`StoreImagePinTest` fails until it does).
+  - package-ecosystem: docker-compose
+    directory: /ops/postgres
     schedule:
       interval: weekly

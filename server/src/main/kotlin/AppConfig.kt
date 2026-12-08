@@ -6,7 +6,7 @@ import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
-/** A refused configuration. Its message names the variables at fault, never a value. */
+/** A refused configuration. Its message names the variables (or, for the keystore, its file) at fault, never a secret. */
 class ConfigException(message: String) : IllegalArgumentException(message)
 
 /**
@@ -25,8 +25,9 @@ data class TlsConfig(val port: Int, val keystore: Path, val keystorePassword: St
  * - `ANUBIS_REPORT_PASSWORD_FILE`: the path of a file holding the password of the SELECT-only store role.
  * - `ANUBIS_APP_EMAIL`: the one account that may sign in; `ANUBIS_APP_PASSWORD_FILE`: the path of the file holding its password, at
  *   least [MIN_APP_PASSWORD_CHARS] characters. Both passwords come by FILE (a 0600 file mounted read-only), never as an environment
- *   value (`docker inspect` and `/proc` show an environment). A file is read once, here; one trailing newline is not part of the
- *   password. A file that is missing, unreadable or empty is refused, naming the variable only.
+ *   value (`docker inspect` and `/proc` show an environment). A file is read once, here; its trailing newlines and carriage returns
+ *   (the whole run, as `scripts/app.sh` strips it before it gives the role the same password) are not part of the password. A file
+ *   that is missing, unreadable or empty is refused, naming the variable only.
  * - `ANUBIS_APP_HTTP_PORT` (default 8080): the plain connector, bound to 127.0.0.1 only.
  * - `ANUBIS_APP_TLS_KEYSTORE`, `ANUBIS_APP_TLS_KEYSTORE_PASSWORD`, `ANUBIS_APP_TLS_PORT` (default 8443): the https connector; no
  *   keystore, no https.
@@ -69,8 +70,9 @@ data class AppConfig(
 
         /**
          * The configuration [env] describes. Every problem is collected before the refusal, so one run names every missing or invalid
-         * variable; a value (or a file's path or content) is never part of the message. The app password is digested into the
-         * [Account] and not kept.
+         * variable; a value (or a password file's path or content) is never part of the message. (The keystore's own refusals, from
+         * [Tls.load] when the server is built, do name the keystore's file: a path is no secret, the password is never named.) The
+         * app password is digested into the [Account]; only the digest is kept.
          */
         fun fromEnv(env: Map<String, String>): AppConfig {
             val reader = EnvReader(env)
@@ -111,8 +113,9 @@ private class EnvReader(private val env: Map<String, String>) {
     fun required(name: String): String = text(name) ?: "".also { problems += "missing $name" }
 
     /**
-     * The content of the file [name] points at, one trailing newline removed; "" (with the problem recorded) when the variable is
-     * unset, or the file is unreadable or empty, or shorter than [minChars]. Neither the path nor the content reaches a problem.
+     * The content of the file [name] points at, without its trailing newlines and carriage returns; "" (with the problem recorded)
+     * when the variable is unset, or the file is unreadable or empty, or shorter than [minChars]. Neither the path nor the content
+     * reaches a problem.
      */
     fun secretFile(name: String, minChars: Int = 1): String {
         val path = text(name)
@@ -126,9 +129,12 @@ private class EnvReader(private val env: Map<String, String>) {
         return content ?: ""
     }
 
-    /** The file's text without its one trailing newline, or null when it cannot be read as text. */
+    /**
+     * The file's text without ANY trailing newline or carriage return, or null when it cannot be read as text. `scripts/app.sh`
+     * (`read_secret`) strips the same run from the same file, so the store role and the app hold the same password.
+     */
     private fun readTrimmed(path: String): String? = try {
-        Files.readString(Path.of(path)).removeSuffix("\n").removeSuffix("\r")
+        Files.readString(Path.of(path)).trimEnd('\n', '\r')
     } catch (_: IOException) {
         null
     } catch (_: InvalidPathException) {

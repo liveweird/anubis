@@ -10,6 +10,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Path
 import java.security.KeyStore
+import kotlin.io.path.writeText
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLParameters
 import kotlin.test.Test
@@ -58,6 +59,69 @@ class TlsTest {
             assertTrue(over.sslSession().get().protocol in setOf("TLSv1.3", "TLSv1.2"))
 
             assertEquals(200, get(client, "http://127.0.0.1:${plain.port}/api/v1/health").statusCode())
+        } finally {
+            server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
+        }
+    }
+
+    private fun send(client: HttpClient, url: String, method: String = "GET"): HttpResponse<String> = client.send(
+        HttpRequest.newBuilder(URI.create(url)).method(method, HttpRequest.BodyPublishers.noBody()).build(),
+        HttpResponse.BodyHandlers.ofString(),
+    )
+
+    @Test
+    fun `with https on, the plain connector serves the health probe alone and https serves the whole app`() {
+        val web = folder.newFolder("web").toPath().also { it.resolve("index.html").writeText("<html>spa</html>") }
+        val server = Server.create(base.copy(tls = tls(), webStaticDir = web), UnreadHistory)
+        server.start(wait = false)
+        try {
+            val connectors = runBlocking { server.engine.resolvedConnectors() }
+            val plain = "http://127.0.0.1:${connectors.single { it.type == ConnectorType.HTTP }.port}"
+            val secure = "https://127.0.0.1:${connectors.single { it.type == ConnectorType.HTTPS }.port}"
+            val client = HttpClient.newBuilder().sslContext(TestKeystore.trustingOnlyTheCertificate()).build()
+
+            assertEquals(200, send(client, "$plain/api/v1/health").statusCode())
+            for ((method, path) in listOf(
+                "POST" to "/api/v1/health",
+                "GET" to "/api/v1/health/",
+                "GET" to "//api/v1/health",
+                "GET" to "/api/v1/ready",
+                "GET" to "/api/v1/runs",
+                "POST" to "/api/v1/login",
+                "POST" to "/api/v1/refresh",
+                "GET" to "/",
+                "GET" to "/runs/abc",
+                "GET" to "/assets/app.js",
+                "GET" to "/nothing",
+            )) {
+                val response = send(client, plain + path, method)
+                assertEquals(404, response.statusCode(), "$method $path")
+                assertTrue("Resource not found" in response.body(), "$method $path: ${response.body()}")
+                assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(""))
+            }
+
+            // The https connector is the whole app.
+            assertEquals(200, send(client, "$secure/api/v1/health").statusCode())
+            assertEquals(401, send(client, "$secure/api/v1/runs").statusCode())
+            assertEquals(200, send(client, "$secure/runs/abc").statusCode())
+            assertEquals("<html>spa</html>", send(client, "$secure/").body())
+        } finally {
+            server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
+        }
+    }
+
+    @Test
+    fun `without https, the plain connector is the whole app`() {
+        val web = folder.newFolder("web").toPath().also { it.resolve("index.html").writeText("<html>spa</html>") }
+        val server = Server.create(base.copy(webStaticDir = web), UnreadHistory)
+        server.start(wait = false)
+        try {
+            val plain = "http://127.0.0.1:${runBlocking { server.engine.resolvedConnectors() }.single().port}"
+            val client = HttpClient.newHttpClient()
+
+            assertEquals(200, send(client, "$plain/api/v1/health").statusCode())
+            assertEquals(401, send(client, "$plain/api/v1/runs").statusCode())
+            assertEquals(200, send(client, "$plain/runs/abc").statusCode())
         } finally {
             server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
         }

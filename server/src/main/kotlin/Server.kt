@@ -14,7 +14,7 @@ import java.time.Duration
 
 /** The report app as a server: [create] builds it, the caller starts it. */
 object Server {
-    /** Where the plain connector always listens (the container's own health check): this machine only. The https connector's default. */
+    /** Where the plain connector always listens (the container's health check, with https on): this machine only; https's default. */
     const val LOOPBACK = "127.0.0.1"
 
     private const val CONNECT_SECONDS = 2L
@@ -31,7 +31,8 @@ object Server {
     /**
      * The app over [history], not started: nothing listens until `start`. [signIn] is the real clock and randomness unless a test says.
      * The plain connector is on [LOOPBACK]; with a keystore in [config] an https connector (TLS 1.2 and 1.3) joins it at
-     * `config.tls.host`. A keystore or web app directory that cannot be used is a [ConfigException], thrown here, before anything listens.
+     * `config.tls.host`, and the plain one then serves the liveness probe alone ([PlainConnectorGuard]).
+     * A keystore or web app directory that cannot be used is a [ConfigException], thrown here, before anything listens.
      */
     fun create(
         config: AppConfig,
@@ -43,7 +44,7 @@ object Server {
             Netty,
             environment = applicationEnvironment {},
             configure = { connectors(config) },
-            module = { app(history, signIn, webStaticDir = config.webStaticDir) },
+            module = { app(history, signIn, webStaticDir = config.webStaticDir, httpsOnly = config.tls != null) },
         )
     }
 

@@ -1,6 +1,7 @@
 # The history store's Postgres (DESIGN.md §10.2, M3-1; `.claude/docs/persistence.md` "Running the store"), shaped like Astrolabe's
-# `docker-compose.yaml` service. Started by `scripts/store.sh up`, which sets ANUBIS_STORE_PASSWORD from the 0600 password file;
-# never run it by hand with a password in the shell history.
+# `docker-compose.yaml` service. Started by `scripts/store.sh up`, which sets ANUBIS_STORE_PASSWORD_HOST_FILE to the 0600 password
+# file: the password reaches Postgres as a read-only mounted FILE (POSTGRES_PASSWORD_FILE), never as an environment value that
+# `docker inspect` would show. Never run it by hand.
 services:
   postgres:
     # The ONE pin: the image the store's tests start through Testcontainers is the same bytes (`StoreImagePinTest`).
@@ -9,12 +10,19 @@ services:
     environment:
       POSTGRES_DB: anubis
       POSTGRES_USER: anubis
-      POSTGRES_PASSWORD: ${ANUBIS_STORE_PASSWORD:?scripts/store.sh sets it}
+      # The image's entrypoint reads the file once, as root, before it drops to the postgres user, and uses the content as the
+      # password of the first database. The volume's data is keyed to the password's VALUE, not to how it was passed: a store made
+      # with the old environment variable opens with the same password in a file.
+      POSTGRES_PASSWORD_FILE: /run/secrets/store.password
     ports:
       # Host port 5441 (the family uses 5432-5440) so the store runs beside the other local stacks. Loopback-bound: the store is
       # never reachable from the LAN.
       - "127.0.0.1:${ANUBIS_STORE_PORT:-5441}:5432"
     volumes:
+      - type: bind
+        source: ${ANUBIS_STORE_PASSWORD_HOST_FILE:?scripts/store.sh sets it}
+        target: /run/secrets/store.password
+        read_only: true
       # postgres 18+ images keep data in a versioned subdir of /var/lib/postgresql;
       # mounting the pre-18 /var/lib/postgresql/data path makes the container unhealthy.
       - store-data:/var/lib/postgresql
@@ -23,6 +31,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # The container's log lives in the Docker engine's own file: bounded, three files of 10 MB at most (the engine's default keeps all).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Bounded; a run's history is a few thousand rows a week.
     mem_limit: 512m
 

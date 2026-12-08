@@ -49,10 +49,11 @@ class AppScriptTest {
         vararg args: String,
         path: String = "${stubs()}:${System.getenv("PATH")}",
         extra: Map<String, String> = files(),
+        script: String = "scripts/app.sh",
     ): Result {
         val out = tmp.resolve("out.txt").toFile()
         val err = tmp.resolve("err.txt").toFile()
-        val process = ProcessBuilder("bash", "scripts/app.sh", *args).directory(repo).redirectOutput(out).redirectError(err).apply {
+        val process = ProcessBuilder("bash", script, *args).directory(repo).redirectOutput(out).redirectError(err).apply {
             environment().apply {
                 keys.filter { it.startsWith("ANUBIS_") || it.startsWith("STUB_") }.forEach { remove(it) }
                 put("HOME", tmp.toString())
@@ -114,6 +115,7 @@ class AppScriptTest {
     private fun bare(withDocker: Boolean = true): String {
         val bare = Files.createDirectories(tmp.resolve("bare-bin"))
         if (!bare.resolve("dirname").exists()) Files.createSymbolicLink(bare.resolve("dirname"), Path.of("/usr/bin/dirname"))
+        if (!bare.resolve("id").exists()) Files.createSymbolicLink(bare.resolve("id"), Path.of("/usr/bin/id"))
         if (withDocker && !bare.resolve("docker").exists()) Files.copy(stubs().resolve("docker"), bare.resolve("docker"))
         bare.resolve("docker").takeIf { it.exists() }?.toFile()?.setExecutable(true)
         return bare.toString()
@@ -129,6 +131,21 @@ class AppScriptTest {
 
     private fun mode(path: Path) = PosixFilePermissions.toString(Files.getPosixFilePermissions(path))
 
+    /** A password file the way `up` makes one (0600), holding [text] as given. */
+    private fun secret(file: Path, text: String, permissions: String = "rw-------") {
+        Files.createDirectories(file.parent)
+        Files.deleteIfExists(file)
+        file.writeText(text)
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(permissions))
+    }
+
+    private val quietLog =
+        "SET log_min_error_statement = panic;\n" +
+            "SET log_statement = 'none';\n" +
+            "SET log_min_duration_statement = -1;\n" +
+            "SET log_min_duration_sample = -1;\n" +
+            "SET log_transaction_sample_rate = 0;\n"
+
     private fun assertNothingSecret(vararg shown: String) {
         listOf(reportPassword, appPassword).filter { it.exists() }.map { it.readText().trim() }.forEach { secret ->
             assertTrue(secret.length >= 24)
@@ -138,12 +155,15 @@ class AppScriptTest {
         }
     }
 
-    private val upCompose =
-        Regex(
-            """compose -p anubis-app -f \S*/ops/app/compose\.yaml up -d --build --wait \| user \d+:\d+ \| port 8091 \| store anubis \| """ +
+    private fun upCompose(recreate: Boolean): Regex {
+        val flag = if (recreate) " --force-recreate" else ""
+        return Regex(
+            """compose -p anubis-app -f \S*/ops/app/compose\.yaml up -d --build --wait$flag \| user \d+:\d+ \| port 8091 \| """ +
+                """store anubis \| """ +
                 """mounts ${Regex.escape("$reportPassword:$appPassword:$tlsDir")} \| email anubis@anubis\.localhost \| """ +
                 """report password length 0""",
         )
+    }
 
     @Test
     fun `up makes both password files, gives the role its password over stdin, starts the app and keeps the files on a second up`() {
@@ -174,11 +194,11 @@ class AppScriptTest {
             ).matches(c[1]),
             c[1],
         )
-        assertTrue(upCompose.matches(c[2]), c[2])
+        assertTrue(upCompose(recreate = true).matches(c[2]), "a file was just made: a new container, $c[2]")
         // The SQL: quiet errors first, the role file, the password read from the environment, never its value.
         val sql = dockerStdin.readText()
         val role = repo.resolve("ops/postgres/report-role.sql").readText()
-        assertTrue(sql.startsWith("SET log_min_error_statement = panic;\n$role"), sql.take(80))
+        assertTrue(sql.startsWith(quietLog + role), sql.take(300))
         assertTrue(sql.endsWith("\\getenv pw ANUBIS_REPORT_PASSWORD\nALTER ROLE anubis_report LOGIN PASSWORD :'pw';\n"), sql.takeLast(120))
         assertFalse(sql.contains(reportPassword.readText().trim()))
         assertTrue(first.out.contains("app: up on https://anubis.localhost:8091 (project anubis-app)"), first.out)
@@ -192,6 +212,9 @@ class AppScriptTest {
         assertFalse(second.out.contains("app: made"), second.out)
         assertEquals(passwords, listOf(reportPassword, appPassword).map { it.readText() })
         assertEquals(6, calls().size)
+        assertTrue(upCompose(recreate = false).matches(calls().last()), "nothing was made: the container is left running")
+        assertTrue(second.out.contains("a file you replaced while it ran needs scripts/app.sh down, then up"), second.out)
+        assertFalse(first.out.contains("a file you replaced"), "no hint when a fresh container was just made")
         assertNothingSecret(second.out, second.err)
     }
 
@@ -251,14 +274,13 @@ class AppScriptTest {
     @Test
     fun `up refuses an app password that is too short, empty or not a file, without showing it`() {
         makeKeystore()
-        Files.createDirectories(appPassword.parent)
-        appPassword.writeText("short-and-secret\n")
+        secret(appPassword, "short-and-secret\n")
         val short = app("up")
         assertEquals(1, short.code)
         assertEquals("app: $appPassword holds fewer than 24 characters: remove it and run up again\n", short.err)
         assertFalse(short.out.contains("short-and-secret") || short.err.contains("short-and-secret"))
 
-        appPassword.writeText("")
+        secret(appPassword, "")
         val empty = app("up")
         assertEquals("app: $appPassword is empty: remove it and run up again\n", empty.err)
 
@@ -272,11 +294,128 @@ class AppScriptTest {
     @Test
     fun `up refuses an empty report password file`() {
         makeKeystore()
-        Files.createDirectories(reportPassword.parent)
-        reportPassword.writeText("")
+        secret(reportPassword, "")
         val result = app("up")
         assertEquals(1, result.code)
         assertEquals("app: $reportPassword is empty: remove it and run up again\n", result.err)
+
+        secret(reportPassword, "\r\n\n\r\n")
+        assertEquals("app: $reportPassword is empty: remove it and run up again\n", app("up").err)
+    }
+
+    @Test
+    fun `up refuses a report password under 24 characters, like the app's, without showing it`() {
+        makeKeystore()
+        secret(reportPassword, "short-report-secret\n")
+        val result = app("up")
+        assertEquals(1, result.code)
+        assertEquals("app: $reportPassword holds fewer than 24 characters: remove it and run up again\n", result.err)
+        assertFalse(result.out.contains("short-report-secret") || result.err.contains("short-report-secret"))
+        assertTrue(calls().none { it.startsWith("exec") || it.startsWith("compose") })
+
+        secret(reportPassword, "x".repeat(23) + "\r\n\n")
+        assertEquals(1, app("up").code, "23 characters and a trailing run is still 23")
+        secret(reportPassword, "x".repeat(24) + "\n")
+        assertEquals(0, app("up").code, "24 is enough")
+    }
+
+    @Test
+    fun `up refuses a password file its group or others can reach, whatever the bit, and takes an owner-only one`() {
+        makeKeystore()
+        secret(appPassword, "a".repeat(48) + "\n")
+        val reachable = listOf("rw-r-----", "rw----r--", "rw-rw----", "rw-r--r--", "rwxrwxrwx", "rw--w----", "rw-----w-", "rw------x")
+        for (permissions in reachable) {
+            secret(reportPassword, "r".repeat(48) + "\n", permissions)
+            val result = app("up")
+            assertEquals(1, result.code, permissions)
+            assertEquals("app: $reportPassword can be reached by its group or others: chmod 600 it\n", result.err, permissions)
+            assertFalse(result.out.contains("r".repeat(48)) || result.err.contains("r".repeat(48)))
+        }
+        secret(reportPassword, "r".repeat(48) + "\n", "rw-------")
+        secret(appPassword, "a".repeat(48) + "\n", "r--------")
+        assertEquals(0, app("up").code, "owner-only is fine, read-only included")
+
+        secret(appPassword, "a".repeat(48) + "\n", "rw-r-----")
+        val app = app("up")
+        assertEquals("app: $appPassword can be reached by its group or others: chmod 600 it\n", app.err)
+        assertTrue(calls().count { it.startsWith("exec") } == 1, "the role was set up once, by the good run only")
+    }
+
+    @Test
+    fun `the role gets the password the app reads, however many newlines and carriage returns end the file`() {
+        makeKeystore()
+        val password = "p".repeat(30)
+        for (tail in listOf("", "\n", "\r\n", "\n\n\n", "\r\n\r\n", "\n\r", "\r\r\n\n")) {
+            secret(reportPassword, password + tail)
+            secret(appPassword, "a".repeat(30) + tail)
+            val result = app("up")
+            assertEquals(0, result.code, "tail ${tail.length}: ${result.err}")
+            assertTrue(calls().last { it.startsWith("exec") }.endsWith("report password length 30"), "tail ${tail.length}")
+        }
+        // An interior newline is part of the password, as it is for the app.
+        secret(reportPassword, "p".repeat(20) + "\n" + "p".repeat(20) + "\n")
+        assertEquals(0, app("up").code)
+        assertTrue(calls().last { it.startsWith("exec") }.endsWith("report password length 41"))
+    }
+
+    @Test
+    fun `up quiets the server's log for the session before the role file, and cannot run without the role file`() {
+        makeKeystore()
+        assertEquals(0, app("up").code)
+        val sql = dockerStdin.readText()
+        assertEquals(
+            listOf(
+                "SET log_min_error_statement = panic;",
+                "SET log_statement = 'none';",
+                "SET log_min_duration_statement = -1;",
+                "SET log_min_duration_sample = -1;",
+                "SET log_transaction_sample_rate = 0;",
+            ),
+            sql.lines().take(5),
+        )
+        assertTrue(sql.indexOf("ALTER ROLE anubis_report LOGIN PASSWORD") > sql.indexOf("log_transaction_sample_rate"))
+
+        // A checkout without the role file: refused up front, before the exec, naming the file.
+        val root = tmp.resolve("checkout")
+        Files.createDirectories(root.resolve("scripts"))
+        Files.copy(repo.resolve("scripts/app.sh").toPath(), root.resolve("scripts/app.sh"))
+        val before = calls().size
+        val result = app("up", script = root.resolve("scripts/app.sh").toString())
+        assertEquals(1, result.code)
+        assertEquals("app: cannot read ${root.resolve("ops/postgres/report-role.sql")}\n", result.err)
+        assertEquals(before + 1, calls().size, "only the ps ran: no exec, no compose")
+    }
+
+    @Test
+    fun `up recreates the container when it makes a password file, and says how a replaced one reaches it otherwise`() {
+        makeKeystore()
+        assertEquals(0, app("up").code)
+        assertTrue(calls().last().contains(" up -d --build --wait --force-recreate | "), calls().last())
+
+        assertEquals(0, app("up").code)
+        assertTrue(calls().last().contains(" up -d --build --wait | "), calls().last())
+
+        Files.delete(reportPassword)
+        val renewed = app("up")
+        assertEquals(0, renewed.code, renewed.err)
+        assertTrue(renewed.out.contains("app: made $reportPassword"), renewed.out)
+        assertTrue(calls().last().contains(" up -d --build --wait --force-recreate | "), calls().last())
+        assertFalse(renewed.out.contains("replaced while it ran"), renewed.out)
+    }
+
+    @Test
+    fun `the script refuses to run as root, before it reads or makes anything`() {
+        makeKeystore()
+        val dir = Files.createDirectories(tmp.resolve("root-bin"))
+        dir.resolve("id").writeText("#!/bin/bash\necho 0\n")
+        dir.resolve("id").toFile().setExecutable(true)
+        for (args in listOf(arrayOf("up"), arrayOf("status"), arrayOf("down"), arrayOf("cert"), arrayOf("evidence", "on"))) {
+            val result = app(*args, path = "$dir:${stubs()}:${System.getenv("PATH")}")
+            assertEquals(1, result.code, args.toList().toString())
+            assertEquals("app: refusing to run as root: the files would be root's and so would the container's user\n", result.err)
+        }
+        assertTrue(calls().isEmpty())
+        assertFalse(reportPassword.exists() || urlFile.exists())
     }
 
     @Test
@@ -330,6 +469,7 @@ class AppScriptTest {
         assertTrue(keystore.exists())
         assertEquals("rw-------", mode(keystore))
         assertEquals("rwx------", mode(tlsDir))
+        assertEquals("rwx------", mode(tlsDir.parent), "the config directory the script made is private too")
         assertEquals("-pkcs12 -p12-file $keystore anubis.localhost | umask 0077", mkcertCalls.readText().trim())
         assertTrue(result.out.contains("app: made the keystore $keystore"), result.out)
         assertTrue(result.out.contains("mkcert -install"), "names the user's one-time command: ${result.out}")
@@ -399,6 +539,8 @@ class AppScriptTest {
         val on = app("evidence", "on")
         assertEquals(0, on.code, on.err)
         assertEquals("https://anubis.localhost:8091\n", urlFile.readText())
+        assertEquals("rw-------", mode(urlFile))
+        assertEquals("rwx------", mode(urlFile.parent))
         assertTrue(on.out.contains("evidence links: on (https://anubis.localhost:8091)"), on.out)
         assertEquals(listOf("report.url"), urlFile.parent.toFile().list()!!.toList(), "no temporary file is left")
 
@@ -412,6 +554,26 @@ class AppScriptTest {
         assertEquals("evidence links: off (no $urlFile)\n", app("evidence", "status").out)
         assertEquals(0, app("evidence", "off").code, "off twice is fine")
         assertTrue(calls().isEmpty(), "evidence never needs docker")
+    }
+
+    @Test
+    fun `up makes the directory of a password file it makes for its owner alone, whatever the umask`() {
+        makeKeystore()
+        val nested = tmp.resolve("secrets/deeper/report.password")
+        val result = app("up", extra = files() + ("ANUBIS_APP_REPORT_PASSWORD_FILE" to nested.toString()))
+        assertEquals(0, result.code, result.err)
+        assertEquals("rw-------", mode(nested))
+        assertEquals("rwx------", mode(nested.parent))
+        assertEquals("rwx------", mode(nested.parent.parent), "the parents the mkdir -p made too")
+    }
+
+    @Test
+    fun `a directory that exists is never touched, whatever its mode`() {
+        Files.createDirectories(urlFile.parent)
+        Files.setPosixFilePermissions(urlFile.parent, PosixFilePermissions.fromString("rwxr-xr-x"))
+        assertEquals(0, app("evidence", "on").code)
+        assertEquals("rwxr-xr-x", mode(urlFile.parent))
+        assertEquals("rw-------", mode(urlFile))
     }
 
     @Test

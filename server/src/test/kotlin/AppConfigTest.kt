@@ -79,7 +79,7 @@ class AppConfigTest {
     }
 
     @Test
-    fun `a password comes from its file, one trailing newline removed and nothing else`() {
+    fun `a password comes from its file, every trailing newline and carriage return removed and nothing else`() {
         val env = complete + mapOf(
             AppConfig.REPORT_PASSWORD_FILE to file(" spaced report secret \r\n"),
             AppConfig.PASSWORD_FILE to file(" $appPassword "),
@@ -89,6 +89,24 @@ class AppConfigTest {
 
         assertEquals(" spaced report secret ", config.reportPassword)
         assertEquals(Credentials.VALID, config.account.check("me@anubis.test", " $appPassword "))
+    }
+
+    @Test
+    fun `the whole trailing run of newlines and carriage returns goes, the way the app script strips it, and no interior one`() {
+        val tails = listOf("\n", "\r\n", "\n\n", "\r\n\r\n", "\n\r", "\r\n\n\r", "\r\r\n\n\n")
+        for (tail in tails) {
+            val config = AppConfig.fromEnv(
+                complete + mapOf(
+                    AppConfig.REPORT_PASSWORD_FILE to file("report-secret$tail"),
+                    AppConfig.PASSWORD_FILE to file("$appPassword$tail"),
+                ),
+            )
+
+            assertEquals("report-secret", config.reportPassword, "tail ${tail.length}: $tail")
+            assertEquals(Credentials.VALID, config.account.check("me@anubis.test", appPassword))
+        }
+        val interior = AppConfig.fromEnv(complete + (AppConfig.REPORT_PASSWORD_FILE to file("report\nsecret\n")))
+        assertEquals("report\nsecret", interior.reportPassword)
     }
 
     @Test

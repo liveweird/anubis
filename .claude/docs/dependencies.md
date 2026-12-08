@@ -63,7 +63,11 @@
 - **Toolchains:** the JDK is pinned in three places that move together: `mise.toml`, `.github/workflows/ci.yml`
   (`java-version`), and the `jvmToolchain(21)` of each module (the LTS major only). The Dockerfile's `eclipse-temurin` JDK and JRE tags
   (`21.0.13_9`) and its `node` tag are the same pins, each also by digest (the digests are Hammurabi's and Astrolabe's); `ComposeAppTest`
-  fails when a tag drifts from `mise.toml`, `.nvmrc` or `ci.yml`. Dependabot's `docker` ecosystem bumps the Dockerfile.
+  fails when a tag drifts from `mise.toml`, `.nvmrc` or `ci.yml`. Dependabot's `docker` ecosystem bumps the Dockerfile (and, as
+  `docker-compose`, the store's Postgres in `ops/postgres/compose.yaml`: `StoreImagePinTest` then fails until `PostgresTestSupport.IMAGE` moves
+  with it). **The Temurin tags have newer builds** than the digests pinned here (a tag is mutable, a digest is not; audit 2026-12-08). The
+  digests are left equal to Hammurabi's on purpose: bump them together with the family (one digest, one set of `apt` floors in the
+  Dockerfile's runtime stage, every sibling), never alone, so the siblings' images stay the same bytes.
 - **Every dependency change regenerates the locks and the verification metadata** in the same commit
   (`dependency-reproducibility.md`).
 

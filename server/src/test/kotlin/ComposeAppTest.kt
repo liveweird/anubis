@@ -39,6 +39,23 @@ class ComposeAppTest {
     }
 
     @Test
+    fun `the Dockerfile names no frontend image by tag, and every external image it uses is by digest`() {
+        assertTrue(dockerfile.none { Regex("""^\s*#\s*syntax\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(it) }, "a # syntax= line")
+        // Every image a Dockerfile can pull: FROM, and COPY/RUN --from=<image>; a stage's own name is not an image.
+        val stages = dockerfile.filter { it.startsWith("FROM ") }.map { it.substringAfterLast(" AS ") }.toSet()
+        val from = dockerfile.filter { it.startsWith("FROM ") }.map { it.removePrefix("FROM ").substringBefore(" ") }
+        val reference = Regex("""--(?:from|mount=[^ ]*from)=([^\s,]+)""")
+        val flags = dockerfile.flatMap { line -> reference.findAll(line).map { it.groupValues[1] }.toList() }
+        (from + flags.filter { it !in stages }).forEach { assertTrue("@sha256:" in it, "$it is not pinned by digest") }
+    }
+
+    @Test
+    fun `the build context leaves out environment and local files, wherever they sit`() {
+        val ignored = repo.resolve(".dockerignore").readLines().map { it.trim() }
+        listOf("**/.env*", "**/*.local").forEach { assertTrue(it in ignored, "$it is not in .dockerignore") }
+    }
+
+    @Test
     fun `the Dockerfile's Node and JDK tags are the toolchain pins`() {
         val mise = repo.resolve("mise.toml").readText()
         val node = Regex("""node = "([^"]+)"""").find(mise)!!.groupValues[1]
@@ -80,9 +97,19 @@ class ComposeAppTest {
         assertEquals(listOf("- no-new-privileges:true"), block("security_opt", 4).map { it.trim() })
         assertEquals(listOf("- /tmp:size=64m"), block("tmpfs", 4).map { it.trim() })
         assertEquals(listOf("- ."), block("dns_search", 4).map { it.trim() })
+        assertEquals(listOf("- ndots:0"), block("dns_opt", 4).map { it.trim() })
         assertTrue("    mem_limit: 512m" in text)
+        assertTrue("    pids_limit: 256" in text)
         assertTrue("""user: "${'$'}{ANUBIS_APP_USER:?""" in text, "the host user, set by scripts/app.sh")
         assertTrue(Regex("""test: \["CMD", "curl", "-fsS", "http://127\.0\.0\.1:8080/api/v1/health"]""").containsMatchIn(text))
+    }
+
+    @Test
+    fun `the container's log is bounded`() {
+        assertEquals(
+            listOf("driver: json-file", "options:", "max-size: \"10m\"", "max-file: \"3\""),
+            block("logging", 4).map { it.trim() },
+        )
     }
 
     @Test

@@ -57,13 +57,19 @@ The app connects as `anubis_report`, made by `ops/postgres/report-role.sql`: pla
 `psql -v ON_ERROR_STOP=1 -1`, idempotent, no password, no database name: it reads `current_database()`). It makes the role `NOLOGIN`
 if absent (whoever runs it gives the role its login password separately, and running it again keeps both) and brings an existing
 role back to the intended state each time: no superuser, `CREATEDB`, `CREATEROLE`, replication or row-security bypass, no
-memberships in other roles. What the role **can** do: connect, `USAGE` on `public`, `SELECT` on every table of `public` now and on
+memberships in other roles. What the role **can** do: connect (to the store's database only), `USAGE` on `public`, `SELECT` on every table of `public` now and on
 the tables the owner creates later (`ALTER DEFAULT PRIVILEGES`), and its transactions default to read-only
 (`default_transaction_read_only`). What it **cannot**: any `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` or DDL, create temporary tables
 (`TEMPORARY` is revoked from `PUBLIC` on the database), use a sequence (`nextval`, `setval`), execute a function the owner creates
 later (new functions are not executable by `PUBLIC`), create a large object (`lo_creat`, `lo_create` and `lo_from_bytea`
 are revoked from `PUBLIC`; the store's database is its own, so this takes nothing from anyone else), and, once its read-only default
 is switched off, which the role may do for itself, still nothing above: the privileges are the wall, the default is a second line.
+It also cannot connect to any other database of the cluster (`CONNECT` is revoked from `PUBLIC` on each of them, and from the role; the
+store's database is granted to it explicitly), hold more than 8 connections (`CONNECTION LIMIT 8`: four concurrent calls, a pool of two
+each), take an advisory lock (`pg_advisory_lock` and its `try`, `xact` and `shared` forms are revoked from `PUBLIC` in the store's
+database; the owner, a superuser, keeps the keep lock and Flyway's), or keep a setting of its own: every run starts with `ALTER ROLE …
+RESET ALL`, role-wide and `IN DATABASE` each database, before the read-only default is set. What stays open because Postgres lets every
+role do it: **a role can change its own password**; that can only lock the app out, and `scripts/app.sh up` sets it back.
 `ReportRoleTest` holds all of it, including a pre-existing role made `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`REPLICATION`/`BYPASSRLS`, a
 member of two roles and holding stray grants, which the file brings back with its login and password kept. The app reaches the
 store by its compose service name: `StoreUrl.onComposeNetwork` admits one single-label host; `StoreUrl.parse`, the CLI's, stays
@@ -109,11 +115,16 @@ failed attempt is a `store:` note and the next hourly run tries again).
 
 `ops/postgres/compose.yaml` is the store's one service: `postgres:18.7-alpine` pinned by digest, loopback only, database and user
 `anubis`, port **5441** (the family uses 5432-5440; the throwaway of a live check uses 15441), data in the volume `store-data`.
-The password is `ANUBIS_STORE_PASSWORD`, which `scripts/store.sh` sets from `~/.config/anubis/store.password` (0600).
+The password is the file `~/.config/anubis/store.password` (0600), which `scripts/store.sh` mounts read-only into the container
+(`POSTGRES_PASSWORD_FILE`; the image reads it once, as root, before it drops to the postgres user): it is in no environment value, so
+`docker inspect` does not show it. The log is a json-file of at most three files of 10 MB. A store made when the password was an
+environment value opens unchanged: the volume's data is keyed to the password's **value**, not to how it is passed; `up` recreates the
+container (its configuration changed) and keeps the volume.
 
 - `scripts/store.sh up`: makes the password file when it is absent (`umask 077`, `openssl rand -hex 24`, never printed), then
-  `docker compose -p anubis -f ops/postgres/compose.yaml up -d --wait`. A second `up` leaves the file alone. The password reaches
-  compose only through the environment, never a command line.
+  `docker compose -p anubis -f ops/postgres/compose.yaml up -d --wait` (the file's absolute path goes to compose in
+  `ANUBIS_STORE_PASSWORD_HOST_FILE`, a path and no secret, so `status` and `down` need no file). A second `up` leaves the file alone. The
+  directory it makes is 0700. The password is on no command line and in no variable.
 - `status`: `docker compose ps`, and whether the password file exists. `down`: `docker compose down` **without `-v`**; the volume
   `store-data` is the history, and no subcommand removes it (to drop it deliberately, use docker by hand, on the user's say).
 - Overrides: `ANUBIS_STORE_PROJECT` (default `anubis`), `ANUBIS_STORE_PORT` (5441), `ANUBIS_STORE_PASSWORD_FILE`. A live check uses a
@@ -121,7 +132,7 @@ The password is `ANUBIS_STORE_PASSWORD`, which `scripts/store.sh` sets from `~/.
 - The password is bound to the volume: Postgres reads `POSTGRES_PASSWORD` only when it first creates the data directory, so a
   password file deleted while the volume lives is lost for good (`up` would make a new one the old data does not accept).
 - `scripts/schedule.sh install` warns when the file is missing (runs are not kept). `StoreScriptTest` runs the script against a stub
-  `docker`, which records the arguments and only the length of the password variable.
+  `docker`, which records the arguments, the password file's path and that no password variable is set.
 
 The report app's container (`scripts/app.sh up`, `.claude/docs/app.md`) applies `ops/postgres/report-role.sql` to this store and sets the
 role's login password over `docker exec`, so the store's container must be running first.

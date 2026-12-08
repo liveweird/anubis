@@ -1,9 +1,8 @@
-# syntax=docker/dockerfile:1
-
 # The report app's image (M3-2b, `.claude/docs/app.md`): the web build and the :server distribution on a JRE, ported from Hammurabi's
 # Dockerfile (a CDS archive, build identity and mail settings left out: this app is small and has none of them). Every base image is
 # pinned by digest (`ComposeAppTest`); a bump moves the digest, the tag and the toolchain pins (mise.toml, .nvmrc, ci.yml) together.
-# Built by `scripts/app.sh up` (ops/app/compose.yaml) and by CI's `images` job.
+# Built by `scripts/app.sh up` (ops/app/compose.yaml) and by CI's `images` job. No `# syntax=` line: it would pull a frontend image
+# by tag at every build, outside the digest pins (`ComposeAppTest`).
 
 # ── Stage 1: build the SPA ────────────────────────────────────────────────────
 # The Node of mise.toml and .nvmrc (24.22.3); the tag and the digest are Astrolabe's.

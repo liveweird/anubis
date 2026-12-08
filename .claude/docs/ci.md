@@ -1,7 +1,7 @@
 # CI
 
 `.github/workflows/ci.yml` runs on every push to `master` and every pull request. All actions are pinned by commit SHA (with
-the tag in a comment) and bumped by Dependabot weekly (`.github/dependabot.yml`: Gradle, npm for `web/` and `e2e/`, GitHub Actions and the Dockerfile's base images). The Trivy image
+the tag in a comment) and bumped by Dependabot weekly (`.github/dependabot.yml`: Gradle, npm for `web/` and `e2e/`, GitHub Actions, the Dockerfile's base images and, as `docker-compose`, the store's Postgres image in `ops/postgres/`). The Trivy image
 in `gradle-vulnerability-scan` and `images` is pinned by digest and **not** covered by Dependabot (its docker ecosystem reads Dockerfiles
 only): bump it by hand, in step with the siblings' `ci.yml`.
 
@@ -11,7 +11,7 @@ only): bump it by hand, in step with the siblings' `ci.yml`.
 | `gradle-vulnerability-scan` | Trivy over every lockfile; fails on any HIGH or CRITICAL advisory |
 | `web` | the report app's SPA in `web/` (Node from `.nvmrc`, timeout 15 min): `npm ci --legacy-peer-deps`; `check:api` (the generated `src/api/schema.ts` against the server's spec); eslint (zero findings); knip; vitest in a shuffled order (the seed goes to the job summary before the run) with the coverage floors of `web/vite.config.ts`; the production build; `npm audit --omit=dev --audit-level=high` last, so an overnight advisory hides no real gate |
 | `e2e-static` | the browser suite's Docker-free statics in `e2e/` (Node from `.nvmrc`, timeout 10 min): `npm ci`, eslint (zero findings), knip, `tsc --noEmit`, `check:scenarios` (every spec has its scenario file and every `test()` title is a `## Scenario:` heading, verbatim), `npm audit --audit-level=high` last |
-| `images` | **master pushes only**, timeout 30 min: `docker build` of the report app's image (`Dockerfile`, `.claude/docs/app.md`), then a Trivy scan of it (HIGH/CRITICAL with a published fix fail the job); no layer cache, the one expensive layer depends on the sources |
+| `images` | every master push, and a pull request that changed something the image is made of (the job's first step reads `git diff HEAD^1 HEAD`: the Dockerfile, `.dockerignore`, `.nvmrc`, `mise.toml`, `web/package.json` and its lockfile, the Gradle wrapper, build files and lockfiles of the root and of core, cli and server, `scripts/gradle-retry.sh`, `ops/`), timeout 30 min: `docker build` of the report app's image (`Dockerfile`, `.claude/docs/app.md`), then a Trivy scan of a `docker save` tarball (`trivy image --input`; the scanner container never gets the Docker socket) with HIGH/CRITICAL with a published fix failing the job; no layer cache, the one expensive layer depends on the sources |
 | `e2e` (own workflow, `e2e.yml`) | **nightly (03:17 UTC) and on demand**, timeout 30 min, never on push or PR: the full Playwright suite (`e2e/README.md`). The runner's Docker runs the suite's own throwaway stack (store project `anubis-e2e`, app image built by `scripts/app.sh up`, project `anubis-app-e2e`), JDK 21.0.13 for the seed and `keytool`, Chromium cached by Playwright version; `failOnFlakyTests` makes a pass-on-retry red; the HTML report and the containers' last log lines (`e2e/stack-logs/`) are an artifact. A red nightly opens or comments on the issue "Nightly e2e is failing" (`ci-alert.yml`); an on-demand run stays quiet |
 | `alert` | on a red master run, opens or comments on the one "master CI is failing" issue (`ci-alert.yml`, labelled `ci-failure`); closing it is manual |
 

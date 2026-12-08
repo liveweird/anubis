@@ -45,12 +45,14 @@ data class HealthResponse(val status: String)
  * routes read besides the request; every read goes through [reads] (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once).
  * [signIn] is the one account and its sessions: every route but the probes and the sign-in itself is behind it. With [webStaticDir]
  * the built web app is served beside the API ([Spa]); without it there is no web app (local development uses Vite's server).
+ * With [httpsOnly] the plain connector answers the liveness probe alone ([PlainConnectorGuard]).
  */
 fun Application.app(
     history: History,
     signIn: SignIn,
     reads: HistoryReads = HistoryReads(history),
     webStaticDir: Path?,
+    httpsOnly: Boolean = false,
 ) {
     install(RequestBodyLimit) {
         bodyLimit { MAX_REQUEST_BODY_BYTES }
@@ -71,6 +73,7 @@ fun Application.app(
         header(HttpHeaders.Server, "anubis")
     }
     install(SecurityHeaders)
+    if (httpsOnly) install(PlainConnectorGuard)
     install(CrossSiteGuard)
     install(ContentNegotiation) {
         json()

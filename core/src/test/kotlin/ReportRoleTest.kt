@@ -11,6 +11,7 @@ import ch.nokillswit.anubis.store.PostgresHistory
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.RunKind
 import java.io.File
+import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
 import java.time.Instant
@@ -209,11 +210,117 @@ class ReportRoleTest {
         }
     }
 
+    private fun databaseSettings() = rows(
+        "SELECT setconfig::text FROM pg_db_role_setting WHERE setrole = 'anubis_report'::regrole ORDER BY setdatabase, 1",
+    )
+
+    @Test
+    fun `the role connects to the store's database and to no other of the cluster`() {
+        val sibling = PostgresTestSupport.newDatabase()
+        applyRole()
+        allowLogin()
+
+        PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).close()
+        listOf("postgres", "template1", sibling).forEach { other ->
+            val refused = assertFailsWith<SQLException>(other) {
+                PostgresTestSupport.connect(other, loginPassword, PostgresHistory.REPORT_ROLE).close()
+            }
+            assertTrue("permission denied for database" in refused.message.orEmpty(), "$other: ${refused.message}")
+        }
+        // A stray grant on another database is withdrawn by applying the file again.
+        admin("GRANT CONNECT ON DATABASE $sibling TO ${PostgresHistory.REPORT_ROLE}")
+        applyRole()
+        assertFailsWith<SQLException> { PostgresTestSupport.connect(sibling, loginPassword, PostgresHistory.REPORT_ROLE).close() }
+        // The owner is not affected, and the store still works.
+        PostgresTestSupport.connect("postgres").close()
+        keepARun()
+        assertReads()
+    }
+
+    @Test
+    fun `a setting the role carries, cluster-wide or for one database, is reset by applying the file`() {
+        applyRole()
+        admin(
+            "ALTER ROLE anubis_report SET search_path = 'pg_temp'",
+            "ALTER ROLE anubis_report SET statement_timeout = '1ms'",
+            "ALTER ROLE anubis_report IN DATABASE $database SET default_transaction_read_only = off",
+            "ALTER ROLE anubis_report IN DATABASE $database SET work_mem = '1GB'",
+            "ALTER ROLE anubis_report IN DATABASE postgres SET temp_file_limit = -1",
+            "ALTER ROLE anubis_report IN DATABASE template1 SET lock_timeout = '1ms'",
+        )
+        assertEquals(4, databaseSettings().size, "the role-wide row and three database rows")
+
+        applyRole()
+
+        assertEquals(listOf("{default_transaction_read_only=on}"), databaseSettings())
+        allowLogin()
+        assertEquals("on", rows("SHOW default_transaction_read_only", asReport = true).single())
+        assertEquals("0", rows("SHOW statement_timeout", asReport = true).single())
+        assertEquals("\"\$user\", public", rows("SHOW search_path", asReport = true).single())
+    }
+
+    @Test
+    fun `the role takes no advisory lock, and the owner still does`() {
+        keepARun()
+        applyRole()
+        allowLogin()
+
+        listOf(
+            "SELECT pg_advisory_lock(1)",
+            "SELECT pg_advisory_lock(1, 2)",
+            "SELECT pg_try_advisory_lock(1)",
+            "SELECT pg_try_advisory_lock(1, 2)",
+            "SELECT pg_advisory_lock_shared(1)",
+            "SELECT pg_try_advisory_lock_shared(1, 2)",
+            "SELECT pg_advisory_xact_lock(1)",
+            "SELECT pg_advisory_xact_lock(1, 2)",
+            "SELECT pg_try_advisory_xact_lock(1)",
+            "SELECT pg_advisory_xact_lock_shared(1)",
+            "SELECT pg_try_advisory_xact_lock_shared(1, 2)",
+        ).forEach(::assertRefused)
+        // Every lock function of the catalog is covered, whichever signature this server has.
+        assertEquals(
+            listOf("0"),
+            rows(
+                "SELECT count(*)::text FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace " +
+                    "AND proname ~ '^pg_(try_)?advisory_(xact_)?lock(_shared)?$' AND has_function_privilege('public', oid, 'EXECUTE')",
+            ),
+        )
+        // The owner keeps the keep lock (the store's record, which ran after the file, took it).
+        assertEquals(listOf("true"), rows("SELECT pg_try_advisory_lock(42)::text"))
+        assertReads()
+    }
+
+    @Test
+    fun `the role holds at most eight connections`() {
+        applyRole()
+        allowLogin()
+        val limit = "SELECT rolconnlimit::text FROM pg_roles WHERE rolname = 'anubis_report'"
+        assertEquals(listOf("8"), rows(limit))
+
+        val open = mutableListOf<Connection>()
+        try {
+            repeat(8) { open += PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE) }
+            val ninth = assertFailsWith<SQLException> {
+                PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).close()
+            }
+            assertTrue("too many connections for role" in ninth.message.orEmpty(), ninth.message)
+        } finally {
+            open.forEach { it.close() }
+        }
+
+        admin("ALTER ROLE anubis_report CONNECTION LIMIT -1")
+        applyRole()
+        assertEquals(listOf("8"), rows(limit))
+    }
+
     @Test
     fun `the file is plain SQL with no password and no database name`() {
         val code = sql.lines().filterNot { it.trimStart().startsWith("--") }.joinToString("\n")
         assertTrue(Regex("(?i)\\bpassword\\b").find(code) == null, "a password in the code")
-        assertTrue(Regex("(?i)\\b(connect|\\\\c|create\\s+database|alter\\s+database)\\b").find(code) == null, "a database named")
+        assertTrue(Regex("(?i)(\\\\c\\b|\\bcreate\\s+database\\b|\\balter\\s+database\\b)").find(code) == null, "a database named")
+        // A database is only ever named by `%I` (a name read from the catalog) or `current_database()`, never by a literal.
+        assertTrue(Regex("(?i)\\bON\\s+DATABASE\\s+(?!%I)\\S+").find(code) == null, "a literal database name")
         assertTrue(Regex("(?i)\\banubis_admin\\b|store_[0-9a-f]{32}").find(sql) == null)
         assertTrue("NOLOGIN" in code && "'anubis_report'" in code)
     }

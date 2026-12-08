@@ -19,7 +19,8 @@ services:
       ANUBIS_REPORT_PASSWORD_FILE: /run/secrets/report.password
       ANUBIS_APP_PASSWORD_FILE: /run/secrets/app.password
       ANUBIS_APP_EMAIL: ${ANUBIS_APP_EMAIL:?scripts/app.sh sets it}
-      # The plain connector binds the container's loopback and serves the health check alone; it is not published.
+      # The plain connector binds the container's loopback and serves GET /api/v1/health alone (every other request on it is a 404);
+      # it is not published.
       ANUBIS_APP_HTTP_PORT: "8080"
       # The https connector binds every interface of the CONTAINER (the published port reaches the container's own address) and is
       # published on the host's loopback only, below. Publishing nothing else is what stops a DNS-rebinding page from reaching the app.
@@ -59,6 +60,16 @@ services:
     # `postgres.<some domain of the host's network>`, which a resolver outside could answer with an address of its own.
     dns_search:
       - .
+    # And `ndots:0`: the resolver's default (1) treats a name with no dot as a relative one and tries the search list first; with 0 a
+    # name is tried as typed before any suffix, so a resolver option or a search list that sneaks in still cannot shadow `postgres`.
+    dns_opt:
+      - ndots:0
+    # The container's log lives in the Docker engine's own file: bounded, three files of 10 MB at most (the engine's default keeps all).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Hardened: the image runs as a plain user, writes only /tmp (logs go to stdout), needs no capability and may not gain any.
     read_only: true
     tmpfs:

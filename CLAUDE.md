@@ -102,8 +102,9 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   memory (`Sessions`: access 900 s, refresh 3600 s rotating, a session ends 12 h after its sign-in, 60 s replay grace, a reuse after
   it ends the session, 20 sessions, 10,000 retired tokens), `LoginThrottle` (5 failures, 15 min), per-address buckets
   (`RateLimits.kt`: login 10, refresh 30, ready 60 a minute, keyed by the TCP peer, one rejection line per bucket per minute),
-  `CrossSiteGuard.kt` (a `/api/` request with a `Sec-Fetch-Site` other than `same-origin`/`none` is a 403 before any bucket; no
-  CORS), `AuthRoutes.kt`: `POST /api/v1/login`, `/refresh` (open), `/logout`; no users table, no JWT, no bcrypt, no dev bypass.
+  `CrossSiteGuard.kt` (a request, any path, with a `Sec-Fetch-Site` other than `same-origin`/`none` is a 403 before any bucket, a
+  top-level navigation GET excepted; no CORS), `PlainConnectorGuard.kt` (with https on, the plain connector serves `GET /api/v1/health`
+  only), `AuthRoutes.kt`: `POST /api/v1/login`, `/refresh` (open), `/logout`; no users table, no JWT, no bcrypt, no dev bypass.
   The API is spec-first: `src/main/resources/openapi/documentation.yaml`, and the tests' `OpenApiConformance` client plugin
   validates every `/api/` interaction against it. `./gradlew :server:installDist` builds `server/build/install/server/bin/server`.
   With `WEB_STATIC_DIR` set, `Spa.kt` serves the built `web/dist` (an unknown `/api/` path stays a 404 problem, any other path falls

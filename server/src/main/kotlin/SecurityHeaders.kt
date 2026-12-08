@@ -8,7 +8,7 @@ import io.ktor.server.application.createApplicationPlugin
 //   <style> tags). Styles only: script-src stays strict, so this does not reopen script injection.
 // - img-src 'self' data:: local assets and data URIs.
 // - connect-src 'self': the API is same-origin and the app opens no WebSocket.
-// Pinned verbatim by SecurityHeadersTest: an edit here is a deliberate test edit too.
+// Pinned verbatim by SpaTest (the policy every page carries): an edit here is a deliberate test edit too.
 internal const val APP_CSP =
     "default-src 'self'; " +
         "script-src 'self'; " +
