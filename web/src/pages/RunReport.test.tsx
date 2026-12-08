@@ -306,7 +306,7 @@ describe("RunReport detail", () => {
     const table = await screen.findByRole("table", { name: "Measurements of hammurabi/buildtime.v0" });
 
     expect(await within(table).findByText("+1 (worse)")).toBeInTheDocument();
-    expect(within(table).getByRole("img", { name: /first 4, last 5/ })).toHaveAttribute("data-color", "red.7");
+    expect(await within(table).findByRole("img", { name: /first 4, last 5/ })).toHaveAttribute("data-color", "red.7");
     expect(within(table).getAllByRole("img")).toHaveLength(2);
     expect(within(table).getByText("no change")).toBeInTheDocument();
     expect(within(table).getAllByText("—").length).toBeGreaterThan(0);
