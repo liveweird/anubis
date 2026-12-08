@@ -13,6 +13,7 @@ import {
   pageOf,
   scoreDelta,
   shortCommit,
+  staleDays,
   trendPath,
   trendValues,
   withUnit,
@@ -138,5 +139,24 @@ describe("formatAge", () => {
 
   test("an instant after now (a clock apart) reads as ahead, not as an error", () => {
     expect(formatAge("2026-12-08T14:00:00Z", "en", now)).toBe("in 2 hours");
+  });
+});
+
+describe("staleDays", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+
+  test("exactly 30 days is still current, 30 days and a second is stale", () => {
+    expect(staleDays("2026-11-08T12:00:00Z", now)).toBeNull();
+    expect(staleDays("2026-11-08T11:59:59Z", now)).toBe(30);
+  });
+
+  test("is the whole days since, rounded down", () => {
+    expect(staleDays("2026-10-27T12:00:00Z", now)).toBe(42);
+    expect(staleDays("2026-10-27T12:00:01Z", now)).toBe(41);
+  });
+
+  test("a recent instant, or one after now, is current", () => {
+    expect(staleDays("2026-12-08T11:59:30Z", now)).toBeNull();
+    expect(staleDays("2026-12-09T12:00:00Z", now)).toBeNull();
   });
 });

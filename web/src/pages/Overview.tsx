@@ -9,16 +9,25 @@ import TrendArrow from "../components/TrendArrow";
 import VerdictBadge from "../components/VerdictBadge";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { overviewMatrix } from "../utils/overview";
-import { cardPath, formatAge, formatInstant, formatNumber, trendPath } from "../utils/report";
+import { cardPath, formatAge, formatInstant, formatNumber, staleDays, trendPath } from "../utils/report";
 
-/** One pair's latest kept result: its verdict, its score (a link to the card in the run that kept it), the change since last, its age and the trend link. */
+/** A stale cell's opacity: the text is toned down, not faded out (dark grey text stays above 4.5:1 on white). */
+const STALE_OPACITY = 0.8;
+
+/**
+ * One pair's latest kept result: its verdict, its score (a link to the card in the run that kept it), the change since last, its age and the trend link.
+ * A result kept more than 30 days ago is dimmed, never hidden: the verdict and the score stay, and the age is said in words too.
+ */
 function Cell({ cell, now }: { cell: OverviewCell; now: number }) {
   const { t, i18n } = useTranslation();
   const { result } = cell;
   const names = { repo: result.name, pack: result.pack };
   const score = result.score === null ? t("runs.card.noScore") : t("runs.card.score", { score: formatNumber(result.score, i18n.language) });
+  const stale = staleDays(cell.at, now);
+  const staleLabel = stale === null ? undefined : t("overview.stale", { count: stale });
   return (
-    <Stack gap={4} align="flex-start">
+    <Stack gap={4} align="flex-start" data-stale={stale === null ? undefined : ""} title={staleLabel} opacity={stale === null ? undefined : STALE_OPACITY}>
+      {staleLabel !== undefined && <VisuallyHidden>{staleLabel}</VisuallyHidden>}
       <Group gap="xs" wrap="nowrap">
         <VerdictBadge verdict={result.verdict} />
         <Anchor component={RouterLink} to={cardPath(cell.runId, result)} aria-label={t("overview.open", { ...names, score })} size="sm">

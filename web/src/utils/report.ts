@@ -116,3 +116,15 @@ export function formatAge(iso: string, locale: string, now: number): string {
   const unit = AGE_UNITS.find(([, size]) => Math.abs(seconds) >= size);
   return unit ? formatter.format(Math.trunc(seconds / unit[1]), unit[0]) : formatter.format(0, "minute");
 }
+
+/** How old a kept result may be and still count as current: past it the overview dims its cell. */
+const STALE_AFTER_MS = 30 * 24 * 3600 * 1000;
+
+/**
+ * The whole days before `now` (epoch millis) that an instant was when it is STALE, that is more than 30 days before; null when it
+ * is not (exactly 30 days is still current). The caller supplies `now`, so a render never reads the clock.
+ */
+export function staleDays(iso: string, now: number): number | null {
+  const age = now - Date.parse(iso);
+  return age > STALE_AFTER_MS ? Math.floor(age / (24 * 3600 * 1000)) : null;
+}

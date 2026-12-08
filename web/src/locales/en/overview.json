@@ -7,6 +7,8 @@
   "trendLink": "Trend",
   "trendLabel": "{{repo}}, {{pack}}: trend",
   "truncated": "More pairs are kept than the overview shows (its limit is {{count}}).",
+  "stale_one": "Last kept {{count}} day ago",
+  "stale_other": "Last kept {{count}} days ago",
   "pair": {
     "back": "To the overview",
     "table": "Kept results of {{repo}}, {{pack}}",
