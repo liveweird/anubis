@@ -30,7 +30,8 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          # The exact patch of mise.toml's pin, so CI compiles and tests on the JDK the repo was verified on.
+          # mise.toml's pin to the patch, so CI compiles and tests on the JDK the repo was verified on; setup-java takes three
+          # components, and `21.0.13` resolves the newest 21.0.13 build, the 21.0.13.1+2 respin ("Resolved Java 21.0.13+2").
           java-version: 21.0.13
           cache: gradle
       # Pre-pull the store tests' Postgres image in the background so the first Testcontainers start finds it (pinned by digest in

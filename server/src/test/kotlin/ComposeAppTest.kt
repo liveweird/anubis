@@ -60,12 +60,14 @@ class ComposeAppTest {
         val mise = repo.resolve("mise.toml").readText()
         val node = Regex("""node = "([^"]+)"""").find(mise)!!.groupValues[1]
         assertEquals(node, repo.resolve(".nvmrc").readText().trim())
-        val java = Regex("""java = "temurin-([^"]+)\.0\.LTS"""").find(mise)!!.groupValues[1] // 21.0.13+9
+        val java = Regex("""java = "temurin-([^"]+)\.0\.LTS"""").find(mise)!!.groupValues[1] // 21.0.13.1+2
         val images = dockerfile.filter { it.startsWith("FROM ") }.map { it.removePrefix("FROM ").substringBefore("@") }
         val temurin = "eclipse-temurin:${java.replace('+', '_')}"
         assertEquals(listOf("node:$node-alpine", "$temurin-jdk-noble", "$temurin-jre-noble"), images)
         val ci = repo.resolve(".github/workflows/ci.yml").readText()
-        assertTrue("java-version: ${java.substringBefore('+')}" in ci, "ci.yml compiles on the same JDK")
+        // setup-java takes three components: `21.0.13` resolves the newest 21.0.13 build, a respin (21.0.13.1+2) included.
+        val ciJava = java.substringBefore('+').split('.').take(3).joinToString(".")
+        assertTrue("java-version: $ciJava\n" in ci, "ci.yml compiles on the same JDK")
     }
 
     @Test
