@@ -10,30 +10,23 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.16.0** = M3-2a: the store's schema V2 keeps every check, every threshold outcome and the first 200 findings
-per check; `anubis run --due` keeps the run first, then reports to Toadie, and Toadie's message carries the score's change since
-the last kept result. 0.15.0 was M3-1 and M2-2: the history store (Postgres 18 in its own container, `scripts/store.sh`; Exposed
-on R2DBC with Flyway, `store/`) and `ratchet: true` thresholds judged against the repo's accepted baseline. 0.14.0
-was M2-7: `conventions.v1` (incubating), its first check `suppressions` counts the `@Suppress`,
-`eslint-disable` and `@ts-…` directives in a repo's own sources and fails one without a comment that says why; a repo's files
-are read with one `git cat-file --batch`. 0.13.0 was hardening: GitHub and Toadie answers are bounded (`http/`), GitHub answers
-memoised per run, the text report rounds values, and a report names each repo's assessed commit. 0.12.0 was M2-9a:
-`targets.yaml` (the eight repos, in the jar) and `anubis run --all`, every pack that is not deprecated over every target in one
-run, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating), Markdown references to the repo's own files resolve,
-and the always-loaded docs stay within a byte budget. 0.10.0 was M2-4a: `buildtime.v1` (incubating), per CI job the p90 of the
-newest 20 successful runs against the repo's own alarm and against the job's `timeout-minutes`. 0.9.0 was A-CR-1: a pack that
-applies to none of a repo's checks is reported to Toadie as `NOT_APPLICABLE` (the contract's seventh status; Hammurabi 1.9.3,
-Toadie 2.52.0). 0.8.0 was M2-3: `deps.v1` (incubating), the dependency update gap: libyears and majors behind for the Gradle
-catalog (Maven Central) and npm (the registry), and the oldest open Dependabot bump; `--due` skips incubating packs. 0.7.0 was
-M2-1: `RepoFacts` and `appliesTo`: a check entry in a pack may apply only to repos with given traits (`appliesTo: [gradle,
-kotlin]`), the verdict leaves the rest out (`NOT_APPLICABLE`), repos are read from a cached shallow git snapshot in
-`~/.local/share/anubis/workspace` only when a pack needs facts, and `anubis facts --repo X` prints them. 0.6.0 was M1-3a: packs
-as YAML manifests in `packs/<name>/<version>/pack.yaml` (kaml, strict, shipped in the jar), `anubis validate [--since TAG]` (CI
-runs it against the nearest tag) and `anubis try <pack|check> --repo X`. 0.5.0 was M1-2a, the hourly launchd agent
-(`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie client: `anubis run --due` asks Toadie (6.8) what is due per pack, runs it
-and reports each result (6.9) to the records it is due to; the key is read from `~/.config/anubis/toadie-report.key`, Toadie is
-`http://localhost:8081` unless `--toadie-url`. `anubis run --repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the
-GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3 (the engine), 0.1.0 the M1-1 scaffold.
+**Current release: 0.17.0** = M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
+family's sign-in with one account and in-memory sessions, and https from a mkcert keystore (`https://anubis.localhost:8091`);
+`web/` (React, Mantine) shows the runs list and a run's report with margins, sparklines and the change since last, in EN and PL;
+the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
+`~/.config/anubis/report.url` exists. 0.16.0 was M3-2a: schema V2 keeps every check, threshold outcome and the first 200 findings
+per check, `--due` keeps the run before reporting, and Toadie's message carries the score's change. 0.15.0 was M3-1 and M2-2: the
+history store (Postgres 18, `scripts/store.sh`; Exposed on R2DBC with Flyway) and `ratchet: true` thresholds. 0.14.0 was M2-7:
+`conventions.v1` (incubating), `@Suppress`, `eslint-disable` and `@ts-…` directives need a comment that says why. 0.13.0 was
+hardening: bounded HTTP answers, GitHub answers memoised per run. 0.12.0 was M2-9a: `targets.yaml` (the eight repos) and `anubis
+run --all`, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating). 0.10.0 was M2-4a: `buildtime.v1` (incubating).
+0.9.0 was A-CR-1: a pack that applies to none of a repo's checks is `NOT_APPLICABLE`. 0.8.0 was M2-3: `deps.v1` (incubating),
+the dependency update gap; `--due` skips incubating packs. 0.7.0 was M2-1: `RepoFacts` and `appliesTo`, repos read from a cached
+shallow git snapshot (`~/.local/share/anubis/workspace`). 0.6.0 was M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml`,
+`anubis validate`, `anubis try`. 0.5.0 was M1-2a, the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie
+client: `anubis run --due` (the key in `~/.config/anubis/toadie-report.key`, Toadie `http://localhost:8081` unless `--toadie-url`);
+`--repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3
+(the engine), 0.1.0 the M1-1 scaffold.
 
 ## Donors
 
@@ -66,13 +59,13 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 ## Architecture
 
-Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`):
+Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`) and two npm projects, `web/` and `e2e/`:
 
 - **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, `MemoGitHub`: one
   memo per run, the token file), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
-  `ToadieReport`: a run to rows), `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks:
+  `ToadieReport`: a run to rows, `ReportUrl`, `EvidenceLinks`: the evidence links), `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks:
   `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs`
   (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `GradleUpdateGap`,
@@ -83,9 +76,10 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
   budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
-  Flyway), `StoreUrl`; the migrations are `resources/db/migration`). It knows nothing about the command line.
+  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; the migrations are `resources/db/migration`,
+  the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
-  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`), `TryCommand.kt`,
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url-file`), `TryCommand.kt`,
   `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
@@ -109,6 +103,10 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   validates every `/api/` interaction against it. `./gradlew :server:installDist` builds `server/build/install/server/bin/server`.
   With `WEB_STATIC_DIR` set, `Spa.kt` serves the built `web/dist` (an unknown `/api/` path stays a 404 problem, any other path falls
   back to `index.html`; hashed `/assets/` immutable, the rest `no-cache`); without it there is no web app.
+- **`web/`** — the report app's SPA (React 19, Mantine 9, TanStack Query, react-router, i18next EN + PL, Vite): `pages/` (`Login`,
+  `Runs`, `RunReport`), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks), `api/` (`schema.ts` generated from
+  the server's spec, the fetch client, the session), `locales/{en,pl}/` (a parity test holds the keys). **`e2e/`** — Playwright against the
+  real container on a throwaway stack: `tests/*.spec.ts`, one `scenarios/*.md` per spec (`check:scenarios`; `e2e/README.md`).
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` and `server` are one area each, so their files sit
