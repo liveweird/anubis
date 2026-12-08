@@ -5,8 +5,8 @@
 #
 #   anubis-due                 loop: the first run after ANUBIS_DUE_FIRST_DELAY seconds (300), then one every ANUBIS_DUE_INTERVAL (3600);
 #                              each is `anubis run --due --known-older-than ANUBIS_DUE_KNOWN_DAYS` (7): besides what Toadie says is due, every
-#                              known pair (a record 6.8 has listed, waived or not) it has had no result for in that many days, so every
-#                              pair is reported at least weekly (DESIGN.md §4.2, §7.2; the pairs are in the store)
+#                              known pair (a record 6.8 has listed, waived or not) last tried that many days ago or more (at most 16
+#                              repos a run), so every pair is reported at least weekly (DESIGN.md §4.2, §7.2; the pairs are in the store)
 #   anubis-due once [ARGS...]  one run now, `anubis run --due ARGS...` (scripts/schedule.sh run-now); the exit code is the run's. No
 #                              --known-older-than of its own: the user's ARGS decide whether a manual run adds known pairs
 #

@@ -59,8 +59,12 @@ class PostgresStore private constructor(
     override fun stalePairs(cutoff: Instant): List<KnownPair> =
         calls.call("read the known pairs", "", readOnly = true) { readStalePairs(cutoff.toEpochMilli()) }
 
-    override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int =
-        if (keys.isEmpty()) 0 else calls.call("mark the known pairs reported", "") { setPairsReported(keys, at.toEpochMilli()) }
+    override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int =
+        if (tried.isEmpty() && reported.isEmpty()) {
+            0
+        } else {
+            calls.call("mark the known pairs", "") { setPairsMarked(tried, reported, at.toEpochMilli()) }
+        }
 
     override fun forgetPairs(keys: Collection<PairKey>): Int =
         if (keys.isEmpty()) 0 else calls.call("forget the known pairs", "") { deletePairs(keys) }

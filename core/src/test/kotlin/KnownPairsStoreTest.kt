@@ -42,7 +42,8 @@ class KnownPairsStoreTest {
     }
 
     private fun rows() = query(
-        "SELECT rule, pack, entity_id, repo, first_seen_at, last_seen_at, last_reported_at FROM known_pairs ORDER BY rule, pack, entity_id",
+        "SELECT rule, pack, entity_id, repo, first_seen_at, last_seen_at, last_tried_at, last_reported_at FROM known_pairs " +
+            "ORDER BY rule, pack, entity_id",
     )
 
     private fun ms(at: Instant) = at.toEpochMilli().toString()
@@ -52,21 +53,41 @@ class KnownPairsStoreTest {
         assertEquals(2, store.rememberPairs(listOf(pair(), pair("ADR-2", 22, xyz)), seen))
         assertEquals(
             listOf(
-                listOf("ADR-1", "names.v1", "21", abc, ms(seen), ms(seen), null),
-                listOf("ADR-2", "names.v1", "22", xyz, ms(seen), ms(seen), null),
+                listOf("ADR-1", "names.v1", "21", abc, ms(seen), ms(seen), null, null),
+                listOf("ADR-2", "names.v1", "22", xyz, ms(seen), ms(seen), null, null),
             ),
             rows(),
         )
 
-        store.markPairsReported(listOf(key()), seen.plusSeconds(5))
+        store.markPairs(listOf(key()), listOf(key()), seen.plusSeconds(5))
         assertEquals(1, store.rememberPairs(listOf(pair(repo = xyz)), later))
         assertEquals(
             listOf(
-                listOf("ADR-1", "names.v1", "21", xyz, ms(seen), ms(later), ms(seen.plusSeconds(5))),
-                listOf("ADR-2", "names.v1", "22", xyz, ms(seen), ms(seen), null),
+                listOf("ADR-1", "names.v1", "21", xyz, ms(seen), ms(later), ms(seen.plusSeconds(5)), ms(seen.plusSeconds(5))),
+                listOf("ADR-2", "names.v1", "22", xyz, ms(seen), ms(seen), null, null),
             ),
             rows(),
         )
+    }
+
+    @Test
+    fun `the repository 6_8 shows for an entity is the repository of every known pair of it, listed or not`() {
+        val other = PackId("other.v1")
+        store.rememberPairs(listOf(pair(), pair("ADR-2", 21), pair(pack = other), pair("ADR-3", 22, xyz)), seen)
+        // 6.8 lists only ADR-1 of entity 21 now, from a new address: the entity's other pairs follow, another entity's does not.
+        assertEquals(1, store.rememberPairs(listOf(pair(repo = "https://github.com/acme/renamed")), later))
+        assertEquals(
+            listOf(
+                listOf("ADR-1", "names.v1", "21", "https://github.com/acme/renamed", ms(seen), ms(later)),
+                listOf("ADR-1", "other.v1", "21", "https://github.com/acme/renamed", ms(seen), ms(seen)),
+                listOf("ADR-2", "names.v1", "21", "https://github.com/acme/renamed", ms(seen), ms(seen)),
+                listOf("ADR-3", "names.v1", "22", xyz, ms(seen), ms(seen)),
+            ),
+            rows().map { it.take(6) },
+        )
+        // An entity listed under two addresses in one call keeps the one listed last.
+        store.rememberPairs(listOf(pair(repo = abc), pair("ADR-2", 21, xyz)), later)
+        assertEquals(listOf(xyz, xyz, xyz, xyz), rows().map { it[3] })
     }
 
     @Test
@@ -79,36 +100,54 @@ class KnownPairsStoreTest {
     }
 
     @Test
-    fun `the stale pairs are the ones never reported and the ones reported at the cut-off or before, in key order`() {
+    fun `the stale pairs are the ones never tried and the ones tried at the cut-off or before, the never tried first, then in key order`() {
         val cutoff = Instant.parse("2026-12-01T00:00:00Z")
+        val earlier = cutoff.minusSeconds(3600)
         store.rememberPairs(
-            listOf(pair("ADR-1", 21, xyz), pair("ADR-1", 22, abc), pair("ADR-1", 23, abc), pair("ADR-1", 24, abc), pair("ADR-0", 25, abc)),
+            listOf(
+                pair("ADR-1", 21, xyz), pair("ADR-1", 22, abc), pair("ADR-1", 23, abc), pair("ADR-1", 24, abc), pair("ADR-0", 25, abc),
+                pair("ADR-1", 26, xyz), pair("ADR-1", 27, abc), pair("ADR-1", 28, abc),
+            ),
             seen,
         )
-        store.markPairsReported(listOf(key(entity = 22)), cutoff.minusMillis(1))
-        store.markPairsReported(listOf(key(entity = 23)), cutoff)
-        store.markPairsReported(listOf(key(entity = 24)), cutoff.plusMillis(1))
-        // Never reported (21, and 25 of another rule), 1 ms before the cut-off (22) and exactly at it (23); 24 is later.
+        store.markPairs(listOf(key(entity = 22)), emptyList(), cutoff.minusMillis(1))
+        store.markPairs(listOf(key(entity = 23)), listOf(key(entity = 23)), cutoff)
+        store.markPairs(listOf(key(entity = 24)), listOf(key(entity = 24)), cutoff.plusMillis(1))
+        store.markPairs(listOf(key(entity = 26), key(entity = 28)), emptyList(), earlier)
+        // Reported but never tried: the report time is information, the pair is still stale.
+        store.markPairs(emptyList(), listOf(key(entity = 27)), later)
         assertEquals(
-            listOf(pair("ADR-0", 25, abc), pair("ADR-1", 22, abc), pair("ADR-1", 23, abc), pair("ADR-1", 21, xyz)),
+            listOf(
+                // Never tried, by repo, rule and entity: 25 (abc, ADR-0), 27 (abc), 21 (xyz).
+                pair("ADR-0", 25, abc), pair("ADR-1", 27, abc), pair("ADR-1", 21, xyz),
+                // Then the longest-waiting: an hour before the cut-off (26 of xyz and 28 of abc, by repo, so 28 first), 1 ms before
+                // it (22) and exactly at it (23); 24 is tried after it.
+                pair("ADR-1", 28, abc), pair("ADR-1", 26, xyz), pair("ADR-1", 22, abc), pair("ADR-1", 23, abc),
+            ),
             store.stalePairs(cutoff),
         )
-        assertEquals(5, store.stalePairs(cutoff.plusMillis(1)).size)
+        assertEquals(8, store.stalePairs(cutoff.plusMillis(1)).size)
         val empty = PostgresStore.connect(PostgresTestSupport.storeUrl(PostgresTestSupport.newDatabase()), PostgresTestSupport.PASSWORD)
         assertEquals(emptyList(), empty.stalePairs(cutoff))
     }
 
     @Test
-    fun `marking sets only the last report of the pairs named, and a pair that is not known is skipped`() {
-        store.rememberPairs(listOf(pair(), pair("ADR-2", 22)), seen)
-        assertEquals(1, store.markPairsReported(listOf(key(), key("ADR-9", 99)), later))
+    fun `marking sets the last try of the pairs tried and the last report of the pairs reported, skipping an unknown one`() {
+        store.rememberPairs(listOf(pair(), pair("ADR-2", 22), pair("ADR-3", 23)), seen)
+        assertEquals(2, store.markPairs(listOf(key(), key("ADR-2", 22), key("ADR-9", 99)), listOf(key(), key("ADR-9", 99)), later))
         assertEquals(
             listOf(
-                listOf("ADR-1", "names.v1", "21", abc, ms(seen), ms(seen), ms(later)),
-                listOf("ADR-2", "names.v1", "22", abc, ms(seen), ms(seen), null),
+                listOf("ADR-1", "names.v1", "21", abc, ms(seen), ms(seen), ms(later), ms(later)),
+                listOf("ADR-2", "names.v1", "22", abc, ms(seen), ms(seen), ms(later), null),
+                listOf("ADR-3", "names.v1", "23", abc, ms(seen), ms(seen), null, null),
             ),
             rows(),
         )
+        // Only a report, or only a try, is a call of its own.
+        assertEquals(0, store.markPairs(emptyList(), listOf(key("ADR-3", 23)), seen))
+        assertEquals(listOf(null, ms(seen)), rows().last().takeLast(2))
+        assertEquals(1, store.markPairs(listOf(key("ADR-3", 23)), emptyList(), seen))
+        assertEquals(listOf(ms(seen), ms(seen)), rows().last().takeLast(2))
     }
 
     @Test
@@ -125,7 +164,7 @@ class KnownPairsStoreTest {
     fun `no pairs and no keys are answers that never connect`() {
         val nowhere = PostgresStore.connect(StoreUrl.parse("jdbc:postgresql://127.0.0.1:1/anubis"), "unused")
         assertEquals(0, nowhere.rememberPairs(emptyList(), seen))
-        assertEquals(0, nowhere.markPairsReported(emptyList(), seen))
+        assertEquals(0, nowhere.markPairs(emptyList(), emptyList(), seen))
         assertEquals(0, nowhere.forgetPairs(emptyList()))
     }
 
@@ -136,7 +175,8 @@ class KnownPairsStoreTest {
         listOf(
             "remember the known pairs" to { dead.rememberPairs(listOf(pair()), seen) },
             "read the known pairs" to { dead.stalePairs(seen) },
-            "mark the known pairs reported" to { dead.markPairsReported(listOf(key()), seen) },
+            "mark the known pairs" to { dead.markPairs(listOf(key()), listOf(key()), seen) },
+            "mark the known pairs" to { dead.markPairs(emptyList(), listOf(key()), seen) },
             "forget the known pairs" to { dead.forgetPairs(listOf(key())) },
         ).forEach { (what, call) ->
             val error = assertFailsWith<StoreException>(what) { call() }

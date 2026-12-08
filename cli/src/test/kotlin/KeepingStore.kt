@@ -16,10 +16,17 @@ import java.time.Instant
 
 /**
  * The known pairs as the store keeps them (V4), in memory: what the CLI tests' stores share. [failures] names the operations that
- * fail (`remember`, `stale`, `mark`, `forget`) and why, as a store that cannot answer does.
+ * fail (`remember`, `stale`, `mark`, `forget`) and why, as a store that cannot answer does. Its stale query orders as Postgres's does
+ * (`last_tried_at` NULLS FIRST, repo, pack, rule, entity id), and a repository 6.8 shows for an entity moves all the entity's pairs.
  */
 class KnownPairsMemory {
-    data class Row(var repo: String, val firstSeenAt: Instant, var lastSeenAt: Instant, var lastReportedAt: Instant?)
+    data class Row(
+        var repo: String,
+        val firstSeenAt: Instant,
+        var lastSeenAt: Instant,
+        var lastTriedAt: Instant?,
+        var lastReportedAt: Instant?,
+    )
 
     val rows = linkedMapOf<PairKey, Row>()
     val failures = mutableMapOf<String, String>()
@@ -32,25 +39,32 @@ class KnownPairsMemory {
     fun remember(pairs: Collection<KnownPair>, at: Instant): Int = operation("remember") {
         pairs.forEach { pair ->
             val row = rows[pair.key]
-            if (row == null) rows[pair.key] = Row(pair.repo, at, at, null) else row.also { it.repo = pair.repo }.lastSeenAt = at
+            if (row == null) rows[pair.key] = Row(pair.repo, at, at, null, null) else row.also { it.repo = pair.repo }.lastSeenAt = at
         }
+        pairs.forEach { pair -> rows.forEach { (key, row) -> if (key.entityId == pair.key.entityId) row.repo = pair.repo } }
         pairs.size
     }
 
     fun stale(cutoff: Instant): List<KnownPair> = operation("stale") {
-        rows.filter { (_, row) -> row.lastReportedAt.let { it == null || it <= cutoff } }.map { (key, row) -> KnownPair(key, row.repo) }
+        rows.filter { (_, row) -> row.lastTriedAt.let { it == null || it <= cutoff } }.entries
+            .sortedWith(
+                compareBy<Map.Entry<PairKey, Row>, Instant?>(nullsFirst()) { it.value.lastTriedAt }
+                    .thenBy { it.value.repo }.thenBy { it.key.pack.value }.thenBy { it.key.rule }.thenBy { it.key.entityId },
+            )
+            .map { (key, row) -> KnownPair(key, row.repo) }
     }
 
-    fun mark(keys: Collection<PairKey>, at: Instant): Int = operation("mark") {
-        keys.count { key -> rows[key]?.also { it.lastReportedAt = at } != null }
+    fun mark(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int = operation("mark") {
+        reported.forEach { key -> rows[key]?.lastReportedAt = at }
+        tried.count { key -> rows[key]?.also { it.lastTriedAt = at } != null }
     }
 
     fun forget(keys: Collection<PairKey>): Int = operation("forget") { keys.count { rows.remove(it) != null } }
 
-    /** A known pair that was last reported at [reportedAt] (null: never), first and last seen long ago. */
-    fun know(rule: String, pack: String, entityId: Long, repo: String, reportedAt: Instant?) {
+    /** A known pair that was last tried, and its row accepted, at [triedAt] (null: never), first and last seen long ago. */
+    fun know(rule: String, pack: String, entityId: Long, repo: String, triedAt: Instant?) {
         val seen = Instant.parse("2026-11-01T00:00:00Z")
-        rows[PairKey(rule, PackId(pack), entityId)] = Row(repo, seen, seen, reportedAt)
+        rows[PairKey(rule, PackId(pack), entityId)] = Row(repo, seen, seen, triedAt, triedAt)
     }
 }
 
@@ -68,7 +82,7 @@ class KeepingStore(val pairs: KnownPairsMemory = KnownPairsMemory()) : Store {
 
     override fun stalePairs(cutoff: Instant): List<KnownPair> = pairs.stale(cutoff)
 
-    override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int = pairs.mark(keys, at)
+    override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int = pairs.mark(tried, reported, at)
 
     override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
 }

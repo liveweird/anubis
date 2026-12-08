@@ -184,7 +184,7 @@ GitHub-hosted CI may still run the **advisory sweep** (§5.5), which only produc
 
 | Trigger | Runs | Typical scope |
 |---|---|---|
-| Known pairs, kept fresh (the runner's loop, since 0.22.0) | the **known pairs** (§7.2) last reported 7 or more days ago, added to the hourly run | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
+| Known pairs, kept fresh (the runner's loop, since 0.22.0) | the **known pairs** (§7.2) last tried 7 or more days ago, added to the hourly run | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
 | Frequent poll (the runner's loop, hourly) | `--due` only; exits in seconds when 6.8 returns nothing | new and unknown records, and **on-demand from the UI**: a person flags a record for re-check in Toadie (6.10), and the next poll picks it up as `RECHECK` |
 | Local CLI | `--repo X [--pack P]`, report to Toadie optional | a developer checking before a release; also callable from a Claude Code session the way `gate-runner` is |
 
@@ -487,11 +487,14 @@ them.
 A waived repo drops out of due work, so its numbers would stop. That hides the debt the waiver is for, and when the waiver ends the
 record falls back to `UNKNOWN` until the next run. So:
 
-- The assessor remembers every (rule, repo) pair it has seen in 6.8, with the entity `id` it came with, and re-assesses all of them
-  in the weekly sweep, waived or not (this sweep is also what keeps non-waived records fresh, §4.2).
+- The assessor remembers every (rule, repo) pair it has seen in 6.8, with the entity `id` it came with, and re-assesses each of them
+  at least weekly, waived or not (since 0.22.0 the hourly run adds a pair once its last attempt is 7 days old; this is also what keeps
+  non-waived records fresh, §4.2).
 - It reports them to 6.9 like any other record. Toadie still shows `EXEMPT` while the waiver lasts, and the day it ends the latest
   result is already there.
-- A pair is forgotten when 6.9 answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE`.
+- A pair is forgotten when 6.9 answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE`, and (0.22.0) `UNKNOWN_ENTITY` or `UNKNOWN_RULE`: the entity or
+  rule is gone, and 6.8 lists the pair again if it comes back. Any other row answer (`MODE_MISMATCH`, a refusal) counts as an attempt,
+  so the pair waits its 7 days like an accepted one.
 - The report shows a waived repo's real numbers marked "waived" (the waiver itself is in Hammurabi, linked from Toadie's entity page).
 
 ### 7.3 Gap: no single list of every exception
@@ -568,8 +571,8 @@ with `security-auditor` until then.
 - `runId`: one per request, not per row: the run's id, `anubis-<UTC stamp>-<6 hex>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
   record for the rule), so a retried POST is safe, and reusing one `runId` across all the POSTs of a run is safe too (each record
   appears once per run).
-- **Freshness:** the ADR's `freshnessDays` should exceed the weekly sweep's interval with some slack (8 or 10). This holds because
-  the weekly sweep re-assesses every known pair, not only due work (§4.2).
+- **Freshness:** the ADR's `freshnessDays` should exceed the known pairs' 7 days with some slack (8 or 10). This holds because the
+  hourly run re-assesses every known pair whose last attempt is 7 days old, not only due work (§4.2, M2-8).
 
 ### 10.2 The assessor's own report and history
 
@@ -616,7 +619,7 @@ Not before M5.
   answer, which makes the run an `ERROR` (exit 3) unless a result is a `FAIL` (`--no-store` is the opt-out; Toadie still gets its rows). A `--due` run with `--no-store` judges its ratchets `UNMEASURED`; `--repo`
   and `--all` hold them with "no baseline yet".
 - **Regular:** the runner container on the user's machine (§4.2). Hourly, it runs `--due` (which is what picks up `RECHECK` flags) and,
-  since 0.22.0, adds every known pair (§7.2) last reported 7 or more days ago (`--known-older-than 7`, M2-8), so each is re-assessed weekly. It checks out each repo at its default branch,
+  since 0.22.0, adds every known pair (§7.2) last tried 7 or more days ago (`--known-older-than 7`, M2-8), so each is re-assessed weekly. It checks out each repo at its default branch,
   runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
 - **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
   known pairs that are 7 or more days old; a full sweep of the targets file is `--all`.
@@ -801,8 +804,8 @@ Not before M5.
 - **H2** Results name the entity by the `id` from 6.8; the repository form is a fallback for pairs that never came from 6.8
   (§4.0, §7.2, §10.1).
 - **H3** The weekly run assesses every known pair (§7.2) plus whatever 6.8 returns; the hourly poll stays `--due` only (§4.2, §11).
-  **Amended in 0.22.0** (M2-8): no separate weekly run; each hourly `--due` adds the known pairs whose last report Toadie accepted 7 or
-  more days ago (`--known-older-than 7`), so every pair is re-reported at least weekly, the state is per pair in the store, and a missed
+  **Amended in 0.22.0** (M2-8): no separate weekly run; each hourly `--due` adds the known pairs whose last attempt (any 6.9 row answer) is 7
+  or more days ago (`--known-older-than 7`), so every pair is re-reported at least weekly, the state is per pair in the store, and a missed
   week or a restart loses nothing.
 - **H4** The scheduler runs on the user's machine, because both stacks are loopback-only; not a self-hosted GitHub runner.
   GitHub-hosted CI may run the report-only advisory sweep (§4.2). **Superseded in 0.20.0** (Q16): a container on Toadie's Docker
@@ -1040,9 +1043,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
   `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2). **Built (0.22.0)** with M5-2: the store's `known_pairs` (V4: rule, pack, entity id,
   repository, first and last seen in 6.8, last accepted by 6.9); every `--due` that reaches the store remembers what 6.8 returned;
-  `--due --known-older-than DAYS` adds the pairs last reported DAYS or more ago (never reported: always), for the packs that were
+  `--due --known-older-than DAYS` adds the pairs last tried DAYS or more ago (never tried: always), for the packs that were
   polled and answered; a pair is marked reported when 6.9 answers `STORED` or `DUPLICATE` and forgotten on `NOT_IN_SCOPE` or
-  `RULE_NOT_ACTIVE`. The runner's loop passes 7 (`ANUBIS_DUE_KNOWN_DAYS`). Not yet: the report marking a waived repo's numbers
+  `RULE_NOT_ACTIVE`, and also on `UNKNOWN_ENTITY`/`UNKNOWN_RULE` (review, 0.22.0); a pair is chosen by its last attempt (any row answer),
+  not only its last acceptance, so a `MODE_MISMATCH` waits a week; 6.8's repository moves every pair of that entity; one run adds the
+  pairs of at most 16 repos, the longest untried first. The runner's loop passes 7 (`ANUBIS_DUE_KNOWN_DAYS`). Not yet: the report marking a waived repo's numbers
   "waived" (Anubis cannot read waivers; §7.2's last point).
 - **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (for a pack that reads a
   registry, against the same registry answers; two runs on the same

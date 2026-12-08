@@ -345,7 +345,7 @@ class CliTest {
         assertEquals(
             "anubis: toadie: ADR-1: service:x25 (id 25) has no repository, so it cannot be assessed\n" + kept(1) +
                 "anubis: toadie: 0 result(s) stored\n" +
-                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n" + pairs(1),
+                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n" + pairs(1, forgotten = 1),
             result.err,
         )
 

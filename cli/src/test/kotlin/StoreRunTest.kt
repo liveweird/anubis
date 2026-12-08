@@ -127,7 +127,8 @@ class StoreRunTest {
 
         override fun stalePairs(cutoff: Instant): List<KnownPair> = pairs.stale(cutoff)
 
-        override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int = pairs.mark(keys, at)
+        override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int =
+            pairs.mark(tried, reported, at)
 
         override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
     }
@@ -288,7 +289,7 @@ class StoreRunTest {
         assertEquals(ExitCode.ERROR, result.code, result.err)
         assertEquals(
             "anubis: store: the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused\n" +
-                "anubis: toadie: 1 result(s) stored\n${pairs(1)}",
+                "anubis: toadie: 1 result(s) stored\n",
             result.err,
         )
         assertEquals(1, toadie.reports.single().size)
@@ -471,7 +472,7 @@ class StoreRunTest {
         toadie = StubToadie(events, mapOf("ratchet.v1" to listOf(item("ADR-1", 21, abc))))
         val result = anubis("run", "--due")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("anubis: store: $why\nanubis: toadie: 1 result(s) stored\n${pairs(1)}", result.err)
+        assertEquals("anubis: store: $why\nanubis: toadie: 1 result(s) stored\n", result.err)
         assertTrue(result.out.contains("UNMEASURED  name-length.chars ratchet  (no baseline: $why)\n"), result.out)
         assertEquals(emptyList(), stub.kept)
         assertEquals(listOf("store.baselines", "toadie.report"), events)

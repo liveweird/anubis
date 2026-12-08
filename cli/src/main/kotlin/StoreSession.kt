@@ -91,17 +91,20 @@ internal class StoreSession(
     fun remember(pairs: List<KnownPair>, at: Instant): Int = withStore(pairs.isNotEmpty(), 0) { it.rememberPairs(pairs, at) }
 
     /**
-     * The known pairs Toadie has had no accepted row for since [cutoff] (never, or at it or earlier); none when the store is off or
-     * failed. Only a `--known-older-than` run asks.
+     * The known pairs Toadie has given no row-level answer for since [cutoff] (never tried, or tried at it or earlier), the
+     * longest-waiting first; none when the store is off or failed. Only a `--known-older-than` run asks.
      */
     fun stalePairs(cutoff: Instant): List<KnownPair> = withStore(true, emptyList()) { it.stalePairs(cutoff) }
 
-    /** Records that Toadie accepted a row for each of [keys] at [at]; none and an unusable store change nothing. */
-    fun markReported(keys: List<PairKey>, at: Instant) {
-        withStore(keys.isNotEmpty(), 0) { it.markPairsReported(keys, at) }
+    /**
+     * Records that Toadie answered a row for each of [tried] at [at] and accepted one for each of [reported] (a subset of [tried]);
+     * none and an unusable store change nothing.
+     */
+    fun mark(tried: List<PairKey>, reported: List<PairKey>, at: Instant) {
+        withStore(tried.isNotEmpty(), 0) { it.markPairs(tried, reported, at) }
     }
 
-    /** Forgets [keys] (6.9 said `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE`); how many were known, 0 when the store is off or failed. */
+    /** Forgets [keys] (6.9 said the pair no longer exists); how many were known, 0 when the store is off or failed. */
     fun forget(keys: List<PairKey>): Int = withStore(keys.isNotEmpty(), 0) { it.forgetPairs(keys) }
 
     /**

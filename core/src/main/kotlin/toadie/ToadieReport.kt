@@ -7,14 +7,17 @@ import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdOutcome
 
 /**
- * How a run's results fared in Toadie: one line per row that was not simply stored, and whether any row went wrong. [accepted] are
- * the pairs Toadie stored a row for (`ACCEPTED`, or a `DUPLICATE` of one), [gone] the pairs whose row came back `NOT_IN_SCOPE` or
- * `RULE_NOT_ACTIVE` (§7.2: the record is no longer Anubis's to assess), whichever batch they were in.
+ * How a run's results fared in Toadie: one line per row that was not simply stored, and whether any row went wrong. Whichever batch
+ * they were in, and only for the batches Toadie answered (a request that failed as a whole answered no row): [tried] are the pairs
+ * Toadie gave a row-level answer of any status but [gone], [accepted] the pairs it stored a row for (`ACCEPTED`, or a `DUPLICATE`
+ * of one; they are in [tried] too), and [gone] the pairs whose row says the pair no longer exists (`NOT_IN_SCOPE`,
+ * `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`: §7.2, the record is no longer Anubis's to assess).
  */
 data class ReportSummary(
     val stored: Int,
     val lines: List<String>,
     val failed: Boolean,
+    val tried: List<PairKey> = emptyList(),
     val accepted: List<PairKey> = emptyList(),
     val gone: List<PairKey> = emptyList(),
 )
@@ -70,7 +73,7 @@ object ToadieReport {
             sent += batch.size
             batch.zip(outcomes).forEach { (pair, outcome) -> tally.take(pair.first, pair.second, outcome) }
         }
-        return ReportSummary(tally.stored, tally.lines, tally.failed, tally.accepted, tally.gone)
+        return ReportSummary(tally.stored, tally.lines, tally.failed, tally.tried, tally.accepted, tally.gone)
     }
 
     /** What Toadie's answers add up to, row by row, over every batch of a report. */
@@ -78,6 +81,7 @@ object ToadieReport {
         var stored = 0
         var failed = false
         val lines = mutableListOf<String>()
+        val tried = mutableListOf<PairKey>()
         val accepted = mutableListOf<PairKey>()
         val gone = mutableListOf<PairKey>()
 
@@ -90,13 +94,17 @@ object ToadieReport {
             } else {
                 lines += line(target, row, outcome)
             }
-            if (outcome.status in PAIR_GONE) gone += key
+            if (outcome.status in PAIR_GONE) gone += key else tried += key
             if (handling == RowStatus.Handling.REFUSED) failed = true
         }
     }
 
-    /** The two answers that say the record is not Anubis's to assess any more: out of scope, or its rule is not active (§7.2). */
-    private val PAIR_GONE = setOf(RowStatus.NOT_IN_SCOPE, RowStatus.RULE_NOT_ACTIVE)
+    /**
+     * The answers that say the pair no longer exists (§7.2): the entity is out of the rule's scope or is no longer an active entity
+     * (an id is stable, so 6.8 lists the pair again if it comes back), or the rule is not active or no longer exists. The other row
+     * statuses are about the row, not the pair: a mode mismatch, an ambiguous entity (never answered to an id) and an invalid row.
+     */
+    private val PAIR_GONE = setOf(RowStatus.NOT_IN_SCOPE, RowStatus.RULE_NOT_ACTIVE, RowStatus.UNKNOWN_ENTITY, RowStatus.UNKNOWN_RULE)
 
     /** "ADR-1 buildtime.v0 entity 23: skipped, NOT_IN_SCOPE (Toadie's detail)". */
     private fun line(target: Target, row: ResultRow, outcome: RowOutcome): String {

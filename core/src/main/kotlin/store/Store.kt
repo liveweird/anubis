@@ -40,24 +40,32 @@ interface Store {
 
     /**
      * Remembers [pairs], the records 6.8 listed at [at] (DESIGN.md §7.2, M2-8): a new pair is inserted, one already known has its
-     * repository and its last-seen time updated and nothing else changed. One transaction, no keep lock (a statement per pair, and
-     * nothing here reads what a keep writes). Answers how many were remembered; no pairs is an answer that never connects.
+     * repository and its last-seen time updated and nothing else changed (its tried and reported times stay), and the repository 6.8
+     * showed for an entity becomes that of every known pair of the entity, listed or not (the repository is the entity's). One
+     * transaction, no keep lock (a statement per pair, and nothing here reads what a keep writes). Answers how many pairs were
+     * remembered; no pairs is an answer that never connects.
      */
     fun rememberPairs(pairs: Collection<KnownPair>, at: Instant): Int
 
     /**
-     * The known pairs Toadie has had no accepted row for since [cutoff]: never, or at [cutoff] or earlier (so a cut-off of "now" asks
-     * for every pair), in the order of (repo, pack, rule, entity id).
+     * The known pairs Toadie has given no row-level answer for since [cutoff]: never tried, or last tried at [cutoff] or earlier (so a
+     * cut-off of "now" asks for every pair), the never-tried first and then the longest-waiting, each in the order of (repo, pack,
+     * rule, entity id): `last_tried_at` NULLS FIRST, repo, pack, rule, entity_id.
      */
     fun stalePairs(cutoff: Instant): List<KnownPair>
 
     /**
-     * Records that Toadie accepted a row (stored, or a duplicate of one) for each of [keys] at [at]. A key that is not known is
-     * skipped. Answers how many pairs were marked; no keys is an answer that never connects.
+     * Records what Toadie answered at [at], the start of the run: each of [tried] got a row-level answer of any status (accepted,
+     * a duplicate, skipped, refused), so its `last_tried_at` is set; each of [reported] had a row accepted (stored, or a duplicate of
+     * one), so its `last_reported_at` is set too. A request that failed as a whole answered no row and is in neither. A key that is not
+     * known is skipped. Answers how many of [tried] were known; no keys at all is an answer that never connects.
      */
-    fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int
+    fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int
 
-    /** Forgets [keys], which 6.9 answered `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE` for; how many were known. No keys never connects. */
+    /**
+     * Forgets [keys], which 6.9 answered `NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY` or `UNKNOWN_RULE` for (the pair no
+     * longer exists); how many were known. No keys never connects.
+     */
     fun forgetPairs(keys: Collection<PairKey>): Int
 }
 

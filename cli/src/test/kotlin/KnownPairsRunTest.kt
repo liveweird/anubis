@@ -61,9 +61,11 @@ class KnownPairsRunTest {
         val due: Map<String, List<DueItem>> = emptyMap(),
         val bound: Set<String> = setOf("names.v1", "flaky.v1"),
         val broken: Set<String> = emptySet(),
+        val failingReports: Set<Int> = emptySet(),
         val answer: (ResultRow) -> RowStatus = { RowStatus.ACCEPTED },
     ) : Toadie {
         val reports = mutableListOf<List<ResultRow>>()
+        private var requests = 0
 
         override fun due(checkId: PackId, limit: Int): List<DueItem> {
             if (checkId.value in broken) throw ToadieException("Toadie did not answer for ${checkId.value}")
@@ -72,6 +74,8 @@ class KnownPairsRunTest {
         }
 
         override fun report(runId: RunId, rows: List<ResultRow>): List<RowOutcome> {
+            // A request that fails as a whole (the n-th, from 0) answers no row and is not in `reports`.
+            if (requests++ in failingReports) throw ToadieException("Toadie did not answer")
             reports += rows
             return rows.mapIndexed { index, row -> RowOutcome(index, answer(row), null) }
         }
@@ -118,16 +122,18 @@ class KnownPairsRunTest {
 
     private fun key(rule: String, id: Long, pack: String = "names.v1") = PairKey(rule, PackId(pack), id)
 
-    private fun know(id: Long, repo: String, reportedAt: Instant?, pack: String = "names.v1", rule: String = "ADR-1") =
-        pairs.know(rule, pack, id, repo, reportedAt)
+    /** A known pair last tried, and reported, at [triedAt] (null: never). */
+    private fun know(id: Long, repo: String, triedAt: Instant?, pack: String = "names.v1", rule: String = "ADR-1") =
+        pairs.know(rule, pack, id, repo, triedAt)
 
     /** What was sent to Toadie, as "rule entity", in order. */
     private fun sent() = toadie.reports.flatten().map { "${it.rule} ${(it.entity as EntityRef.ById).id}" }
 
     private fun kept(results: Int) = "anubis: store: $results result(s) kept, 0 baseline(s) set or advanced\n"
 
-    private fun line(remembered: Int, forgotten: Int, added: Int? = null, days: Int = 7): String {
-        val adding = if (added == null) "" else ", $added added (last reported over $days days ago)"
+    private fun line(remembered: Int, forgotten: Int, added: Int? = null, days: Int = 7, heldBack: Int = 0): String {
+        val held = if (heldBack == 0) "" else "; $heldBack held back for the next run"
+        val adding = if (added == null) "" else ", $added added (last tried over $days days ago$held)"
         return "anubis: known pairs: $remembered remembered$adding, $forgotten forgotten\n"
     }
 
@@ -146,16 +152,16 @@ class KnownPairsRunTest {
         // A pair seen before has its repository and last-seen time updated; the other two are new.
         assertEquals(
             mapOf(
-                key("ADR-1", 21) to KnownPairsMemory.Row(abc, seen, now, now),
-                key("ADR-2", 21) to KnownPairsMemory.Row(abc, now, now, now),
-                key("ADR-1", 22) to KnownPairsMemory.Row(xyz, now, now, now),
+                key("ADR-1", 21) to KnownPairsMemory.Row(abc, seen, now, now, now),
+                key("ADR-2", 21) to KnownPairsMemory.Row(abc, now, now, now, now),
+                key("ADR-1", 22) to KnownPairsMemory.Row(xyz, now, now, now, now),
             ),
             pairs.rows,
         )
     }
 
     @Test
-    fun `a duplicate row is accepted too, and a row Toadie did not accept leaves the pair as it was`() {
+    fun `a duplicate row is accepted too, and a row Toadie answered without accepting it is tried but not reported`() {
         toadie = StubToadie(
             mapOf("names.v1" to listOf(item("ADR-1", 21, abc), item("ADR-1", 22, xyz), item("ADR-1", 23, ghi), item("ADR-1", 24, jkl))),
             answer = {
@@ -163,38 +169,48 @@ class KnownPairsRunTest {
                     21L -> RowStatus.DUPLICATE
                     22L -> RowStatus.MODE_MISMATCH
                     23L -> RowStatus.INVALID
-                    else -> RowStatus.UNKNOWN_ENTITY
+                    else -> RowStatus.AMBIGUOUS_ENTITY
                 }
             },
         )
         val result = anubis("run", "--due")
         assertEquals(ExitCode.ERROR, result.code, result.err)
         assertEquals(now, pairs.rows.getValue(key("ADR-1", 21)).lastReportedAt)
+        // Any row-level answer, a skipped or a refused row too, is a try: the pair waits, it is not re-run at every hourly run.
+        listOf(21L, 22L, 23L, 24L).forEach { assertEquals(now, pairs.rows.getValue(key("ADR-1", it)).lastTriedAt, "$it") }
         listOf(22L, 23L, 24L).forEach { assertNull(pairs.rows.getValue(key("ADR-1", it)).lastReportedAt, "$it") }
         assertTrue(result.err.endsWith(line(remembered = 4, forgotten = 0)), result.err)
     }
 
     @Test
-    fun `a pair 6_9 calls out of scope or not active is forgotten, a mode mismatch or a refusal is not`() {
+    fun `a pair 6_9 says no longer exists is forgotten, a mode mismatch or a refusal about the row is not`() {
+        val mno = "https://github.com/liveweird/mno"
         toadie = StubToadie(
-            mapOf("names.v1" to listOf(item("ADR-1", 21, abc), item("ADR-1", 22, xyz), item("ADR-1", 23, ghi), item("ADR-1", 24, jkl))),
+            mapOf(
+                "names.v1" to listOf(
+                    item("ADR-1", 21, abc), item("ADR-1", 22, xyz), item("ADR-1", 23, ghi), item("ADR-1", 24, jkl), item("ADR-1", 25, mno),
+                    item("ADR-1", 26, "https://github.com/liveweird/pqr"),
+                ),
+            ),
             answer = {
                 when ((it.entity as EntityRef.ById).id) {
                     21L -> RowStatus.NOT_IN_SCOPE
                     22L -> RowStatus.RULE_NOT_ACTIVE
                     23L -> RowStatus.MODE_MISMATCH
-                    else -> RowStatus.UNKNOWN_RULE
+                    24L -> RowStatus.UNKNOWN_RULE
+                    25L -> RowStatus.UNKNOWN_ENTITY
+                    else -> RowStatus.INVALID
                 }
             },
         )
         val result = anubis("run", "--due")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals(setOf(key("ADR-1", 23), key("ADR-1", 24)), pairs.rows.keys)
-        assertTrue(result.err.endsWith(line(remembered = 4, forgotten = 2)), result.err)
+        assertEquals(setOf(key("ADR-1", 23), key("ADR-1", 26)), pairs.rows.keys)
+        assertTrue(result.err.endsWith(line(remembered = 6, forgotten = 4)), result.err)
     }
 
     @Test
-    fun `the flag adds the known pairs nobody reported for DAYS days, the one reported exactly DAYS days ago included`() {
+    fun `the flag adds the known pairs nobody tried for DAYS days, the one tried exactly DAYS days ago included`() {
         know(31, xyz, null)
         know(32, ghi, now.minus(Duration.ofDays(8)))
         know(33, jkl, days7)
@@ -215,8 +231,109 @@ class KnownPairsRunTest {
             listOf(31L to now, 32L to now, 33L to now, 34L to days7.plusMillis(1), 35L to now.minus(Duration.ofDays(1))),
             pairs.rows.map { (key, row) -> key.entityId to row.lastReportedAt },
         )
+        assertEquals(
+            listOf(31L to now, 32L to now, 33L to now, 34L to days7.plusMillis(1), 35L to now.minus(Duration.ofDays(1))),
+            pairs.rows.map { (key, row) -> key.entityId to row.lastTriedAt },
+        )
         // Marked, not remembered: they were not seen in 6.8.
         assertEquals(Instant.parse("2026-11-01T00:00:00Z"), pairs.rows.getValue(key("ADR-1", 31)).lastSeenAt)
+    }
+
+    @Test
+    fun `a pair Toadie skipped or refused has been tried, so it waits its DAYS like an accepted one`() {
+        know(31, xyz, null)
+        know(32, ghi, null)
+        know(33, jkl, null)
+        toadie = StubToadie(
+            answer = {
+                when ((it.entity as EntityRef.ById).id) {
+                    31L -> RowStatus.MODE_MISMATCH
+                    32L -> RowStatus.INVALID
+                    else -> RowStatus.ACCEPTED
+                }
+            },
+        )
+        val first = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.ERROR, first.code, first.err)
+        assertEquals(listOf(31L to now, 32L to now, 33L to now), pairs.rows.map { (key, row) -> key.entityId to row.lastTriedAt })
+        assertEquals(listOf(null, null, now), pairs.rows.map { it.value.lastReportedAt })
+        assertEquals(3, sent().size)
+
+        // The next run, an hour on, finds nothing stale: the skipped and the refused pair are not run again.
+        val before = toadie.reports.size
+        val second = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.OK, second.code, second.err)
+        assertEquals("anubis: toadie: nothing is due for names.v1\n" + line(0, 0, added = 0), second.err)
+        assertEquals(before, toadie.reports.size)
+    }
+
+    @Test
+    fun `a repository 6_8 shows for an entity moves every known pair of the entity`() {
+        val old = "https://github.com/liveweird/old"
+        know(21, old, now, rule = "ADR-1")
+        know(21, old, now, rule = "ADR-2")
+        know(22, old, now, rule = "ADR-1")
+        toadie = StubToadie(mapOf("names.v1" to listOf(item("ADR-1", 21, abc))))
+        val result = anubis("run", "--due")
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertEquals(
+            listOf(abc, abc, old),
+            listOf(key("ADR-1", 21), key("ADR-2", 21), key("ADR-1", 22)).map { pairs.rows.getValue(it).repo },
+        )
+    }
+
+    @Test
+    fun `one run adds the pairs of 16 repos at most, the longest-waiting first, and says how many it held back`() {
+        val repos = (10..26).map { "https://github.com/liveweird/r$it" }
+        repos.forEachIndexed { index, repo -> know(100L + index, repo, null) }
+        val result = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertEquals(kept(16) + stored(16) + line(remembered = 0, forgotten = 0, added = 16, heldBack = 1), result.err)
+        assertEquals((100L..115L).map { "ADR-1 $it" }, sent())
+        assertNull(pairs.rows.getValue(key("ADR-1", 116)).lastTriedAt)
+
+        // The one held back is the longest-waiting now: the next run takes it, and holds nothing back.
+        val next = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.OK, next.code, next.err)
+        assertEquals(kept(1) + stored(1) + line(remembered = 0, forgotten = 0, added = 1), next.err)
+        assertEquals(listOf("ADR-1 116"), sent().takeLast(1))
+    }
+
+    private fun knowMany(count: Int) {
+        (1..count).forEach { know(1000L + it, abc, null, rule = "ADR-$it") }
+    }
+
+    @Test
+    fun `a request to Toadie that fails marks no pair and forgets none, whether it is the first or a later one`() {
+        knowMany(201)
+        toadie = StubToadie(failingReports = setOf(0), answer = { RowStatus.NOT_IN_SCOPE })
+        val first = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.ERROR, first.code, first.err)
+        assertTrue(first.err.contains("anubis: toadie: 201 row(s) not reported: Toadie did not answer\n"), first.err)
+        assertTrue(first.err.endsWith(line(remembered = 0, forgotten = 0, added = 201)), first.err)
+        assertEquals(201, pairs.rows.size)
+        assertEquals(setOf(null), pairs.rows.values.map { it.lastTriedAt }.toSet())
+        assertEquals(setOf(null), pairs.rows.values.map { it.lastReportedAt }.toSet())
+
+        // The second request of two fails: the 200 rows of the first were answered, and only those are marked.
+        toadie = StubToadie(failingReports = setOf(1))
+        val later = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.ERROR, later.code, later.err)
+        assertTrue(later.err.contains("anubis: toadie: 1 row(s) not reported: Toadie did not answer\n"), later.err)
+        assertEquals(201, pairs.rows.size)
+        assertEquals(200, pairs.rows.values.count { it.lastTriedAt == now && it.lastReportedAt == now }, later.err)
+        assertEquals(1, pairs.rows.values.count { it.lastTriedAt == null && it.lastReportedAt == null }, later.err)
+    }
+
+    @Test
+    fun `a request to Toadie that fails after a batch of gone pairs forgets that batch only`() {
+        knowMany(201)
+        toadie = StubToadie(failingReports = setOf(1), answer = { RowStatus.UNKNOWN_ENTITY })
+        val result = anubis("run", "--due", "--known-older-than", "7")
+        assertEquals(ExitCode.ERROR, result.code, result.err)
+        assertTrue(result.err.endsWith(line(remembered = 0, forgotten = 200, added = 201)), result.err)
+        assertEquals(1, pairs.rows.size)
+        assertNull(pairs.rows.values.single().lastTriedAt)
     }
 
     @Test
@@ -298,7 +415,7 @@ class KnownPairsRunTest {
             "anubis: known pairs: ADR-1 names.v1 entity 31, a known pair, has the repository " +
                 "'http://insecure.example.com/x/abc', which is not an https address of a repo, so it cannot be assessed\n" +
                 "anubis: known pairs: ADR-1 names.v1 entity 32, a known pair, has the repository https://github.com/other/abc, " +
-                "named abc like $abc, which is due too, so it cannot be assessed\n" +
+                "named abc like $abc, which this run assesses already, so it cannot be assessed\n" +
                 kept(2) + stored(2) + line(remembered = 1, forgotten = 0, added = 1),
             result.err,
         )
@@ -345,7 +462,8 @@ class KnownPairsRunTest {
     fun `a store that cannot remember is one note and an ERROR, and the due work still goes to Toadie`() {
         val result = failing("remember")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("anubis: store: $why\n" + stored(1) + line(remembered = 0, forgotten = 0, added = 0), result.err)
+        // A store that gave up has no counts to give: the line would read as fact.
+        assertEquals("anubis: store: $why\n" + stored(1), result.err)
         assertEquals(listOf("ADR-1 21"), sent())
     }
 
@@ -353,15 +471,15 @@ class KnownPairsRunTest {
     fun `a store that cannot be read for the known pairs is one note and an ERROR, and the due work still goes to Toadie`() {
         val result = failing("stale")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("anubis: store: $why\n" + stored(1) + line(remembered = 1, forgotten = 0, added = 0), result.err)
+        assertEquals("anubis: store: $why\n" + stored(1), result.err)
         assertEquals(listOf("ADR-1 21"), sent())
     }
 
     @Test
-    fun `a store that cannot mark the reported pairs is one note and an ERROR`() {
+    fun `a store that cannot mark the pairs answered is one note and an ERROR`() {
         val result = failing("mark")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals(kept(1) + stored(1) + "anubis: store: $why\n" + line(remembered = 1, forgotten = 0, added = 0), result.err)
+        assertEquals(kept(1) + stored(1) + "anubis: store: $why\n", result.err)
     }
 
     @Test
@@ -369,8 +487,7 @@ class KnownPairsRunTest {
         val result = failing("forget", answer = RowStatus.NOT_IN_SCOPE)
         assertEquals(ExitCode.ERROR, result.code, result.err)
         assertEquals(
-            kept(1) + stored(0) + "anubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n" + "anubis: store: $why\n" +
-                line(remembered = 1, forgotten = 0, added = 0),
+            kept(1) + stored(0) + "anubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n" + "anubis: store: $why\n",
             result.err,
         )
         assertEquals(setOf(key("ADR-1", 21)), pairs.rows.keys)

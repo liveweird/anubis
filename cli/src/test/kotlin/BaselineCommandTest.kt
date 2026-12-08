@@ -84,7 +84,8 @@ class BaselineCommandTest {
 
         override fun stalePairs(cutoff: Instant): List<KnownPair> = error("a baseline command reads no pair")
 
-        override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int = error("a baseline command marks no pair")
+        override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int =
+            error("a baseline command marks no pair")
 
         override fun forgetPairs(keys: Collection<PairKey>): Int = error("a baseline command forgets no pair")
     }

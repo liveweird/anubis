@@ -15,6 +15,7 @@ import ch.nokillswit.anubis.toadie.RowOutcome
 import ch.nokillswit.anubis.toadie.RowStatus
 import ch.nokillswit.anubis.toadie.Target
 import ch.nokillswit.anubis.toadie.Toadie
+import ch.nokillswit.anubis.toadie.ToadieException
 import ch.nokillswit.anubis.toadie.ToadieReport
 import java.time.Instant
 import kotlin.test.Test
@@ -36,7 +37,7 @@ class ToadiePairsTest {
     }
 
     @Test
-    fun `the pairs a summary calls accepted or gone are told from the rows of every batch`() {
+    fun `the pairs a summary calls tried, accepted or gone are told from the rows of every batch`() {
         val answers = listOf(RowStatus.ACCEPTED, RowStatus.NOT_IN_SCOPE, RowStatus.DUPLICATE)
         var batch = 0
         val toadie = object : Toadie {
@@ -49,6 +50,7 @@ class ToadiePairsTest {
         val summary = ToadieReport.report(toadie, runOf(), mapOf(key to List(450) { Target("ADR-$it", 23) }))
         val pair = { n: Int -> PairKey("ADR-$n", PackId("buildtime.v0"), 23) }
         assertEquals((0 until 200).map(pair) + (400 until 450).map(pair), summary.accepted)
+        assertEquals(summary.accepted, summary.tried)
         assertEquals((200 until 400).map(pair), summary.gone)
         assertEquals(250, summary.stored)
         assertEquals(200, summary.lines.size)
@@ -56,7 +58,7 @@ class ToadiePairsTest {
     }
 
     @Test
-    fun `an answer of out of scope or of a rule not active makes a pair gone, any other answer does not`() {
+    fun `an answer that says the pair no longer exists makes it gone, any other answer makes it tried`() {
         val toadie = FakeToadie(
             boundCheckIds = setOf("buildtime.v0"),
             entities = listOf(shared, FakeToadie.Entity(24, "library", "hammurabi-lib", "https://github.com/liveweird/hammurabi")),
@@ -68,12 +70,63 @@ class ToadiePairsTest {
         )
         val key = "https://github.com/liveweird/hammurabi" to PackId("buildtime.v0")
         val targets = mapOf(
-            key to listOf(Target("ADR-1", 23), Target("ADR-1", 24), Target("ADR-2", 23), Target("ADR-3", 24), Target("ADR-9", 23)),
+            key to listOf(
+                Target("ADR-1", 23), Target("ADR-1", 24), Target("ADR-2", 23), Target("ADR-3", 24), Target("ADR-9", 23),
+                Target("ADR-1", 99),
+            ),
         )
         val summary = ToadieReport.report(toadie.client(), runOf(), targets)
         val pair = { rule: String, entity: Long -> PairKey(rule, PackId("buildtime.v0"), entity) }
         assertEquals(listOf(pair("ADR-1", 23)), summary.accepted)
-        assertEquals(listOf(pair("ADR-1", 24), pair("ADR-2", 23)), summary.gone)
+        // The pair that does not exist any more: out of scope, its rule not active, its rule gone, its entity gone.
+        assertEquals(listOf(pair("ADR-1", 24), pair("ADR-2", 23), pair("ADR-9", 23), pair("ADR-1", 99)), summary.gone)
+        // The one answered about the row, not the pair (a mode mismatch) is tried, and so is the accepted one.
+        assertEquals(listOf(pair("ADR-1", 23), pair("ADR-3", 24)), summary.tried)
         assertTrue(summary.failed, "an unknown rule is a refusal")
+    }
+
+    @Test
+    fun `an invalid row and an answer this client does not know are tried, not gone`() {
+        val answers = listOf(RowStatus.INVALID, RowStatus.UNRECOGNISED, RowStatus.AMBIGUOUS_ENTITY)
+        val toadie = object : Toadie {
+            override fun due(checkId: PackId, limit: Int) = emptyList<DueItem>()
+
+            override fun report(runId: RunId, rows: List<ResultRow>): List<RowOutcome> =
+                rows.indices.map { RowOutcome(it, answers[it], null) }
+        }
+        val key = "https://github.com/liveweird/hammurabi" to PackId("buildtime.v0")
+        val summary = ToadieReport.report(toadie, runOf(), mapOf(key to List(3) { Target("ADR-$it", 23) }))
+        assertEquals(3, summary.tried.size)
+        assertEquals(emptyList(), summary.accepted)
+        assertEquals(emptyList(), summary.gone)
+        assertTrue(summary.failed)
+    }
+
+    @Test
+    fun `a request that fails as a whole answers no row, so its pairs are neither tried, accepted nor gone`() {
+        val key = "https://github.com/liveweird/hammurabi" to PackId("buildtime.v0")
+        val pair = { n: Int -> PairKey("ADR-$n", PackId("buildtime.v0"), 23) }
+        // 450 rows are three requests: the first is answered ACCEPTED, the second NOT_IN_SCOPE, and the one that fails is the first
+        // request, or the third.
+        listOf(0, 2).forEach { failing ->
+            var call = 0
+            val toadie = object : Toadie {
+                override fun due(checkId: PackId, limit: Int) = emptyList<DueItem>()
+
+                override fun report(runId: RunId, rows: List<ResultRow>): List<RowOutcome> {
+                    val answer = if (call == 0) RowStatus.ACCEPTED else RowStatus.NOT_IN_SCOPE
+                    if (call++ == failing) throw ToadieException("Toadie did not answer")
+                    return rows.indices.map { RowOutcome(it, answer, null) }
+                }
+            }
+            val summary = ToadieReport.report(toadie, runOf(), mapOf(key to List(450) { Target("ADR-$it", 23) }))
+            val accepted = if (failing == 0) emptyList() else (0 until 200).map(pair)
+            val gone = if (failing == 0) emptyList() else (200 until 400).map(pair)
+            assertEquals(accepted, summary.accepted, "failing request $failing")
+            assertEquals(accepted, summary.tried, "failing request $failing")
+            assertEquals(gone, summary.gone, "failing request $failing")
+            assertTrue(summary.failed, "failing request $failing")
+            assertEquals("${if (failing == 0) 450 else 50} row(s) not reported: Toadie did not answer", summary.lines.last())
+        }
     }
 }

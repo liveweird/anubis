@@ -386,7 +386,7 @@ class ToadieTest {
     }
 
     /** The summary without the pairs it tells (their own tests look at them): what the tests of the rows' content compare. */
-    private fun ReportSummary.withoutPairs() = copy(accepted = emptyList(), gone = emptyList())
+    private fun ReportSummary.withoutPairs() = copy(tried = emptyList(), accepted = emptyList(), gone = emptyList())
 
     private fun runOf(vararg results: Pair<String, Verdict>): Run {
         val repo = RepoRef.of("https://github.com/liveweird/hammurabi")
@@ -429,16 +429,18 @@ class ToadieTest {
             summary.lines,
         )
         assertTrue(summary.failed)
-        // Only the pair Toadie stored a row for is accepted: a mode mismatch and an unknown rule change nothing.
+        // Only the pair Toadie stored a row for is accepted; a mode mismatch is tried, and an unknown rule says the pair is gone.
         assertEquals(listOf(PairKey("ADR-1", PackId("buildtime.v0"), 23)), summary.accepted)
-        assertEquals(emptyList(), summary.gone)
+        assertEquals(listOf(PairKey("ADR-1", PackId("buildtime.v0"), 23), PairKey("ADR-2", PackId("buildtime.v0"), 24)), summary.tried)
+        assertEquals(listOf(PairKey("ADR-9", PackId("buildtime.v0"), 23)), summary.gone)
         val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
         val first = """{"rule":"ADR-1","checkId":"buildtime.v0","entity":{"id":23},"verdict":"FAIL","checkedAt":1795900000000,""" +
             """"message":"score 0 · 1 of 1 thresholds break: ci-durations.jobs_over_alarm"}"""
         assertTrue(sent.startsWith("""{"runId":"anubis-run-1","results":[$first"""), sent)
 
         val clean = ToadieReport.report(toadie.client(), runOf("buildtime.v0" to Verdict.PASS), mapOf(key to listOf(Target("ADR-1", 23))))
-        assertEquals(ReportSummary(1, emptyList(), false, accepted = listOf(PairKey("ADR-1", PackId("buildtime.v0"), 23))), clean)
+        val pair = listOf(PairKey("ADR-1", PackId("buildtime.v0"), 23))
+        assertEquals(ReportSummary(1, emptyList(), false, tried = pair, accepted = pair), clean)
         val unrelated = ToadieReport.report(toadie.client(), runOf("tests.v1" to Verdict.PASS), mapOf(key to listOf(Target("ADR-1", 23))))
         assertEquals(ReportSummary(0, emptyList(), false), unrelated)
     }
@@ -461,7 +463,14 @@ class ToadieTest {
         assertEquals(listOf(200, 200), calls)
         val accepted = List(200) { PairKey("ADR-$it", PackId("buildtime.v0"), 23) }
         assertEquals(
-            ReportSummary(200, listOf("250 row(s) not reported: Toadie answered 403 for /results"), true, accepted = accepted),
+            // The 250 rows of the request that failed are neither tried nor accepted nor gone.
+            ReportSummary(
+                200,
+                listOf("250 row(s) not reported: Toadie answered 403 for /results"),
+                true,
+                tried = accepted,
+                accepted = accepted,
+            ),
             summary,
         )
     }

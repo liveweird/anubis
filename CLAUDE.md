@@ -11,8 +11,8 @@ the checks, measurements, history and detailed report. The design, its decisions
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
 **Current release: 0.22.0** = M2-8 + M5-2, the known pairs: every `--due` remembers what 6.8 returned (store V4 `known_pairs`), and the
-runner's hourly run adds the pairs last reported 7 or more days ago (`--known-older-than 7`), so every (rule, repo) is re-assessed weekly,
-waived or not; a pair is forgotten on `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE`.
+runner's hourly run adds the pairs last tried 7 or more days ago (`--known-older-than 7`, at most 16 repos a run), so every (rule, repo) is
+re-assessed weekly, waived or not; a pair is forgotten when 6.9 says it is gone (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`/`_RULE`).
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
 `available` (an ADR may adopt them; their fixture verdicts pinned in `GoldensTest`); a ratchet's baseline is re-accepted with a reason by
 `anubis baseline accept` (Q15; store V3 `baseline_acceptances`; `scripts/schedule.sh baseline …` runs it in a one-off container); a doc

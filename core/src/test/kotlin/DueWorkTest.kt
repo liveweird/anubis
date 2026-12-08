@@ -141,6 +141,37 @@ class DueWorkTest {
     }
 
     @Test
+    fun `no more than the most repos a run takes get their known pairs, the first met, the rest held back`() {
+        val one = "https://github.com/liveweird/one"
+        val two = "https://github.com/liveweird/two"
+        val added = dueHammurabi("buildtime.v0", "tests.v1").withKnown(
+            Planner(catalog),
+            listOf(
+                known("ADR-2", 30, flow),
+                known("ADR-2", 31, one),
+                // A repo that is in already takes more pairs, and one that cannot be assessed is a note, never held back.
+                known("ADR-3", 32, flow),
+                known("ADR-2", 33, "http://insecure.example.com/x/y"),
+                known("ADR-2", 34, two),
+                known("ADR-2", 35, two),
+                // The due repo counts like any other: the most is the repos of the pairs added.
+                known("ADR-2", 36, hammurabi),
+            ),
+            maxRepos = 2,
+        )
+        assertEquals(3, added.added)
+        assertEquals(3, added.heldBack)
+        assertEquals(1, added.notes.size)
+        assertEquals(listOf("hammurabi", "flow", "one"), added.work.plan.repos.map { it.repo.name })
+        assertEquals(listOf(Target("ADR-1", 23)), added.work.targets[hammurabi to buildtime])
+        assertEquals(listOf(Target("ADR-2", 30), Target("ADR-3", 32)), added.work.targets[flow to buildtime])
+        assertEquals(listOf(Target("ADR-2", 31)), added.work.targets[one to buildtime])
+        // Left to itself the work takes 16 repos, the constant with its reason.
+        assertEquals(16, DueWork.MAX_KNOWN_REPOS)
+        assertEquals(0, dueHammurabi("buildtime.v0").withKnown(Planner(catalog), emptyList()).heldBack)
+    }
+
+    @Test
     fun `a known pair whose repository cannot be assessed is a note, and the others still join`() {
         val added = dueHammurabi("buildtime.v0", "tests.v1").withKnown(
             Planner(catalog),
@@ -158,9 +189,9 @@ class DueWorkTest {
                 "ADR-5 buildtime.v0 entity 51, a known pair, has the repository 'http://insecure.example.com/x/y', which is not an " +
                     "https address of a repo, so it cannot be assessed",
                 "ADR-6 buildtime.v0 entity 52, a known pair, has the repository https://github.com/someone/hammurabi, named hammurabi " +
-                    "like $hammurabi, which is due too, so it cannot be assessed",
+                    "like $hammurabi, which this run assesses already, so it cannot be assessed",
                 "ADR-8 buildtime.v0 entity 54, a known pair, has the repository https://github.com/other/flow, named flow " +
-                    "like $flow, which is due too, so it cannot be assessed",
+                    "like $flow, which this run assesses already, so it cannot be assessed",
             ),
             added.notes,
         )

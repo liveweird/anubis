@@ -25,10 +25,13 @@ on. A stopped container (`docker stop`, a restart of the engine) ends a run in p
 
 **The known pairs (the weekly sweep, M2-8, M5-2).** 6.8 skips a record that is fresh or waived, so its numbers would stop and it would go `STALE`
 between polls. So every run remembers the pairs 6.8 returned (`persistence.md` "The known pairs"), and the loop's runs also **add every known pair
-Toadie has had no accepted row for in `ANUBIS_DUE_KNOWN_DAYS` days** (7; a whole number, 0 is every known pair at every run) to what they assess and
-report, waived or not: so every pair is reported at least weekly, with no separate weekly job, and the state lives per pair in the store. A pair that
-Toadie answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE` for is forgotten. Each run says what it did in one stderr line, `anubis: known pairs: N remembered,
-A added (last reported over 7 days ago), F forgotten`. `ANUBIS_DUE_KNOWN_DAYS`, like the loop's tick and time limit, is read by the loop only, not set
+Toadie has given no row-level answer for in `ANUBIS_DUE_KNOWN_DAYS` days** (7; a whole number, 0 is every known pair at every run) to what they assess and
+report, waived or not: so every pair is tried at least weekly, with no separate weekly job, and the state lives per pair in the store. A try is any answer
+about the row, so a pair Toadie skips (`MODE_MISMATCH`) or refuses (`INVALID`) waits its days too and is not re-run every hour; a request that failed
+as a whole is no try. A pair whose row says it no longer exists (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`) is forgotten. **One run adds
+the pairs of at most 16 repos** (the longest-waiting first; a store full of never-tried pairs takes several hourly runs to catch up, which keeps a run inside
+its 3000 s). Each run says what it did in one stderr line, `anubis: known pairs: N remembered, A added (last tried over 7 days ago), F forgotten`, and
+`A added (last tried over 7 days ago; H held back for the next run)` when the cap held some back; a run whose store failed prints only the `store:` note. `ANUBIS_DUE_KNOWN_DAYS`, like the loop's tick and time limit, is read by the loop only, not set
 by `scripts/schedule.sh`; a value that is no whole number is refused with exit 64 before anything runs. **`run-now` passes only its own ARGS**: add
 `--known-older-than DAYS` to it to add known pairs by hand. Because the loop's runs read the store every time, **a store that is down is an `ERROR`
 (exit 3) at every hourly run, even one with nothing due** (before 0.22.0 a run with nothing due never opened the store).

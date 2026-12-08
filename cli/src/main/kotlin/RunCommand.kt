@@ -42,9 +42,10 @@ import java.nio.file.Path
  *   `NOT_APPLICABLE` one links to its result in the report app (`evidenceUrl`, M3-2b) when the run was kept and `--report-url` or
  *   `ANUBIS_REPORT_URL` names the app (off without it, silently; a URL that is wrong is a `report:` note and an `ERROR`).
  *   Every `--due` run that reaches the store remembers the (rule, pack, entity) pairs 6.8 returned (M2-8, DESIGN.md §7.2), and
- *   `--known-older-than DAYS` adds the known pairs of the polled packs Toadie has had no accepted row for in DAYS days (M5-2: the
- *   hourly runner's weekly sweep); a pair Toadie accepts a row for is marked, one it answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE` for
- *   is forgotten.
+ *   `--known-older-than DAYS` adds the known pairs of the polled packs Toadie has given no row-level answer for in DAYS days (M5-2:
+ *   the hourly runner's weekly sweep, at most [DueWork.MAX_KNOWN_REPOS] repos a run); a pair Toadie answers a row for is marked tried,
+ *   one it accepts a row for reported too, and one whose row says it no longer exists (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`,
+ *   `UNKNOWN_ENTITY`, `UNKNOWN_RULE`) is forgotten.
  *
  * Where Toadie, its key, the store and the workspace are comes from the flag, else the `ANUBIS_*` variables, else the built-in place
  * ([Places]).
@@ -90,7 +91,7 @@ internal class RunCommand(private val environment: Environment, private val vers
     private val knownOlderThan by option(
         "--known-older-than",
         metavar = "DAYS",
-        help = "with --due: also assess the known pairs Toadie has had no result for in DAYS days, 0 for every known pair",
+        help = "with --due: also assess the known pairs Toadie has given no row-level answer for in DAYS days, 0 for every known pair",
     ).int().restrictTo(min = 0)
 
     private val reportUrl by option("--report-url", metavar = "URL", help = "with --due: the report app's URL, for the evidence links")

@@ -65,6 +65,7 @@ internal object KnownPairsTable : Table("known_pairs") {
     val repo = text("repo")
     val firstSeenAt = long("first_seen_at")
     val lastSeenAt = long("last_seen_at")
+    val lastTriedAt = long("last_tried_at").nullable()
     val lastReportedAt = long("last_reported_at").nullable()
 }
 

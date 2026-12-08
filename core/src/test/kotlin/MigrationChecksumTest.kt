@@ -17,7 +17,7 @@ class MigrationChecksumTest {
         "V1__create_store.sql" to -1186696498,
         "V2__keep_detail.sql" to 1777546050,
         "V3__baseline_acceptances.sql" to 1400145739,
-        "V4__known_pairs.sql" to 45193214,
+        "V4__known_pairs.sql" to 1555134615,
     )
 
     @Test
