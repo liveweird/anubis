@@ -58,6 +58,17 @@ internal object BaselineAcceptancesTable : Table("baseline_acceptances") {
     val resultId = long("result_id")
 }
 
+internal object KnownPairsTable : Table("known_pairs") {
+    val rule = text("rule")
+    val pack = text("pack")
+    val entityId = long("entity_id")
+    val repo = text("repo")
+    val firstSeenAt = long("first_seen_at")
+    val lastSeenAt = long("last_seen_at")
+    val lastTriedAt = long("last_tried_at").nullable()
+    val lastReportedAt = long("last_reported_at").nullable()
+}
+
 internal object ChecksTable : Table("checks") {
     val resultId = long("result_id")
     val checkId = text("check_id")

@@ -3,8 +3,12 @@
 # against Toadie, in a loop. No log file: Docker keeps and bounds the container's log (json-file, 3 x 10 MB), so every line below goes
 # to stdout, with a header and the exit code of each run.
 #
-#   anubis-due                 loop: the first run after ANUBIS_DUE_FIRST_DELAY seconds (300), then one every ANUBIS_DUE_INTERVAL (3600)
-#   anubis-due once [ARGS...]  one run now, `anubis run --due ARGS...` (scripts/schedule.sh run-now); the exit code is the run's
+#   anubis-due                 loop: the first run after ANUBIS_DUE_FIRST_DELAY seconds (300), then one every ANUBIS_DUE_INTERVAL (3600);
+#                              each is `anubis run --due --known-older-than ANUBIS_DUE_KNOWN_DAYS` (7): besides what Toadie says is due, every
+#                              known pair (a record 6.8 has listed, waived or not) last tried that many days ago or more (at most 16
+#                              repos a run), so every pair is reported at least weekly (DESIGN.md §4.2, §7.2; the pairs are in the store)
+#   anubis-due once [ARGS...]  one run now, `anubis run --due ARGS...` (scripts/schedule.sh run-now); the exit code is the run's. No
+#                              --known-older-than of its own: the user's ARGS decide whether a manual run adds known pairs
 #
 # One run at a time, also against a run started by hand with `once` (a lock FILE, ANUBIS_DUE_LOCK, that holds the holder's pid): a
 # second one is skipped with exit 75. The lock is taken atomically WITH its pid in it (the pid is written to a file of its own, which
@@ -14,8 +18,8 @@
 # a duplicate run is the worst of it, and a stale lock is rare: only a SIGKILLed run leaves one, a restart of the container clears /tmp). A run
 # is stopped after ANUBIS_DUE_MAX_SECONDS (3000, a positive number): TERM, then KILL 30 s later (exit 124 from `timeout`); the loop
 # goes on. TERM or INT stops the loop and a run in progress cleanly: the lock is removed and the loop exits 0 (`once`: 143).
-# ANUBIS_DUE_TICK (a positive number, 30) is how often the loop looks at the clock (tests make it short). A setting that is no number
-# is refused with exit 64, before anything runs.
+# ANUBIS_DUE_TICK (a positive number, 30) is how often the loop looks at the clock (tests make it short). ANUBIS_DUE_KNOWN_DAYS (7) is a
+# whole number of days, 0 for every known pair at every run. A setting that is no number is refused with exit 64, before anything runs.
 #
 # Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date`, `sleep`, `ln`, `mv` and `rm`.
 set -uo pipefail
@@ -26,6 +30,7 @@ first_delay="${ANUBIS_DUE_FIRST_DELAY:-300}"
 tick="${ANUBIS_DUE_TICK:-30}"
 max_seconds="${ANUBIS_DUE_MAX_SECONDS:-3000}"
 lock="${ANUBIS_DUE_LOCK:-/tmp/anubis-due.lock}"
+known_days="${ANUBIS_DUE_KNOWN_DAYS:-7}"
 
 child=""
 held=""
@@ -105,6 +110,16 @@ whole_seconds() { # <variable name> <value>
   esac
 }
 
+# A number of days: digits, at most nine like the seconds above (the CLI takes an int); anything else is refused before the first wait.
+whole_days() { # <variable name> <value>
+  case "$2" in
+    '' | *[!0-9]* | ??????????*)
+      echo "anubis-due: $1 must be a whole number of days" >&2
+      exit 64
+      ;;
+  esac
+}
+
 # A positive number of seconds, decimals allowed (`30`, `0.1`; at most nine digits on either side of the point): the argument of `sleep`
 # and `timeout`. Not zero (`timeout 0` is no limit, `sleep 0` a busy loop).
 positive_seconds() { # <variable name> <value>
@@ -135,6 +150,7 @@ fi
 positive_seconds ANUBIS_DUE_MAX_SECONDS "$max_seconds"
 whole_seconds ANUBIS_DUE_FIRST_DELAY "$first_delay"
 whole_seconds ANUBIS_DUE_INTERVAL "$interval"
+whole_days ANUBIS_DUE_KNOWN_DAYS "$known_days"
 positive_seconds ANUBIS_DUE_TICK "$tick"
 
 trap stop TERM INT
@@ -143,7 +159,8 @@ next=$(($(date +%s) + 10#$first_delay))
 while :; do
   if [ "$(date +%s)" -ge "$next" ]; then
     next=$(($(date +%s) + 10#$interval))
-    run_once || true
+    # The base-10 form: a setting of 007 is 7, not an octal error.
+    run_once --known-older-than "$((10#$known_days))" || true
   fi
   sleep "$tick" &
   child=$!

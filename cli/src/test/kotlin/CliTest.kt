@@ -112,6 +112,9 @@ class CliTest {
     /** The one `store:` line of a `--due` run that has [results] to keep (every test environment keeps them, with no baseline). */
     private fun kept(results: Int) = "anubis: store: $results result(s) kept, 0 baseline(s) set or advanced\n"
 
+    /** The one `known pairs:` line of a `--due` run that remembered [remembered] pairs of what 6.8 returned and forgot [forgotten]. */
+    private fun pairs(remembered: Int, forgotten: Int = 0) = "anubis: known pairs: $remembered remembered, $forgotten forgotten\n"
+
     private fun item(rule: String, id: Long, repository: String?) =
         DueItem(rule, DueEntity(id, "service", repository?.substringAfterLast('/') ?: "x$id", repository), "UNKNOWN")
 
@@ -241,7 +244,7 @@ class CliTest {
         )
         assertEquals(Instant.parse("2026-12-06T18:00:00Z"), rows.first().checkedAt)
         assertEquals("score 100 · all 1 thresholds hold", rows.first().message)
-        assertEquals("${kept(2)}anubis: toadie: 3 result(s) stored\n", result.err)
+        assertEquals("${kept(2)}anubis: toadie: 3 result(s) stored\n${pairs(3)}", result.err)
     }
 
     private fun environmentOf(vararg packs: Pack) = Environment(
@@ -264,7 +267,7 @@ class CliTest {
         val failing = anubis("run", "--due", env = env)
         assertEquals(ExitCode.FAIL, failing.code, failing.err)
         assertEquals(listOf("names.v1", "other.v1"), toadie.asked)
-        assertEquals("anubis: toadie: other.v1: $skipped\n${kept(1)}anubis: toadie: 1 result(s) stored\n", failing.err)
+        assertEquals("anubis: toadie: other.v1: $skipped\n${kept(1)}anubis: toadie: 1 result(s) stored\n${pairs(1)}", failing.err)
 
         // Nothing due is OK, and the line names only the pack that was polled.
         toadie = StubToadie(bound = setOf("names.v1"))
@@ -293,7 +296,7 @@ class CliTest {
         toadie = StubToadie(due = due, bound = setOf("names.v1"))
         val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "other.v1", env = env)
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("anubis: toadie: other.v1: $refused\n${kept(1)}anubis: toadie: 1 result(s) stored\n", result.err)
+        assertEquals("anubis: toadie: other.v1: $refused\n${kept(1)}anubis: toadie: 1 result(s) stored\n${pairs(1)}", result.err)
 
         toadie = StubToadie(bound = emptySet())
         val alone = anubis("run", "--due", "--pack", "other.v1", env = env)
@@ -328,7 +331,7 @@ class CliTest {
         val dry = anubis("run", "--due", "--pack", "names.v1", "--no-report-to-toadie")
         assertEquals(ExitCode.OK, dry.code)
         assertTrue(toadie.reports.isEmpty())
-        assertEquals(kept(1), dry.err)
+        assertEquals(kept(1) + pairs(1), dry.err)
     }
 
     @Test
@@ -342,7 +345,7 @@ class CliTest {
         assertEquals(
             "anubis: toadie: ADR-1: service:x25 (id 25) has no repository, so it cannot be assessed\n" + kept(1) +
                 "anubis: toadie: 0 result(s) stored\n" +
-                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n",
+                "anubis: toadie: ADR-1 names.v1 entity 21: refused, UNKNOWN_RULE\n" + pairs(1, forgotten = 1),
             result.err,
         )
 
@@ -355,7 +358,8 @@ class CliTest {
         val skipped = anubis("run", "--due")
         assertEquals(ExitCode.OK, skipped.code)
         assertEquals(
-            "${kept(1)}anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n",
+            "${kept(1)}anubis: toadie: 0 result(s) stored\nanubis: toadie: ADR-1 names.v1 entity 21: skipped, NOT_IN_SCOPE\n" +
+                pairs(1, forgotten = 1),
             skipped.err,
         )
     }
@@ -450,7 +454,7 @@ class CliTest {
         }
         val result = anubis("run", "--due", env = env)
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("${kept(2)}anubis: toadie: 3 result(s) stored\n", result.err)
+        assertEquals("${kept(2)}anubis: toadie: 3 result(s) stored\n${pairs(3)}", result.err)
         assertTrue(result.out.contains("abc  web.v1  NOT_APPLICABLE\n"), result.out)
         assertEquals(
             listOf("ADR-1 names.v1 PASS", "ADR-7 web.v1 NOT_APPLICABLE", "ADR-8 web.v1 NOT_APPLICABLE"),

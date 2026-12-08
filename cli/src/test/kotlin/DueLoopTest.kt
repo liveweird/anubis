@@ -249,6 +249,44 @@ class DueLoopTest {
     }
 
     @Test
+    fun `every run of the loop adds the known pairs older than the setting's days, and a run by hand only what it is given`() {
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1"))
+        await("a run") { loop.text().lines().any { it == "=== exit 0" } }
+        assertTrue(Regex("=== $stamp anubis run --due --known-older-than 7").containsMatchIn(loop.text()), loop.text())
+        assertEquals("timeout -s TERM -k 30 3000 $app/bin/anubis run --due --known-older-than 7", callLines().first())
+        assertEquals("anubis run --due --known-older-than 7", callLines()[1])
+        loop.process.destroy()
+        assertEquals(0, finish(loop))
+
+        // The days are a setting, 0 meaning every known pair every run; leading zeros are no octal (012 is 12, not 10).
+        listOf("0" to "0", "30" to "30", "012" to "12").forEach { (given, passed) ->
+            val tuned = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_KNOWN_DAYS" to given))
+            await("a run with $given days") { callLines().any { it == "anubis run --due --known-older-than $passed" } }
+            tuned.process.destroy()
+            assertEquals(0, finish(tuned))
+        }
+
+        // `once` is the user's run: no flag of the loop's, and a setting only the loop reads is not looked at.
+        val before = callLines().size
+        val (code, text) = once(env = mapOf("ANUBIS_DUE_KNOWN_DAYS" to "soon"))
+        assertEquals(0, code, text)
+        assertEquals(listOf("anubis run --due"), callLines().drop(before).filterNot { it.startsWith("timeout ") })
+        val (_, withArgs) = once("--known-older-than", "3")
+        assertTrue(Regex("=== $stamp anubis run --due --known-older-than 3").containsMatchIn(withArgs), withArgs)
+    }
+
+    @Test
+    fun `a number of days that is not a whole number is refused before anything runs`() {
+        listOf("week", "-1", "7.5", "1d", "1234567890").forEach { value ->
+            val loop = start(env = mapOf("ANUBIS_DUE_KNOWN_DAYS" to value))
+            assertEquals(64, finish(loop), value)
+            assertEquals("anubis-due: ANUBIS_DUE_KNOWN_DAYS must be a whole number of days\n", loop.errors(), value)
+            assertEquals("", loop.text(), value)
+        }
+        assertEquals(emptyList(), callLines())
+    }
+
+    @Test
     fun `a run the ceiling ends is logged and the loop goes on`() {
         val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1", "STUB_EXIT" to "124"))
         await("two ended runs") { loop.text().lines().count { it == "=== exit 124" } >= 2 }

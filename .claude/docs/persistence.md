@@ -1,7 +1,7 @@
 # Persistence
 
 Anubis keeps its history in **Postgres 19**, in a container of its own on loopback (DESIGN.md §10.2, Q3, M3-1): the runs a sweep
-kept (`runs`, `results`, `measurements`, and the detail of each result: `checks`, `thresholds`, `findings`), the **baselines** the ratchet thresholds are judged against (`baselines`, C9) and the **acceptances** that moved one against the rule (`baseline_acceptances`). The
+kept (`runs`, `results`, `measurements`, and the detail of each result: `checks`, `thresholds`, `findings`), the **baselines** the ratchet thresholds are judged against (`baselines`, C9), the **acceptances** that moved one against the rule (`baseline_acceptances`) and the **known pairs** the hourly runner re-assesses (`known_pairs`). The
 code is `core/src/main/kotlin/store/`; it knows nothing about the command line. The stack is the family's, ported from Hammurabi
 and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job needs.
 
@@ -12,15 +12,15 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   anywhere. **An applied migration's bytes are immutable, comments included**: Flyway validates the stored checksums, so an edit
   makes every existing store refuse to open. `MigrationChecksumTest` pins each file's checksum; a new migration adds one line, a red
   pin means REVERT the edit (a clarification goes here), never update the value. Today: **V1** `runs`, `results`, `measurements`
-  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only; **V3** `baseline_acceptances` (below), creating only.
+  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only; **V3** `baseline_acceptances` (below), creating only; **V4** `known_pairs` (below), creating only.
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
   objects in `StoreTables.kt` are query-only: they describe the schema, never create it. The write side's statements live in
-  `StoreStatements.kt`, the read side's in `HistoryStatements.kt` (runs, a run), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
+  `StoreStatements.kt` (the known pairs' in `PairStatements.kt`), the read side's in `HistoryStatements.kt` (runs, a run), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
   trend);
   `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
   `PostgresHistory.kt` the read side's.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,
-  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated); `baselines` holds the accepted value now.
+  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated); `baselines` holds the accepted value now, and `known_pairs` (V4) is the other mutable table: its rows are inserted, updated and deleted.
 
 ## The detail of a result (V2, M3-2)
 
@@ -112,6 +112,48 @@ after it, so no run moves the baseline or the newest value between its reads and
 `baseline_acceptances` row has its value and its `accepted_at` as the baseline's `set_at` (a later run that advances it replaces both, and the
 list says `run` again). The report role reads the new table like any other (default privileges, no change to `report-role.sql`); the report
 app does not use it.
+
+## The known pairs (V4, DESIGN.md §7.2, M2-8, M5-2)
+
+A **pair** is what a 6.9 row is due to: (`rule`, `pack`, `entity_id`), the rule (ADR key) and the entity id from 6.8 and the pack id with its
+version. `known_pairs` holds every pair 6.8 has listed, with `repo` (the `RepoRef.address` 6.8 last showed it with), `first_seen_at`,
+`last_seen_at` (the last 6.8 listing), `last_tried_at` (the start of the last run Toadie gave ANY row-level answer for it: accepted, a duplicate, skipped
+such as `MODE_MISMATCH`, refused such as `INVALID`; null: never) and `last_reported_at` (the last time Toadie accepted a row for it, `ACCEPTED` or
+`DUPLICATE`; null: never; information only, nothing reads it), epoch ms UTC. 6.8 skips a record that is fresh or waived, so without this its numbers stop and
+it goes `STALE` between polls (DESIGN.md §4.2): the runner's `anubis run --due --known-older-than DAYS` (`schedule.md`) adds the known pairs of the packs it
+polled that are **stale**: `last_tried_at` is null or **at least DAYS days before the run** (the cut-off itself is in, so DAYS 0 is every pair), to what it
+assesses and reports. Staleness is the try, not the acceptance, so a pair Toadie skips or refuses waits its DAYS like an accepted one and is not re-run at
+every hourly run.
+
+The rules (the CLI's side is `RunCommand`, the store's `Store` and `PairStatements.kt`):
+- **Remember**: every `--due` run that reaches the store upserts the pairs 6.8 returned, before it reads anything: a new pair inserts, a known one updates
+  `repo` and `last_seen_at` and nothing else (`last_tried_at` and `last_reported_at` are only ever set by Toadie's answers below). **6.8's repository is a
+  property of the entity**, so the repository it shows for an entity id becomes the `repo` of EVERY known pair of that entity id, listed in this run or not
+  (a moved entity's other pairs do not keep the old address). The same pair is never twice in a run: a known pair already due, under whichever repository, is
+  not added again.
+- **Mark**: after the report, in one call (`Store.markPairs`), the pairs Toadie gave any row-level answer for get `last_tried_at` = the **run's start** (the
+  clock reading the run took first): accepted, duplicate, skipped (`MODE_MISMATCH`) or refused (`INVALID`, `AMBIGUOUS_ENTITY`, an unrecognised status); the pairs
+  whose row it stored (`ACCEPTED`, `DUPLICATE`) get `last_reported_at` too. A request that failed as a whole (403, 400, the network; the batches before it
+  were answered and count) or a run that was not reported (`--no-report-to-toadie`, no result) marks nothing, so those pairs are stale again at the next run.
+- **Forget**: a pair whose row came back **`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY` or `UNKNOWN_RULE`** (6.9's row statuses that say the pair no
+  longer exists: out of scope, the rule off or deleted, the entity retired) is deleted, due or known, and is not marked; 6.8 lists it again once a record of it is due (an
+  entity id is stable; until then a waived record that came back is not re-assessed). Without that a retired entity would keep its pair for ever and every hourly run would end in `ERROR`. The statuses about the row, not the
+  pair (`MODE_MISMATCH`, `INVALID`, `AMBIGUOUS_ENTITY`) forget nothing. A known pair of a pack the run did not poll, or Toadie did not answer for (unbound,
+  incubating, a failed poll, not in the catalog), is left alone: not assessed, not marked, not forgotten.
+- **The stale pairs** (`Store.stalePairs`) come in the order `last_tried_at` NULLS FIRST (never tried, then the longest-waiting), `repo`, `pack`, `rule`,
+  `entity_id` (Postgres puts NULLs last ascending, so the query says so; the CLI tests' in-memory store orders the same). **One run adds the pairs of at most 16
+  distinct repos** (`DueWork.MAX_KNOWN_REPOS`, a named constant, no flag: every repo is a snapshot and a run of its packs, and the hourly run is stopped after
+  3000 s): the first 16 met in that order, any further pair of a repo already taken as well; the rest are held back for the next hour (they stay the
+  longest-waiting). A pair whose repository cannot be assessed is a note and takes no slot.
+- **Transactions and locks**: each store method is one transaction (single-row statements, plus one `UPDATE … WHERE entity_id = ?` per listed entity in
+  `rememberPairs`, a scan of the small table), and **none takes the keep lock**: the lock exists so
+  that a keep reads its previous scores after every earlier keep committed and so that an acceptance's read and write are one step, and no known-pair statement
+  reads what a keep writes or the other way round. Concurrent runs are kept apart by the runner's lock file, and each statement is atomic besides; a `--due` run that
+  fails to mark or forget costs only a repeated report next time. A `--no-store` run touches none of it (`--known-older-than` with `--no-store` is a usage error).
+- **Trouble** (remembering, reading, marking or forgetting failing) is one `store:` note and an `ERROR`, like every store failure; the run goes on with what it has, and
+  the session leaves the store alone from then on and prints no `known pairs:` counts line (the counts of a store that gave up would read as fact). A run with `--known-older-than` opens the store at every run, even when nothing is due (it reads the pairs).
+
+The report role reads the table like any other (default privileges, no change to `report-role.sql`); the report app does not use it.
 
 ## Calls and bounds
 

@@ -2,11 +2,25 @@ package ch.nokillswit.anubis.toadie
 
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdOutcome
 
-/** How a run's results fared in Toadie: one line per row that was not simply stored, and whether any row went wrong. */
-data class ReportSummary(val stored: Int, val lines: List<String>, val failed: Boolean)
+/**
+ * How a run's results fared in Toadie: one line per row that was not simply stored, and whether any row went wrong. Whichever batch
+ * they were in, and only for the batches Toadie answered (a request that failed as a whole answered no row): [tried] are the pairs
+ * Toadie gave a row-level answer of any status but [gone], [accepted] the pairs it stored a row for (`ACCEPTED`, or a `DUPLICATE`
+ * of one; they are in [tried] too), and [gone] the pairs whose row says the pair no longer exists (`NOT_IN_SCOPE`,
+ * `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`: §7.2, the record is no longer Anubis's to assess).
+ */
+data class ReportSummary(
+    val stored: Int,
+    val lines: List<String>,
+    val failed: Boolean,
+    val tried: List<PairKey> = emptyList(),
+    val accepted: List<PairKey> = emptyList(),
+    val gone: List<PairKey> = emptyList(),
+)
 
 /**
  * Turns a run into 6.9 rows, one per (rule, entity) a result is due to, and reports them in batches of at most 200 under the
@@ -46,27 +60,52 @@ object ToadieReport {
                 )
             }
         }
-        var stored = 0
+        val tally = Tally()
         var sent = 0
-        val lines = mutableListOf<String>()
-        var failed = false
         for (batch in rows.chunked(Toadie.MAX_ROWS)) {
             val outcomes = try {
                 toadie.report(run.id, batch.map { it.second })
             } catch (e: ToadieException) {
-                lines += "${rows.size - sent} row(s) not reported: ${e.message}"
-                failed = true
+                tally.lines += "${rows.size - sent} row(s) not reported: ${e.message}"
+                tally.failed = true
                 break
             }
             sent += batch.size
-            batch.zip(outcomes).forEach { (pair, outcome) ->
-                val handling = outcome.status.handling
-                if (handling == RowStatus.Handling.STORED) stored++ else lines += line(pair.first, pair.second, outcome)
-                if (handling == RowStatus.Handling.REFUSED) failed = true
-            }
+            batch.zip(outcomes).forEach { (pair, outcome) -> tally.take(pair.first, pair.second, outcome) }
         }
-        return ReportSummary(stored, lines, failed)
+        return ReportSummary(tally.stored, tally.lines, tally.failed, tally.tried, tally.accepted, tally.gone)
     }
+
+    /** What Toadie's answers add up to, row by row, over every batch of a report. */
+    private class Tally {
+        var stored = 0
+        var failed = false
+        val lines = mutableListOf<String>()
+        val tried = mutableListOf<PairKey>()
+        val accepted = mutableListOf<PairKey>()
+        val gone = mutableListOf<PairKey>()
+
+        fun take(target: Target, row: ResultRow, outcome: RowOutcome) {
+            val handling = outcome.status.handling
+            val key = PairKey(target.rule, row.checkId, target.entityId)
+            if (handling == RowStatus.Handling.STORED) {
+                stored++
+                accepted += key
+            } else {
+                lines += line(target, row, outcome)
+            }
+            if (outcome.status in PAIR_GONE) gone += key else tried += key
+            if (handling == RowStatus.Handling.REFUSED) failed = true
+        }
+    }
+
+    /**
+     * The answers that say the pair no longer exists (§7.2): the entity is out of the rule's scope or is no longer an active entity
+     * (an id is stable, so 6.8 lists the pair again once a record of it is due), or the rule is not active or no longer exists. The
+     * other row statuses are about the row, not the pair: a mode mismatch, an ambiguous entity (never answered to an id) and an
+     * invalid row.
+     */
+    private val PAIR_GONE = setOf(RowStatus.NOT_IN_SCOPE, RowStatus.RULE_NOT_ACTIVE, RowStatus.UNKNOWN_ENTITY, RowStatus.UNKNOWN_RULE)
 
     /** "ADR-1 buildtime.v0 entity 23: skipped, NOT_IN_SCOPE (Toadie's detail)". */
     private fun line(target: Target, row: ResultRow, outcome: RowOutcome): String {
