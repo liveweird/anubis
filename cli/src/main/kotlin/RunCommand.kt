@@ -36,7 +36,9 @@ import java.nio.file.Path
  *   one, or FILE), with every pack that is not deprecated unless `--pack` narrows it, in one run; Toadie is never contacted.
  * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack that is not incubating without `--pack`), runs that,
  *   prints the report, keeps the run in the history store, and reports each result to the records it is due to, unless
- *   `--no-report-to-toadie`; each message tells the score's change since the last kept result (M3-2).
+ *   `--no-report-to-toadie`; each message tells the score's change since the last kept result (M3-2), and each row but a
+ *   `NOT_APPLICABLE` one links to its result in the report app (`evidenceUrl`, M3-2b) when the run was kept and the file of
+ *   `--report-url-file` exists (off without it, silently; a file that is wrong is a `report:` note and an `ERROR`).
  *
  * `--due` and `--all` runs that have results are also kept in the history store (M3-1), after the report, unless `--no-store`;
  * a `--due` run is kept BEFORE Toadie is told (M3-2: the store answers the scores to compare with, and a store that fails
@@ -88,6 +90,10 @@ internal class RunCommand(private val environment: Environment, private val vers
     private val storePasswordFile by option("--store-password-file", metavar = "PATH", help = "the file holding the store's password")
         .convert { Path.of(it) }
         .default(Environment.DEFAULT_STORE_PASSWORD_FILE)
+
+    private val reportUrlFile by option("--report-url-file", metavar = "PATH", help = "with --due: the file holding the report app's URL")
+        .convert { Path.of(it) }
+        .default(Environment.DEFAULT_REPORT_URL_FILE)
 
     private val noStore by option("--no-store", help = "read no baselines and keep nothing: the history store is not used").flag()
 
@@ -157,16 +163,19 @@ internal class RunCommand(private val environment: Environment, private val vers
         // Kept first: the store answers each score's predecessor for the message. Trouble there is a note and an ERROR, and
         // Toadie still has its rows, without the change.
         val kept = session.keep(run, RunKind.DUE)
-        val summary = if (noReport || run.results.isEmpty()) {
-            null
+        val reporting = !noReport && run.results.isNotEmpty()
+        val links = if (reporting) ReportLinks.read(environment.stacks, reportUrlFile, ::note) else ReportLinks.OFF
+        // A link points at the stored run, so a run that was not kept has none.
+        val summary = if (reporting) {
+            ToadieReport.report(toadie, run, work.targets, kept?.previous.orEmpty(), links.links.takeIf { kept != null })
         } else {
-            ToadieReport.report(toadie, run, work.targets, kept?.previous.orEmpty())
+            null
         }
         summary?.let {
             note("toadie: ${it.stored} result(s) stored")
             it.lines.forEach { line -> note("toadie: $line") }
         }
-        val trouble = work.notes.isNotEmpty() || summary?.failed == true
+        val trouble = work.notes.isNotEmpty() || summary?.failed == true || links.wrong
         return run.results.map { it.verdict } + listOfNotNull(Verdict.ERROR.takeIf { trouble })
     }
 

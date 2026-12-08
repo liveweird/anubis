@@ -537,7 +537,13 @@ with `security-auditor` until then.
   (`NOT_APPLICABLE` results have none and are skipped); nothing on a first result, a result without a score, or when there is no
   store (`--no-store`, no password file, a store that failed). The store reads it in the transaction that keeps the run, so a
   `--due` run is kept first and reported after. An `ERROR` says which thresholds are not measured and the first check error.
-- `evidenceUrl`: the run report's anchor for that repo and pack (https).
+- `evidenceUrl` (M3-2b, built; **off until `~/.config/anubis/report.url` exists**): `<base>/runs/<runId>#<repo name>/<pack id>`,
+  the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
+  segment, the repo name as a URI component. The file holds one line, the app's https URL: a DNS host with a dot, an optional
+  port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows). `--report-url-file` names
+  another. Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
+  mislead), never on a `NOT_APPLICABLE` row. No file: no links, silently. A file that is wrong: one `report:` note, an `ERROR`
+  (a `FAIL` outranks it), the rows go without links. `--all` reports nothing and `--repo` keeps nothing, so neither has one.
 - `entity`: `{ "id": <from 6.8> }` (6.2); the repository form only for a pair that never came from 6.8.
 - `runId`: one per request, not per row: the run's id, `anubis-<UTC stamp>-<6 hex>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
   record for the rule), so a retried POST is safe, and reusing one `runId` across all the POSTs of a run is safe too (each record
@@ -818,7 +824,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - Rows name entities by the `id` from 6.8, carry `checkedAt` = the run's start (so a re-check flagged while the run was going
     is not cleared by an older measurement, 6.10), and go in batches of 200 under the run's id; the first refused request stops
     the reporting.
-  - `evidenceUrl` is left out until the report is published (Q5).
+  - `evidenceUrl` was left out until the report is published (Q5); from M3-2b it is sent when `report.url` exists (§10.1).
   - The client follows Toadie's `report.sh`: https, or http on localhost/127.0.0.1 only; no redirects, no retries; the key file
     must be `0600`, and no message carries the key.
   - Explicit `--repo` runs stay local (§11); the weekly known-pairs sweep needs the store (M2-8).

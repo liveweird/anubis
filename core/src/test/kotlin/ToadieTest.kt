@@ -16,6 +16,7 @@ import ch.nokillswit.anubis.toadie.DueEntity
 import ch.nokillswit.anubis.toadie.DueItem
 import ch.nokillswit.anubis.toadie.DueWork
 import ch.nokillswit.anubis.toadie.EntityRef
+import ch.nokillswit.anubis.toadie.EvidenceLinks
 import ch.nokillswit.anubis.toadie.KtorToadie
 import ch.nokillswit.anubis.toadie.ReportSummary
 import ch.nokillswit.anubis.toadie.ResultRow
@@ -591,6 +592,67 @@ class ToadieTest {
         assertTrue(partly in sent, sent)
         val unrelated = ToadieReport.report(toadie.client(), Run(RunId("r"), "0.7.0", at, at, results.take(1)), emptyMap())
         assertEquals(ReportSummary(0, emptyList(), false), unrelated)
+    }
+
+    @Test
+    fun `with links a row carries the evidence link of its result, but never a result that does not apply`() {
+        val toadie = FakeToadie(
+            boundCheckIds = setOf("buildtime.v0", "web.v1"),
+            entities = listOf(shared),
+            rules = mapOf(
+                "ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23)),
+                "ADR-2" to FakeToadie.Rule("web.v1", scope = setOf(23)),
+            ),
+        )
+        val results = listOf(
+            Evaluator.evaluate(hammurabi, e2ePack, emptyList(), noReact),
+            Evaluator.evaluate(hammurabi, partlyPack, listOf(noJobs), noReact),
+        )
+        val at = Instant.ofEpochMilli(1_795_900_000_000L)
+        val run = Run(RunId("anubis-20261207T100000Z-ab12cd"), "0.17.0", at, at, results)
+        val targets = mapOf(
+            hammurabi.address to PackId("web.v1") to listOf(Target("ADR-2", 23)),
+            hammurabi.address to PackId("buildtime.v0") to listOf(Target("ADR-1", 23)),
+        )
+        val links = EvidenceLinks("https://anubis.localhost:8091")
+        // FakeToadie judges the link as Toadie does: a row it would find INVALID would be refused here.
+        assertEquals(ReportSummary(2, emptyList(), false), ToadieReport.report(toadie.client(), run, targets, links = links))
+        val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
+        val link = "https://anubis.localhost:8091/runs/anubis-20261207T100000Z-ab12cd#hammurabi/buildtime.v0"
+        assertEquals(1, Regex("evidenceUrl").findAll(sent).count(), sent)
+        assertTrue(""""verdict":"PASS","checkedAt":1795900000000,"evidenceUrl":"$link","message":""" in sent, sent)
+
+        val without = FakeToadie(
+            boundCheckIds = setOf("buildtime.v0"),
+            entities = listOf(shared),
+            rules = mapOf("ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23))),
+        )
+        ToadieReport.report(without.client(), run, targets)
+        assertTrue("evidenceUrl" !in without.bodies.single(), without.bodies.single())
+    }
+
+    @Test
+    fun `the fake judges an evidence link as Toadie does, so a link Toadie would refuse makes the row INVALID`() {
+        val toadie = FakeToadie(
+            boundCheckIds = setOf("archunit-constructor-injection"),
+            entities = listOf(payments),
+            rules = mapOf("ADR-0042" to FakeToadie.Rule("archunit-constructor-injection", scope = setOf(311))),
+        )
+        fun status(url: String?) =
+            toadie.client().report(RunId("run-${url.hashCode()}"), listOf(fixtureRow.copy(evidenceUrl = url))).single().status
+        assertEquals(RowStatus.ACCEPTED, status("https://anubis.localhost:8091/runs/r#a/b.v1"))
+        assertEquals(RowStatus.ACCEPTED, status(null))
+        listOf(
+            "http://anubis.localhost/runs/r",
+            "https://user@anubis.localhost/runs/r",
+            "https://@anubis.localhost/runs/r",
+            "https://anubis.localhost:65536/runs/r",
+            "https://anubis.localhost/runs/r s",
+            "https://anubis.l\u00f6calhost/runs/r",
+            "https:///runs/r",
+            "/runs/r",
+            "https://anubis.localhost/${"r".repeat(2000)}",
+        ).forEach { assertEquals(RowStatus.INVALID, status(it), it) }
     }
 
     @Test

@@ -27,6 +27,7 @@ import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreUrl
 import ch.nokillswit.anubis.toadie.DueEntity
 import ch.nokillswit.anubis.toadie.DueItem
+import ch.nokillswit.anubis.toadie.ReportUrl
 import ch.nokillswit.anubis.toadie.ResultRow
 import ch.nokillswit.anubis.toadie.RowOutcome
 import ch.nokillswit.anubis.toadie.RowStatus
@@ -120,6 +121,9 @@ class StoreRunTest {
     private var passwordRefusal: String? = null
     private val factoryCalls = mutableListOf<Pair<StoreUrl, Path>>()
 
+    /** The report URL files a run asked about; only one under [tmp] is really read, never the user's own. */
+    private val reportUrlAsked = mutableListOf<Path>()
+
     private val environment = Environment(
         catalog = Catalog(
             listOf(pack("names.v1", Bound.AtMost(5.0)), pack("ratchet.v1", Bound.Ratchet)),
@@ -134,6 +138,10 @@ class StoreRunTest {
                 factoryCalls += url to file
                 passwordRefusal?.let { throw IllegalArgumentException(it) }
                 store
+            },
+            reportUrl = { file ->
+                reportUrlAsked.add(file)
+                if (file.startsWith(tmp)) ReportUrl.read(file) else null
             },
         ),
         workspace = { Workspace { error("no workspace in these tests") } },
@@ -284,6 +292,117 @@ class StoreRunTest {
 
         // A sweep too: every verdict passes, the exit code is the store's.
         assertEquals(ExitCode.ERROR, anubis("run", "--all", "--targets", targets(abc)).code)
+    }
+
+    /** The `evidenceUrl` of every row Toadie was sent, in order. */
+    private fun links() = toadie.reports.flatten().map { it.evidenceUrl }
+
+    private fun reportUrlFile(content: String): String = tmp.resolve("report.url").also { it.writeText(content) }.toString()
+
+    private fun dueNames() = StubToadie(events, mapOf("names.v1" to listOf(item("ADR-1", 21, abc), item("ADR-2", 21, abc))))
+
+    private val keptNote = "anubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\n"
+    private val oneKeptNote = "anubis: store: 1 result(s) kept, 1 baseline(s) set or advanced\n"
+
+    @Test
+    fun `--due with a report URL file and a kept run sends each row's link, built from the run's id`() {
+        stub()
+        toadie = StubToadie(
+            events,
+            mapOf("names.v1" to listOf(item("ADR-1", 21, abc)), "ratchet.v1" to listOf(item("ADR-2", 21, abc))),
+        )
+        val file = reportUrlFile("https://anubis.localhost:8091/\n")
+        val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "ratchet.v1", "--report-url-file", file)
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertEquals("${keptNote}anubis: toadie: 2 result(s) stored\n", result.err)
+        assertEquals(
+            listOf(
+                "https://anubis.localhost:8091/runs/store-run#abc/names.v1",
+                "https://anubis.localhost:8091/runs/store-run#abc/ratchet.v1",
+            ),
+            links(),
+        )
+        assertEquals(listOf(Path.of(file)), reportUrlAsked)
+    }
+
+    @Test
+    fun `without a kept run there are no links, whether the store failed or there is none, and no note about links`() {
+        val file = reportUrlFile("https://anubis.localhost:8091")
+        stub(keep = "the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused")
+        toadie = dueNames()
+        val failed = anubis("run", "--due", "--pack", "names.v1", "--report-url-file", file)
+        assertEquals(ExitCode.ERROR, failed.code, failed.err)
+        assertTrue("report:" !in failed.err, failed.err)
+        assertEquals(listOf(null, null), links())
+
+        store = null
+        toadie = dueNames()
+        val none = anubis("run", "--due", "--pack", "names.v1", "--report-url-file", file)
+        assertEquals(ExitCode.OK, none.code, none.err)
+        assertEquals("${noFile}anubis: toadie: 2 result(s) stored\n", none.err)
+        assertEquals(listOf(null, null), links())
+
+        toadie = dueNames()
+        val off = anubis("run", "--due", "--pack", "names.v1", "--no-store", "--report-url-file", file)
+        assertEquals(ExitCode.OK, off.code, off.err)
+        assertEquals(listOf(null, null), links())
+    }
+
+    @Test
+    fun `without a report URL file links are off and silent, and the default file is the one under the user's config`() {
+        stub()
+        toadie = dueNames()
+        val result = anubis("run", "--due", "--pack", "names.v1")
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertEquals("${oneKeptNote}anubis: toadie: 2 result(s) stored\n", result.err)
+        assertEquals(listOf(null, null), links())
+        assertEquals(listOf(Environment.DEFAULT_REPORT_URL_FILE), reportUrlAsked)
+        assertEquals(Path.of(System.getProperty("user.home"), ".config", "anubis", "report.url"), Environment.DEFAULT_REPORT_URL_FILE)
+
+        // A file named but absent is the same.
+        toadie = dueNames()
+        val absent = anubis("run", "--due", "--pack", "names.v1", "--report-url-file", "${tmp.resolve("absent.url")}")
+        assertEquals(ExitCode.OK, absent.code, absent.err)
+        assertTrue("report:" !in absent.err, absent.err)
+        assertEquals(listOf(null, null), links())
+    }
+
+    @Test
+    fun `a report URL file that is wrong is one report note and an ERROR, and the rows go without links`() {
+        stub()
+        toadie = dueNames()
+        val file = reportUrlFile("http://user:hunter2@anubis.localhost:8091\n")
+        val result = anubis("run", "--due", "--pack", "names.v1", "--report-url-file", file)
+        assertEquals(ExitCode.ERROR, result.code, result.err)
+        val why = "the report URL must be https://host.name[:port], a DNS name with a dot, without credentials, path, query or fragment"
+        assertEquals("${oneKeptNote}anubis: report: the report URL file $file: $why\nanubis: toadie: 2 result(s) stored\n", result.err)
+        assertTrue("hunter2" !in result.err, result.err)
+        assertEquals(listOf(null, null), links())
+
+        // A FAIL outranks it, as everywhere.
+        toadie = StubToadie(events, mapOf("names.v1" to listOf(item("ADR-1", 22, toadieRepo))))
+        assertEquals(ExitCode.FAIL, anubis("run", "--due", "--pack", "names.v1", "--report-url-file", file).code)
+    }
+
+    @Test
+    fun `only a reporting --due run reads the report URL file`() {
+        stub()
+        val file = reportUrlFile("not a url")
+        toadie = dueNames()
+        assertEquals(ExitCode.OK, anubis("run", "--due", "--pack", "names.v1", "--no-report-to-toadie", "--report-url-file", file).code)
+        toadie = StubToadie(events)
+        assertEquals(ExitCode.OK, anubis("run", "--due", "--report-url-file", file).code)
+        assertEquals(ExitCode.OK, anubis("run", "--all", "--targets", targets(abc), "--report-url-file", file).code)
+        assertEquals(ExitCode.OK, anubis("run", "--repo", abc, "--pack", "names.v1", "--report-url-file", file).code)
+        assertEquals(emptyList(), reportUrlAsked)
+    }
+
+    @Test
+    fun `the production environment reads the report URL file into links, or none when there is no file`() {
+        val reader = Environment.production().stacks.reportUrl
+        assertEquals(null, reader(tmp.resolve("absent.url")))
+        val file = tmp.resolve("report.url").also { it.writeText("https://anubis.localhost:8091\n") }
+        assertTrue(reader(file) != null)
     }
 
     @Test

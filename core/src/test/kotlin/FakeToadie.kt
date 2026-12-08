@@ -23,6 +23,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.net.URI
+import java.net.URISyntaxException
 
 /** A `conformance/v1` fixture, verbatim (`core/src/test/resources/conformance-contract/v1/`). */
 fun fixture(name: String): String =
@@ -150,9 +152,26 @@ class FakeToadie(
         val verdict = row.text("verdict")
         val checkedAt = (row.member("checkedAt") as? JsonPrimitive)?.longOrNull
         val message = row.text("message")
+        val evidence = row.member("evidenceUrl")?.takeUnless { it is JsonNull }
         return verdict in setOf("PASS", "FAIL", "ERROR", "NOT_APPLICABLE") &&
             checkedAt != null && checkedAt in (now - THIRTY_DAYS)..(now + FIVE_MINUTES) &&
-            (message == null || (message.length <= MAX_MESSAGE && message.none { it.isISOControl() }))
+            (message == null || (message.length <= MAX_MESSAGE && message.none { it.isISOControl() })) &&
+            (evidence == null || isEvidenceUrl((evidence as? JsonPrimitive)?.takeIf { it.isString }?.content))
+    }
+
+    /**
+     * Toadie's own test of an `evidenceUrl` (`requireWebUrl` with `asciiOnly`, https only): an absolute https URL of at most 2000
+     * printable ASCII characters with a host, no userinfo (an empty one included) and a port of at most 65535.
+     */
+    private fun isEvidenceUrl(url: String?): Boolean {
+        if (url == null || url.length > MAX_EVIDENCE_URL || !url.all { it.code in 0x21..0x7E }) return false
+        val uri = try {
+            URI(url)
+        } catch (_: URISyntaxException) {
+            null
+        }
+        return uri != null && uri.isAbsolute && uri.scheme.lowercase() == "https" && !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+            uri.port <= MAX_PORT
     }
 
     /** The entity a row names, by id or by repository, or the status when zero or several match. */
@@ -210,6 +229,8 @@ class FakeToadie(
             "DUPLICATE" to "Already stored for this run.",
         )
         private const val MAX_MESSAGE = 500
+        private const val MAX_EVIDENCE_URL = 2000
+        private const val MAX_PORT = 65_535
         private const val HOUR = 3_600_000L
         private const val FIVE_MINUTES = 300_000L
         private const val THIRTY_DAYS = 30L * 24 * HOUR
