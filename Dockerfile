@@ -5,8 +5,8 @@
 # by tag at every build, outside the digest pins (`ComposeAppTest`).
 
 # ── Stage 1: build the SPA ────────────────────────────────────────────────────
-# The Node of mise.toml and .nvmrc (24.22.3); the tag and the digest are Astrolabe's.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS web
+# The Node of mise.toml and .nvmrc (26.14.0, LTS; 24.22.3, Astrolabe's, until 2026-12-08).
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web
 WORKDIR /web
 # Dependencies first, for layer caching. --legacy-peer-deps per web/README.md (openapi-typescript declares TypeScript ^5, the repo
 # uses 6); --no-audit: CI audits in its own step.
