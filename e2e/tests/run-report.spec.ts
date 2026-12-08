@@ -1,8 +1,9 @@
 import { appPassword } from "../stack.ts";
-import { expect, login, NEWEST_RUN, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
+import { expect, FULL_RUN, login, NEWEST_RUN, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
-// What the seed keeps (core/src/test/kotlin/SeedStore.kt): three runs a day apart, each with the same four results.
-//   widgets/docs.v1     score 100, 75, 50   a falling score; coverage_pct 92, 85, 70 (higher is better)
+// What the seed keeps (core/src/test/kotlin/SeedStore.kt): four runs a day apart; the first three keep the same four results, the
+// fourth (a partial due run) keeps only widgets/docs.v1. The report tests read run 3, the newest run that holds all four.
+//   widgets/docs.v1     score 100, 75, 50, 25   a falling score; coverage_pct 92, 85, 70, 65 (higher is better)
 //   widgets/api.v1      no score            the pack applies to nothing
 //   odd name/tests.v1   score 50, 75, 100   a rising score; line_pct 70, 82, 88
 //   odd name/conv.v1    score 50, 50, 50    a ratchet on the suppression count 9, 8, 10 (lower is better); 3, 1, 2 findings
@@ -11,17 +12,21 @@ test("the runs list shows the seeded runs, newest first", async ({ page }) => {
   await login(page);
   const rows = page.getByRole("table", { name: "Kept runs" }).getByRole("row");
   // The header row, then one row per run.
-  await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1)).toContainText("2026-12-03 10:00 UTC");
-  await expect(rows.nth(2)).toContainText("2026-12-02 10:00 UTC");
-  await expect(rows.nth(3)).toContainText("2026-12-01 10:00 UTC");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(1)).toContainText("2026-12-04 10:00 UTC");
+  await expect(rows.nth(2)).toContainText("2026-12-03 10:00 UTC");
+  await expect(rows.nth(3)).toContainText("2026-12-02 10:00 UTC");
+  await expect(rows.nth(4)).toContainText("2026-12-01 10:00 UTC");
   await expect(rows.nth(1)).toContainText("Due");
-  await expect(rows.nth(2)).toContainText("Sweep");
-  // The newest run: one passing result, two failing, one that does not apply.
-  await expect(rows.nth(1)).toContainText("1 Pass");
-  await expect(rows.nth(1)).toContainText("2 Fail");
-  await expect(rows.nth(1)).toContainText("1 Not applicable");
-  await expect(page.getByText("3 runs")).toBeVisible();
+  await expect(rows.nth(3)).toContainText("Sweep");
+  // The newest run is a partial due run: its one result fails.
+  await expect(rows.nth(1)).toContainText("1 Fail");
+  await expect(rows.nth(1)).not.toContainText("Pass");
+  // The run before it holds all four: one passing result, two failing, one that does not apply.
+  await expect(rows.nth(2)).toContainText("1 Pass");
+  await expect(rows.nth(2)).toContainText("2 Fail");
+  await expect(rows.nth(2)).toContainText("1 Not applicable");
+  await expect(page.getByText("4 runs")).toBeVisible();
 
   await rows.nth(1).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/runs/${NEWEST_RUN}$`));
@@ -29,7 +34,7 @@ test("the runs list shows the seeded runs, newest first", async ({ page }) => {
 });
 
 test("a run's report has a card per result with its verdict, score and delta", async ({ page }) => {
-  await login(page, `/runs/${NEWEST_RUN}`);
+  await login(page, `/runs/${FULL_RUN}`);
   const cards = page.getByRole("group", { name: "Results of this run" }).getByRole("article");
   await expect(cards).toHaveCount(4);
 
@@ -56,7 +61,7 @@ test("a run's report has a card per result with its verdict, score and delta", a
 });
 
 test("opening a card shows its thresholds with their margins and a three-point sparkline", async ({ page }) => {
-  await login(page, `/runs/${NEWEST_RUN}`);
+  await login(page, `/runs/${FULL_RUN}`);
   const card = page.getByRole("article", { name: "widgets/docs.v1" });
   await card.getByRole("button", { name: "widgets/docs.v1" }).click();
   await expect(card.getByRole("button", { name: "widgets/docs.v1" })).toHaveAttribute("aria-expanded", "true");
@@ -86,7 +91,7 @@ test("opening a card shows its thresholds with their margins and a three-point s
 });
 
 test("a ratchet card shows its baseline, its change and its findings", async ({ page }) => {
-  await login(page, `/runs/${NEWEST_RUN}`);
+  await login(page, `/runs/${FULL_RUN}`);
   const card = page.getByRole("article", { name: "odd name/conv.v1" });
   await card.getByRole("button", { name: "odd name/conv.v1" }).click();
 
@@ -110,13 +115,13 @@ test("a ratchet card shows its baseline, its change and its findings", async ({ 
 test("a deep link opened signed out lands on its card, opened and in view, after signing in", async ({ page }) => {
   // A short window, so the card is below the fold until the page scrolls to it. The name has a space: the address carries it encoded.
   await page.setViewportSize({ width: 1280, height: 360 });
-  await page.goto(`/runs/${NEWEST_RUN}#odd name/tests.v1`);
+  await page.goto(`/runs/${FULL_RUN}#odd name/tests.v1`);
   await expect(signInButton(page)).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 
   await submitSignIn(page, appPassword());
   await expect(signOutButton(page)).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/runs/${NEWEST_RUN}#odd(%20| )name/tests\\.v1$`));
+  await expect(page).toHaveURL(new RegExp(`/runs/${FULL_RUN}#odd(%20| )name/tests\\.v1$`));
 
   const card = page.getByRole("article", { name: "odd name/tests.v1" });
   const toggle = card.getByRole("button", { name: "odd name/tests.v1" });

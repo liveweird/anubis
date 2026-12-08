@@ -1,5 +1,5 @@
 import { appPassword } from "../stack.ts";
-import { expect, login, NEWEST_RUN, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
+import { expect, FULL_RUN, login, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
 test("the sign-in page switches to Polish and the choice follows the sign-in", async ({ page }) => {
   await page.goto("/login");
@@ -16,11 +16,11 @@ test("the sign-in page switches to Polish and the choice follows the sign-in", a
 });
 
 test("a run report switches to Polish and back, and the choice survives a reload", async ({ page }) => {
-  await login(page, `/runs/${NEWEST_RUN}`);
+  await login(page, `/runs/${FULL_RUN}`);
   await expect(page.getByRole("article", { name: "widgets/docs.v1" })).toContainText("−25 since last");
 
   await page.getByText("Polski", { exact: true }).click();
-  await expect(page.getByRole("heading", { name: `Uruchomienie ${NEWEST_RUN}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Uruchomienie ${FULL_RUN}`, level: 1 })).toBeVisible();
   const docs = page.getByRole("article", { name: "widgets/docs.v1" });
   await expect(docs).toContainText("Niezaliczone");
   await expect(docs).toContainText("Wynik 50");
@@ -29,11 +29,11 @@ test("a run report switches to Polish and back, and the choice survives a reload
 
   // The device keeps the choice.
   await page.reload();
-  await expect(page.getByRole("heading", { name: `Uruchomienie ${NEWEST_RUN}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Uruchomienie ${FULL_RUN}`, level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "pl");
 
   await page.getByText("English", { exact: true }).click();
-  await expect(page.getByRole("heading", { name: `Run ${NEWEST_RUN}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Run ${FULL_RUN}`, level: 1 })).toBeVisible();
   await expect(page.getByRole("article", { name: "widgets/docs.v1" })).toContainText("−25 since last");
   await expect(signOutButton(page)).toBeVisible();
 });
