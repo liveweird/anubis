@@ -47,7 +47,7 @@ another on this machine), which also holds the baselines `ratchet` thresholds ar
 Without the password file nothing is kept and a `store:` line says so; `--repo` runs read baselines but keep nothing.
 
 The store's container is `scripts/store.sh up` (needs Docker: it makes `~/.config/anubis/store.password` when absent, starts
-Postgres 18 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
+Postgres 19 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
 subcommand removes it.
 
 ## The report app

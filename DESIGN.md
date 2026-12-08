@@ -564,7 +564,7 @@ with `security-auditor` until then.
 
 ### 10.2 The assessor's own report and history
 
-- **History store** (**built, M3-1, 0.15.0; V2 in M3-2a, 0.16.0**): Postgres 18 (Q3), schema V1 + V2
+- **History store** (**built, M3-1, 0.15.0; V2 in M3-2a, 0.16.0**): Postgres 19 (Q3; 18 until 2026-12-08), schema V1 + V2
   (`core/src/main/resources/db/migration`): `runs`, `results` (verdict, score and commit per repo and pack), `measurements` (each
   value, with the baseline a ratchet judged it against) and `baselines` (C9), then, from V2, `checks`, `thresholds` (each outcome
   with its margin) and `findings` (the first 200 per check); all but `baselines` are append-only. `--due` and `--all` runs are kept;
@@ -674,7 +674,7 @@ Not before M5.
 - **Q4** (2026-12-06): a repo cannot declare itself exempt. An exception is a Hammurabi waiver (temporary) or override
   (permanent), enforced by Toadie. Tier 0 stays detection only: Anubis skips a check that cannot apply (by `RepoFacts`, M2-1)
   and lists it in the report.
-- **Q3** (2026-12-06): a store, not the repo: **Postgres 18** in its own container, loopback only, the family's persistence
+- **Q3** (2026-12-06): a store, not the repo: **Postgres** (18, then 19 from 2026-12-08) in its own container, loopback only, the family's persistence
   stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts). **Built (0.15.0)**; the user chose
   (2026-12-07) Hammurabi's full stack, Exposed on R2DBC with Flyway over pgjdbc, at Astrolabe's pins.
 - **Q5** (2026-12-06; answered as built, M3-2b, 2026-12-08): a **dedicated read-only Anubis app** (§4.3), ported from the family's
@@ -965,7 +965,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 ### M3 History and report
 
-- **M3-1** The history store (Q3) and the baselines persisted. **Built (0.15.0)**: Postgres 18.7 in its own container
+- **M3-1** The history store (Q3) and the baselines persisted. **Built (0.15.0)**: Postgres 18.7 (19.0 since 2026-12-08, the user's OK: no deployed store yet) in its own container
   (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, password in `~/.config/anubis/store.password`),
   four tables (§10.2), Exposed on R2DBC with Flyway (the user's choice), every call bounded (connect 5 s, statement 30 s, 60 s a
   call). `anubis run --due` and `--all` keep their runs; store trouble never stops a run (a `store:` note, exit 3 unless a

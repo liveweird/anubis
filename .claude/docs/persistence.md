@@ -1,6 +1,6 @@
 # Persistence
 
-Anubis keeps its history in **Postgres 18**, in a container of its own on loopback (DESIGN.md §10.2, Q3, M3-1): the runs a sweep
+Anubis keeps its history in **Postgres 19**, in a container of its own on loopback (DESIGN.md §10.2, Q3, M3-1): the runs a sweep
 kept (`runs`, `results`, `measurements`, and the detail of each result: `checks`, `thresholds`, `findings`) and the **baselines** the ratchet thresholds are judged against (`baselines`, C9). The
 code is `core/src/main/kotlin/store/`; it knows nothing about the command line. The stack is the family's, ported from Hammurabi
 and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job needs.
@@ -113,13 +113,17 @@ failed attempt is a `store:` note and the next hourly run tries again).
 
 ## Running the store
 
-`ops/postgres/compose.yaml` is the store's one service: `postgres:18.7-alpine` pinned by digest, loopback only, database and user
+`ops/postgres/compose.yaml` is the store's one service: `postgres:19.0-alpine` pinned by digest, loopback only, database and user
 `anubis`, port **5441** (the family uses 5432-5440; the throwaway of a live check uses 15441), data in the volume `store-data`.
 The password is the file `~/.config/anubis/store.password` (0600), which `scripts/store.sh` mounts read-only into the container
 (`POSTGRES_PASSWORD_FILE`; the image reads it once, as root, before it drops to the postgres user): it is in no environment value, so
 `docker inspect` does not show it. The log is a json-file of at most three files of 10 MB. A store made when the password was an
 environment value opens unchanged: the volume's data is keyed to the password's **value**, not to how it is passed; `up` recreates the
 container (its configuration changed) and keeps the volume.
+
+A **major** Postgres bump (18 → 19 on 2026-12-08, when no store held data yet) cannot open a data volume of the old major: once
+the real store holds history, a major bump is a planned step (`pg_dump` from the old container, `store.sh down`, a new volume,
+restore), never a merged Dependabot PR alone. Minor and patch bumps open the same volume.
 
 - `scripts/store.sh up`: makes the password file when it is absent (`umask 077`, `openssl rand -hex 24`, never printed), then
   `docker compose -p anubis -f ops/postgres/compose.yaml up -d --wait` (the file's absolute path goes to compose in
