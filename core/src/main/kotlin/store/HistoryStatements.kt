@@ -40,6 +40,19 @@ internal suspend fun R2dbcTransaction.readSchemaVersion(): Int? {
         .maxOrNull()
 }
 
+/**
+ * The start (epoch ms) of the newest kept run of [kind], or `null` when there is none. `runs (started_at DESC)` serves the order and
+ * the kind is a filter on it: a store keeps one `--due` run an hour and one sweep a day, so the newest sweep is found within a day's
+ * rows and no index of its own is worth a migration.
+ */
+internal suspend fun R2dbcTransaction.readNewestRunStart(kind: RunKind): Long? =
+    RunsTable.select(RunsTable.startedAt)
+        .where { RunsTable.kind eq kind.name }
+        .orderBy(RunsTable.startedAt, SortOrder.DESC)
+        .limit(1)
+        .map { it[RunsTable.startedAt] }
+        .firstOrNull()
+
 /** One page of runs, newest first (by start, the run id breaking a tie), with how many results of each verdict they kept. */
 internal suspend fun R2dbcTransaction.readRuns(offset: Long, limit: Int): KeptRuns {
     val total = RunsTable.selectAll().count()

@@ -38,11 +38,17 @@ class DueLoopTest {
             """
             echo "anubis ${'$'}*" >> "${'$'}STUB_CALLS"
             echo "the run's output"
-            if [ -n "${'$'}{STUB_HOLD:-}" ]; then
+            hold="${'$'}{STUB_HOLD:-}"
+            code="${'$'}{STUB_EXIT:-0}"
+            if [ "${'$'}{1:-} ${'$'}{2:-}" = "run --all" ]; then
+              hold="${'$'}{STUB_HOLD_SWEEP:-}"
+              code="${'$'}{STUB_EXIT_SWEEP:-${'$'}code}"
+            fi
+            if [ -n "${'$'}hold" ]; then
               echo "${'$'}${'$'}" > "${'$'}STUB_STARTED"
               exec sleep 60
             fi
-            exit "${'$'}{STUB_EXIT:-0}"
+            exit "${'$'}code"
             """,
         )
         stub(
@@ -117,6 +123,10 @@ class DueLoopTest {
     private fun callLines() = if (calls.exists()) calls.readLines() else emptyList()
 
     private fun headers(text: String) = text.lines().filter { it.startsWith("=== ") && " anubis run --due" in it }
+
+    /** The loop's lines that are headers or exit lines, the stamps cut off: what ran, in which order, and how it ended. */
+    private fun log(text: String) = text.lines().filter { it.startsWith("=== ") && "started" !in it }
+        .map { it.replace(Regex("^=== $stamp "), "=== ") }
 
     private val stamp = "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ"
 
@@ -243,9 +253,10 @@ class DueLoopTest {
         await("the banner") { loop.text().contains("anubis-due started: the first run in 3s, then every 2s") }
         Thread.sleep(1000)
         assertEquals(emptyList(), callLines(), "nothing runs before the first delay")
-        await("the second run to end") { loop.text().lines().count { it == "=== exit 0" } >= 2 }
+        // Two rounds of a due run and its sweep.
+        await("the second round to end") { loop.text().lines().count { it == "=== exit 0" } >= 4 }
         assertEquals(2, headers(loop.text()).take(2).size)
-        assertTrue(callLines().count { it.startsWith("timeout ") } >= 2, callLines().toString())
+        assertTrue(callLines().count { it.startsWith("timeout ") } >= 4, callLines().toString())
     }
 
     @Test
@@ -273,6 +284,118 @@ class DueLoopTest {
         assertEquals(listOf("anubis run --due"), callLines().drop(before).filterNot { it.startsWith("timeout ") })
         val (_, withArgs) = once("--known-older-than", "3")
         assertTrue(Regex("=== $stamp anubis run --due --known-older-than 3").containsMatchIn(withArgs), withArgs)
+    }
+
+    private val sweepArgs = "run --all --since-last 24"
+
+    @Test
+    fun `after each due run the loop runs the daily sweep under the same lock, with its own header, time limit and exit line`() {
+        val loop = start(
+            env = mapOf(
+                "ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "100", "ANUBIS_DUE_MAX_SECONDS" to "7", "STUB_EXIT_SWEEP" to "1",
+            ),
+        )
+        await("both runs to end") { loop.text().lines().count { it.startsWith("=== exit") } >= 2 }
+        loop.process.destroy()
+        assertEquals(0, finish(loop))
+        val text = loop.text()
+        assertEquals(
+            listOf(
+                "=== anubis run --due --known-older-than 7", "=== exit 0",
+                "=== anubis $sweepArgs", "=== exit 1",
+            ),
+            log(text).take(4),
+            text,
+        )
+        // The run's output sits between its header and its exit line, and each run is a launch of its own under the time limit.
+        assertEquals(
+            listOf(
+                "timeout -s TERM -k 30 7 $app/bin/anubis run --due --known-older-than 7", "anubis run --due --known-older-than 7",
+                "timeout -s TERM -k 30 7 $app/bin/anubis $sweepArgs", "anubis $sweepArgs",
+            ),
+            callLines(),
+        )
+        assertEquals(2, text.lines().count { it == "the run's output" })
+        assertFalse(lock.exists(), "the lock is given back")
+    }
+
+    @Test
+    fun `the sweep takes the lock the due run takes, so a holder keeps both out`() {
+        val holder = ProcessHandle.current().pid()
+        lock.writeText("$holder\n")
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "100"))
+        await("both runs to be skipped") { loop.text().lines().count { it.contains("skipped: run $holder is still going") } >= 2 }
+        loop.process.destroy()
+        assertEquals(0, finish(loop))
+        assertEquals(emptyList(), callLines())
+        assertEquals("$holder", lock.readText().trim(), "the holder's lock is left alone")
+    }
+
+    @Test
+    fun `neither run's exit code stops the other or the loop, a time limit included`() {
+        val loop = start(
+            env = mapOf(
+                "ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1", "STUB_EXIT" to "1", "STUB_EXIT_SWEEP" to "124",
+            ),
+        )
+        await("two rounds") { loop.text().lines().count { it == "=== exit 124" } >= 2 }
+        assertTrue(loop.process.isAlive, "the loop is still going")
+        // The sweep ran after a due run that failed, and the due run after a sweep that was stopped.
+        assertEquals(
+            listOf("=== exit 1", "=== exit 124", "=== exit 1", "=== exit 124"),
+            log(loop.text()).filter { it.startsWith("=== exit") }.take(4),
+        )
+    }
+
+    @Test
+    fun `ANUBIS_SWEEP_HOURS sets the hours the CLI is asked for, leading zeros are no octal, and off runs no sweep`() {
+        listOf("1" to "1", "6" to "6", "012" to "12", "000000009" to "9").forEach { (given, passed) ->
+            val tuned = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_SWEEP_HOURS" to given))
+            await("a sweep with $given hours") { callLines().any { it == "anubis run --all --since-last $passed" } }
+            tuned.process.destroy()
+            assertEquals(0, finish(tuned))
+        }
+
+        val before = callLines().size
+        val off = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1", "ANUBIS_SWEEP_HOURS" to "off"))
+        await("two due runs") { off.text().lines().count { it == "=== exit 0" } >= 2 }
+        off.process.destroy()
+        assertEquals(0, finish(off))
+        assertEquals(emptyList(), callLines().drop(before).filter { "--all" in it }, "off runs no sweep")
+        assertEquals(emptyList(), headers(off.text()).filter { "--all" in it })
+        assertTrue(callLines().drop(before).isNotEmpty(), "the due runs went on")
+    }
+
+    @Test
+    fun `a run by hand never sweeps, and does not look at the sweep's setting`() {
+        val (code, text) = once(env = mapOf("ANUBIS_SWEEP_HOURS" to "soon"))
+        assertEquals(0, code, text)
+        assertEquals(listOf("anubis run --due"), callLines().filterNot { it.startsWith("timeout ") })
+    }
+
+    @Test
+    fun `the sweep's hours are off or a whole number of at least one, and anything else is refused before anything runs`() {
+        listOf("soon", "0", "000", "-1", "1.5", "24h", "1234567890", "OFF").forEach { value ->
+            val loop = start(env = mapOf("ANUBIS_SWEEP_HOURS" to value))
+            assertEquals(64, finish(loop), value)
+            assertEquals("anubis-due: ANUBIS_SWEEP_HOURS must be off or a whole number of hours, at least 1\n", loop.errors(), value)
+            assertEquals("", loop.text(), value)
+        }
+        assertEquals(emptyList(), callLines())
+    }
+
+    @Test
+    fun `a stopped loop ends a sweep in progress, gives the lock back, says so and exits 0`() {
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "STUB_HOLD_SWEEP" to "1"))
+        await("the sweep to start") { started.exists() && started.readText().isNotBlank() }
+        val sweepPid = started.readText().trim().toLong()
+        assertTrue(lock.exists())
+        assertEquals(listOf("=== anubis run --due --known-older-than 7", "=== exit 0", "=== anubis $sweepArgs"), log(loop.text()))
+        loop.process.destroy()
+        assertEquals(0, finish(loop), loop.text())
+        assertTrue(loop.text().trimEnd().endsWith("stopped"), loop.text())
+        assertFalse(lock.exists(), "the lock is given back")
+        await("the sweep to end") { ProcessHandle.of(sweepPid).map { !it.isAlive }.orElse(true) }
     }
 
     @Test

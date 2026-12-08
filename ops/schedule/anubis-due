@@ -1,25 +1,33 @@
 #!/bin/bash
 # What the schedule's runner container runs as PID 1 (ops/schedule/compose.yaml, scripts/schedule.sh): the hourly `anubis run --due`
-# against Toadie, in a loop. No log file: Docker keeps and bounds the container's log (json-file, 3 x 10 MB), so every line below goes
-# to stdout, with a header and the exit code of each run.
+# against Toadie, and the daily advisory sweep, in a loop. No log file: Docker keeps and bounds the container's log (json-file, 3 x 10
+# MB), so every line below goes to stdout, with a header and the exit code of each run.
 #
 #   anubis-due                 loop: the first run after ANUBIS_DUE_FIRST_DELAY seconds (300), then one every ANUBIS_DUE_INTERVAL (3600);
 #                              each is `anubis run --due --known-older-than ANUBIS_DUE_KNOWN_DAYS` (7): besides what Toadie says is due, every
 #                              known pair (a record 6.8 has listed, waived or not) last tried that many days ago or more (at most 16
-#                              repos a run), so every pair is reported at least weekly (DESIGN.md §4.2, §7.2; the pairs are in the store)
+#                              repos a run), so every pair is reported at least weekly (DESIGN.md §4.2, §7.2; the pairs are in the store).
+#                              After each of those, `anubis run --all --since-last ANUBIS_SWEEP_HOURS` (24): the advisory sweep of the
+#                              targets file (DESIGN.md §5.5), which reports nothing to Toadie, fills the history store for the report
+#                              app, and runs only when the newest kept sweep started that many hours ago or more (else the CLI says so
+#                              in one line and exits 0: so one sweep a day, tried again every hour until the store has it). Its own
+#                              header, time limit and `=== exit N`; neither run's exit code stops the other or the loop.
+#                              ANUBIS_SWEEP_HOURS=off turns the sweep off
 #   anubis-due once [ARGS...]  one run now, `anubis run --due ARGS...` (scripts/schedule.sh run-now); the exit code is the run's. No
-#                              --known-older-than of its own: the user's ARGS decide whether a manual run adds known pairs
+#                              --known-older-than of its own: the user's ARGS decide whether a manual run adds known pairs, and no sweep
 #
-# One run at a time, also against a run started by hand with `once` (a lock FILE, ANUBIS_DUE_LOCK, that holds the holder's pid): a
-# second one is skipped with exit 75. The lock is taken atomically WITH its pid in it (the pid is written to a file of its own, which
-# is then hard-linked to the lock's name: `ln` fails when the name exists), so no run ever sees a lock without an owner. A lock whose
-# process is gone (killed), or whose content is no pid, is taken over: moved aside (one taker wins the move), checked to be what was
-# judged, and made again (two takers that find the same stale lock in the same instant could, in a window of microseconds, both run:
-# a duplicate run is the worst of it, and a stale lock is rare: only a SIGKILLed run leaves one, a restart of the container clears /tmp). A run
-# is stopped after ANUBIS_DUE_MAX_SECONDS (3000, a positive number): TERM, then KILL 30 s later (exit 124 from `timeout`); the loop
-# goes on. TERM or INT stops the loop and a run in progress cleanly: the lock is removed and the loop exits 0 (`once`: 143).
+# One run at a time (the due run and the sweep take the lock one after the other), also against a run started by hand with `once` (a
+# lock FILE, ANUBIS_DUE_LOCK, that holds the holder's pid): a second one is skipped with exit 75. The lock is taken atomically WITH
+# its pid in it (the pid is written to a file of its own, which is then hard-linked to the lock's name: `ln` fails when the name
+# exists), so no run ever sees a lock without an owner. A lock whose process is gone (killed), or whose content is no pid, is taken
+# over: moved aside (one taker wins the move), checked to be what was judged, and made again (two takers that find the same stale
+# lock in the same instant could, in a window of microseconds, both run: a duplicate run is the worst of it, and a stale lock is
+# rare: only a SIGKILLed run leaves one, a restart of the container clears /tmp). A run is stopped after ANUBIS_DUE_MAX_SECONDS
+# (3000, a positive number; the sweep's too): TERM, then KILL 30 s later (exit 124 from `timeout`); the loop goes on. TERM or INT
+# stops the loop and a run in progress cleanly: the lock is removed and the loop exits 0 (`once`: 143).
 # ANUBIS_DUE_TICK (a positive number, 30) is how often the loop looks at the clock (tests make it short). ANUBIS_DUE_KNOWN_DAYS (7) is a
-# whole number of days, 0 for every known pair at every run. A setting that is no number is refused with exit 64, before anything runs.
+# whole number of days, 0 for every known pair at every run. ANUBIS_SWEEP_HOURS (24) is `off` or a whole number of hours, at least 1.
+# A setting that is no number is refused with exit 64, before anything runs; the loop reads these two, `once` neither.
 #
 # Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date`, `sleep`, `ln`, `mv` and `rm`.
 set -uo pipefail
@@ -31,6 +39,7 @@ tick="${ANUBIS_DUE_TICK:-30}"
 max_seconds="${ANUBIS_DUE_MAX_SECONDS:-3000}"
 lock="${ANUBIS_DUE_LOCK:-/tmp/anubis-due.lock}"
 known_days="${ANUBIS_DUE_KNOWN_DAYS:-7}"
+sweep_hours="${ANUBIS_SWEEP_HOURS:-24}"
 
 child=""
 held=""
@@ -84,12 +93,13 @@ take_lock() {
   return 75
 }
 
-# One run, under the lock; the run's exit code, or 75 when another run holds the lock.
-run_once() {
+# One run of `anubis ARGS...` under the lock, with its header and `=== exit N`, stopped after ANUBIS_DUE_MAX_SECONDS; the run's exit
+# code, or 75 when another run holds the lock.
+run_locked() { # <anubis arguments...>
   local code
   take_lock || return 75
-  echo "=== $(stamp) anubis run --due${*:+ $*}"
-  timeout -s TERM -k 30 "$max_seconds" "$here/bin/anubis" run --due "$@" &
+  echo "=== $(stamp) anubis $*"
+  timeout -s TERM -k 30 "$max_seconds" "$here/bin/anubis" "$@" &
   child=$!
   wait "$child"
   code=$?
@@ -98,6 +108,11 @@ run_once() {
   held=""
   echo "=== exit $code"
   return "$code"
+}
+
+# A run of `anubis run --due ARGS...`: the loop's, and the user's with `once`.
+run_once() {
+  run_locked run --due "$@"
 }
 
 # A setting is digits (at most nine, so the arithmetic below cannot overflow); anything else is refused before the first wait.
@@ -118,6 +133,18 @@ whole_days() { # <variable name> <value>
       exit 64
       ;;
   esac
+}
+
+# `off`, or a number of hours: digits, at most nine, not all zeros (the CLI takes an int of at least 1); anything else is refused
+# before the first wait.
+whole_hours_or_off() { # <variable name> <value>
+  case "$2" in
+    off) return 0 ;;
+    '' | *[!0-9]* | ??????????*) ;;
+    *[1-9]*) return 0 ;;
+  esac
+  echo "anubis-due: $1 must be off or a whole number of hours, at least 1" >&2
+  exit 64
 }
 
 # A positive number of seconds, decimals allowed (`30`, `0.1`; at most nine digits on either side of the point): the argument of `sleep`
@@ -151,6 +178,7 @@ positive_seconds ANUBIS_DUE_MAX_SECONDS "$max_seconds"
 whole_seconds ANUBIS_DUE_FIRST_DELAY "$first_delay"
 whole_seconds ANUBIS_DUE_INTERVAL "$interval"
 whole_days ANUBIS_DUE_KNOWN_DAYS "$known_days"
+whole_hours_or_off ANUBIS_SWEEP_HOURS "$sweep_hours"
 positive_seconds ANUBIS_DUE_TICK "$tick"
 
 trap stop TERM INT
@@ -161,6 +189,9 @@ while :; do
     next=$(($(date +%s) + 10#$interval))
     # The base-10 form: a setting of 007 is 7, not an octal error.
     run_once --known-older-than "$((10#$known_days))" || true
+    # The daily sweep, whatever the due run's code was and under the same lock; the CLI skips it (exit 0) until the newest kept one is
+    # old enough. Its code, a skipped lock (75) included, only goes to the log.
+    [ "$sweep_hours" = off ] || run_locked run --all --since-last "$((10#$sweep_hours))" || true
   fi
   sleep "$tick" &
   child=$!

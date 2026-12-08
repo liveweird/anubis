@@ -70,6 +70,8 @@ class KnownPairsMemory {
 
 /** A store that knows no baseline and keeps every run it is given: what the CLI tests that care little about the store plug in. */
 class KeepingStore(val pairs: KnownPairsMemory = KnownPairsMemory()) : Store {
+    override fun newestRunStart(kind: RunKind): Instant? = null
+
     override fun baselines(keys: Set<BaselineKey>): Map<BaselineKey, Double> = emptyMap()
 
     override fun record(run: Run, kind: RunKind): Recorded = Recorded(run.results.size, 0, emptyMap())

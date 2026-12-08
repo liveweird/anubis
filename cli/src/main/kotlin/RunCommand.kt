@@ -29,6 +29,8 @@ import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.int
 import com.github.ajalt.clikt.parameters.types.restrictTo
 import java.nio.file.Path
+import java.time.Clock
+import java.time.Duration
 
 /**
  * `anubis run`, in three modes:
@@ -36,6 +38,8 @@ import java.nio.file.Path
  *   needs the rule key, which only 6.8 gives, DESIGN.md §4.0).
  * - `--all [--pack <id>…] [--targets FILE]`: the advisory sweep (DESIGN.md §5.5): every repo of the targets file (the built-in
  *   one, or FILE), with every pack that is not deprecated unless `--pack` narrows it, in one run; Toadie is never contacted.
+ *   `--since-last HOURS` makes it the daily one the runner's loop asks for: it sweeps only when the newest kept sweep started HOURS
+ *   or more ago (or none was kept), else it says so in one line and exits 0 having fetched nothing; it needs the store.
  * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack that is not incubating without `--pack`), runs that,
  *   prints the report, keeps the run in the history store, and reports each result to the records it is due to, unless
  *   `--no-report-to-toadie`; each message tells the score's change since the last kept result (M3-2), and each row but a
@@ -96,6 +100,12 @@ internal class RunCommand(private val environment: Environment, private val vers
 
     private val reportUrl by option("--report-url", metavar = "URL", help = "with --due: the report app's URL, for the evidence links")
 
+    private val sinceLast by option(
+        "--since-last",
+        metavar = "HOURS",
+        help = "with --all: sweep only when the newest kept sweep started HOURS or more ago (or there is none)",
+    ).int().restrictTo(min = 1)
+
     private val noStore by option("--no-store", help = "read no baselines and keep nothing: the history store is not used").flag()
 
     /**
@@ -120,12 +130,16 @@ internal class RunCommand(private val environment: Environment, private val vers
     override fun run() {
         usageProblem()?.let { throw UsageError(it) }
         val targets = if (sweep) sweepTargets(targetsFile) else emptyList()
-        val catalog = setUp { environment.catalog }
-        environment.notes.forEach { note(it) }
-        val verdicts = when {
-            due -> runDue(catalog)
-            sweep -> runAll(catalog, targets)
-            else -> runLocal(catalog)
+        val verdicts = if (sweepWaits(sinceLast, session, environment.clock, ::note)) {
+            emptyList()
+        } else {
+            val catalog = setUp { environment.catalog }
+            environment.notes.forEach { note(it) }
+            when {
+                due -> runDue(catalog)
+                sweep -> runAll(catalog, targets)
+                else -> runLocal(catalog)
+            }
         }
         val code = ExitCode.of(verdicts + session.trouble)
         if (code != ExitCode.OK) throw ProgramResult(code)
@@ -137,6 +151,8 @@ internal class RunCommand(private val environment: Environment, private val vers
         (sweep && due) to "--all and --due are two different runs: name one of them",
         (sweep && repos.isNotEmpty()) to "--all takes its repos from the targets file: name no --repo",
         (targetsFile != null && !sweep) to "--targets goes with --all: it names the file a sweep reads",
+        (sinceLast != null && !sweep) to "--since-last goes with --all: it asks whether a sweep is due",
+        (noStore && sinceLast != null) to "--since-last reads the last kept sweep from the history store: name no --no-store",
         (!due && !sweep && repos.isEmpty()) to "missing option --repo",
         (!due && !sweep && packs.isEmpty()) to "missing option --pack",
         (!due && noReport) to "--no-report-to-toadie goes with --due: only a --due run reports to Toadie",
@@ -227,4 +243,17 @@ private fun announce(work: DueWork, known: KnownPairs, packIds: List<PackId>, no
 private fun tell(summary: ReportSummary, note: (String) -> Unit) {
     note("toadie: ${summary.stored} result(s) stored")
     summary.lines.forEach { note("toadie: $it") }
+}
+
+/**
+ * Whether `--since-last` ([hours], null without it) says the sweep is not made now: the newest kept sweep started under that many
+ * hours ago (one `sweep:` note says when), or the store could not say (its `store:` note is said and the run is an `ERROR`: a sweep
+ * that could not be kept is not made blind). Decided before anything is fetched: the catalog is not even built.
+ */
+private fun sweepWaits(hours: Int?, session: StoreSession, clock: Clock, note: (String) -> Unit): Boolean {
+    if (hours == null) return false
+    val last = session.newestRunStart(RunKind.SWEEP)
+    val recent = last != null && Duration.between(last, clock.instant()) < Duration.ofHours(hours.toLong())
+    if (recent) note("sweep: the last kept sweep started $last, under $hours hours ago; skipped")
+    return recent || session.trouble.isNotEmpty()
 }

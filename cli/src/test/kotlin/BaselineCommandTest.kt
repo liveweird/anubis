@@ -68,6 +68,8 @@ class BaselineCommandTest {
 
         override fun record(run: Run, kind: RunKind): Recorded = error("a baseline command keeps no run")
 
+        override fun newestRunStart(kind: RunKind): Instant? = error("a baseline command reads no run")
+
         override fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline> {
             fail()
             listed += repo to pack

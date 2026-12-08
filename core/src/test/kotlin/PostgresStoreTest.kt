@@ -368,6 +368,23 @@ class PostgresStoreTest {
     }
 
     @Test
+    fun `the newest run of a kind is the one that started last, whichever was kept last, and a kind never kept has none`() {
+        fun keep(id: String, kind: RunKind, start: String) =
+            store.record(Run(RunId(id), "0.22.0", Instant.parse(start), Instant.parse(start).plusSeconds(300), listOf(result(1.0))), kind)
+
+        assertEquals(null, store.newestRunStart(RunKind.SWEEP), "an empty store has none")
+        keep("due-1", RunKind.DUE, "2026-12-08T10:00:00Z")
+        assertEquals(null, store.newestRunStart(RunKind.SWEEP), "a due run is no sweep")
+        keep("sweep-2", RunKind.SWEEP, "2026-12-08T10:05:00.250Z")
+        keep("sweep-1", RunKind.SWEEP, "2026-12-07T10:05:00Z")
+        keep("due-2", RunKind.DUE, "2026-12-08T11:00:00Z")
+        // The start (to the millisecond), not the order the runs were kept in; each kind has its own.
+        assertEquals(Instant.parse("2026-12-08T10:05:00.250Z"), store.newestRunStart(RunKind.SWEEP))
+        assertEquals(Instant.parse("2026-12-08T11:00:00Z"), store.newestRunStart(RunKind.DUE))
+        assertEquals(4, query("SELECT count(*) FROM runs").single().single()!!.toInt(), "a read keeps nothing")
+    }
+
+    @Test
     fun `a commit and a score are kept when the result has them`() {
         store.record(run(result(1.0).copy(commit = "0123abcd")), RunKind.SWEEP)
         assertEquals(listOf(listOf("SWEEP", "0123abcd")), query("SELECT kind, commit_sha FROM runs, results"))
@@ -483,6 +500,9 @@ class PostgresStoreTest {
         assertTrue(error.message.orEmpty().startsWith(prefix), error.message)
         assertEquals(1, error.message.orEmpty().lines().size)
         assertFailsWith<StoreException> { dead.record(run(result(1.0)), RunKind.DUE) }
+        val newest = assertFailsWith<StoreException> { dead.newestRunStart(RunKind.SWEEP) }
+        val reading = "the store at jdbc:postgresql://localhost:1/anubis could not read the newest run: "
+        assertTrue(newest.message.orEmpty().startsWith(reading), newest.message)
     }
 
     @Test

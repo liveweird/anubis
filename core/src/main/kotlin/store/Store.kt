@@ -26,6 +26,12 @@ interface Store {
     fun record(run: Run, kind: RunKind): Recorded
 
     /**
+     * When the newest kept run of [kind] started, or `null` when the store holds none: the advisory sweep's "since last" (DESIGN.md
+     * §5.5) asks it of [RunKind.SWEEP]. A read of the existing `runs` table, nothing is written.
+     */
+    fun newestRunStart(kind: RunKind): Instant?
+
+    /**
      * The baselines the store holds, in the order of (repo, pack, check, measurement), narrowed to [repo] (a `RepoRef.address`) and
      * to [pack] when given: `anubis baseline list`.
      */

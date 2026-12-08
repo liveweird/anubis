@@ -17,7 +17,7 @@ on. A stopped container (`docker stop`, a restart of the engine) ends a run in p
 
 | Exit code of a run (`=== exit N`) | Meaning |
 |---|---|
-| 0 | every result passed (or nothing was due) |
+| 0 | every result passed (or nothing was due, or the sweep was not yet due: below) |
 | 1 | at least one result is `FAIL` |
 | 3 | no `FAIL`, at least one `ERROR`: something could not be measured, or the store did not answer (`anubis: store: <why>`) |
 | 75 | skipped: another run holds the lock |
@@ -35,6 +35,28 @@ its 3000 s). Each run says what it did in one stderr line, `anubis: known pairs:
 by `scripts/schedule.sh`; a value that is no whole number is refused with exit 64 before anything runs. **`run-now` passes only its own ARGS**: add
 `--known-older-than DAYS` to it to add known pairs by hand. Because the loop's runs read the store every time, **a store that is down is an `ERROR`
 (exit 3) at every hourly run, even one with nothing due** (before 0.22.0 a run with nothing due never opened the store).
+
+**The daily sweep (0.23.0).** Toadie seldom has anything due, so the history store, and with it the report app's overview and trends, would stay
+nearly empty. So right after each hourly `--due` run, **under the same lock** and with its own header, 3000 s limit and `=== exit N`, the loop runs
+`anubis run --all --since-last $ANUBIS_SWEEP_HOURS` (24): the advisory sweep of `targets.yaml` (DESIGN.md §5.5; the eight repos, every pack that is not
+deprecated), which never contacts Toadie, kept as a `SWEEP` run. `--since-last HOURS` asks the store first (`Store.newestRunStart`) and **sweeps
+only when the newest kept sweep started HOURS or more ago**, or none was kept; otherwise it fetches nothing, prints `anubis: sweep: the last kept
+sweep started <instant>, under 24 hours ago; skipped` and exits 0 (so the usual hourly log is a header, that line and `=== exit 0`), and a store
+that cannot answer is the `store:` note and exit 3, never a sweep that could not be kept. The sweep is therefore tried every hour and made once a
+day: its start is the due run's start plus the due run's duration, so the next day's try can fall a little under 24 h after it, and that hour skips
+(a sweep every 24 to 25 hours). Two accepted costs (review, 0.23.0): a sweep that is not kept (stopped at 3000 s, or a store that
+refuses the keep) leaves the old sweep newest, so the next hour sweeps again, with no backoff; and a sweep kept while GitHub or a registry
+was down holds its `ERROR` results for a day before the next one. The 3000 s limit is per run, so a worst-case round (due run and sweep
+both at the limit) is longer than the interval and the loop runs back to back. The due run's code does not stop the sweep and the sweep's code (1 is normal: some result `FAIL`s; 124: stopped)
+does not stop the loop; a TERM during the sweep stops it cleanly like a due run. A `run-now` that holds the lock when the sweep's turn comes makes
+it `skipped: run N is still going` (75): it is tried again the next hour. **`ANUBIS_SWEEP_HOURS`** (`off` or a whole number of hours, at least 1,
+nine digits at most; else exit 64 before anything runs) is read by the loop only, like `ANUBIS_DUE_KNOWN_DAYS`: `once` (so `run-now`) never
+sweeps, and **`scripts/schedule.sh` and the compose file do not forward it**: the daily sweep is the design, not a knob of `up`, the loop's other
+tuning (`KNOWN_DAYS`, the tick, the limit) is not forwarded either, and a forwarded setting would be one more value the script validates twice
+with a test each; to switch it off, add `ANUBIS_SWEEP_HOURS: off` to the runner's `environment:` and run `up` again. **Measured on 2026-12-08, in the
+real runner:** a full sweep (8 repos × 5 packs, 40 results) took 305 s and peaked at 486 MiB of the container's 1 GiB, so it fits the 3000 s limit
+and the memory bound with room, and runs after the due run, never beside it. A sweep also sets and advances ratchet baselines like any kept run
+(`persistence.md` "The baseline rule").
 
 A pack the report key is not bound to (Toadie answers 403 to its poll) is skipped by the hourly run, which names no `--pack`: one stderr line
 `anubis: toadie: <pack>: skipped, the report key is not bound to it (bind it in Toadie to report it)`, and the run's code is by the verdicts.
@@ -187,6 +209,8 @@ would close it (BACKLOG.md).
   host (`toadie-app`); the bound on where that name may lead is the section above.
 - **The workspace volume** (`anubis-schedule_workspace`) holds the shallow snapshots of the repos a run reads; `down` removes it, and the
   next run fetches again.
+- **A sweep by hand.** `run-now` is always `--due` and never sweeps (`once` knows no sweep); nothing of the runner's runs `--all` on demand. The sweep is
+  the loop's, kept at most daily by `--since-last`; the plain `anubis run --all` (no flag) always sweeps, wherever the CLI runs.
 - **The tests** (`ScheduleScriptTest`, `ComposeScheduleTest`, `DueLoopTest`, `PrivateNetworkDnsTest`) never start a container: the first runs
   the script against a stub `docker`, the second reads the compose file, the third runs the loop with real bash and a stub launcher, the
   fourth gives the client's DNS a resolver of its own.

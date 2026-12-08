@@ -339,7 +339,10 @@ clone address (no per-repo packs or fact hints: `appliesTo` decides what applies
 stays the authority for scope; the file is only for the advisory sweep and local runs. **Built (M2-9a, 0.12.0):** shipped in the
 jar, strict (`repos: [{ url: https://… }]`, canonical addresses, no duplicates); `anubis run --all [--pack …] [--targets FILE]`
 sweeps it with every pack that is not `deprecated`, as one run, and never contacts Toadie. On demand only until the store
-exists (M3): no history, so no schedule yet.
+existed (M3). **Daily since 0.23.0:** the runner's loop runs `anubis run --all --since-last 24` after each hourly `--due`, which sweeps
+only when the newest kept sweep started 24 or more hours ago (`ANUBIS_SWEEP_HOURS`, `off` disables it). Measured on 2026-12-08 in the
+runner: 8 repos × 5 packs, 40 results in 305 s, at most 486 MiB of its 1 GiB. A sweep is kept like any run (`SWEEP`), so it fills the
+overview and its trends and sets and advances ratchet baselines.
 
 ## 6. The check interface (sketch, language-neutral)
 
@@ -620,9 +623,10 @@ Not before M5.
   and `--all` hold them with "no baseline yet".
 - **Regular:** the runner container on the user's machine (§4.2). Hourly, it runs `--due` (which is what picks up `RECHECK` flags) and,
   since 0.22.0, adds every known pair (§7.2) last tried 7 or more days ago (`--known-older-than 7`, M2-8), so each is re-assessed weekly. It checks out each repo at its default branch,
-  runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
-- **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
-  known pairs that are 7 or more days old; a full sweep of the targets file is `--all`.
+  runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept. Since 0.23.0 each hourly round then runs the advisory
+  sweep (`--all --since-last 24`), which sweeps once a day (§5.5).
+- **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`) and adds the
+  known pairs that are 7 or more days old; a full sweep of the targets file is `--all`, daily in the runner (`--since-last 24`).
 - **Places (0.20.0):** where a run finds Toadie, its key, the store, the report app, the GitHub token and the workspace comes from the flag
   (`--toadie-url`, `--toadie-key-file`, `--store-url`, `--report-url`), else the environment (`ANUBIS_TOADIE_URL`, `ANUBIS_TOADIE_KEY_FILE`,
   `ANUBIS_STORE_URL`, `ANUBIS_REPORT_URL`, `ANUBIS_GITHUB_TOKEN_FILE`, `ANUBIS_WORKSPACE`; `Places.kt`), else the built-in place. Only the
@@ -714,7 +718,7 @@ Not before M5.
 - **M2-9a defaults, taken overnight for the user to confirm** (2026-12-07): (1) `targets.yaml` lives in the Anubis repo and
   ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
   per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by
-  verdict like any run; (4) on demand only until M3.
+  verdict like any run; (4) on demand only until M3 (daily in the runner since 0.23.0, §5.5).
 - **Store and ratchet defaults, taken for the user to confirm** (2026-12-07, M3-1 and M2-2): (1) a baseline is keyed by (repo
   address, pack id with its version, check, measurement), so a new pack version starts without one; (2) no baseline yet holds,
   and the first kept run sets it; (3) a baseline moves only to a strictly better value of a kept run, whatever the pack's

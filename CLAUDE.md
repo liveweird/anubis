@@ -10,7 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.22.0** = M2-8 + M5-2, the known pairs: every `--due` remembers what 6.8 returned (store V4 `known_pairs`), and the
+**Current release: 0.23.0** = the daily advisory sweep: the runner's loop runs `anubis run --all --since-last 24` after each hourly
+`--due` (it sweeps only when the newest kept sweep is 24 h old; `ANUBIS_SWEEP_HOURS`, `off`), so the store and the overview fill daily.
+0.22.0 was M2-8 + M5-2, the known pairs: every `--due` remembers what 6.8 returned (store V4 `known_pairs`), and the
 runner's hourly run adds the pairs last tried 7 or more days ago (`--known-older-than 7`, at most 16 repos a run), so every (rule, repo) is
 re-assessed weekly, waived or not; a pair is forgotten when 6.9 says it is gone (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`/`_RULE`).
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
