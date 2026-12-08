@@ -16,6 +16,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
+import java.nio.file.Path
 
 /**
  * Shared config of every test HTTP client: JSON and problem+json negotiation, and the [OpenApiConformance] plugin, which validates
@@ -33,9 +34,14 @@ fun HttpClientConfig<*>.testClientDefaults() {
 fun ApplicationTestBuilder.jsonClient(): HttpClient = createClient { testClientDefaults() }
 
 /** The app over [history] and [signIn], plus [extra] routes (open probes for what the real routes cannot yet provoke). */
-fun ApplicationTestBuilder.appOver(history: History = UnreadHistory, signIn: SignIn = TestSignIn().signIn, extra: Route.() -> Unit = {}) {
+fun ApplicationTestBuilder.appOver(
+    history: History = UnreadHistory,
+    signIn: SignIn = TestSignIn().signIn,
+    webStaticDir: Path? = null,
+    extra: Route.() -> Unit = {},
+) {
     application {
-        app(history, signIn)
+        app(history, signIn, webStaticDir = webStaticDir)
         routing(extra)
     }
 }

@@ -71,6 +71,8 @@ tasks.withType<Test> {
     systemProperty("repo.root", rootDir.absolutePath)
     // OpenApiSpecTest pins the spec's info.version to the one Anubis version: a bump alone must re-run the tests.
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
+    // SpaTest pins that the web app's page has no inline script (its CSP allows only same-origin ones): an edit alone must re-run it.
+    inputs.file(rootDir.resolve("web/index.html")).withPropertyName("webIndexHtml")
 }
 
 // Fails the build when a dependency FAMILY that must move as one resolves to several versions on the runtime classpath: the Netty

@@ -1,26 +1,38 @@
 #!/usr/bin/env bash
-# The local gates, the way CI runs them (Hammurabi's script, trimmed to the one Gradle build this repo has).
+# The local gates, the way CI runs them (Hammurabi's script, trimmed to the stages this repo has).
 #
-#   scripts/gates.sh
+#   scripts/gates.sh [jvm|web|all]      (default: all; the e2e stage joins with M3-2b S12)
 #
-# `check` = compile + detekt (zero findings) + tests + koverVerify (the floors in build.gradle.kts), plus `:cli:installDist`
+# jvm = `check` (compile + detekt (zero findings) + tests + koverVerify (the floors in build.gradle.kts)) plus `:cli:installDist`
 # (the launcher the launchd agents run) and `:server:installDist` (the report app's launcher); the store's tests need Docker
-# (Testcontainers). Stops at the first failing gate and
-# exits with its code.
+# (Testcontainers).
+# web = the report app's SPA in web/: `npm ci`, the API-contract drift check, eslint (zero findings), knip, the vitest suite in a
+# shuffled order with its coverage floors, the production build and `npm audit` of the runtime dependencies. Node is the one in
+# mise.toml (.nvmrc is the same pin for CI).
+# Stops at the first failing gate and exits with its code.
 #
-# CI-ONLY on purpose (.claude/docs/ci.md), a code change cannot fail it on its own: the HIGH/CRITICAL Gradle lockfile
-# vulnerability scan reads a live advisory database and needs the network.
+# NEEDS THE NETWORK, and so is no gate a code change fails on its own (.claude/docs/ci.md): `npm ci` and `npm audit` (a live
+# advisory database: the result changes overnight without a commit). CI-ONLY on purpose: the HIGH/CRITICAL Gradle lockfile
+# vulnerability scan.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-if [ "$#" -gt 0 ]; then
-  echo "usage: scripts/gates.sh" >&2
+which_gates="${1:-all}"
+case "$which_gates" in
+  jvm | web | all) ;;
+  *)
+    echo "usage: scripts/gates.sh [jvm|web|all]" >&2
+    exit 2
+    ;;
+esac
+if [ "$#" -gt 1 ]; then
+  echo "usage: scripts/gates.sh [jvm|web|all]" >&2
   exit 2
 fi
 
-build() {
+jvm_build() {
   if [ -z "${JAVA_HOME:-}" ] && command -v mise > /dev/null 2>&1; then
     JAVA_HOME="$(mise where java)"
     export JAVA_HOME
@@ -33,14 +45,57 @@ build() {
   "$root/gradlew" --dependency-verification strict cleanTest check :cli:installDist :server:installDist
 }
 
-start=$(date +%s)
-code=0
-build || code=$?
-secs=$(($(date +%s) - start))
-echo
-echo "gates summary"
-if [ "$code" -ne 0 ]; then
-  echo "FAIL  build  ${secs}s  exit $code"
-  exit "$code"
-fi
-echo "PASS  build  ${secs}s"
+web_gates() {
+  # The Node of mise.toml when mise is here (CI's setup-node reads .nvmrc instead).
+  if command -v mise > /dev/null 2>&1; then
+    local node_home
+    node_home="$(mise where node 2> /dev/null || true)"
+    if [ -n "$node_home" ]; then
+      PATH="$node_home/bin:$PATH"
+      export PATH
+    fi
+  fi
+  # The shuffle seed is printed, so a shuffle-order failure can be replayed with
+  # `cd web && npm run test:coverage -- --sequence.shuffle --sequence.seed=<seed>`.
+  local seed="$RANDOM$RANDOM"
+  echo "vitest shuffle seed: $seed"
+  # --legacy-peer-deps: openapi-typescript declares a TypeScript ^5 peer while the repo uses TS 6 (web/README.md).
+  (
+    cd "$root/web"
+    npm ci --legacy-peer-deps --no-audit --no-fund
+    npm run check:api
+    npm run lint
+    npm run knip
+    npm run test:coverage -- --sequence.shuffle --sequence.seed="$seed"
+    npm run build
+    npm audit --omit=dev --audit-level=high
+  )
+}
+
+summary=()
+run_gate() { # <label> <function>
+  local label="$1" fn="$2" start code=0
+  start=$(date +%s)
+  # `set -e` does not apply inside "$fn" here (it is the left side of `||`): each gate function must return its own
+  # failing status explicitly (`|| return`) wherever a later command could mask it.
+  "$fn" || code=$?
+  local secs=$(($(date +%s) - start))
+  if [ "$code" -ne 0 ]; then
+    summary+=("FAIL  $label  ${secs}s  exit $code")
+    printf '%s\n' "${summary[@]}"
+    exit "$code"
+  fi
+  summary+=("PASS  $label  ${secs}s")
+}
+
+case "$which_gates" in
+  jvm) run_gate jvm-build jvm_build ;;
+  web) run_gate web-gates web_gates ;;
+  all)
+    run_gate jvm-build jvm_build
+    run_gate web-gates web_gates
+    ;;
+esac
+
+printf '\n%s\n\n' "gates summary"
+printf '%s\n' "${summary[@]}"

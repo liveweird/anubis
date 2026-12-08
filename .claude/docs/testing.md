@@ -24,6 +24,12 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   with known flaws, and the expected measurements under `fixtures/expected/`; a changed golden verdict for a released pack
   version is a material change (DESIGN.md §5.3).
 
+- **The SPA's tests** (`web/`, vitest on happy-dom, from M3-2b S9): flat beside their sources, `isolate: false` and run in a shuffled
+  order by the gates (a test that leaks state across files fails there: reset it in `afterEach`), `fetch` stubbed per test (never
+  the network), the strings asserted in English (the setup pins the language) and the Polish side by `locales/parity.test.ts`. The
+  floors are in `web/vite.config.ts` (raise, never lower). The two-tab session tests (`api/twoTabs.test.ts`) pin the refresh protocol
+  against a fake of the server's one-live-pair rule.
+
 ### Coverage
 
 Kover measures `core`, `cli` and `server` together (the root `build.gradle.kts`), and `koverVerify` rides `check`. The floors are

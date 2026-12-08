@@ -46,8 +46,11 @@ capability a sibling already has (the Toadie client transport, `ci-times.mjs`'s 
 Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.toml`: `temurin-21.0.13+9.0.LTS`). Run
 `mise install`, then `mise exec -- <command>`, or point Gradle at it: `JAVA_HOME=$(mise where java) ./gradlew build`.
 
-- All local gates, the way CI's `build` job runs them: `scripts/gates.sh` (stops at the first failure; the CI-only steps:
-  `.claude/docs/ci.md`).
+- All local gates, the way CI's `build` and `web` jobs run them: `scripts/gates.sh [jvm|web|all]` (default all; stops at the first
+  failure; the CI-only steps: `.claude/docs/ci.md`). Node is the pin in `mise.toml` (`.nvmrc` mirrors it).
+- The report app's SPA (`web/`, Vite + React + Mantine): `cd web && npm ci --legacy-peer-deps`, then `npm run lint | knip |
+  test:coverage | build | check:api`; after a spec change `npm run gen:api` (same commit, `check:api` fails on drift). Dev server on
+  `:5182`, proxying `/api` to the app's plain port. No `eslint-disable`, `@ts-ignore` or `istanbul ignore`: conventions.v1 counts them.
 - Build and test: `./gradlew check`; a single test: `./gradlew :core:test --tests "ch.nokillswit.anubis.ModelTest"`.
 - Static analysis: `./gradlew detekt` — rides `check`, zero findings, no baseline; rule tuning lives in
   `config/detekt/detekt.yml` ONLY; never add an uncommented `@Suppress`.
@@ -96,6 +99,8 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   buckets, `AuthRoutes.kt`: `POST /api/v1/login`, `/refresh` (open), `/logout`; no users table, no JWT, no bcrypt, no dev bypass.
   The API is spec-first: `src/main/resources/openapi/documentation.yaml`, and the tests' `OpenApiConformance` client plugin
   validates every `/api/` interaction against it. `./gradlew :server:installDist` builds `server/build/install/server/bin/server`.
+  With `WEB_STATIC_DIR` set, `Spa.kt` serves the built `web/dist` (an unknown `/api/` path stays a 404 problem, any other path falls
+  back to `index.html`; hashed `/assets/` immutable, the rest `no-cache`); without it there is no web app.
 
 Source files sit flat under `<module>/src/main/kotlin/<area>/` and declare `package ch.nokillswit.anubis.<area>` (the family's
 no-prefix-directories idiom, the `InvalidPackageDeclaration` detekt override); `cli` and `server` are one area each, so their files sit

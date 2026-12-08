@@ -31,19 +31,21 @@ object Server {
     /**
      * The app over [history], not started: nothing listens until `start`. [signIn] is the real clock and randomness unless a test says.
      * The plain connector is on [LOOPBACK]; with a keystore in [config] an https connector (TLS 1.2 and 1.3) joins it at
-     * `config.tls.host`. A keystore that cannot be used is a [ConfigException], thrown here, before anything listens.
+     * `config.tls.host`. A keystore or web app directory that cannot be used is a [ConfigException], thrown here, before anything listens.
      */
     fun create(
         config: AppConfig,
         history: History,
         signIn: SignIn = SignIn.of(config),
-    ): EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration> =
-        embeddedServer(
+    ): EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration> {
+        config.webStaticDir?.let(Spa::require)
+        return embeddedServer(
             Netty,
             environment = applicationEnvironment {},
             configure = { connectors(config) },
-            module = { app(history, signIn) },
+            module = { app(history, signIn, webStaticDir = config.webStaticDir) },
         )
+    }
 
     private fun NettyApplicationEngine.Configuration.connectors(config: AppConfig) {
         connector {

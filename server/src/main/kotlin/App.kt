@@ -27,6 +27,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
+import java.nio.file.Path
 
 /**
  * The ceiling of every request body: a memory backstop, not a business rule. The API takes no body but the sign-in's few short
@@ -42,19 +43,26 @@ data class HealthResponse(val status: String)
 /**
  * The report app: the plugins every answer goes through, then the routes. [history] is the store's read side, the one thing the
  * routes read besides the request; every read goes through [reads] (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once).
- * [signIn] is the one account and its sessions: every route but the probes and the sign-in itself is behind it.
+ * [signIn] is the one account and its sessions: every route but the probes and the sign-in itself is behind it. With [webStaticDir]
+ * the built web app is served beside the API ([Spa]); without it there is no web app (local development uses Vite's server).
  */
-fun Application.app(history: History, signIn: SignIn, reads: HistoryReads = HistoryReads(history)) {
+fun Application.app(
+    history: History,
+    signIn: SignIn,
+    reads: HistoryReads = HistoryReads(history),
+    webStaticDir: Path?,
+) {
     install(RequestBodyLimit) {
         bodyLimit { MAX_REQUEST_BODY_BYTES }
     }
     install(CachingHeaders) {
-        options { _, content ->
-            when (content.contentType?.withoutParameters()) {
+        options { call, content ->
+            val type = content.contentType?.withoutParameters()
+            when (type) {
                 // Every JSON answer is the API's (the web app is HTML, scripts and styles) and carries a signed-in caller's data:
                 // `no-store` keeps it out of browser and proxy caches, problem bodies included.
                 ContentType.Application.Json, ContentType.Application.ProblemJson -> CachingOptions(CacheControl.NoStore(null))
-                else -> null
+                else -> Spa.caching(call, type)
             }
         }
     }
@@ -107,6 +115,8 @@ fun Application.app(history: History, signIn: SignIn, reads: HistoryReads = Hist
             signOutRoute(signIn)
             runRoutes(reads)
         }
+        // Last: the declared routes out-rank the web app's catch-all.
+        webStaticDir?.let { Spa.mount(this, it) }
     }
 }
 

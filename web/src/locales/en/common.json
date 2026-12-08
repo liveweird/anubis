@@ -1,0 +1,18 @@
+{
+  "errorBoundary": {
+    "title": "Something went wrong",
+    "message": "This page hit an unexpected error. Reloading usually fixes it.",
+    "reload": "Reload"
+  },
+  "error": {
+    "timeout": "The server took too long to answer. Try again."
+  },
+  "language": {
+    "label": "Language"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "message": "There is nothing at this address.",
+    "toRuns": "Go to the runs"
+  }
+}

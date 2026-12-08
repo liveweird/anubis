@@ -1,0 +1,18 @@
+{
+  "errorBoundary": {
+    "title": "Coś poszło nie tak",
+    "message": "Ta strona napotkała nieoczekiwany błąd. Zwykle pomaga ponowne załadowanie.",
+    "reload": "Załaduj ponownie"
+  },
+  "error": {
+    "timeout": "Serwer odpowiadał zbyt długo. Spróbuj ponownie."
+  },
+  "language": {
+    "label": "Język"
+  },
+  "notFound": {
+    "title": "Nie znaleziono strony",
+    "message": "Pod tym adresem nic nie ma.",
+    "toRuns": "Przejdź do uruchomień"
+  }
+}

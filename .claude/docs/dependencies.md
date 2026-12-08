@@ -25,6 +25,18 @@
   the test classpath. kotlinx-datetime needs no constraint here: `:server` resolves the same `-jvm` build as `:core`
   (0.7.1-0.6.x-compat; Ktor's `ktor-openapi-schema` asks for the root module 0.6.2, which only redirects), so Astrolabe's skew does
   not arise.
+- **The web app's npm dependencies** (`web/package.json`; approved 2026-12-07 for M3-2b at the donors' pins, Astrolabe's
+  newest line, Hammurabi's shape; added with the scaffold, S9): runtime `react` and `react-dom` 19, `react-router-dom` 7,
+  `@mantine/core` and `@mantine/hooks` 9, `@tanstack/react-query` 5, `i18next`, `react-i18next` and
+  `i18next-browser-languagedetector`, `@fontsource-variable/inter`, `@tabler/icons-react`; dev `vite` 8, `@vitejs/plugin-react`,
+  `typescript` ~6.0, `vitest` and `@vitest/coverage-v8`, `happy-dom`, `@testing-library/*`, `eslint` 10 with `@eslint/js`,
+  `globals`, `typescript-eslint`, `eslint-plugin-react-hooks`, `-react-refresh` and `-sonarjs`, `knip`, `openapi-typescript`,
+  `postcss` with `postcss-preset-mantine` and `postcss-simple-vars` (the preset's partner), `@types/*`. Not taken: `@mantine/form`,
+  `-notifications`, `-spotlight`, `-dates`, markdown and editor packages, Spectral, `ajv`, `eslint-plugin-jsx-a11y`. `@mantine/charts`
+  and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12). `npm ci` needs
+  `--legacy-peer-deps`: `openapi-typescript` declares a TypeScript `^5` peer and the repo uses 6 (Dependabot holds TypeScript
+  majors back for the same reason). `web/package-lock.json` is committed; the `web` job audits the runtime dependencies (high).
+  Node is pinned in `mise.toml` and `.nvmrc` (24.22.3, together; a Dockerfile tag joins them with S11).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum

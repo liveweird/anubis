@@ -7,8 +7,11 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.Files
+import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -40,6 +43,31 @@ class ServerTest {
             assertEquals("anubis", response.headers().firstValue("Server").orElse(""))
         } finally {
             server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
+        }
+    }
+
+    @Test
+    fun `a server over a web app directory serves its page, and refuses to start when the directory has none`() {
+        val dir = Files.createTempDirectory("server-test-web")
+        try {
+            assertFailsWith<ConfigException> { Server.create(config.copy(webStaticDir = dir), UnreadHistory) }
+
+            dir.resolve("index.html").writeText("<html>spa</html>")
+            val server = Server.create(config.copy(webStaticDir = dir), UnreadHistory)
+            server.start(wait = false)
+            try {
+                val port = runBlocking { server.engine.resolvedConnectors() }.single().port
+                val response = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/runs/abc")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(),
+                )
+                assertEquals(200, response.statusCode())
+                assertEquals("<html>spa</html>", response.body())
+            } finally {
+                server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
+            }
+        } finally {
+            dir.toFile().deleteRecursively()
         }
     }
 
