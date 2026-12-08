@@ -43,7 +43,7 @@
 1. A visitor with no session opens `/packs/docs.v1`.
    - *Expected*: they are sent to `/login`.
 2. They sign in through the form.
-   - *Expected*: the address is `/packs/docs.v1`, the Sign out button shows and the heading is "docs.v1".
+   - *Expected*: the address is `/packs/docs.v1`, the account menu's button shows and the heading is "docs.v1".
 
 ## Scenario: the overview's pack column headers link to the packs' pages
 

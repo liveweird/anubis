@@ -32,7 +32,10 @@ generated output is compatible). Node is the pin in `../mise.toml` (`../.nvmrc` 
 
 - **No suppressions.** No `eslint-disable`, `@ts-ignore`, `@ts-expect-error` or coverage-ignore comment anywhere: Anubis's own
   `conventions.v1` pack counts them. Restructure the code instead (for example, guards live in `auth.tsx`, the store in `authStore.ts`).
-- **Storage keys** all start with `anubis.` (`anubis.auth.*` for the session, `anubis.lang`).
+- **Storage keys** all start with `anubis.` (`anubis.auth.*` for the session, `anubis.lang`, `anubis.changelog` for the version last read); the theme is
+  Mantine's own `mantine-color-scheme-value`.
+- **A release** adds its entry to `src/changelog/entries.ts` and bumps `APP_VERSION` in `src/changelog/version.ts`; `entries.test.ts` pins it to the
+  newest entry, the root `build.gradle.kts` and the server spec (`../.claude/docs/app.md`).
 - **Strings** exist in `src/locales/en` and `src/locales/pl`; `locales/parity.test.ts` fails on a missing key, a changed placeholder or
   an empty value.
 - **Session.** The server keeps one live token pair per session, so refreshes are single-flighted in a tab and serialised across tabs

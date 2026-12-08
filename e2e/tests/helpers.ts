@@ -47,9 +47,13 @@ export const test = base.extend<{ consoleGuard: void }>({
   ],
 });
 
-/** The sign-in form's button, and the Sign out button of the shell: the two ends of a session. */
+/**
+ * The sign-in form's button, and the shell's account menu button (the "Account" of the header, "Konto" in Polish, with "(What's new)" in its
+ * name while a changelog is unread): the two ends of a session. Sign out is an item INSIDE that menu (`signOutItem`).
+ */
 export const signInButton = (page: Page) => page.getByRole("button", { name: "Sign in", exact: true });
-export const signOutButton = (page: Page) => page.getByRole("button", { name: "Sign out" });
+export const accountButton = (page: Page) => page.getByRole("button", { name: /^(Account|Konto)\b/ });
+export const signOutItem = (page: Page) => page.getByRole("menuitem", { name: /^(Sign out|Wyloguj)$/ });
 
 /** Fills the sign-in form (labels in the page's language) and submits it. */
 export async function submitSignIn(page: Page, password: string, labels = { email: "Email", password: "Password", submit: "Sign in" }): Promise<void> {
@@ -64,7 +68,7 @@ export async function loginViaForm(page: Page, path = "/login"): Promise<void> {
   await page.goto(path);
   await expect(signInButton(page)).toBeVisible();
   await submitSignIn(page, APP_PASSWORD);
-  await expect(signOutButton(page)).toBeVisible({ timeout: 15_000 });
+  await expect(accountButton(page)).toBeVisible({ timeout: 15_000 });
 }
 
 /** Waits [ms], with no condition to watch: a rate limiter's own `Retry-After` is the only thing to wait for. */
@@ -125,5 +129,5 @@ export async function login(page: Page, path = "/runs", options: { fresh?: boole
     ["anubis.auth.refreshExpiresAt", String(session.refreshExpiresAt)],
   ]);
   await page.goto(path);
-  await expect(signOutButton(page)).toBeVisible({ timeout: 15_000 });
+  await expect(accountButton(page)).toBeVisible({ timeout: 15_000 });
 }

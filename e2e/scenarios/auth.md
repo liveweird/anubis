@@ -8,7 +8,7 @@
 ## Scenario: the account signs in with its password and lands on the overview
 
 1. The visitor opens `/login` and submits the account's email and password through the form.
-   - *Expected*: the address is the root (`/`), the **Overview** heading is shown and the shell's **Sign out** button is visible.
+   - *Expected*: the address is the root (`/`), the **Overview** heading is shown and the shell's **Account** menu button is visible.
 
 ## Scenario: a wrong password is rejected and the form stays
 
@@ -20,7 +20,7 @@
 1. The account is signed in with a session of its own (a real `POST /api/v1/login`, stored as the SPA stores it, one load of the runs; the
    other specs share one session, and signing out revokes it).
    - *Expected*: the shell is up.
-2. The account clicks **Sign out**.
+2. The account opens the **Account** menu and clicks **Sign out**.
    - *Expected*: the sign-in form is shown with "You've been signed out."
 3. The visitor opens `/runs` again.
    - *Expected*: they are bounced to `/login`.

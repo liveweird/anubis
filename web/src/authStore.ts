@@ -20,6 +20,9 @@ export function packPath(id: string): string {
   return `${PACKS_PATH}/${encodeURIComponent(id)}`;
 }
 
+/** The release notes, where the version stamp and the account menu lead. */
+export const CHANGELOG_PATH = "/changelog";
+
 const listeners = new Set<() => void>();
 
 /** Subscribe to the session changing in this tab (notifyAuthChange) or another (a `storage` event on the token key, or a cleared storage). */

@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, test } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { act, renderWithProviders, screen, within } from "../test/render";
+import { markChangelogSeen } from "../hooks/useChangelogSeen";
+import i18n from "../i18n";
+import AccountMenu from "./AccountMenu";
+
+const SCHEME_KEY = "mantine-color-scheme-value";
+
+async function openMenu(route = "/runs") {
+  renderWithProviders(<AccountMenu />, { route });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /^Account/ }));
+  return user;
+}
+
+describe("AccountMenu", () => {
+  afterEach(async () => {
+    document.documentElement.removeAttribute("data-mantine-color-scheme");
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  test("the trigger is a labelled button and opening it shows the language, the theme, the changelog and Sign out", async () => {
+    await openMenu();
+
+    expect(screen.getByRole("radiogroup", { name: "Language" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Changelog/ })).toHaveAttribute("href", "/changelog");
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  test("the theme is light, dark or system, applied at once and kept the way Mantine keeps it", async () => {
+    const user = await openMenu();
+    const theme = screen.getByRole("radiogroup", { name: "Theme" });
+    expect(within(theme).getByRole("radio", { name: "Light" })).toBeChecked();
+
+    await user.click(within(theme).getByLabelText("Dark"));
+    expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", "dark");
+    expect(localStorage.getItem(SCHEME_KEY)).toBe("dark");
+    expect(within(theme).getByRole("radio", { name: "Dark" })).toBeChecked();
+    // Picking a theme leaves the menu open: it is a control, not an action.
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+
+    await user.click(within(theme).getByLabelText("System"));
+    expect(localStorage.getItem(SCHEME_KEY)).toBe("auto");
+    expect(within(theme).getByRole("radio", { name: "System" })).toBeChecked();
+
+    await user.click(within(theme).getByLabelText("Light"));
+    expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", "light");
+    expect(localStorage.getItem(SCHEME_KEY)).toBe("light");
+  });
+
+  test("a stored theme is the one the control starts on", async () => {
+    localStorage.setItem(SCHEME_KEY, "dark");
+    await openMenu();
+
+    expect(within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole("radio", { name: "Dark" })).toBeChecked();
+  });
+
+  test("the language switch is in the menu, and the menu's own words follow it", async () => {
+    const user = await openMenu();
+
+    await user.click(within(screen.getByRole("radiogroup", { name: "Language" })).getByLabelText("Polski"));
+
+    expect(await screen.findByRole("radiogroup", { name: "Motyw" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Wyloguj" })).toBeInTheDocument();
+    expect(localStorage.getItem("anubis.lang")).toBe("pl");
+  });
+
+  test("a changelog nobody has read on this device is marked on the button, in its name and on the item, and reading it clears the marks", async () => {
+    const user = await openMenu();
+
+    expect(screen.getByTitle("What's new")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Account (What's new)" })).toBeInTheDocument();
+    const item = screen.getByRole("menuitem", { name: "Changelog (What's new)" });
+    expect(within(item).getByText("New").closest("[data-unread-cue]")).toHaveAttribute("aria-hidden", "true");
+
+    act(() => markChangelogSeen());
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByTitle("What's new")).toBeNull();
+    expect(screen.getByRole("button", { name: "Account" })).toBeInTheDocument();
+  });
+
+  test("a read changelog leaves no mark, and its item says it is the open page on its own page", async () => {
+    act(() => markChangelogSeen());
+    await openMenu("/changelog");
+
+    expect(screen.queryByTitle("What's new")).toBeNull();
+    const item = screen.getByRole("menuitem", { name: "Changelog" });
+    expect(item).toHaveAttribute("aria-current", "page");
+    expect(within(item).queryByText("New")).toBeNull();
+  });
+
+  test("on any other page the changelog item is not the current page", async () => {
+    act(() => markChangelogSeen());
+    await openMenu("/runs");
+
+    expect(screen.getByRole("menuitem", { name: "Changelog" })).not.toHaveAttribute("aria-current");
+  });
+});

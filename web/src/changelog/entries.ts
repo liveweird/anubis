@@ -1,0 +1,481 @@
+// The changelog is a build-time artifact: entries are authored here (newest first) and bundled into the SPA, so it can only change with a
+// deploy, never at runtime. The newest entry's version must equal APP_VERSION in ./version.ts (the shell's eager import: this file stays
+// out of the main bundle) and the root build.gradle.kts version: a release adds the entry AND bumps that literal; entries.test.ts pins
+// the three together, so forgetting any of them fails the suite. Bodies are Markdown, one per language (content, not chrome, hence not in
+// locales/): keep the phrases tests assert on in plain text runs, and follow the Polish style of the siblings (active voice, natural
+// Polish, code in backticks). A body is a title and two to five bullets, written for the app's reader and shorter than the GitHub notes.
+interface ChangelogEntry {
+  version: string;
+  /** Release date, YYYY-MM-DD. Keep the array strictly descending by date (same-day releases keep authoring order, newest first). */
+  date: string;
+  /** Markdown body, English. */
+  en: string;
+  /** Markdown body, Polish. */
+  pl: string;
+}
+
+/** A body's text: its title, then its bullets. */
+type Section = readonly [title: string, ...bullets: string[]];
+
+function body(version: string, [title, ...bullets]: Section): string {
+  return [`**Anubis ${version} — ${title}**`, "", ...bullets.map((bullet) => `- ${bullet}`)].join("\n");
+}
+
+function release(version: string, date: string, en: Section, pl: Section): ChangelogEntry {
+  return { version, date, en: body(version, en), pl: body(version, pl) };
+}
+
+export const CHANGELOG: readonly ChangelogEntry[] = [
+  release(
+    "0.25.0",
+    "2026-12-08",
+    [
+      "light and dark themes, and this changelog",
+      "An account menu in the header holds the language, the theme and Sign out. The theme is light, dark or system, and this browser remembers the choice.",
+      "Every page reads in dark mode: the trend colours, the sparklines and the dimmed text keep their contrast in both themes.",
+      "This changelog lists every release, newest first, in English and Polish. A dot on the account menu marks a release you have not read, and the version in the sidebar opens it.",
+      "A new logo, the jade medallion, with a light and a dark version, and a new favicon.",
+    ],
+    [
+      "jasny i ciemny motyw oraz ta historia zmian",
+      "Menu konta w nagłówku zawiera język, motyw i wylogowanie. Motyw jest jasny, ciemny albo systemowy, a ta przeglądarka zapamiętuje wybór.",
+      "Każda strona dobrze wygląda w trybie ciemnym: kolory zmian, wykresiki i przygaszony tekst zachowują kontrast w obu motywach.",
+      "Ta historia zmian wymienia każde wydanie, od najnowszego, po angielsku i po polsku. Kropka przy menu konta oznacza wydanie, którego jeszcze nie przeczytano, a numer wersji na pasku bocznym je otwiera.",
+      "Nowe logo, jadeitowy medalion, w wersji jasnej i ciemnej, oraz nowa ikona karty.",
+    ],
+  ),
+  release(
+    "0.24.0",
+    "2026-12-08",
+    [
+      "the pack catalogue pages",
+      "`/packs` lists every pack version this release ships, newest first, with its status, dimension and the rules that adopted it.",
+      "`/packs/<id>`, for example `/packs/docs.v1`, is the page of one version: its checks, what each measures, where it applies and its bars. It is the page an ADR links.",
+      "“Adopted by” is derived from the pairs Toadie has listed, never declared. The pages show even when the store does not answer; adoption is then unknown.",
+      "The overview’s pack headers link to their pages. New API: `GET /api/v1/packs` and `/api/v1/packs/{id}`.",
+    ],
+    [
+      "strony katalogu pakietów",
+      "`/packs` wymienia każdą wersję pakietu z tego wydania, od najnowszej, z jej statusem, wymiarem i regułami, które ją przyjęły.",
+      "`/packs/<id>`, na przykład `/packs/docs.v1`, to strona jednej wersji: jej sprawdzenia, to, co każde mierzy, gdzie się stosuje, i jej progi. To strona, którą linkuje ADR.",
+      "„Przyjęty przez” jest wyprowadzane z par, które wymienił Toadie, nigdy deklarowane. Strony działają nawet wtedy, gdy magazyn nie odpowiada; przyjęcie jest wtedy nieznane.",
+      "Nagłówki pakietów w zestawieniu prowadzą do ich stron. Nowe API: `GET /api/v1/packs` i `/api/v1/packs/{id}`.",
+    ],
+  ),
+  release(
+    "0.23.0",
+    "2026-12-08",
+    [
+      "a daily advisory sweep",
+      "After each hourly run, the runner sweeps every repo of `targets.yaml` with every pack, incubating ones included, once a day. Nothing goes to Toadie. `ANUBIS_SWEEP_HOURS` sets the interval and `off` disables it.",
+      "The sweep is kept like any run: the overview, the trends and the run list fill daily, and it sets and advances ratchet baselines.",
+      "Measured on 2026-12-08: 8 repos × 5 packs, 40 results in about 5 minutes.",
+    ],
+    [
+      "codzienny przegląd doradczy",
+      "Po każdym cogodzinnym przebiegu runner raz dziennie przegląda każde repozytorium z `targets.yaml` każdym pakietem, także tymi w inkubacji. Nic nie trafia do Toadie. `ANUBIS_SWEEP_HOURS` ustawia odstęp, a `off` wyłącza przegląd.",
+      "Przegląd jest zapisywany jak każdy przebieg: zestawienie, trendy i lista przebiegów zapełniają się codziennie, a przegląd ustawia i przesuwa bazy odniesienia zapadek.",
+      "Pomiar z 2026-12-08: 8 repozytoriów × 5 pakietów, 40 wyników w około 5 minut.",
+    ],
+  ),
+  release(
+    "0.22.0",
+    "2026-12-08",
+    [
+      "known pairs, assessed at least weekly",
+      "Every hourly run remembers each (rule, repo) pair Toadie lists as due (store migration V4).",
+      "It also re-assesses the pairs last tried 7 or more days ago, at most 16 repos a run, so a waived or fresh repo keeps its numbers. `ANUBIS_DUE_KNOWN_DAYS` and `--known-older-than` set the age.",
+      "A pair Toadie says is gone (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`) is forgotten.",
+      "The hourly run now always opens the store: a store that is down makes it an `ERROR`, even when nothing is due.",
+    ],
+    [
+      "znane pary, oceniane co najmniej raz w tygodniu",
+      "Każdy cogodzinny przebieg zapamiętuje każdą parę (reguła, repozytorium), którą Toadie podaje jako zaległą (migracja magazynu V4).",
+      "Ocenia też ponownie pary, które ostatnio próbowano ocenić 7 lub więcej dni temu, z najwyżej 16 repozytoriów na przebieg, więc repozytorium z wyjątkiem albo ze świeżym wynikiem zachowuje swoje liczby. Wiek ustawiają `ANUBIS_DUE_KNOWN_DAYS` i `--known-older-than`.",
+      "Para, o której Toadie mówi, że jej już nie ma (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`), jest zapominana.",
+      "Cogodzinny przebieg zawsze otwiera teraz magazyn: gdy magazyn nie działa, kończy się błędem `ERROR`, nawet jeśli nic nie jest zaległe.",
+    ],
+  ),
+  release(
+    "0.21.0",
+    "2026-12-08",
+    [
+      "four packs available, and a baseline can be re-accepted",
+      "`deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are available: an ADR may adopt them, and `--due` then reports them to Toadie. Their bars are unchanged.",
+      "The hourly run skips a pack the report key is not bound to, with one line in `scripts/schedule.sh status`, instead of ending in `ERROR`.",
+      "`scripts/schedule.sh baseline accept …` re-accepts a ratchet’s baseline after a justified regression, with a reason the store keeps (migration V3). `baseline list` shows every baseline.",
+      "`docs.v1` reads `~/Sources/<repo>/path` as another repo’s file. The overview dims a pair last kept over 30 days ago.",
+    ],
+    [
+      "cztery pakiety dostępne i ponowne przyjęcie bazy odniesienia",
+      "`deps.v1`, `buildtime.v1`, `docs.v1` i `conventions.v1` są dostępne: ADR może je przyjąć, a `--due` raportuje je wtedy do Toadie. Ich progi się nie zmieniły.",
+      "Cogodzinny przebieg pomija pakiet, do którego klucz raportowy nie jest przypisany, i zapisuje jedną linię w `scripts/schedule.sh status` zamiast kończyć się błędem `ERROR`.",
+      "`scripts/schedule.sh baseline accept …` przyjmuje ponownie bazę odniesienia zapadki po uzasadnionym pogorszeniu, z powodem, który magazyn zachowuje (migracja V3). `baseline list` pokazuje każdą bazę.",
+      "`docs.v1` czyta `~/Sources/<repo>/path` jako plik innego repozytorium. Zestawienie przygasza parę, której wynik zapisano ponad 30 dni temu.",
+    ],
+  ),
+  release(
+    "0.20.0",
+    "2026-12-08",
+    [
+      "everything runs in a container",
+      "The hourly `anubis run --due` runs in the `anubis-runner` container (`scripts/schedule.sh up | status | run-now | down`). The launchd agent is gone, and nothing of Anubis runs on the host.",
+      "Local credentials are fixed values, like the sibling apps: sign in as `admin@anubis.local` / `changeme` unless `ANUBIS_APP_EMAIL` and `ANUBIS_APP_PASSWORD` say otherwise.",
+      "The https keystore is a Docker volume made by `keytool` in a one-off container. The CLI reads `ANUBIS_*` variables when no flag names a setting.",
+      "The runner is hardened: a read-only filesystem, no capabilities, capped memory. The real Toadie key only goes to the real network.",
+    ],
+    [
+      "wszystko działa w kontenerze",
+      "Cogodzinne `anubis run --due` działa w kontenerze `anubis-runner` (`scripts/schedule.sh up | status | run-now | down`). Agenta launchd już nie ma, a nic z Anubisa nie działa na hoście.",
+      "Lokalne dane logowania mają stałe wartości, jak w pozostałych aplikacjach rodziny: loguj się jako `admin@anubis.local` / `changeme`, chyba że `ANUBIS_APP_EMAIL` i `ANUBIS_APP_PASSWORD` mówią inaczej.",
+      "Magazyn kluczy https to wolumen Dockera, który tworzy `keytool` w jednorazowym kontenerze. CLI czyta zmienne `ANUBIS_*`, gdy żadna flaga nie podaje ustawienia.",
+      "Runner jest utwardzony: system plików tylko do odczytu, bez uprawnień (capabilities), z limitem pamięci. Prawdziwy klucz Toadie trafia tylko do prawdziwej sieci.",
+    ],
+  ),
+  release(
+    "0.19.0",
+    "2026-12-08",
+    [
+      "`anubis new pack`, sample repos and goldens",
+      "`anubis new pack <name>.v<N>` writes a pack manifest’s skeleton: incubating, never overwriting a file, and the next version starts from the newest one’s checks.",
+      "Two sample repos with known flaws: `slow-ci` and `neglected`.",
+      "Golden measurements (`fixtures/expected`) pin what each of the eight checks measures on the sample repos, compared byte for byte on every build.",
+      "What the released packs decide about the sample repos is pinned by hand: a change that moves a verdict belongs in the pack’s next version.",
+    ],
+    [
+      "`anubis new pack`, przykładowe repozytoria i wzorce",
+      "`anubis new pack <nazwa>.v<N>` zapisuje szkielet manifestu pakietu: w inkubacji, bez nadpisywania pliku, a następna wersja zaczyna od sprawdzeń najnowszej.",
+      "Dwa przykładowe repozytoria ze znanymi wadami: `slow-ci` i `neglected`.",
+      "Wzorcowe pomiary (`fixtures/expected`) utrwalają to, co każde z ośmiu sprawdzeń mierzy w przykładowych repozytoriach; przy każdym buildzie porównuje się je bajt po bajcie.",
+      "To, co wydane pakiety orzekają o przykładowych repozytoriach, jest utrwalone ręcznie: zmiana, która przesuwa werdykt, należy do następnej wersji pakietu.",
+    ],
+  ),
+  release(
+    "0.18.1",
+    "2026-12-08",
+    [
+      "no certificate authority for the app’s https",
+      "`scripts/app.sh cert` makes a self-signed certificate for `anubis.localhost` only, with the JDK’s `keytool`. mkcert and its certificate authority are no longer needed.",
+      "The certificate is not a CA and is valid only for https servers, for 825 days. Trusting it in your keychain is optional: one command, which `cert` prints with its undo.",
+      "An existing keystore is kept, so a trust you already gave stays valid.",
+    ],
+    [
+      "bez urzędu certyfikacji dla https aplikacji",
+      "`scripts/app.sh cert` tworzy samopodpisany certyfikat wyłącznie dla `anubis.localhost`, za pomocą `keytool` z JDK. mkcert i jego urząd certyfikacji nie są już potrzebne.",
+      "Certyfikat nie jest urzędem certyfikacji i obowiązuje tylko dla serwerów https, przez 825 dni. Zaufanie mu w pęku kluczy jest opcjonalne: to jedno polecenie, które `cert` wypisuje razem z poleceniem cofającym.",
+      "Istniejący magazyn kluczy zostaje, więc zaufanie, które już nadałeś, pozostaje ważne.",
+    ],
+  ),
+  release(
+    "0.18.0",
+    "2026-12-08",
+    [
+      "the cross-repo overview and the pair trend",
+      "The overview is the app’s home (`/`): repos by packs, each cell the newest kept result of that pair from whichever run kept it, with its verdict, score, trend arrow and age.",
+      "`/trend?repo=…&pack=…` charts one pair’s scores and lists its kept results, newest first, each linking to its card.",
+      "The runs list moved to `/runs`; every `/runs/<id>#<repo>/<pack>` link works as before. New API: `GET /api/v1/overview` and `/api/v1/trend`.",
+    ],
+    [
+      "zestawienie repozytoriów i trend pary",
+      "Zestawienie to strona główna aplikacji (`/`): repozytoria według pakietów, a w każdej komórce najnowszy zapisany wynik danej pary z dowolnego przebiegu, z werdyktem, wynikiem, strzałką trendu i wiekiem.",
+      "`/trend?repo=…&pack=…` rysuje wykres wyników jednej pary i wymienia jej zapisane wyniki, od najnowszego, każdy z linkiem do swojej karty.",
+      "Lista przebiegów przeniosła się pod `/runs`; każdy link `/runs/<id>#<repo>/<pack>` działa jak dawniej. Nowe API: `GET /api/v1/overview` i `/api/v1/trend`.",
+    ],
+  ),
+  release(
+    "0.17.1",
+    "2026-12-08",
+    [
+      "dependency updates",
+      "Postgres 19 for the history store. A Postgres 18 data volume cannot be opened by 19, and later major updates need a dump and restore.",
+      "Node 26.14.0 LTS and Temurin 21.0.13.1 everywhere; kaml 0.104.0, kotlinx-serialization 1.13.0, Exposed 1.6.1 and actions/setup-node 7.2.0.",
+      "No new features and no schema change.",
+    ],
+    [
+      "aktualizacje zależności",
+      "Postgres 19 dla magazynu historii. Wolumenu danych Postgresa 18 nie da się otworzyć w wersji 19, a kolejne duże aktualizacje wymagają zrzutu i odtworzenia.",
+      "Node 26.14.0 LTS i Temurin 21.0.13.1 wszędzie; kaml 0.104.0, kotlinx-serialization 1.13.0, Exposed 1.6.1 i actions/setup-node 7.2.0.",
+      "Bez nowych funkcji i bez zmiany schematu.",
+    ],
+  ),
+  release(
+    "0.17.0",
+    "2026-12-08",
+    [
+      "the report app and evidence links",
+      "A read-only web app over the history store, on loopback only: the kept runs, and a run’s report with a card per repo and pack (verdict, score, the change since last, thresholds with margins, measurements with sparklines, findings, checks), in English and Polish.",
+      "One account signs in; sessions live in memory: access tokens last 15 minutes, a session ends after 12 hours at most, and repeated failures lock the sign-in. The app reads the store with the SELECT-only role `anubis_report`.",
+      "`anubis run --due` gives each result Toadie gets a link to its card, `…/runs/<run>#<repo>/<pack>`, once the report URL is set.",
+      "`scripts/app.sh cert | up | status | down` runs the app in a hardened container: non-root, read-only, no capabilities.",
+    ],
+    [
+      "aplikacja z raportami i linki do dowodów",
+      "Aplikacja webowa tylko do odczytu nad magazynem historii, dostępna wyłącznie na loopbacku: zapisane przebiegi i raport przebiegu z kartą na każde repozytorium i pakiet (werdykt, wynik, zmiana od ostatniego, progi z marginesami, pomiary z wykresikami, znaleziska, sprawdzenia), po angielsku i po polsku.",
+      "Loguje się jedno konto; sesje żyją w pamięci: tokeny dostępu ważą 15 minut, sesja kończy się najpóźniej po 12 godzinach, a kolejne nieudane próby blokują logowanie. Aplikacja czyta magazyn jako rolę `anubis_report`, która ma tylko prawo SELECT.",
+      "`anubis run --due` dodaje do każdego wyniku wysyłanego do Toadie link do jego karty, `…/runs/<przebieg>#<repo>/<pakiet>`, gdy adres raportów jest ustawiony.",
+      "`scripts/app.sh cert | up | status | down` uruchamia aplikację w utwardzonym kontenerze: bez roota, tylko do odczytu, bez uprawnień (capabilities).",
+    ],
+  ),
+  release(
+    "0.16.0",
+    "2026-12-07",
+    [
+      "the report’s detail in the store",
+      "Schema V2 keeps every check (duration, error, provenance), every threshold outcome with its bound, value and margin, and the first 200 findings of each check.",
+      "Toadie’s message carries the score’s change: `score 82 (−3 since last)`, `(+3 since last)` or `(no change since last)`.",
+      "`anubis run --due` keeps the run, then reports. A store problem is one `store:` note, and Toadie still gets every result.",
+    ],
+    [
+      "szczegóły raportu w magazynie",
+      "Schemat V2 zachowuje każde sprawdzenie (czas, błąd, pochodzenie), każdy wynik progu z jego granicą, wartością i marginesem oraz pierwsze 200 znalezisk każdego sprawdzenia.",
+      "Komunikat dla Toadie niesie zmianę wyniku: `score 82 (−3 since last)`, `(+3 since last)` albo `(no change since last)`.",
+      "`anubis run --due` zapisuje przebieg, a dopiero potem raportuje. Problem z magazynem to jedna notatka `store:`, a Toadie nadal dostaje każdy wynik.",
+    ],
+  ),
+  release(
+    "0.15.0",
+    "2026-12-07",
+    [
+      "the history store and ratchets",
+      "A pack threshold can be a ratchet (`ratchet: true`): no worse than the repo’s accepted baseline. The first kept run sets it, and only a strictly better value moves it. `conventions.v1` ratchets the suppression count.",
+      "Postgres runs in a container of its own (`scripts/store.sh up | status | down`) and keeps runs, results, measurements and baselines, on R2DBC with Flyway.",
+      "`--due` and `--all` keep their runs; `--repo` only reads baselines; `--no-store` skips the store. A store problem never stops a run.",
+      "The JSON report is now `anubis.run.v3`, and the text report shows each ratchet’s baseline and margin.",
+    ],
+    [
+      "magazyn historii i zapadki",
+      "Próg pakietu może być zapadką (`ratchet: true`): nie gorzej niż przyjęta baza odniesienia repozytorium. Pierwszy zapisany przebieg ją ustawia, a przesuwa ją tylko wartość ściśle lepsza. `conventions.v1` ma zapadkę na liczbie wyłączeń.",
+      "Postgres działa we własnym kontenerze (`scripts/store.sh up | status | down`) i przechowuje przebiegi, wyniki, pomiary i bazy odniesienia, przez R2DBC i Flyway.",
+      "`--due` i `--all` zapisują swoje przebiegi; `--repo` tylko czyta bazy odniesienia; `--no-store` pomija magazyn. Problem z magazynem nigdy nie zatrzymuje przebiegu.",
+      "Raport JSON to teraz `anubis.run.v3`, a raport tekstowy pokazuje bazę odniesienia i margines każdej zapadki.",
+    ],
+  ),
+  release(
+    "0.14.0",
+    "2026-12-07",
+    [
+      "`conventions.v1`, the suppression count",
+      "A new incubating pack. Its `suppressions` check counts `@Suppress`, `eslint-disable…` and `@ts-ignore`-style directives in a repo’s own Kotlin, TypeScript and JavaScript sources.",
+      "A suppression with no comment saying why is unjustified: the comment can be on the same line, on the line above or below, or eslint’s `-- reason`. The bar is none.",
+      "The scanners are linear and hand-written, and Kotlin is lexed, so a `@Suppress` inside a string or a comment is not counted. A repo over a bound is an `ERROR`, never a partial count.",
+    ],
+    [
+      "`conventions.v1`, liczba wyłączeń",
+      "Nowy pakiet w inkubacji. Jego sprawdzenie `suppressions` liczy `@Suppress`, `eslint-disable…` i dyrektywy w rodzaju `@ts-ignore` we własnych źródłach repozytorium w Kotlinie, TypeScripcie i JavaScripcie.",
+      "Wyłączenie bez komentarza, który mówi dlaczego, jest nieuzasadnione: komentarz może być w tej samej linii, w linii powyżej lub poniżej albo jako `-- powód` eslinta. Poprzeczka to zero.",
+      "Skanery są liniowe i napisane ręcznie, a Kotlin jest analizowany leksykalnie, więc `@Suppress` w łańcuchu znaków albo komentarzu nie jest liczony. Repozytorium ponad limitem to `ERROR`, nigdy liczba częściowa.",
+    ],
+  ),
+  release(
+    "0.13.0",
+    "2026-12-07",
+    [
+      "hardening and polish",
+      "Every answer read over HTTP is bounded: GitHub at 16 MiB, Toadie at 8 MiB (64 KiB for an error body).",
+      "GitHub’s answers are remembered for a run, so `buildtime.v0` and `buildtime.v1` ask GitHub once.",
+      "The text report rounds to two decimals and names the commit each repo was assessed at (`repo @ 0123456789ab`).",
+    ],
+    [
+      "utwardzenie i szlify",
+      "Każda odpowiedź czytana przez HTTP ma limit: GitHub 16 MiB, Toadie 8 MiB (64 KiB dla treści błędu).",
+      "Odpowiedzi GitHuba są pamiętane przez jeden przebieg, więc `buildtime.v0` i `buildtime.v1` pytają GitHuba raz.",
+      "Raport tekstowy zaokrągla do dwóch miejsc po przecinku i podaje commit, na którym oceniono każde repozytorium (`repo @ 0123456789ab`).",
+    ],
+  ),
+  release(
+    "0.12.0",
+    "2026-12-07",
+    [
+      "`anubis run --all`, the advisory sweep on demand",
+      "`targets.yaml` lists the eight repos; `--targets FILE` sweeps another list.",
+      "`anubis run --all` runs every pack that is not deprecated, incubating ones included, over every target, as one run with one report. Nothing goes to Toadie.",
+      "The first sweep, 8 repos × 4 packs, took 3–4 minutes, and two runs gave identical results.",
+    ],
+    [
+      "`anubis run --all`, przegląd doradczy na żądanie",
+      "`targets.yaml` wymienia osiem repozytoriów; `--targets PLIK` przegląda inną listę.",
+      "`anubis run --all` uruchamia każdy pakiet, który nie jest wycofany, także w inkubacji, na każdym celu, jako jeden przebieg z jednym raportem. Nic nie trafia do Toadie.",
+      "Pierwszy przegląd, 8 repozytoriów × 4 pakiety, trwał 3–4 minuty, a dwa przebiegi dały identyczne wyniki.",
+    ],
+  ),
+  release(
+    "0.11.0",
+    "2026-12-07",
+    [
+      "`docs.v1`, do the docs still match the repo?",
+      "`doc-references` checks that relative links, path-shaped code spans and `path:line` references in a repo’s own Markdown name files and lines that exist.",
+      "`always-loaded-docs` measures root `CLAUDE.md` with its `@` imports in bytes, the missing imports and the largest nested `CLAUDE.md`.",
+      "Provisional bars: no broken reference, at most 36,000 bytes, no missing import. A repo is read from its snapshot only, and its docs are treated as untrusted input.",
+    ],
+    [
+      "`docs.v1`, czy dokumentacja nadal zgadza się z repozytorium?",
+      "`doc-references` sprawdza, czy względne linki, fragmenty kodu w kształcie ścieżki i odwołania `path:line` we własnym Markdownie repozytorium wskazują istniejące pliki i linie.",
+      "`always-loaded-docs` mierzy w bajtach główny `CLAUDE.md` wraz z importami `@`, brakujące importy i największy zagnieżdżony `CLAUDE.md`.",
+      "Tymczasowe progi: brak zepsutych odwołań, najwyżej 36 000 bajtów, brak brakujących importów. Repozytorium jest czytane tylko z migawki, a jego dokumentacja jest traktowana jako dane niezaufane.",
+    ],
+  ),
+  release(
+    "0.10.0",
+    "2026-12-07",
+    [
+      "`buildtime.v1`, how CI behaves over time",
+      "`ci-job-times` takes each CI job’s median and p90 over the newest 20 successful runs on the default branch, against the repo’s own alarm and the job’s `timeout-minutes`.",
+      "Provisional bars: a budgets file, no job’s p90 over its alarm, p90 at most 50% of the time-out, and no unreadable time-out.",
+      "`buildtime.v0` and the hourly run are unchanged. Per-test times wait for JUnit XML in the siblings’ CI.",
+    ],
+    [
+      "`buildtime.v1`, jak CI zachowuje się w czasie",
+      "`ci-job-times` bierze medianę i p90 każdego zadania CI z 20 najnowszych udanych przebiegów na domyślnej gałęzi i porównuje je z alarmem samego repozytorium oraz z `timeout-minutes` zadania.",
+      "Tymczasowe progi: plik budżetów, p90 żadnego zadania powyżej jego alarmu, p90 najwyżej 50% limitu czasu i brak nieczytelnego limitu czasu.",
+      "`buildtime.v0` i cogodzinny przebieg się nie zmieniają. Czasy pojedynczych testów czekają na JUnit XML w CI pozostałych repozytoriów.",
+    ],
+  ),
+  release(
+    "0.9.0",
+    "2026-12-07",
+    [
+      "`NOT_APPLICABLE` reaches Toadie",
+      "A pack that applies to none of a repo’s checks is reported to Toadie as `NOT_APPLICABLE`, with the reason in the message, instead of as no result.",
+      "The record stops being due every hour; after `freshnessDays` it goes `STALE` and is assessed again.",
+      "The contract file and its fixture are byte-identical copies of Hammurabi’s and Toadie’s.",
+    ],
+    [
+      "`NOT_APPLICABLE` dociera do Toadie",
+      "Pakiet, który nie dotyczy żadnego sprawdzenia repozytorium, jest zgłaszany do Toadie jako `NOT_APPLICABLE`, z przyczyną w komunikacie, zamiast braku wyniku.",
+      "Rekord przestaje być zaległy co godzinę; po `freshnessDays` przechodzi w `STALE` i jest oceniany ponownie.",
+      "Plik kontraktu i jego fikstura są kopiami bajt w bajt z Hammurabiego i Toadie.",
+    ],
+  ),
+  release(
+    "0.8.0",
+    "2026-12-07",
+    [
+      "`deps.v1`, the dependency update gap",
+      "`gradle-update-gap` compares the version catalog’s libraries and plugins, and imported catalogs, with Maven Central: libyears, majors behind, outdated and unresolved.",
+      "`npm-update-gap` compares direct dependencies at their `package-lock.json` versions with the npm registry. `dependabot-bumps` counts open Dependabot pull requests and the age of the oldest.",
+      "Two fixed https hosts, bounded and memoised, 1,000 requests a run. A registry failure is an `ERROR`, never a partial result.",
+      "The pack is incubating, so `--due` skips it, and its bars are provisional.",
+    ],
+    [
+      "`deps.v1`, zaległości w aktualizacji zależności",
+      "`gradle-update-gap` porównuje biblioteki i wtyczki z katalogu wersji oraz katalogi importowane z Maven Central: libyears, zaległe wersje główne, nieaktualne i nierozpoznane.",
+      "`npm-update-gap` porównuje bezpośrednie zależności w wersjach z `package-lock.json` z rejestrem npm. `dependabot-bumps` liczy otwarte pull requesty Dependabota i wiek najstarszego.",
+      "Dwa stałe hosty https, z limitami i pamięcią podręczną, 1000 zapytań na przebieg. Awaria rejestru to `ERROR`, nigdy wynik częściowy.",
+      "Pakiet jest w inkubacji, więc `--due` go pomija, a jego progi są tymczasowe.",
+    ],
+  ),
+  release(
+    "0.7.0",
+    "2026-12-06",
+    [
+      "what a repo is, and where a check applies",
+      "`anubis facts --repo <path|url>` shows what Anubis detects: traits (kotlin, gradle, npm, react…), languages, modules, OpenAPI specs, e2e suites, docs and CI files.",
+      "A check can declare `appliesTo: [gradle, kotlin]`. A threshold that does not apply is `NOT_APPLICABLE` and stays out of the verdict and the score.",
+      "Repos are read without being built: a shallow https download once per commit into the workspace, kept for a day. The JSON report is now `anubis.run.v2`.",
+    ],
+    [
+      "czym jest repozytorium i gdzie stosuje się sprawdzenie",
+      "`anubis facts --repo <ścieżka|url>` pokazuje, co Anubis wykrywa: cechy (kotlin, gradle, npm, react…), języki, moduły, specyfikacje OpenAPI, zestawy e2e, dokumentację i pliki CI.",
+      "Sprawdzenie może zadeklarować `appliesTo: [gradle, kotlin]`. Próg, który się nie stosuje, jest `NOT_APPLICABLE` i nie wchodzi do werdyktu ani do wyniku.",
+      "Repozytoria są czytane bez budowania: płytkie pobranie przez https raz na commit do przestrzeni roboczej, trzymane przez dobę. Raport JSON to teraz `anubis.run.v2`.",
+    ],
+  ),
+  release(
+    "0.6.0",
+    "2026-12-06",
+    [
+      "packs are files",
+      "Each pack is a YAML file, `packs/<name>/<version>/pack.yaml`, with its status, checks, thresholds and changelog, changed by pull request. The files are read strictly: an unknown key or a file in the wrong place is refused, not guessed.",
+      "`anubis validate` checks every manifest. With `--since <tag>` it also refuses a material change to a released pack, which needs a new pack version; CI runs it against the last release.",
+      "`anubis try <pack|check> --repo <path|url>` runs one pack or check and prints the result, storing and reporting nothing. `--packs <dir>` tries edited manifests.",
+    ],
+    [
+      "pakiety są plikami",
+      "Każdy pakiet to plik YAML, `packs/<nazwa>/<wersja>/pack.yaml`, ze statusem, sprawdzeniami, progami i dziennikiem zmian, zmieniany przez pull request. Pliki są czytane ściśle: nieznany klucz albo plik w złym miejscu zostaje odrzucony, a nie zgadnięty.",
+      "`anubis validate` sprawdza każdy manifest. Z `--since <tag>` odrzuca też istotną zmianę wydanego pakietu, która wymaga nowej wersji pakietu; CI uruchamia to wobec ostatniego wydania.",
+      "`anubis try <pakiet|sprawdzenie> --repo <ścieżka|url>` uruchamia jeden pakiet albo sprawdzenie i wypisuje wynik, niczego nie zapisując ani nie raportując. `--packs <katalog>` pozwala wypróbować zmienione manifesty.",
+    ],
+  ),
+  release(
+    "0.5.0",
+    "2026-12-06",
+    [
+      "the hourly schedule on the Mac",
+      "`scripts/schedule.sh install` sets up a launchd agent that runs `anubis run --due` every hour against Toadie, from a copy of the built launcher, so rebuilding or switching branches never changes what runs.",
+      "`status` shows the agent and the end of its log, `run-now` starts a run, and `uninstall` removes the agent and keeps the logs. Each run is logged with a timestamp and its exit code.",
+      "Release 0.20.0 replaced the agent with the runner container.",
+    ],
+    [
+      "cogodzinny harmonogram na Macu",
+      "`scripts/schedule.sh install` instaluje agenta launchd, który co godzinę uruchamia `anubis run --due` wobec Toadie, ze skopiowanego zbudowanego programu, więc przebudowa ani zmiana gałęzi nie zmienia tego, co działa.",
+      "`status` pokazuje agenta i koniec jego dziennika, `run-now` uruchamia przebieg, a `uninstall` usuwa agenta i zostawia dzienniki. Każdy przebieg jest zapisany ze znacznikiem czasu i kodem wyjścia.",
+      "Wydanie 0.20.0 zastąpiło agenta kontenerem runnera.",
+    ],
+  ),
+  release(
+    "0.4.0",
+    "2026-12-06",
+    [
+      "the Toadie client",
+      "`anubis run --due` asks Toadie which records are due for each pack, assesses those repos and reports each verdict back to its record. `--pack` limits it, and `--no-report-to-toadie` assesses without reporting.",
+      "Toadie is `http://localhost:8081` unless `--toadie-url` says otherwise. The `report` key is read from `~/.config/anubis/toadie-report.key`, readable by its owner only.",
+      "Toadie sees the verdict and a one-line message, for example `score 0 · 1 of 2 thresholds break: ci-durations.jobs_over_alarm`.",
+      "`anubis run --repo … --pack …` stays local and sends nothing.",
+    ],
+    [
+      "klient Toadie",
+      "`anubis run --due` pyta Toadie, które rekordy są zaległe w każdym pakiecie, ocenia te repozytoria i odsyła każdy werdykt do jego rekordu. `--pack` zawęża wybór, a `--no-report-to-toadie` ocenia bez raportowania.",
+      "Toadie to `http://localhost:8081`, chyba że `--toadie-url` mówi inaczej. Klucz `report` jest czytany z `~/.config/anubis/toadie-report.key`, czytelnego tylko dla właściciela.",
+      "Toadie widzi werdykt i jednowierszowy komunikat, na przykład `score 0 · 1 of 2 thresholds break: ci-durations.jobs_over_alarm`.",
+      "`anubis run --repo … --pack …` pozostaje lokalne i niczego nie wysyła.",
+    ],
+  ),
+  release(
+    "0.3.0",
+    "2026-12-06",
+    [
+      "the first pack, `buildtime.v0`",
+      "`anubis run --repo https://github.com/<owner>/<repo> --pack buildtime.v0` compares each CI job’s median time over its last successful runs with the repo’s own budget in `scripts/timings/budgets.json`.",
+      "A job whose median is over its alarm fails the pack, and so does a repo with no budgets file. Jobs over their target are listed but do not fail it.",
+      "The GitHub token is read from `~/.config/anubis/github.token`, readable by its owner only. Without it Anubis calls GitHub anonymously and can check about one repo an hour.",
+    ],
+    [
+      "pierwszy pakiet, `buildtime.v0`",
+      "`anubis run --repo https://github.com/<właściciel>/<repo> --pack buildtime.v0` porównuje medianę czasu każdego zadania CI z jego ostatnich udanych przebiegów z budżetem samego repozytorium w `scripts/timings/budgets.json`.",
+      "Zadanie, którego mediana przekracza alarm, nie zalicza pakietu, tak samo repozytorium bez pliku budżetów. Zadania powyżej celu są wymienione, ale nie powodują niezaliczenia pakietu.",
+      "Token GitHub jest czytany z `~/.config/anubis/github.token`, czytelnego tylko dla właściciela. Bez niego Anubis łączy się z GitHubem anonimowo i może sprawdzić mniej więcej jedno repozytorium na godzinę.",
+    ],
+  ),
+  release(
+    "0.2.0",
+    "2026-12-06",
+    [
+      "the engine and `anubis run`",
+      "`anubis run --repo <path|url>… --pack <id>… [--format text|json]` runs packs of checks over repos and prints a report, as text or as JSON (`anubis.run.v1`). Nothing goes to Toadie yet.",
+      "A threshold that breaks makes the verdict `FAIL`; one that cannot be measured makes it `ERROR`; otherwise it is `PASS`. The score is the share of thresholds that hold, and only a full pass scores 100.",
+      "Exit codes: 0 all pass, 1 a fail, 2 a wrong command line, 3 an error.",
+    ],
+    [
+      "silnik i `anubis run`",
+      "`anubis run --repo <ścieżka|url>… --pack <id>… [--format text|json]` uruchamia pakiety sprawdzeń na repozytoriach i wypisuje raport, tekstowy albo JSON (`anubis.run.v1`). Nic nie trafia jeszcze do Toadie.",
+      "Przekroczony próg daje werdykt `FAIL`, próg, którego nie da się zmierzyć, daje `ERROR`, a w pozostałych przypadkach jest `PASS`. Wynik to odsetek spełnionych progów, a 100 daje tylko pełne zaliczenie.",
+      "Kody wyjścia: 0 wszystko zaliczone, 1 niezaliczenie, 2 błędne wywołanie, 3 błąd.",
+    ],
+  ),
+  release(
+    "0.1.0",
+    "2026-12-06",
+    [
+      "the scaffold",
+      "A Kotlin library (`core`) and a command line (`cli`) in the family’s shape: strict dependency locking and checksums, detekt with zero findings, and 100% line and branch coverage.",
+      "`scripts/gates.sh` and CI run the same gates, and the first design note, `DESIGN.md`, records the decisions so far.",
+      "The command line knows `--help` and `--version`; there are no packs yet.",
+    ],
+    [
+      "szkielet projektu",
+      "Biblioteka w Kotlinie (`core`) i wiersz poleceń (`cli`) w kształcie rodziny projektów: ścisłe blokowanie zależności i sumy kontrolne, detekt bez uwag i 100% pokrycia linii oraz gałęzi.",
+      "`scripts/gates.sh` i CI uruchamiają te same bramki, a pierwsza notatka projektowa, `DESIGN.md`, zapisuje dotychczasowe decyzje.",
+      "Wiersz poleceń zna `--help` i `--version`; pakietów jeszcze nie ma.",
+    ],
+  ),
+];

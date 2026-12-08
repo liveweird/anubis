@@ -1,5 +1,5 @@
 import { APP_PASSWORD } from "../stack.ts";
-import { expect, login, signOutButton, submitSignIn, test } from "./helpers.ts";
+import { accountButton, expect, login, submitSignIn, test } from "./helpers.ts";
 
 // What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, conventions.v1, deps.v1,
 // docs.v1) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
@@ -87,7 +87,7 @@ test("a signed-out visitor to a pack's page, the link an ADR carries, lands on t
 
   await submitSignIn(page, APP_PASSWORD);
   await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
-  await expect(signOutButton(page)).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
 });
 

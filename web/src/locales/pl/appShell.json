@@ -6,7 +6,16 @@
   "nav": {
     "overview": "Zestawienie",
     "runs": "Uruchomienia",
-    "packs": "Pakiety"
+    "packs": "Pakiety",
+    "changelog": "Historia zmian"
   },
-  "signOut": "Wyloguj"
+  "signOut": "Wyloguj",
+  "userMenu": {
+    "open": "Konto",
+    "language": "Język",
+    "theme": "Motyw",
+    "themeLight": "Jasny",
+    "themeDark": "Ciemny",
+    "themeAuto": "Systemowy"
+  }
 }

@@ -2,6 +2,7 @@ import { Badge, Code, List, Stack, Text, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { ResultDetail } from "../api/runs";
 import { formatNumber } from "../utils/report";
+import { BAD_TEXT } from "../tones";
 
 type Check = ResultDetail["checks"][number];
 type Finding = Check["findings"][number];
@@ -19,7 +20,7 @@ function CheckBlock({ check }: { check: Check }) {
         {provenance ? `${duration} · ${provenance}` : duration}
       </Text>
       {check.error !== null && (
-        <Text size="sm" c="red.8">
+        <Text size="sm" c={BAD_TEXT}>
           {t("runs.detail.error", { message: check.error })}
         </Text>
       )}

@@ -67,6 +67,33 @@ the store**: the catalogue is the jar's, and an ADR links the page, so when the 
 the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. (The other pages need only V2.) The older
 version's notice links the highest newer version that is not incubating, and none when there is no such version.
 
+## The theme and the changelog (0.25.0)
+
+Both are ported from Adder (`~/Sources/adder/web/src`), and both live in the SPA alone: no endpoint, no store, no migration.
+
+**The theme** is light, dark or system, a SegmentedControl in the header's **account menu** (`web/src/components/AccountMenu.tsx`, Adder's `UserMenu`
+without a name or email: Anubis has one account and no users API). The same menu holds the language (the `LanguageSwitcher`, which the sign-in
+card keeps), the changelog and Sign out. `MantineProvider` mounts `defaultColorScheme="auto"`, so a device that never picked follows the browser;
+Mantine keeps the pick in `localStorage` (`mantine-color-scheme-value`), and `web/public/color-scheme.js` (an external file: the CSP forbids inline
+scripts) stamps it on `<html>` before the bundle loads, so the first paint is already the right scheme. A colour is never a fixed shade of one
+scheme: text that says better or worse is `tones.ts` (Mantine's `light-color` variables, over 5:1 on white and over 14:1 on the dark body), the
+"dimmed" text is one step stronger than Mantine's default in each scheme (`theme.ts`'s `cssVariablesResolver`, handed to the provider in
+`main.tsx` and in the tests' `render.tsx`), and a surface or border uses `light-dark(...)` or Mantine's own variables. A new colour is checked
+against both bodies (white and dark-7, `#242424`) for 4.5:1 as text and 3:1 as a mark.
+
+**The changelog** is the page `/changelog` (inside the signed-in shell, lazy), reached from the account menu and from the version, `vX.Y.Z`,
+at the navigation's foot (`VersionStamp`). Its entries are authored in `web/src/changelog/entries.ts`, newest first, one per release, each a bold
+title and two to five bullets in English and in Polish, shorter than the GitHub release notes; they are bundled, never fetched, and rendered by
+`MarkdownView` (react-markdown with GFM, no raw HTML). `useChangelogSeen` keeps `anubis.changelog` in `localStorage`: while the newest version
+has not been opened on this device, a blue dot (`UnreadCue`) rides the account menu's button, and the menu's Changelog item carries a "New"
+badge; opening the page clears both.
+
+**A release adds its entry** to `entries.ts`, bumps `APP_VERSION` in `web/src/changelog/version.ts` (a tiny module, so the shell never imports
+the bilingual entries) and bumps the root `build.gradle.kts` `version` and the spec's `info.version`. `web/src/changelog/entries.test.ts` pins all four to
+each other (the two files are read as text through Vite's `?raw`, so the test needs no Node types and no working-directory guess), so forgetting
+one fails the web suite; it also holds the order and the shape of the entries. The e2e specs (`theme.spec.ts`, `changelog.spec.ts`) assert no
+exact version.
+
 ## The boundary
 
 The report role's password (`anubis_report`) and the sign-in (`admin@anubis.local` / `changeme`) are **committed local values**, as in
