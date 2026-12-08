@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The local gates, the way CI runs them (Hammurabi's script, trimmed to the stages this repo has).
 #
-#   scripts/gates.sh [jvm|web|all]      (default: all; the e2e stage joins with M3-2b S12)
+#   scripts/gates.sh [jvm|web|e2e|all]      (default: all)
 #
 # jvm = `check` (compile + detekt (zero findings) + tests + koverVerify (the floors in build.gradle.kts)) plus `:cli:installDist`
 # (the launcher the launchd agents run) and `:server:installDist` (the report app's launcher); the store's tests need Docker
@@ -9,6 +9,9 @@
 # web = the report app's SPA in web/: `npm ci`, the API-contract drift check, eslint (zero findings), knip, the vitest suite in a
 # shuffled order with its coverage floors, the production build and `npm audit` of the runtime dependencies. Node is the one in
 # mise.toml (.nvmrc is the same pin for CI).
+# e2e = the browser suite's DOCKER-FREE statics in e2e/: `npm ci`, eslint (zero findings), knip, tsc, the spec-to-scenario parity
+# check and `npm audit`. The suite itself (`npm --prefix e2e test`: a store, the seeded runs and the app image started in Docker, a
+# real browser) takes minutes and is NOT part of `all`; CI runs it nightly (`.github/workflows/e2e.yml`, `.claude/docs/ci.md`).
 # Stops at the first failing gate and exits with its code.
 #
 # NEEDS THE NETWORK, and so is no gate a code change fails on its own (.claude/docs/ci.md): `npm ci` and `npm audit` (a live
@@ -21,14 +24,14 @@ cd "$root"
 
 which_gates="${1:-all}"
 case "$which_gates" in
-  jvm | web | all) ;;
+  jvm | web | e2e | all) ;;
   *)
-    echo "usage: scripts/gates.sh [jvm|web|all]" >&2
+    echo "usage: scripts/gates.sh [jvm|web|e2e|all]" >&2
     exit 2
     ;;
 esac
 if [ "$#" -gt 1 ]; then
-  echo "usage: scripts/gates.sh [jvm|web|all]" >&2
+  echo "usage: scripts/gates.sh [jvm|web|e2e|all]" >&2
   exit 2
 fi
 
@@ -45,8 +48,8 @@ jvm_build() {
   "$root/gradlew" --dependency-verification strict cleanTest check :cli:installDist :server:installDist
 }
 
-web_gates() {
-  # The Node of mise.toml when mise is here (CI's setup-node reads .nvmrc instead).
+# The Node of mise.toml when mise is here (CI's setup-node reads .nvmrc instead).
+use_mise_node() {
   if command -v mise > /dev/null 2>&1; then
     local node_home
     node_home="$(mise where node 2> /dev/null || true)"
@@ -55,6 +58,10 @@ web_gates() {
       export PATH
     fi
   fi
+}
+
+web_gates() {
+  use_mise_node
   # The shuffle seed is printed, so a shuffle-order failure can be replayed with
   # `cd web && npm run test:coverage -- --sequence.shuffle --sequence.seed=<seed>`.
   local seed="$RANDOM$RANDOM"
@@ -71,6 +78,20 @@ web_gates() {
       npm run test:coverage -- --sequence.shuffle --sequence.seed="$seed" &&
       npm run build &&
       npm audit --omit=dev --audit-level=high
+  )
+}
+
+e2e_gates() {
+  use_mise_node
+  # Chained with `&&` for the reason web_gates gives. No --legacy-peer-deps: e2e/ has no openapi-typescript.
+  (
+    cd "$root/e2e" &&
+      npm ci --no-audit --no-fund &&
+      npm run lint &&
+      npm run knip &&
+      npm run typecheck &&
+      npm run check:scenarios &&
+      npm audit --audit-level=high
   )
 }
 
@@ -93,9 +114,11 @@ run_gate() { # <label> <function>
 case "$which_gates" in
   jvm) run_gate jvm-build jvm_build ;;
   web) run_gate web-gates web_gates ;;
+  e2e) run_gate e2e-static e2e_gates ;;
   all)
     run_gate jvm-build jvm_build
     run_gate web-gates web_gates
+    run_gate e2e-static e2e_gates
     ;;
 esac
 

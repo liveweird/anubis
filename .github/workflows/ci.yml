@@ -156,6 +156,33 @@ jobs:
       - name: Audit runtime dependencies (high+)
         run: npm audit --omit=dev --audit-level=high
 
+  e2e-static:
+    # The Docker-free gates of the browser suite (e2e/): eslint + sonarjs and knip (the web job's siblings), the type check (Playwright
+    # only transpiles TypeScript) and the spec-to-scenario parity, the same-commit rule made mechanical (e2e/README.md). The suite
+    # itself runs nightly and on demand (e2e.yml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # .nvmrc mirrors mise.toml's node pin (and the Dockerfile's node tag, which ComposeAppTest holds to it); bump them together.
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run knip
+      - run: npm run typecheck
+      - run: npm run check:scenarios
+      # Last on purpose (see the web job): an overnight advisory must not hide the real gates. Everything in e2e/ is a dev tool
+      # (Playwright and its lint stack), so the full tree is audited.
+      - name: Audit dependencies (high+)
+        run: npm audit --audit-level=high
+
   images:
     # Dockerfile drift guard: the report app's image must still build and, built, must carry no fixable HIGH/CRITICAL vulnerability
     # (the base images are pinned by digest, so this is where a stale digest or an unpatched OS package surfaces). Master pushes only
@@ -187,7 +214,7 @@ jobs:
   # Any red job on a master push opens (or comments on) the one "master CI is failing" issue (`ci-alert.yml`; closing it is
   # manual). Keep the `needs` list complete when a job is added.
   alert:
-    needs: [build, gradle-vulnerability-scan, web, images]
+    needs: [build, gradle-vulnerability-scan, web, e2e-static, images]
     if: ${{ failure() && github.ref == 'refs/heads/master' }}
     permissions:
       issues: write

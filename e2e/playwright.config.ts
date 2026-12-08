@@ -1,0 +1,32 @@
+import { defineConfig, devices } from "@playwright/test";
+import { BASE_URL } from "./stack.ts";
+
+// Blackbox E2E: drives a real browser against the report app over https, on a store it seeded (global-setup.ts starts that stack from
+// the repo's own scripts, on ports and project names of its own, and removes it again). The store's three seeded runs are fixed
+// (core/src/test/kotlin/SeedStore.kt), so the specs read exact values and need no cleanup.
+export default defineConfig({
+  testDir: "./tests",
+  // One worker, one file at a time: the app has ONE account, whose sign-ins are rate-limited per client address (10 a minute) and
+  // locked out after repeated failures, so the specs share it one after the other.
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  // A retry keeps one network blip from reddening the nightly, but a test that PASSED ONLY ON RETRY is a flake somebody must see:
+  // the run exits non-zero (and the nightly's alert issue opens) instead of staying green.
+  failOnFlakyTests: true,
+  reporter: [["list"], ["html", { open: "never" }]],
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
+  globalSetup: "./global-setup.ts",
+  use: {
+    baseURL: BASE_URL,
+    // The keystore is a throwaway one the suite made itself (stack.ts).
+    ignoreHTTPSErrors: true,
+    // retain-on-failure, not on-first-retry: retries are 0 locally, so on-first-retry never fires.
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    video: "off",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+});

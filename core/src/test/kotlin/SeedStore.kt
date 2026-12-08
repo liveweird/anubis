@@ -1,0 +1,147 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.engine.Evaluator
+import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.Baselines
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.Finding
+import ch.nokillswit.anubis.model.Measurement
+import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PackResult
+import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.Run
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.StoreUrl
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import kotlin.system.exitProcess
+
+/**
+ * Seeds a THROWAWAY store for the browser suite (`e2e/`, `.claude/docs/testing.md`): `./gradlew :core:seedStore --args="<store URL>
+ * <password file>"`, run by the suite's global setup against its own store project, never against the real one. Three runs of two
+ * repos, kept through [PostgresStore.record] as the CLI keeps them (baselines read first, so the ratchet is judged and advanced):
+ *
+ * - `widgets` `docs.v1`: a FALLING score, 100, 75, 50 (a coverage measurement 92, 85, 70 with it);
+ * - `widgets` `api.v1`: no score at all (the pack applies to nothing), in every run;
+ * - `odd name` `tests.v1` (the name has a space: a deep link carries it percent-encoded): a RISING score, 50, 75, 100;
+ * - `odd name` `conv.v1`: a ratchet on the suppression count (9, 8, 10: the baseline moves to 8, then the last run breaks it), a
+ *   score that stays 50, and findings (3, 1, 2).
+ *
+ * The run ids are `e2e-run-1` to `e2e-run-3`, started a day apart, so the newest is the last. It lives in `src/test` and is
+ * not measured: it is a script that happens to be Kotlin.
+ */
+fun main(args: Array<String>) {
+    if (args.size != 2) {
+        System.err.println("usage: seedStore <store URL> <password file>")
+        exitProcess(2)
+    }
+    val store = PostgresStore.connect(StoreUrl.parse(args[0]), Files.readString(Path.of(args[1])).trim())
+    val first = Instant.parse("2026-12-01T10:00:00Z")
+    for (index in 0 until SEED_RUNS) {
+        val started = first.plusSeconds(index * SECONDS_PER_DAY)
+        val results = seedResults(index) { keys -> store.baselines(keys) }
+        val kind = if (index == 1) RunKind.SWEEP else RunKind.DUE
+        store.record(Run(RunId("e2e-run-${index + 1}"), "0.16.0", started, started.plusMillis(RUN_MILLIS), results), kind)
+    }
+    println("seeded $SEED_RUNS runs")
+}
+
+private const val SEED_RUNS = 3
+private const val SECONDS_PER_DAY = 86_400L
+private const val RUN_MILLIS = 9_250L
+
+private val widgets = RepoRef.of("https://github.com/acme/widgets")
+private val oddName = RepoRef.of("https://github.com/acme/odd name")
+
+private fun id(value: String) = CheckId(value)
+
+private val docs = pack(
+    "docs.v1",
+    atLeast("docs", "coverage_pct", 80.0),
+    atLeast("docs", "link_pct", 90.0),
+    atMost("docs", "broken_links", 0.0),
+    atMost("docs", "stale_docs", 5.0),
+)
+private val api = pack("api.v1", atLeast("openapi", "coverage_pct", 1.0))
+private val tests = pack(
+    "tests.v1",
+    atLeast("tests", "line_pct", 80.0),
+    atLeast("tests", "branch_pct", 70.0),
+    atMost("tests", "flaky", 0.0),
+    atMost("tests", "slow_tests", 3.0),
+)
+private val conventions = pack(
+    "conv.v1",
+    ratchet("suppressions", "count"),
+    atMost("suppressions", "unjustified", 0.0),
+)
+
+private fun lower(name: String, value: Double) = measurement(name, value, Direction.LOWER_IS_BETTER)
+
+private fun percent(name: String, value: Double) = Measurement(name, value, "pct", Direction.HIGHER_IS_BETTER)
+
+private fun checked(check: String, outcome: CheckOutcome) = CheckResult(id(check), outcome, CHECK_MILLIS)
+
+private const val CHECK_MILLIS = 12L
+
+private fun finding(path: String, line: Int, severity: Severity, message: String) = Finding(path, line, severity, message)
+
+/** The four results of run number [index] (0-based), the ratchet judged against what [baselines] reads for it. */
+private fun seedResults(index: Int, baselines: (Set<BaselineKey>) -> Map<BaselineKey, Double>): List<PackResult> {
+    val docsOutcome = CheckOutcome(
+        listOf(
+            percent("coverage_pct", listOf(92.0, 85.0, 70.0)[index]),
+            percent("link_pct", listOf(97.0, 93.0, 93.0)[index]),
+            lower("broken_links", listOf(0.0, 2.0, 3.0)[index]),
+            lower("stale_docs", listOf(2.0, 4.0, 4.0)[index]),
+        ),
+        provenance = Provenance("docs-scan", "1.0"),
+    )
+    val testsOutcome = CheckOutcome(
+        listOf(
+            percent("line_pct", listOf(70.0, 82.0, 88.0)[index]),
+            percent("branch_pct", listOf(60.0, 60.0, 74.0)[index]),
+            lower("flaky", 0.0),
+            lower("slow_tests", listOf(2.0, 2.0, 1.0)[index]),
+        ),
+    )
+    val suppressions = listOf(
+        listOf(
+            finding("src/A.kt", 3, Severity.HIGH, "an unexplained suppression"),
+            finding("src/B.kt", 17, Severity.HIGH, "an unexplained suppression"),
+            finding("web/c.ts", 40, Severity.MEDIUM, "an unexplained suppression"),
+        ),
+        listOf(finding("src/B.kt", 17, Severity.HIGH, "an unexplained suppression")),
+        listOf(
+            finding("src/D.kt", 8, Severity.LOW, "a suppression added since the baseline"),
+            finding("src/E.kt", 21, Severity.LOW, "a suppression added since the baseline"),
+        ),
+    )[index]
+    val conventionsOutcome = CheckOutcome(
+        listOf(lower("count", listOf(9.0, 8.0, 10.0)[index]), lower("unjustified", listOf(3.0, 1.0, 0.0)[index])),
+        suppressions,
+        Provenance("suppressions-scan", "1.2"),
+    )
+    val ratchet = BaselineKey(oddName.address, conventions.id, MeasurementRef(id("suppressions"), "count"))
+    return listOf(
+        Evaluator.evaluate(widgets, docs, listOf(checked("docs", docsOutcome))).copy(commit = COMMITS[0]),
+        Evaluator.evaluate(widgets, api, emptyList(), notApplicable = mapOf(id("openapi") to "no OpenAPI file")),
+        Evaluator.evaluate(oddName, tests, listOf(checked("tests", testsOutcome))).copy(commit = COMMITS[1]),
+        Evaluator.evaluate(
+            oddName,
+            conventions,
+            listOf(checked("suppressions", conventionsOutcome)),
+            baselines = Baselines.Known(baselines(setOf(ratchet))),
+        ).copy(commit = COMMITS[1]),
+    )
+}
+
+private val COMMITS = listOf("1f0c2a9d3b5e7a8c4d6f9e0b1a2c3d4e5f6a7b8c", "9a8b7c6d5e4f30211203f4e5d6c7b8a9f0e1d2c3")

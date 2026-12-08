@@ -14,6 +14,12 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   spec-first (`server/src/main/resources/openapi/documentation.yaml`) and `jsonClient()` carries the `OpenApiConformance` plugin, which
   fails a test whose `/api/` request or answer the spec does not declare (`-Dopenapi.conformance=warn|off` is for drift triage only);
   a probe of what the spec rightly does not declare (a 404, a 413) uses the plain `client`.
+- **The browser suite** (`e2e/`, from M3-2b): Playwright against the report app over https, on a store seeded by `./gradlew :core:seedStore`
+  (`core/src/test/kotlin/SeedStore.kt`: three runs, two repos). Its global setup starts a throwaway stack of its own through
+  `scripts/store.sh` and `scripts/app.sh` (projects `anubis-e2e` and `anubis-app-e2e`, ports 25441 and 28091, every file under
+  `e2e/.stack/`) and removes it again; it needs Docker, so `npm --prefix e2e test` is run by hand and by the nightly `e2e.yml`, and
+  `scripts/gates.sh e2e` runs only its statics. A spec lands with its `e2e/scenarios/<name>.md` (`check:scenarios`); never against
+  the real store or app (`.claude/docs/ci.md`, `e2e/README.md`).
 - **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the
   test's working directory. A test that reads a file declares it as a task input so an edit alone re-runs it.
 - **Error paths are tested, not excluded.** A defensive branch gets a test (pass the failing input in); a Kover exclusion is

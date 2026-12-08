@@ -33,7 +33,7 @@
   `globals`, `typescript-eslint`, `eslint-plugin-react-hooks`, `-react-refresh` and `-sonarjs`, `knip`, `openapi-typescript`,
   `postcss` with `postcss-preset-mantine` and `postcss-simple-vars` (the preset's partner), `@types/*`. Not taken: `@mantine/form`,
   `-notifications`, `-spotlight`, `-dates`, markdown and editor packages, Spectral, `ajv`, `eslint-plugin-jsx-a11y`. `@mantine/charts`
-  and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12). `npm ci` needs
+  and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12, 2026-12-08: `e2e/package.json`, Astrolabe's newest line `^1.65.2`, with the dev tooling `web/` already has: eslint 10, `@eslint/js`, `globals`, sonarjs, typescript-eslint, knip, typescript ~6.0, `@types/node`; Dependabot covers `/e2e`; no `@axe-core/playwright`). `npm ci` needs
   `--legacy-peer-deps`: `openapi-typescript` declares a TypeScript `^5` peer and the repo uses 6 (Dependabot holds TypeScript
   majors back for the same reason). `web/package-lock.json` is committed; the `web` job audits the runtime dependencies (high).
   Node is pinned in `mise.toml` and `.nvmrc` (24.22.3, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).

@@ -1,0 +1,9 @@
+# No trailing slash, so a node_modules symlink is ignored too.
+node_modules
+playwright-report/
+test-results/
+.playwright/
+# The suite's own stack directory: password files, the keystore, the report-url file (global-setup.ts makes and removes it).
+.stack/
+# The containers' last log lines, kept by the teardown (stack.ts).
+stack-logs/
