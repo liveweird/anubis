@@ -15,6 +15,7 @@ import ch.nokillswit.anubis.model.plain
 import ch.nokillswit.anubis.workspace.DirectoryTree
 import ch.nokillswit.anubis.workspace.Workspace
 import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +34,13 @@ class GoldensTest {
      * version (`anubis new pack`).
      */
     private val releasedVerdicts = mapOf(
+        "buildtime.v0 docs-drift" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
         "buildtime.v0 docs-only" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
+        "buildtime.v0 kotlin-cli" to listOf(
             "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
         "buildtime.v0 kotlin-service" to listOf(
@@ -44,6 +51,9 @@ class GoldensTest {
         ),
         "buildtime.v0 slow-ci" to listOf(
             "FAIL", "ci-durations.budget_declared >= 1: HOLDS at 1", "ci-durations.jobs_over_alarm <= 0: BREAKS at 1",
+        ),
+        "buildtime.v0 suppressed" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
     )
 
@@ -99,10 +109,8 @@ class GoldensTest {
 
     @Test
     fun `what the released packs decide about the fixture repos is pinned`() {
-        val pairs = Goldens.pairs()
         val actual = PackManifests.builtIn().filter { it.status != PackStatus.INCUBATING }.flatMap { pack ->
-            val repos = pairs.filter { pair -> pack.checks.any { it.value == pair.check } }.map { it.repo }.distinct()
-            repos.map { repo -> "${pack.id} $repo" to decided(pack, repo) }
+            Goldens.repos().map { repo -> "${pack.id} $repo" to decided(pack, repo) }
         }.toMap()
         assertEquals(releasedVerdicts, actual, "a released pack decides differently: a material change, never a fixup of this table (D2)")
     }
@@ -110,6 +118,14 @@ class GoldensTest {
     @Test
     fun `the updater writes what the test compares, adds a pair it is given and refuses a name it does not know`() {
         val root = Files.createTempDirectory("anubis-goldens")
+        try {
+            updates(root)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private fun updates(root: Path) {
         val name = "doc-references/docs-only"
         val written = root.resolve("$name.json")
         val committed = Goldens.root.resolve("$name.json")

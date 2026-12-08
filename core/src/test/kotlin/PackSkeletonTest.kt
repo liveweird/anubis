@@ -159,9 +159,10 @@ class PackSkeletonTest {
     }
 
     @Test
-    fun `an id without a version, or with a number that is no number, is refused`() {
+    fun `an id without a version, with a number that is no number or one with a leading zero, is refused`() {
         assertEquals(PackSkeleton.notVersioned("tests"), refusal("tests"))
         assertEquals(PackSkeleton.notVersioned("x.v99999999999"), refusal("x.v99999999999"))
+        assertEquals(PackSkeleton.notVersioned("tests.v02"), refusal("tests.v02"), "a version is written without leading zeros")
         assertEquals(
             "'tests' is not a pack id with a version: a name, a dot, v and a number, like tests.v1",
             PackSkeleton.notVersioned("tests"),
