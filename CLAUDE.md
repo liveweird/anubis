@@ -30,7 +30,7 @@ run --all`, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating). 
 0.9.0 was A-CR-1: a pack that applies to none of a repo's checks is `NOT_APPLICABLE`. 0.8.0 was M2-3: `deps.v1` (incubating),
 the dependency update gap; `--due` skips incubating packs. 0.7.0 was M2-1: `RepoFacts` and `appliesTo`, repos read from a cached
 shallow git snapshot (`~/.local/share/anubis/workspace`). 0.6.0 was M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml`,
-`anubis validate`, `anubis try`. 0.5.0 was M1-2a, the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie
+`anubis validate`, `anubis try`. 0.5.0 was M1-2a, the hourly launchd agent (a Mac-side agent, replaced in 0.20.0 by the runner container, M1-2b). 0.4.0 was M1-5, the Toadie
 client: `anubis run --due` (the key in `~/.config/anubis/toadie-report.key`, Toadie `http://localhost:8081` unless `--toadie-url`);
 `--repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3
 (the engine), 0.1.0 the M1-1 scaffold.
@@ -58,8 +58,8 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
 - Author a pack: `anubis new pack <name>.v<N> [--packs DIR]` writes the manifest's skeleton (incubating, never overwrites), then
   `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
-- The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
-  loading it starts real reports to the user's Toadie, so only with the user's OK.
+- The hourly runner, a container (`anubis run --due` against Toadie's network): `scripts/schedule.sh up [--evidence]|status|run-now|down`
+  (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
 - The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|certificate|up|status|down`, after
   `scripts/store.sh up` (`.claude/docs/app.md`; `cert` and `up` make a self-signed anubis.localhost keystore in the Docker volume `<project>_tls` with keytool in the app's own image, no CA,
   and write no file on the host, so a check uses a project of its own).
@@ -154,6 +154,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/build-times.md` | any build/test-time change |
 | `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
 | `.claude/docs/app.md` | the report app's image, compose file or `scripts/app.sh`, its files and certificate, the evidence links |
+| `.claude/docs/schedule.md` | the hourly runner: `scripts/schedule.sh`, `ops/schedule/`, the runner stage of the Dockerfile, a throwaway check of it |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 

@@ -36,8 +36,9 @@ anubis run --all --no-store         # the same, reading no baselines and keeping
 anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis
 ```
 
-On the Mac, `scripts/schedule.sh install` sets up a launchd agent that runs `anubis run --due` every hour (logs in
-`~/Library/Logs/anubis/due.log`; `status`, `run-now` and `uninstall` go with it).
+`scripts/schedule.sh up` starts the hourly run as a container (it joins Toadie's and the store's Docker networks and publishes nothing; the
+log is `docker`'s: `scripts/schedule.sh status`; `run-now` and `down` go with it). Nothing of Anubis runs on the host
+(`.claude/docs/schedule.md`).
 
 Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, raises GitHub's rate limit) and
 `~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another). The history

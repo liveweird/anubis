@@ -31,5 +31,5 @@ socket when the variable is unset and the socket exists.
 ## Not here (yet)
 
 - **Anubis's own runs** (the weekly sweep and the hourly poll) do not run in GitHub Actions: Toadie and Hammurabi listen on the
-  user's Mac only, so the scheduler is a launchd agent there (DESIGN.md §4.2, M1-2a). GitHub-hosted CI may later run the
+  user's Mac only, so the scheduler is a container on the user's machine (`schedule.md`, DESIGN.md §4.2, M1-2b). GitHub-hosted CI may later run the
   report-only advisory sweep (§5.5).

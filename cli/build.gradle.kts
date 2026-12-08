@@ -1,5 +1,5 @@
 // The thin command-line shell over :core (DESIGN.md §4.2). `./gradlew :cli:installDist` builds the launcher
-// `cli/build/install/anubis/bin/anubis`, which the launchd agents run (§4.2 "Where it runs").
+// `cli/build/install/anubis/bin/anubis`, which the schedule's runner image carries (§4.2 "Where it runs").
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kover)
@@ -47,9 +47,11 @@ tasks.withType<Test> {
     // The repo root, so tests that read repo files (CliTest reads the declared version) do not depend on the test cwd.
     systemProperty("repo.root", rootDir.absolutePath)
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
-    // ScheduleTest runs the schedule's install script and the wrapper launchd runs: an edit to either alone re-runs it.
+    // ScheduleScriptTest runs the schedule's script (with a stub docker); ComposeScheduleTest reads its compose file, the loop it names
+    // and the Dockerfile and store compose file it must agree with: an edit to any alone re-runs them.
     inputs.file(rootDir.resolve("scripts/schedule.sh")).withPropertyName("scheduleScript")
-    inputs.file(rootDir.resolve("ops/launchd/anubis-due")).withPropertyName("scheduleWrapper")
+    inputs.file(rootDir.resolve("ops/schedule/compose.yaml")).withPropertyName("scheduleCompose")
+    inputs.file(rootDir.resolve("Dockerfile")).withPropertyName("dockerfile")
     // DueLoopTest runs the runner's loop with a stub launcher and a stub `timeout`: an edit to the script alone re-runs it.
     inputs.file(rootDir.resolve("ops/schedule/anubis-due")).withPropertyName("dueLoop")
     // StoreScriptTest runs the store's script (with a stub docker) over the compose file it names: an edit to either re-runs it.

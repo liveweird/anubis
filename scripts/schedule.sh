@@ -1,31 +1,52 @@
 #!/usr/bin/env bash
-# The hourly schedule on the user's Mac (DESIGN.md §4.2 "Where it runs", M1-2a): a launchd agent that runs `anubis run --due`
-# against Toadie (localhost:8081) every hour.
+# The hourly schedule (DESIGN.md §4.2, M1-2b; `.claude/docs/schedule.md`): ONE container, the service of `ops/schedule/compose.yaml`,
+# that runs `anubis run --due` against Toadie every hour. Nothing of Anubis's runs or is kept on the host: the only host files are the
+# user's own two, mounted read-only into the container.
 #
-#   scripts/schedule.sh render               print the agent's plist
-#   scripts/schedule.sh install [--no-load]  copy the built launcher out of the repo, write the plist, load the agent
-#   scripts/schedule.sh status               the agent's state, last exit code and the end of its log
-#   scripts/schedule.sh run-now              start one run now (it still logs to the log)
-#   scripts/schedule.sh uninstall            unload the agent and remove the plist and the installed launcher (logs stay)
+#   scripts/schedule.sh up [--evidence]   build the runner image and (re)start the runner; --evidence puts links to the report app in
+#                                         the rows reported to Toadie (the setting lives in the runner's environment, so give it at
+#                                         every `up`)
+#   scripts/schedule.sh status            the runner's state, the CLI's version, the evidence setting, the end of its log, and whether
+#                                         the two files exist
+#   scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: `anubis run --due ARGS…`; its exit code is this script's
+#   scripts/schedule.sh down              remove the runner, its image and its workspace volume (the store and Toadie are untouched)
 #
-# Install copies cli/build/install/anubis (build it first: scripts/gates.sh) to ~/.local/share/anubis/releases/<version>, with
-# the wrapper ops/launchd/anubis-due, and points ~/.local/share/anubis/current at it: the schedule runs a fixed build, never the
-# repo's working tree. A loaded agent is unloaded first (launchd stops a run in progress) and loaded again afterwards. It also writes the JDK path into the plist (launchd has no mise), so re-run install after a JDK change.
-# Logs: ~/Library/Logs/anubis/due.log (each run) and launchd.log (launchd's own output, normally empty).
+# Needs the store (`scripts/store.sh up`) and Toadie's stack on its Docker network (`toadie_default`); the runner joins both
+# networks and publishes nothing. `up` always recreates the runner: run it again after a replaced key or token file, a changed
+# setting, or a re-created Toadie or store stack (the runner holds the old network until then).
 #
-# For tests: ANUBIS_HOME (the install root), LAUNCH_AGENTS (the plist directory), ANUBIS_LOG_DIR and ANUBIS_DIST (the launcher
-# to install) override the defaults.
+# THE FUSE: only the project `anubis-schedule` may use Toadie's real network, the real report key file or the real store project; a
+# project of any other name (a live check's throwaway) is refused all three, so it can never report to the user's Toadie or write
+# the real history.
+#
+# Settings (environment): ANUBIS_SCHEDULE_PROJECT (compose project, default anubis-schedule), ANUBIS_SCHEDULE_TOADIE_NETWORK
+# (toadie_default), ANUBIS_SCHEDULE_TOADIE_URL (http://toadie-app:8081), ANUBIS_SCHEDULE_TOADIE_KEY_FILE
+# (~/.config/anubis/toadie-report.key), ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE (~/.config/anubis/github.token),
+# ANUBIS_SCHEDULE_FIRST_DELAY (300) and ANUBIS_SCHEDULE_INTERVAL (3600, at least 60) in seconds, ANUBIS_SCHEDULE_REPORT_URL (the
+# evidence links' base, used with --evidence only: https://anubis.localhost:$ANUBIS_APP_PORT, 8091) and ANUBIS_STORE_PROJECT (anubis).
 set -euo pipefail
+# Character ranges below mean ASCII ranges, whatever the user's locale.
+LC_COLLATE=C
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-label="ch.nokillswit.anubis.due"
-interval=3600
-home="${ANUBIS_HOME:-$HOME/.local/share/anubis}"
-releases="$home/releases"
-agents="${LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
-log_dir="${ANUBIS_LOG_DIR:-$HOME/Library/Logs/anubis}"
-dist="${ANUBIS_DIST:-$root/cli/build/install/anubis}"
-plist="$agents/$label.plist"
+project="${ANUBIS_SCHEDULE_PROJECT:-anubis-schedule}"
+store_project="${ANUBIS_STORE_PROJECT:-anubis}"
+toadie_network="${ANUBIS_SCHEDULE_TOADIE_NETWORK:-toadie_default}"
+toadie_url="${ANUBIS_SCHEDULE_TOADIE_URL:-http://toadie-app:8081}"
+key_file="${ANUBIS_SCHEDULE_TOADIE_KEY_FILE:-${HOME:-/nonexistent}/.config/anubis/toadie-report.key}"
+token_file="${ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE:-${HOME:-/nonexistent}/.config/anubis/github.token}"
+first_delay="${ANUBIS_SCHEDULE_FIRST_DELAY:-300}"
+interval="${ANUBIS_SCHEDULE_INTERVAL:-3600}"
+app_port="${ANUBIS_APP_PORT:-8091}"
+report_url="${ANUBIS_SCHEDULE_REPORT_URL:-https://anubis.localhost:$app_port}"
+compose_file="$root/ops/schedule/compose.yaml"
+# What the real user's stack is called, for the fuse.
+default_project=anubis-schedule
+real_toadie_network=toadie_default
+real_store_project=anubis
+real_key_file="${HOME:-/nonexistent}/.config/anubis/toadie-report.key"
+# The evidence setting compose gets: set by `up --evidence` only (set and empty is off).
+evidence_url=""
 
 die() {
   echo "schedule: $*" >&2
@@ -33,176 +54,195 @@ die() {
 }
 
 usage() {
-  echo "usage: scripts/schedule.sh render | install [--no-load] | status | run-now | uninstall" >&2
+  echo "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | down" >&2
   exit 2
 }
 
-java_home() {
-  if [ -n "${JAVA_HOME:-}" ]; then
-    echo "$JAVA_HOME"
-  elif command -v mise > /dev/null 2>&1; then
-    (cd "$root" && mise where java)
+need_docker() {
+  command -v docker > /dev/null 2>&1 || die "docker is not on the PATH"
+}
+
+# A number of seconds: digits only (at most nine).
+check_seconds() { # <variable name> <value> <minimum>
+  case "$2" in
+    '' | *[!0-9]* | ??????????*) die "$1 must be a whole number of seconds" ;;
+  esac
+  [ "$2" -ge "$3" ] || die "$1 must be at least $3 seconds"
+}
+
+# A path the user gave is absolute (compose would otherwise read it as a volume name).
+check_absolute() { # <variable name> <value>
+  case "$2" in
+    /*) ;;
+    *) die "$1 must be an absolute path" ;;
+  esac
+}
+
+# Where a file really is: its directory resolved, so a symlinked HOME or directory cannot hide the real key from the fuse.
+resolved() { # <file>
+  local dir
+  if dir="$(cd "$(dirname "$1")" 2> /dev/null && pwd -P)"; then
+    echo "$dir/$(basename "$1")"
   else
-    die "no JDK: set JAVA_HOME, or install mise and run 'mise install'"
+    echo "$1"
   fi
 }
 
-xml() {
-  sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<< "$1"
+# The checks that need no docker and no file: root, the project's name, the settings' shape.
+check_settings() {
+  [ "$(id -u)" -ne 0 ] || die "do not run as root: the runner takes your own user, to read your two 0600 files"
+  [ "$project" != "$store_project" ] || die "the schedule's project ($project) must not be the store's project"
+  case "$project" in
+    '' | *[!a-z0-9_-]* | [!a-z0-9]*) die "ANUBIS_SCHEDULE_PROJECT must be a compose project name (lowercase letters, digits, - and _)" ;;
+  esac
+  check_seconds ANUBIS_SCHEDULE_FIRST_DELAY "$first_delay" 0
+  check_seconds ANUBIS_SCHEDULE_INTERVAL "$interval" 60
+  check_absolute ANUBIS_SCHEDULE_TOADIE_KEY_FILE "$key_file"
+  check_absolute ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE "$token_file"
+  [ -n "$toadie_url" ] || die "ANUBIS_SCHEDULE_TOADIE_URL is empty"
+  [ -n "$toadie_network" ] || die "ANUBIS_SCHEDULE_TOADIE_NETWORK is empty"
 }
 
-render() {
-  local java
-  java="$(java_home)"
-  cat << EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>$label</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$(xml "$home/current/anubis-due")</string>
-  </array>
-  <key>StartInterval</key>
-  <integer>$interval</integer>
-  <key>RunAtLoad</key>
-  <false/>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>JAVA_HOME</key>
-    <string>$(xml "$java")</string>
-    <key>ANUBIS_LOG_DIR</key>
-    <string>$(xml "$log_dir")</string>
-    <key>PATH</key>
-    <string>/usr/bin:/bin:/usr/sbin:/sbin</string>
-  </dict>
-  <key>StandardOutPath</key>
-  <string>$(xml "$log_dir/launchd.log")</string>
-  <key>StandardErrorPath</key>
-  <string>$(xml "$log_dir/launchd.log")</string>
-  <key>ProcessType</key>
-  <string>Background</string>
-  <key>LowPriorityIO</key>
-  <true/>
-  <key>Nice</key>
-  <integer>10</integer>
-</dict>
-</plist>
-EOF
+# A file that holds a credential: a regular file only its owner can reach (a group or other bit is refused, as the CLI would), not
+# empty. The content is never read here and never shown.
+check_secret() { # <variable name> <file>
+  local file="$2" listing
+  [ -f "$file" ] || die "$1: $file is not a regular file"
+  [ -r "$file" ] || die "$1: $file is not readable"
+  listing="$(ls -ld "$file")"
+  case "${listing:4:6}" in
+    ------) ;;
+    *) die "$1: $file can be reached by its group or others: chmod 600 it" ;;
+  esac
+  [ -s "$file" ] || die "$1: $file is empty"
 }
 
-loaded() {
-  launchctl print "gui/$(id -u)/$label" > /dev/null 2>&1
+# Only the real project may use what is the user's own (see THE FUSE above).
+check_fuse() {
+  [ "$project" != "$default_project" ] || return 0
+  [ "$toadie_network" != "$real_toadie_network" ] || die "project $project may not use Toadie's network $real_toadie_network: only $default_project does"
+  [ "$(resolved "$key_file")" != "$(resolved "$real_key_file")" ] || die "project $project may not use the real Toadie report key: only $default_project does"
+  [ "$store_project" != "$real_store_project" ] || die "project $project may not use the real store (project $real_store_project): only $default_project does"
 }
 
-# Unloads the agent and waits until launchd has let go of it: launchd kills a run in progress, so no run uses files that are
-# about to be swapped, and a bootstrap straight after does not meet the old job (launchctl's "Input/output error").
-unload() {
-  launchctl bootout "gui/$(id -u)/$label" 2> /dev/null || true
-  local waited=0
-  while loaded; do
-    [ "$waited" -lt 30 ] || die "launchd still holds $label after 15 s; try again"
-    sleep 0.5
-    waited=$((waited + 1))
-  done
+# Runs compose for the project. Every variable the compose file interpolates without a default is set here (paths, names, numbers and
+# the evidence URL: no secret; the key and the token are only mounted), so `status`, `run-now` and `down` need nothing else to exist.
+compose() {
+  ANUBIS_SCHEDULE_USER="$(id -u):$(id -g)" \
+    ANUBIS_SCHEDULE_TOADIE_URL="$toadie_url" \
+    ANUBIS_SCHEDULE_TOADIE_NETWORK="$toadie_network" \
+    ANUBIS_SCHEDULE_EVIDENCE_URL="$evidence_url" \
+    ANUBIS_SCHEDULE_FIRST_DELAY="$first_delay" \
+    ANUBIS_SCHEDULE_INTERVAL="$interval" \
+    ANUBIS_SCHEDULE_HOST_TOADIE_KEY="$key_file" \
+    ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN="$token_file" \
+    ANUBIS_STORE_PROJECT="$store_project" \
+    docker compose -p "$project" -f "$compose_file" "$@"
 }
 
-install() {
-  local load=yes
-  case "${1:-}" in
-    "") ;;
-    --no-load) load=no ;;
+# The id of the running store container (the Postgres service of the store's compose project), or nothing.
+store_container() {
+  local ids
+  ids="$(docker ps -q \
+    --filter "label=com.docker.compose.project=$store_project" \
+    --filter "label=com.docker.compose.service=postgres" \
+    --filter "status=running")"
+  echo "${ids%%$'\n'*}"
+}
+
+# Whether the runner is running (compose knows it by its service name).
+runner_running() {
+  [ -n "$(compose ps --status running -q anubis-runner)" ]
+}
+
+up() {
+  local evidence=""
+  case "$#" in
+    0) ;;
+    1) [ "$1" = --evidence ] && evidence=1 || usage ;;
     *) usage ;;
   esac
-  [ -x "$dist/bin/anubis" ] || die "no launcher at $dist: build it first (scripts/gates.sh)"
-  local java version
-  java="$(java_home)"
-  version="$(JAVA_HOME="$java" "$dist/bin/anubis" --version | awk 'NR == 1 { print $2 }')" || die "$dist/bin/anubis --version failed"
-  [[ "$version" =~ ^[0-9A-Za-z.+-]+$ ]] || die "$dist/bin/anubis --version printed no version"
-
-  local was_loaded=no
-  if loaded; then
-    was_loaded=yes
-    unload
+  if [ -n "$evidence" ]; then
+    case "$report_url" in
+      https://?*) ;;
+      *) die "ANUBIS_SCHEDULE_REPORT_URL must start with https://" ;;
+    esac
+    case "$app_port" in
+      '' | *[!0-9]*) die "ANUBIS_APP_PORT must be a port number" ;;
+    esac
+    evidence_url="$report_url"
   fi
-  mkdir -p "$releases" "$agents" "$log_dir"
-  rm -rf "$releases/$version.new"
-  cp -R "$dist" "$releases/$version.new"
-  cp "$root/ops/launchd/anubis-due" "$releases/$version.new/anubis-due"
-  chmod 755 "$releases/$version.new/anubis-due"
-  rm -rf "${releases:?}/$version"
-  mv "$releases/$version.new" "$releases/$version"
-  ln -sfn "releases/$version" "$home/current"
-  # Only the installed release stays; nothing else under $home is touched (the store and the workspace may live there later).
-  local entry
-  for entry in "$releases"/*; do
-    [ "$(basename "$entry")" = "$version" ] || rm -rf "$entry"
-  done
-
-  render > "$plist.new"
-  if command -v plutil > /dev/null 2>&1; then
-    plutil -lint -s "$plist.new" || die "the plist $plist.new is not valid"
-  fi
-  mv "$plist.new" "$plist"
-  echo "schedule: anubis $version installed in $releases/$version; agent plist $plist"
-
-  [ -f "$HOME/.config/anubis/toadie-report.key" ] || echo "schedule: no Toadie report key at ~/.config/anubis/toadie-report.key: every run will fail" >&2
-  [ -f "$HOME/.config/anubis/github.token" ] || echo "schedule: no GitHub token at ~/.config/anubis/github.token: runs are anonymous, about one repo an hour" >&2
-  [ -f "$HOME/.config/anubis/store.password" ] || echo "schedule: no store password at ~/.config/anubis/store.password: runs are not kept (scripts/store.sh up)" >&2
-
-  if [ "$load" = yes ]; then
-    launchctl bootstrap "gui/$(id -u)" "$plist"
-    echo "schedule: agent $label loaded: anubis run --due every $((interval / 60)) minutes, the first in an hour (run-now starts one)"
-  elif [ "$was_loaded" = yes ]; then
-    echo "schedule: agent $label unloaded for the install and left unloaded (--no-load)"
+  check_fuse
+  check_secret ANUBIS_SCHEDULE_TOADIE_KEY_FILE "$key_file"
+  check_secret ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE "$token_file"
+  need_docker
+  [ -n "$(store_container)" ] || die "the store is not running (project $store_project): scripts/store.sh up"
+  docker network inspect "$toadie_network" > /dev/null 2>&1 || die "Toadie's network $toadie_network does not exist: is Toadie's stack up?"
+  compose up -d --build --wait --force-recreate
+  echo "schedule: up (project $project): the first run in ${first_delay}s, then every ${interval}s"
+  if [ -n "$evidence" ]; then
+    echo "schedule: evidence links: on ($evidence_url)"
   else
-    echo "schedule: not loaded (--no-load)"
+    echo "schedule: evidence links: off (scripts/schedule.sh up --evidence turns them on)"
   fi
 }
 
 status() {
-  if [ -f "$plist" ]; then
-    echo "plist: $plist"
-  else
-    echo "plist: none (not installed)"
+  need_docker
+  local state=0
+  compose ps --all || state=$?
+  if runner_running; then
+    compose exec -T anubis-runner /app/bin/anubis --version || state=$?
+    local links
+    links="$(compose exec -T anubis-runner printenv ANUBIS_REPORT_URL || true)"
+    if [ -n "$links" ]; then
+      echo "evidence links: on ($links)"
+    else
+      echo "evidence links: off"
+    fi
+    compose logs --no-log-prefix --tail 40 anubis-runner || state=$?
   fi
-  if [ -L "$home/current" ]; then
-    echo "installed: $(readlink "$home/current") in $home"
-  fi
-  local state
-  if state="$(launchctl print "gui/$(id -u)/$label" 2> /dev/null)"; then
-    grep -E '^[[:space:]]*(state|last exit code|runs) =' <<< "$state" | sed 's/^[[:space:]]*/agent: /' || echo "agent: loaded"
-  else
-    echo "agent: not loaded"
-  fi
-  if [ -f "$log_dir/due.log" ]; then
-    echo "--- $log_dir/due.log (end)"
-    tail -n 20 "$log_dir/due.log"
-  fi
+  local label file
+  for label in "Toadie report key:$key_file" "GitHub token:$token_file"; do
+    file="${label#*:}"
+    if [ -f "$file" ]; then
+      echo "${label%%:*}: $file (present)"
+    else
+      echo "${label%%:*}: $file (missing)"
+    fi
+  done
+  return "$state"
 }
 
-# Starts a run now. A run already going is left alone (no -k): launchd never runs the agent twice at once.
 run_now() {
-  loaded || die "agent $label is not loaded: scripts/schedule.sh install"
-  launchctl kickstart "gui/$(id -u)/$label"
-  echo "schedule: started; see scripts/schedule.sh status"
+  need_docker
+  runner_running || die "the runner is not running (project $project): scripts/schedule.sh up"
+  local code=0
+  compose exec -T anubis-runner /app/anubis-due once "$@" || code=$?
+  return "$code"
 }
 
-uninstall() {
-  unload
-  rm -f "$plist"
-  rm -rf "${releases:?}" "${home:?}/current"
-  rmdir "$home" 2> /dev/null || true
-  echo "schedule: agent $label unloaded and removed; logs kept in $log_dir"
+down() {
+  need_docker
+  compose down --volumes --rmi local
+  echo "schedule: down (project $project); the runner, its image and its workspace volume are removed; the store and Toadie are untouched"
 }
 
-case "${1:-}" in
-  render) [ "$#" -eq 1 ] || usage; render ;;
-  install) [ "$#" -le 2 ] || usage; shift; install "${1:-}" ;;
-  status) [ "$#" -eq 1 ] || usage; status ;;
-  run-now) [ "$#" -eq 1 ] || usage; run_now ;;
-  uninstall) [ "$#" -eq 1 ] || usage; uninstall ;;
+[ "$#" -ge 1 ] || usage
+command="$1"
+shift
+case "$command" in
+  up | status | run-now | down) ;;
   *) usage ;;
+esac
+case "$command" in
+  status | down) [ "$#" -eq 0 ] || usage ;;
+  up) [ "$#" -le 1 ] || usage ;;
+esac
+check_settings
+case "$command" in
+  up) up "$@" ;;
+  status) status ;;
+  run-now) run_now "$@" ;;
+  down) down ;;
 esac

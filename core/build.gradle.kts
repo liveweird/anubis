@@ -72,7 +72,7 @@ dependencies {
     testImplementation(libs.ktor.client.mock)
 }
 
-// The pack manifests ship inside the jar, since the launchd agent runs outside the repo (DESIGN.md M1-2a), with an index of
+// The pack manifests ship inside the jar, since the schedule's runner container has no checkout of the repo (DESIGN.md M1-2b), with an index of
 // their paths: a jar cannot be listed (PackManifests.builtIn). So does the targets file of `anubis run --all` (Targets.builtIn).
 tasks.processResources {
     from(rootDir.resolve("targets.yaml"))

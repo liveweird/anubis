@@ -4,7 +4,7 @@
 #   scripts/gates.sh [jvm|web|e2e|all]      (default: all)
 #
 # jvm = `check` (compile + detekt (zero findings) + tests + koverVerify (the floors in build.gradle.kts)) plus `:cli:installDist`
-# (the launcher the launchd agents run) and `:server:installDist` (the report app's launcher); the store's tests need Docker
+# (the launcher the schedule's runner image carries) and `:server:installDist` (the report app's launcher); the store's tests need Docker
 # (Testcontainers).
 # web = the report app's SPA in web/: `npm ci`, the API-contract drift check, eslint (zero findings), knip, the vitest suite in a
 # shuffled order with its coverage floors, the production build and `npm audit` of the runtime dependencies. Node is the one in

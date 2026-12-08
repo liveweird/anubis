@@ -75,7 +75,7 @@ class PostgresHistoryTest {
         connection.createStatement().use { statement -> sql.forEach { statement.execute(it) } }
     }
 
-    /** Four runs over two repos, as the hourly agent would keep them; the ids are in the order they were kept. */
+    /** Four runs over two repos, as the hourly runner would keep them; the ids are in the order they were kept. */
     private fun keepFourRuns(): List<Map<Pair<String, PackId>, Int>> {
         val breaking = Baselines.Known(mapOf(key(widgets) to 1.0))
         return listOf(

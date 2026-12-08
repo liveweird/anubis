@@ -101,7 +101,7 @@ once, restart: `scripts/app.sh down && scripts/app.sh up`.
 
 A `--due` run is given the app's URL, `--report-url https://anubis.localhost:8091` or `ANUBIS_REPORT_URL`, and its reports to Toadie then carry
 a link to each result's page in the app; without it (the default) there are no links, silently. A wrong URL is one `report:` note and an
-`ERROR`, never a lost report. The switch for the hourly runner arrives with `scripts/schedule.sh` (`--evidence`). A link opens only after the app is up and the browser trusts its certificate (or you accept the warning).
+`ERROR`, never a lost report. The switch for the hourly runner is `scripts/schedule.sh up --evidence` (`schedule.md`): it puts the URL (`https://anubis.localhost:$ANUBIS_APP_PORT`) in the runner's `ANUBIS_REPORT_URL`, so give it at every `up`. A link opens only after the app is up and the browser trusts its certificate (or you accept the warning).
 
 ## Overrides, and a throwaway for a live check
 

@@ -20,7 +20,7 @@
   },
   "empty": {
     "title": "No kept run yet",
-    "hint": "Run <code>anubis run --all</code>, or wait for the hourly agent (<code>anubis run --due</code>)."
+    "hint": "Run <code>anubis run --all</code>, or wait for the hourly run (<code>anubis run --due</code>)."
   },
   "kind": {
     "DUE": "Due",
