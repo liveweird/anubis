@@ -57,6 +57,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The JDK and JRE stages stay on the 21 LTS line, the toolchain's and mise.toml's (closed: #22, 21 -> 24). A move to the next LTS
+    # is a planned change of the toolchain, not a Dependabot bump.
+    ignore:
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
   # docker-compose: the store's Postgres image (`ops/postgres/compose.yaml`, tag AND digest). Dependabot's `docker` ecosystem reads
   # Dockerfiles only, so a compose file is the `docker-compose` one. A bump must move `PostgresTestSupport.IMAGE` with it
   # (`StoreImagePinTest` fails until it does).

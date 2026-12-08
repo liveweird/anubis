@@ -16,7 +16,7 @@ family's sign-in with one account and in-memory sessions, and https from a mkcer
 the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
 `~/.config/anubis/report.url` exists. 0.16.0 was M3-2a: schema V2 keeps every check, threshold outcome and the first 200 findings
 per check, `--due` keeps the run before reporting, and Toadie's message carries the score's change. 0.15.0 was M3-1 and M2-2: the
-history store (Postgres 18, `scripts/store.sh`; Exposed on R2DBC with Flyway) and `ratchet: true` thresholds. 0.14.0 was M2-7:
+history store (Postgres 18, 19 since 2026-12-08; `scripts/store.sh`; Exposed on R2DBC with Flyway) and `ratchet: true` thresholds. 0.14.0 was M2-7:
 `conventions.v1` (incubating), `@Suppress`, `eslint-disable` and `@ts-…` directives need a comment that says why. 0.13.0 was
 hardening: bounded HTTP answers, GitHub answers memoised per run. 0.12.0 was M2-9a: `targets.yaml` (the eight repos) and `anubis
 run --all`, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating). 0.10.0 was M2-4a: `buildtime.v1` (incubating).

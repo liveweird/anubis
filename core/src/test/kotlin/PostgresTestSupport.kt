@@ -15,7 +15,7 @@ import java.util.UUID
  */
 object PostgresTestSupport {
     /** Tag + digest: must equal `ops/postgres/compose.yaml`'s image (pinned by `StoreImagePinTest`). */
-    const val IMAGE = "postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
+    const val IMAGE = "postgres:19.0-alpine@sha256:7e1430883aa83a8fa34fd30158f48fab1076276171a436fdb9743bb1c09ea889"
 
     /** The database user the store always connects as. */
     const val USER = "anubis"
