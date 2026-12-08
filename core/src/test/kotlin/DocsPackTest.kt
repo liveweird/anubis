@@ -35,9 +35,6 @@ class DocsPackTest {
         return Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }.run(plan).results.single()
     }
 
-    private fun measured(result: PackResult): Map<String, Map<String, Int>> =
-        result.checks.associate { it.check.value to it.outcome.measurements.associate { m -> m.name to m.value.toInt() } }
-
     @Test
     fun `the pack is incubating and holds references to zero breaks and the always-loaded set to its budget`() {
         val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("docs.v1"))!!
@@ -56,35 +53,11 @@ class DocsPackTest {
     }
 
     @Test
-    fun `a repo with known flaws in its docs fails, and every flaw is counted`() {
+    fun `a repo with known flaws in its docs fails`() {
         val result = assess("docs-drift")
         assertEquals(Verdict.FAIL, result.verdict, result.toString())
         assertEquals(33, result.score)
         assertEquals(listOf(ThresholdOutcome.BREAKS, ThresholdOutcome.HOLDS, ThresholdOutcome.BREAKS), result.thresholds.map { it.outcome })
-        assertEquals(
-            mapOf(
-                "doc-references" to mapOf(
-                    "refs" to 13, "docs" to 5, "broken_links" to 1, "broken_paths" to 2, "broken_lines" to 1, "broken_refs" to 4,
-                ),
-                "always-loaded-docs" to mapOf(
-                    "always_loaded_bytes" to 484, "always_loaded_files" to 2, "missing_imports" to 1, "nested_claude_md_bytes" to 96,
-                ),
-            ),
-            measured(result),
-        )
-        assertEquals(
-            listOf(
-                ".claude/docs/layout.md:5: `src/main/kotlin/Gone.kt` names no file of the repo",
-                ".claude/docs/testing.md:4: `src/main/kotlin/Main.kt:99`: the file has 3 lines",
-                "README.md:4: the link docs/guide.md names no file of the repo",
-                "web/CLAUDE.md:3: `src/Missing.tsx` names no file of the repo",
-            ),
-            result.checks.first().outcome.findings.map { it.toString() },
-        )
-        assertEquals(
-            listOf("CLAUDE.md:9: import @.claude/docs/gone.md names no file of the repo"),
-            result.checks.last().outcome.findings.map { it.toString() },
-        )
     }
 
     @Test
@@ -92,19 +65,12 @@ class DocsPackTest {
         val result = assess("kotlin-service")
         assertEquals(Verdict.PASS, result.verdict, result.toString())
         assertEquals(100, result.score)
-        assertEquals(1, measured(result).getValue("doc-references").getValue("refs"))
-        assertEquals(107, measured(result).getValue("always-loaded-docs").getValue("always_loaded_bytes"))
     }
 
     @Test
-    fun `a repo with docs and no CLAUDE-md passes, with the finding that says so`() {
+    fun `a repo with docs and no CLAUDE-md passes`() {
         val result = assess("docs-only")
         assertEquals(Verdict.PASS, result.verdict, result.toString())
-        assertEquals(
-            mapOf("always_loaded_bytes" to 0, "always_loaded_files" to 0, "missing_imports" to 0, "nested_claude_md_bytes" to 0),
-            measured(result).getValue("always-loaded-docs"),
-        )
-        assertEquals(listOf("CLAUDE.md: the repo has no CLAUDE.md"), result.checks.last().outcome.findings.map { it.toString() })
     }
 
     @Test

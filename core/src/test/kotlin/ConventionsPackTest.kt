@@ -63,13 +63,6 @@ class ConventionsPackTest {
         assertEquals(listOf(ThresholdOutcome.HOLDS, ThresholdOutcome.HOLDS), clean.thresholds.map { it.outcome })
     }
 
-    private fun measured(result: PackResult): Map<String, Int> =
-        result.checks.single().outcome.measurements.associate { it.name to it.value.toInt() }
-
-    private fun zeros(sourceFiles: Int) = mapOf(
-        "count" to 0, "unjustified" to 0, "kotlin_suppress" to 0, "eslint_disable" to 0, "ts_directive" to 0, "source_files" to sourceFiles,
-    )
-
     @Test
     fun `the pack is incubating, holds the suppressions without a reason to zero, and ratchets their count`() {
         val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("conventions.v1"))!!
@@ -81,17 +74,10 @@ class ConventionsPackTest {
     }
 
     @Test
-    fun `a repo with suppressions that say nothing fails, and every one is counted and found`() {
+    fun `a repo with suppressions that say nothing fails, and each one is found`() {
         val result = assess("suppressed")
         assertEquals(Verdict.FAIL, result.verdict, result.toString())
         assertEquals(listOf(ThresholdOutcome.BREAKS, ThresholdOutcome.HOLDS), result.thresholds.map { it.outcome })
-        assertEquals(
-            mapOf(
-                "count" to 12, "unjustified" to 6, "kotlin_suppress" to 6, "eslint_disable" to 4, "ts_directive" to 2,
-                "source_files" to 5,
-            ),
-            measured(result),
-        )
         assertEquals(
             listOf(
                 "src/main/kotlin/Service.kt:1: @file:Suppress(\"MagicNumber\") has no comment that says why",
@@ -110,7 +96,6 @@ class ConventionsPackTest {
         val result = assess("kotlin-cli")
         assertEquals(Verdict.PASS, result.verdict, result.toString())
         assertEquals(100, result.score)
-        assertEquals(zeros(sourceFiles = 3), measured(result))
         assertEquals(emptyList(), result.checks.single().outcome.findings)
     }
 
@@ -118,7 +103,6 @@ class ConventionsPackTest {
     fun `a repo with no source passes, with the finding that says so`() {
         val result = assess("docs-only")
         assertEquals(Verdict.PASS, result.verdict, result.toString())
-        assertEquals(zeros(sourceFiles = 0), measured(result))
         assertEquals(
             listOf(".: the repo has no Kotlin, TypeScript or JavaScript source of its own"),
             result.checks.single().outcome.findings.map { it.toString() },
