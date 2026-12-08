@@ -23,6 +23,10 @@ on. A stopped container (`docker stop`, a restart of the engine) ends a run in p
 | 75 | skipped: another run holds the lock |
 | 124 | the run took longer than 3000 s and was stopped |
 
+A pack the report key is not bound to (Toadie answers 403 to its poll) is skipped by the hourly run, which names no `--pack`: one stderr line
+`anubis: toadie: <pack>: skipped, the report key is not bound to it (bind it in Toadie to report it)`, and the run's code is by the verdicts.
+When every pack is refused the key is wrong or revoked and the run is an `ERROR`, as is an explicit `--pack` that is refused.
+
 A run that needs the store when none answers is an `ERROR`, but Toadie still gets its rows (DESIGN.md §10.2). The runner reaches the store
 as `anubis-store:5432` (the alias of `ops/postgres/compose.yaml`; the store's password is the family's fixed local one, built into the
 CLI) and Toadie as `http://toadie-app:8081`, plain http inside the host's Docker networks: the runner joins the store's network
@@ -60,12 +64,14 @@ store did not answer), the build output goes to stderr. The arguments reach the 
 
 ```
 scripts/schedule.sh baseline list [--repo URL] [--pack ID]
-scripts/schedule.sh baseline accept --repo URL --pack ID --check ID --measurement NAME --reason TEXT
+scripts/schedule.sh baseline accept --repo URL --pack ID --check ID --measurement NAME --value N --reason TEXT
 ```
 
 The fuse's store half holds here: a project other than `anubis-schedule` is refused the real store project (`anubis`) and Toadie's network
 as its store's (`check_store_fuse`, before any docker call), so a throwaway can never accept a baseline in the user's history. The tests
-(`ScheduleScriptTest`) run it against the stub `docker`, like the other subcommands.
+(`ScheduleBaselineScriptTest`) run it against the stub `docker`, like the other subcommands. **`list` migrates too**: every store call opens
+the store with Flyway's `migrate`, and the image is this checkout's, so run `baseline` (like `up`) from master: a branch with an unfinished
+`V4` would apply it to the user's real store, which cannot be undone.
 
 ## Settings
 

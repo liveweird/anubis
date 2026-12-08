@@ -151,11 +151,15 @@ internal class RunCommand(private val environment: Environment, private val vers
         packs.firstOrNull { catalog.pack(it) == null }?.let { throw UsageError(Planner(catalog).unknownPack(it)) }
         packs.firstOrNull { id -> packs.count { it == id } > 1 }?.let { throw UsageError("pack $it is named twice") }
         // No ADR can adopt an incubating pack, so Toadie has no rule for it and answers 403: only an explicit --pack polls one.
+        // The same 403 comes for an available pack the report key is not bound to (yet): without --pack such a pack is skipped
+        // with a line, not an ERROR, unless every pack is refused (then the key is wrong or revoked, and each refusal is a note).
+        // An explicit --pack that is refused is always a note.
         val packIds = packs.ifEmpty { catalog.packs.filter { it.status != PackStatus.INCUBATING }.map { it.id } }
         // What cannot be polled or assessed is a note, which makes the run an ERROR; the rest of the due work still runs.
-        val work = DueWork.poll(toadie, Planner(catalog), packIds)
+        val work = DueWork.poll(toadie, Planner(catalog), packIds, skipUnbound = packs.isEmpty())
+        work.unbound.forEach { note("toadie: $it: skipped, the report key is not bound to it (bind it in Toadie to report it)") }
         work.notes.forEach { note("toadie: $it") }
-        if (work.plan.repos.isEmpty()) note("toadie: nothing is due for ${packIds.joinToString()}")
+        if (work.plan.repos.isEmpty()) note("toadie: nothing is due for ${(packIds - work.unbound.toSet()).joinToString()}")
         val run = print(assess(work.plan, strict = true))
         // Kept first: the store answers each score's predecessor for the message. Trouble there is a note and an ERROR, and
         // Toadie still has its rows, without the change.

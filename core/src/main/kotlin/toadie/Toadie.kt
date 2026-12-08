@@ -61,8 +61,11 @@ enum class RowStatus(val handling: Handling) {
 /** Toadie's answer to one row, in request order; [detail] is Toadie's fixed sentence for a row that is not `ACCEPTED`. */
 data class RowOutcome(val index: Int, val status: RowStatus, val detail: String?)
 
-/** Toadie refused a request or could not be reached; the message never carries the key. */
-class ToadieException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+/**
+ * Toadie refused a request or could not be reached; the message never carries the key. [status] is the HTTP status of a refusal
+ * (403: the key is not bound to the check id), null when there was no answer to read one from.
+ */
+class ToadieException(message: String, cause: Throwable? = null, val status: Int? = null) : RuntimeException(message, cause)
 
 /**
  * The runner's side of `conformance/v1` (6.8, 6.9): Toadie never calls out, so this is all there is (DESIGN.md §4.0). Every call

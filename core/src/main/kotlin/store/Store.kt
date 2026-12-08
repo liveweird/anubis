@@ -31,8 +31,8 @@ interface Store {
 
     /**
      * Re-accepts a baseline (DESIGN.md Q15): sets it to [acceptance]'s measurement as the newest kept result of its repo and pack
-     * measured it, and writes the acceptance down, both in one transaction taken after every earlier keep has committed. A refusal
-     * ([AcceptanceOutcome.Refused]) changes nothing.
+     * measured it, provided that value is the one [acceptance] names (the one the user reviewed), and writes the acceptance down,
+     * both in one transaction taken after every earlier keep has committed. A refusal ([AcceptanceOutcome.Refused]) changes nothing.
      */
     fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome
 }
@@ -53,9 +53,16 @@ data class StoredBaseline(
 
 /**
  * What the user asks `anubis baseline accept` for: the baseline of [measurement] in [pack] for [repo] (a `RepoRef.address`) is to
- * become the value of the newest kept result, because of [reason], which must say something and fit [MAX_REASON_LENGTH].
+ * become [value], the value of the newest kept result as the user reviewed it (a newer kept value is refused), because of
+ * [reason], which must say something and fit [MAX_REASON_LENGTH].
  */
-data class BaselineAcceptance(val repo: String, val pack: PackId, val measurement: MeasurementRef, val reason: String) {
+data class BaselineAcceptance(
+    val repo: String,
+    val pack: PackId,
+    val measurement: MeasurementRef,
+    val value: Double,
+    val reason: String,
+) {
     init {
         require(reason.isNotBlank()) { "the reason must say why the regression is justified" }
         require(reason.length <= MAX_REASON_LENGTH) { "the reason must be at most $MAX_REASON_LENGTH characters" }

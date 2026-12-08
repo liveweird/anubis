@@ -77,11 +77,12 @@ internal class BaselineListCommand(private val environment: Environment) : CoreC
 private val WHITESPACE = Regex("\\s+")
 
 /**
- * `anubis baseline accept --repo URL --pack ID --check ID --measurement NAME --reason TEXT`: sets the baseline of a ratchet to the value
- * of that measurement in the newest kept result of the repo and pack, and records the acceptance with its reason, in one transaction.
- * Exits 0 when accepted; 2 for a blank reason or one over 500 characters, a pack Anubis does not have, or a measurement the pack puts
- * no ratchet on; 3 when there is nothing to accept (no kept result, no such measurement in it, a baseline that already holds the value)
- * or the store cannot be reached.
+ * `anubis baseline accept --repo URL --pack ID --check ID --measurement NAME --value N --reason TEXT`: sets the baseline of a ratchet to
+ * the value of that measurement in the newest kept result of the repo and pack, and records the acceptance with its reason, in one
+ * transaction. `--value` is the value the user reviewed: when a run has kept another since, nothing is written. Exits 0 when
+ * accepted; 2 for a blank reason or one over 500 characters, a `--value` that is no number, a pack Anubis does not have, or a
+ * measurement the pack puts no ratchet on; 3 when there is nothing to accept (no kept result, no such measurement in it, a newest
+ * value other than `--value`, a newest value that is not worse than the baseline) or the store cannot be reached.
  */
 internal class BaselineAcceptCommand(private val environment: Environment) : CoreCliktCommand(name = "accept") {
     private val repo by option("--repo", metavar = "URL", help = "the repo whose baseline is accepted").repoRef().required()
@@ -94,13 +95,18 @@ internal class BaselineAcceptCommand(private val environment: Environment) : Cor
 
     private val measurement by option("--measurement", metavar = "NAME", help = "the ratcheted measurement, for example count").required()
 
+    private val value by option("--value", metavar = "N", help = "the newest kept value you reviewed; refused if a run has kept another")
+        .convert { raw -> raw.toDoubleOrNull()?.takeIf { it.isFinite() } ?: fail("'$raw' is not a number") }
+        .required()
+
     private val reason by option("--reason", metavar = "TEXT", help = "why the regression is justified (at most 500 characters)").required()
 
     private val storeUrl by option("--store-url", metavar = "URL", help = "the history store (jdbc:postgresql://localhost:PORT/DATABASE)")
         .storeUrl()
 
     override fun help(context: Context) =
-        "Accept the newest kept value of a ratcheted measurement as its baseline after a justified regression, recording why."
+        "Accept the newest kept value of a ratcheted measurement (the one you reviewed: --value) as its baseline after a justified " +
+            "regression, recording why."
 
     override fun run() {
         val acceptance = acceptance()
@@ -117,7 +123,7 @@ internal class BaselineAcceptCommand(private val environment: Environment) : Cor
 
     /** What was asked for, or a usage error: a measurement name that is none, a reason that says nothing or is too long. */
     private fun acceptance(): BaselineAcceptance = try {
-        BaselineAcceptance(repo.address, pack, MeasurementRef(check, measurement), reason.trim())
+        BaselineAcceptance(repo.address, pack, MeasurementRef(check, measurement), value, reason.trim())
     } catch (expected: IllegalArgumentException) {
         // The refusal is fully described by its message: there is no cause to keep.
         throw UsageError(expected.message)

@@ -74,6 +74,19 @@ class ReportRoleTest {
         assertEquals(listOf(result.id), history.overview(5).items.map { it.result.id })
         val repo = RepoRef.of(result.repo)
         assertEquals(listOf(result.id), history.pairTrend(repo, result.pack, 0, 5).items.map { it.resultId })
+        assertReadsAcceptances()
+    }
+
+    /** The app does not read `baseline_acceptances`, but the role's privileges must cover the table like any other (V3). */
+    private fun assertReadsAcceptances() {
+        PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT count(*) FROM baseline_acceptances").use {
+                    assertTrue(it.next())
+                    assertEquals(0L, it.getLong(1))
+                }
+            }
+        }
     }
 
     // The role's session default is read-only, which it may switch off: the privileges must refuse on their own.

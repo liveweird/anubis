@@ -95,18 +95,20 @@ tolerance: that is the user's decision, below.
 ## Re-accepting a baseline (V3, DESIGN.md Q15)
 
 After a justified regression (a new, explained suppression raises `suppressions.count` for good) the **user** re-accepts the baseline with
-`anubis baseline accept --repo URL --pack ID --check ID --measurement NAME --reason TEXT`, run by `scripts/schedule.sh baseline accept ARGS…`
-(`.claude/docs/schedule.md`: a one-off container, never on the host). It sets the baseline to the measurement's value in the **newest kept
-result** of that (repo, pack), whatever its verdict, and writes `baseline_acceptances` in the same transaction: repo, pack, check,
+`anubis baseline accept --repo URL --pack ID --check ID --measurement NAME --value N --reason TEXT`, run by `scripts/schedule.sh baseline accept ARGS…`
+(`.claude/docs/schedule.md`: a one-off container, never on the host). `--value` is the value the user reviewed (a required number): it
+sets the baseline to the measurement's value in the **newest kept result** of that (repo, pack), whatever its verdict, but only when that
+value IS `--value` (a run kept since the review is not silently accepted), and writes `baseline_acceptances` in the same transaction: repo, pack, check,
 measurement, `old_value` (null when the pair had no baseline), `new_value`, `reason`, `accepted_at` (epoch ms) and `result_id` (the
 result the value came from). The baseline row gets that result's run as `run_id`, the direction the measurement had, and `accepted_at` as
 `set_at`. So only an explicit acceptance moves a baseline to a worse value, and every one leaves a row.
 
 It refuses, changing nothing: a reason that is blank or over 500 characters, or a (pack, check, measurement) the built-in pack does not
 put a `ratchet: true` threshold on (usage, exit 2); no kept result for the pair, a newest result without that measurement (its check
-failed or did not apply: wait for a run that measures it), or a newest value that is not worse than the baseline ("nothing to accept: the
-baseline already holds it"; exit 3). It takes the keep lock (`KEEP_LOCK_KEY`) first, so no run moves the baseline between its read and its
-write. `anubis baseline list [--repo URL] [--pack ID]` shows the baselines and what set each: a baseline is an acceptance's while a
+failed or did not apply: wait for a run that measures it), a newest value other than `--value` ("the newest kept value of <check>.<measurement> is V (result R, run X), not N: review it and accept
+that value"), or a newest value that is not worse than the baseline ("nothing to accept: the baseline already holds the newest value V", or
+"the newest value V is not worse than the baseline B"; exit 3). It takes the keep lock (`KEEP_LOCK_KEY`) first and reads the newest result
+after it, so no run moves the baseline or the newest value between its reads and its write. `anubis baseline list [--repo URL] [--pack ID]` shows the baselines and what set each: a baseline is an acceptance's while a
 `baseline_acceptances` row has its value and its `accepted_at` as the baseline's `set_at` (a later run that advances it replaces both, and the
 list says `run` again). The report role reads the new table like any other (default privileges, no change to `report-role.sql`); the report
 app does not use it.

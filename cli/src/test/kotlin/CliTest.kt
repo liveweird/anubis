@@ -69,11 +69,15 @@ class CliTest {
         listOf(CheckId("name-length")),
         listOf(Threshold(MeasurementRef(CheckId("name-length"), "chars"), Bound.AtMost(5.0))),
     )
-    /** Toadie as the CLI sees it: due items per check id, and every report it was sent. */
+    /**
+     * Toadie as the CLI sees it: due items per check id, and every report it was sent. A check id outside [bound] (when it is
+     * given) is refused with 403, as Toadie refuses a key that is not bound to it.
+     */
     private class StubToadie(
         val due: Map<String, List<DueItem>> = emptyMap(),
         val answer: (ResultRow) -> RowStatus = { RowStatus.ACCEPTED },
         val failure: String? = null,
+        val bound: Set<String>? = null,
     ) : Toadie {
         val reports = mutableListOf<Pair<RunId, List<ResultRow>>>()
         val asked = mutableListOf<String>()
@@ -82,6 +86,9 @@ class CliTest {
         override fun due(checkId: PackId, limit: Int): List<DueItem> {
             asked += checkId.value
             failure?.let { throw ToadieException(it) }
+            if (bound != null && checkId.value !in bound) {
+                throw ToadieException("Toadie answered 403 for /integration/conformance/v1/due (not bound to this check id)", status = 403)
+            }
             return due[checkId.value].orEmpty()
         }
 
@@ -237,17 +244,67 @@ class CliTest {
         assertEquals("${kept(2)}anubis: toadie: 3 result(s) stored\n", result.err)
     }
 
+    private fun environmentOf(vararg packs: Pack) = Environment(
+        Catalog(packs.toList(), listOf(NameLength())),
+        environment.runtime,
+        environment.clock,
+        environment.newRunId,
+        environment.stacks,
+        environment.workspace,
+    )
+
+    private val skipped = "skipped, the report key is not bound to it (bind it in Toadie to report it)"
+    private val refused = "Toadie answered 403 for /integration/conformance/v1/due (not bound to this check id)"
+
+    @Test
+    fun `--due without --pack skips a pack the key is not bound to, with a line, and exits by the verdicts`() {
+        val env = environmentOf(shortNames, shortNames.copy(id = PackId("other.v1")))
+        val due = mapOf("names.v1" to listOf(item("ADR-1", 22, "https://github.com/liveweird/toadie")))
+        toadie = StubToadie(due = due, bound = setOf("names.v1"))
+        val failing = anubis("run", "--due", env = env)
+        assertEquals(ExitCode.FAIL, failing.code, failing.err)
+        assertEquals(listOf("names.v1", "other.v1"), toadie.asked)
+        assertEquals("anubis: toadie: other.v1: $skipped\n${kept(1)}anubis: toadie: 1 result(s) stored\n", failing.err)
+
+        // Nothing due is OK, and the line names only the pack that was polled.
+        toadie = StubToadie(bound = setOf("names.v1"))
+        val idle = anubis("run", "--due", env = env)
+        assertEquals(ExitCode.OK, idle.code, idle.err)
+        assertEquals("anubis: toadie: other.v1: $skipped\nanubis: toadie: nothing is due for names.v1\n", idle.err)
+    }
+
+    @Test
+    fun `--due without --pack is an ERROR when the key is bound to none of the packs, naming each refusal`() {
+        val env = environmentOf(shortNames, shortNames.copy(id = PackId("other.v1")))
+        toadie = StubToadie(bound = emptySet())
+        val result = anubis("run", "--due", env = env)
+        assertEquals(ExitCode.ERROR, result.code, result.err)
+        assertEquals(
+            "anubis: toadie: names.v1: $refused\nanubis: toadie: other.v1: $refused\n" +
+                "anubis: toadie: nothing is due for names.v1, other.v1\n",
+            result.err,
+        )
+    }
+
+    @Test
+    fun `--due with a named pack the key is not bound to is an ERROR, never a skip`() {
+        val env = environmentOf(shortNames, shortNames.copy(id = PackId("other.v1")))
+        val due = mapOf("names.v1" to listOf(item("ADR-1", 21, "https://github.com/liveweird/abc")))
+        toadie = StubToadie(due = due, bound = setOf("names.v1"))
+        val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "other.v1", env = env)
+        assertEquals(ExitCode.ERROR, result.code, result.err)
+        assertEquals("anubis: toadie: other.v1: $refused\n${kept(1)}anubis: toadie: 1 result(s) stored\n", result.err)
+
+        toadie = StubToadie(bound = emptySet())
+        val alone = anubis("run", "--due", "--pack", "other.v1", env = env)
+        assertEquals(ExitCode.ERROR, alone.code, alone.err)
+        assertEquals("anubis: toadie: other.v1: $refused\nanubis: toadie: nothing is due for other.v1\n", alone.err)
+    }
+
     @Test
     fun `--due polls no incubating pack unless it is named, because no ADR can adopt it`() {
         val draft = shortNames.copy(id = PackId("draft.v1"), status = PackStatus.INCUBATING)
-        val env = Environment(
-            Catalog(listOf(shortNames, draft), listOf(NameLength())),
-            environment.runtime,
-            environment.clock,
-            environment.newRunId,
-            environment.stacks,
-            environment.workspace,
-        )
+        val env = environmentOf(shortNames, draft)
         val bare = anubis("run", "--due", env = env)
         assertEquals(ExitCode.OK, bare.code, bare.err)
         assertEquals(listOf("names.v1"), toadie.asked)

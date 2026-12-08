@@ -81,14 +81,15 @@ private sealed interface Newest {
 /**
  * Re-accepts [acceptance]'s baseline at [at] (epoch ms): the keep lock first (so no run moves the baseline between the read and
  * the write), then the newest kept result of the repo and pack (whatever its verdict: the value now is the value now), the
- * measurement in it and the baseline there is. The baseline is written and the acceptance recorded in this one transaction. A
- * refusal names what was looked for and changes nothing.
+ * measurement in it and the baseline there is. Only the value [BaselineAcceptance.value] the user reviewed is accepted: a newer kept
+ * value is refused. The baseline is written and the acceptance recorded in this one transaction. A refusal names what was looked for
+ * and changes nothing.
  */
 internal suspend fun R2dbcTransaction.acceptBaseline(acceptance: BaselineAcceptance, at: Long): AcceptanceOutcome {
     takeKeepLock()
     return when (val newest = newestMeasured(acceptance)) {
         is Newest.Missing -> AcceptanceOutcome.Refused(newest.why)
-        is Newest.Measured -> settle(acceptance, newest, at)
+        is Newest.Measured -> notReviewed(acceptance, newest) ?: settle(acceptance, newest, at)
     }
 }
 
@@ -115,6 +116,17 @@ private suspend fun R2dbcTransaction.measurementOf(resultId: Long, check: String
         .where { (MeasurementsTable.resultId eq resultId) and (MeasurementsTable.checkId eq check) and (MeasurementsTable.name eq name) }
         .firstOrNull()
 
+/** Why [newest] is not the value the user reviewed, or null when it is: a run kept another since, and nothing may be accepted blind. */
+private fun notReviewed(acceptance: BaselineAcceptance, newest: Newest.Measured): AcceptanceOutcome.Refused? =
+    if (newest.value == acceptance.value) {
+        null
+    } else {
+        AcceptanceOutcome.Refused(
+            "the newest kept value of ${acceptance.measurement} is ${newest.value.plain()} " +
+                "(result ${newest.resultId}, run ${newest.runId}), not ${acceptance.value.plain()}: review it and accept that value",
+        )
+    }
+
 /** Writes the baseline and the acceptance, unless the baseline there is is not worse than [newest]'s value: then nothing changes. */
 private suspend fun R2dbcTransaction.settle(acceptance: BaselineAcceptance, newest: Newest.Measured, at: Long): AcceptanceOutcome {
     val repo = acceptance.repo
@@ -127,8 +139,13 @@ private suspend fun R2dbcTransaction.settle(acceptance: BaselineAcceptance, newe
     }
     val oldValue = BaselinesTable.selectAll().where { held() }.firstOrNull()?.get(BaselinesTable.value)
     if (oldValue != null && !worse(newest.value, oldValue, newest.direction)) {
+        val newestValue = newest.value.plain()
         return AcceptanceOutcome.Refused(
-            "nothing to accept: the baseline already holds it (baseline ${oldValue.plain()}, newest value ${newest.value.plain()})",
+            if (newest.value == oldValue) {
+                "nothing to accept: the baseline already holds the newest value $newestValue"
+            } else {
+                "nothing to accept: the newest value $newestValue is not worse than the baseline ${oldValue.plain()}"
+            },
         )
     }
     // The baseline first, the acceptance second: both or neither (the transaction), and a row Postgres refuses undoes the baseline.

@@ -25,10 +25,10 @@ class ScheduleBaselineScriptTest : ScheduleScriptBase() {
     @Test
     fun `baseline runs the CLI in a one-off container of the runner's image, on the store's network only, with its arguments intact`() {
         val reason = "a \"quoted\" reason; \$(touch pwned) \$HOME  and  spaces"
-        val result = schedule("baseline", "accept", "--repo", "https://github.com/acme/widgets", "--reason", reason)
+        val result = schedule("baseline", "accept", "--repo", "https://github.com/acme/widgets", "--value", "8", "--reason", reason)
         assertEquals(0, result.code, result.err)
         assertEquals("stub build output\n", result.err, "the image's build output goes to stderr")
-        val command = listOf("baseline", "accept", "--repo", "https://github.com/acme/widgets", "--reason", reason)
+        val command = listOf("baseline", "accept", "--repo", "https://github.com/acme/widgets", "--value", "8", "--reason", reason)
         assertEquals("stub run: ${(oneOff() + command).joinToString(" ")}\n", result.out)
 
         val c = calls()

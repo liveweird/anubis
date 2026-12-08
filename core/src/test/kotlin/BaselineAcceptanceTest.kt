@@ -27,6 +27,8 @@ import java.io.File
 import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -77,8 +79,14 @@ class BaselineAcceptanceTest {
     private fun known(repo: RepoRef, value: Double, pack: PackId = conv) =
         Baselines.Known(mapOf(BaselineKey(repo.address, pack, count) to value))
 
-    private fun acceptance(repo: RepoRef = widgets, reason: String = "a justified one", pack: PackId = conv, ref: MeasurementRef = count) =
-        BaselineAcceptance(repo.address, pack, ref, reason)
+    /** What the user asks for: the baseline of [ref] to become [value], the newest kept value they reviewed. */
+    private fun acceptance(
+        value: Double,
+        repo: RepoRef = widgets,
+        reason: String = "a justified one",
+        pack: PackId = conv,
+        ref: MeasurementRef = count,
+    ) = BaselineAcceptance(repo.address, pack, ref, value, reason)
 
     private fun query(sql: String): List<List<String?>> = PostgresTestSupport.connect(database).use { connection ->
         connection.createStatement().use { statement ->
@@ -97,7 +105,7 @@ class BaselineAcceptanceTest {
         keep(widgets, 8.0, baselines = known(widgets, 5.0))
         assertEquals(listOf(listOf("5")), query("SELECT value FROM baselines"))
 
-        val outcome = store.accept(acceptance(reason = "a new, explained suppression"), acceptedAt)
+        val outcome = store.accept(acceptance(8.0, reason = "a new, explained suppression"), acceptedAt)
 
         assertEquals(AcceptanceOutcome.Accepted(5.0, 8.0, resultId("run-2"), "run-2"), outcome)
         assertEquals(
@@ -129,7 +137,7 @@ class BaselineAcceptanceTest {
     fun `a higher-is-better measurement regresses downwards, and a later better run takes the baseline back from the acceptance`() {
         keep(widgets, 10.0, Direction.HIGHER_IS_BETTER)
         keep(widgets, 6.0, Direction.HIGHER_IS_BETTER, baselines = known(widgets, 10.0))
-        assertEquals(AcceptanceOutcome.Accepted(10.0, 6.0, resultId("run-2"), "run-2"), store.accept(acceptance(), acceptedAt))
+        assertEquals(AcceptanceOutcome.Accepted(10.0, 6.0, resultId("run-2"), "run-2"), store.accept(acceptance(6.0), acceptedAt))
         assertEquals("a justified one", store.storedBaselines(null, null).single().acceptedBecause)
 
         // A run that does better moves it, as ever: the rule is unchanged, and the baseline is no longer the acceptance's.
@@ -145,12 +153,12 @@ class BaselineAcceptanceTest {
     fun `a higher-is-better value that is not below its baseline is nothing to accept`() {
         keep(widgets, 10.0, Direction.HIGHER_IS_BETTER)
         keep(widgets, 10.0, Direction.HIGHER_IS_BETTER, baselines = known(widgets, 10.0))
-        val why = "nothing to accept: the baseline already holds it (baseline 10, newest value 10)"
-        assertEquals(AcceptanceOutcome.Refused(why), store.accept(acceptance(), acceptedAt))
+        val why = "nothing to accept: the baseline already holds the newest value 10"
+        assertEquals(AcceptanceOutcome.Refused(why), store.accept(acceptance(10.0), acceptedAt))
         PostgresTestSupport.connect(database).use { it.createStatement().use { s -> s.execute("UPDATE baselines SET value = 4") } }
         assertEquals(
-            AcceptanceOutcome.Refused("nothing to accept: the baseline already holds it (baseline 4, newest value 10)"),
-            store.accept(acceptance(), acceptedAt),
+            AcceptanceOutcome.Refused("nothing to accept: the newest value 10 is not worse than the baseline 4"),
+            store.accept(acceptance(10.0), acceptedAt),
         )
         assertEquals(emptyList(), query("SELECT id FROM baseline_acceptances"))
     }
@@ -159,7 +167,7 @@ class BaselineAcceptanceTest {
     fun `a baseline that was edited by hand after an acceptance is no longer the acceptance's`() {
         keep(widgets, 5.0)
         keep(widgets, 8.0, baselines = known(widgets, 5.0))
-        store.accept(acceptance(), acceptedAt)
+        store.accept(acceptance(8.0), acceptedAt)
         PostgresTestSupport.connect(database).use { it.createStatement().use { s -> s.execute("UPDATE baselines SET value = 7") } }
         assertNull(store.storedBaselines(null, null).single().acceptedBecause)
     }
@@ -169,28 +177,28 @@ class BaselineAcceptanceTest {
         keep(widgets, 4.0, baselines = Baselines.Unreadable("the store was down"))
         assertEquals(emptyList(), query("SELECT value FROM baselines"))
 
-        assertEquals(AcceptanceOutcome.Accepted(null, 4.0, resultId("run-1"), "run-1"), store.accept(acceptance(), acceptedAt))
+        assertEquals(AcceptanceOutcome.Accepted(null, 4.0, resultId("run-1"), "run-1"), store.accept(acceptance(4.0), acceptedAt))
         assertEquals(listOf(listOf("4", "run-1")), query("SELECT value, run_id FROM baselines"))
         assertEquals(listOf(listOf(null, "4")), query("SELECT old_value, new_value FROM baseline_acceptances"))
     }
 
     @Test
     fun `nothing is accepted when there is no kept result, no such measurement in the newest, or the baseline already holds the value`() {
-        fun refused(request: BaselineAcceptance = acceptance()) = (store.accept(request, acceptedAt) as AcceptanceOutcome.Refused).why
+        fun refused(request: BaselineAcceptance = acceptance(5.0)) = (store.accept(request, acceptedAt) as AcceptanceOutcome.Refused).why
 
         assertEquals("no result of conv.v1 for ${widgets.address} has been kept", refused())
 
         keep(widgets, 5.0)
         keepOther(gadgets, 5.0)
         // Another pack's or another repo's results are not this pair's.
-        assertEquals("no result of other.v1 for ${widgets.address} has been kept", refused(acceptance(pack = PackId("other.v1"))))
-        assertEquals("no result of conv.v1 for ${gadgets.address} has been kept", refused(acceptance(gadgets)))
+        assertEquals("no result of other.v1 for ${widgets.address} has been kept", refused(acceptance(5.0, pack = PackId("other.v1"))))
+        assertEquals("no result of conv.v1 for ${gadgets.address} has been kept", refused(acceptance(5.0, gadgets)))
 
         val missing = MeasurementRef(CheckId("suppressions"), "unjustified")
         assertEquals(
             "the newest kept result of conv.v1 for ${widgets.address} (result ${resultId("run-1")}, run run-1) " +
                 "has no measurement suppressions.unjustified",
-            refused(acceptance(ref = missing)),
+            refused(acceptance(5.0, ref = missing)),
         )
         // The newest result is the one that counts: here the check did not apply, so the measurement is absent from it.
         keepNotApplicable(widgets)
@@ -201,11 +209,11 @@ class BaselineAcceptanceTest {
         )
 
         keep(widgets, 5.0, baselines = known(widgets, 5.0))
-        assertEquals("nothing to accept: the baseline already holds it (baseline 5, newest value 5)", refused())
+        assertEquals("nothing to accept: the baseline already holds the newest value 5", refused())
 
         // A value better than the baseline (a baseline loosened by hand) is not a regression either.
         PostgresTestSupport.connect(database).use { it.createStatement().use { s -> s.execute("UPDATE baselines SET value = 9") } }
-        assertEquals("nothing to accept: the baseline already holds it (baseline 9, newest value 5)", refused())
+        assertEquals("nothing to accept: the newest value 5 is not worse than the baseline 9", refused())
 
         assertEquals(listOf(listOf("9")), query("SELECT value FROM baselines WHERE repo = '${widgets.address}'"))
         assertEquals(emptyList(), query("SELECT id FROM baseline_acceptances"))
@@ -216,11 +224,11 @@ class BaselineAcceptanceTest {
         keep(widgets, 5.0)
         keep(widgets, 8.0, baselines = known(widgets, 5.0))
         // PostgreSQL refuses a NUL in text: the acceptance's row fails after the baseline was written, and the baseline goes back.
-        assertFailsWith<StoreException> { store.accept(acceptance(reason = "no\u0000way"), acceptedAt) }
+        assertFailsWith<StoreException> { store.accept(acceptance(8.0, reason = "no\u0000way"), acceptedAt) }
         assertEquals(listOf(listOf("5", "run-1")), query("SELECT value, run_id FROM baselines"))
         assertEquals(emptyList(), query("SELECT id FROM baseline_acceptances"))
         // ...and the same request, with a reason Postgres can keep, goes through.
-        assertEquals(8.0, (store.accept(acceptance(), acceptedAt) as AcceptanceOutcome.Accepted).newValue)
+        assertEquals(8.0, (store.accept(acceptance(8.0), acceptedAt) as AcceptanceOutcome.Accepted).newValue)
     }
 
     @Test
@@ -235,12 +243,73 @@ class BaselineAcceptanceTest {
         PostgresTestSupport.connect(database).use { locker ->
             locker.autoCommit = false
             locker.createStatement().use { it.execute("SELECT pg_advisory_xact_lock($KEEP_LOCK_KEY)") }
-            val error = assertFailsWith<StoreException> { strict.accept(acceptance(), acceptedAt) }
+            val error = assertFailsWith<StoreException> { strict.accept(acceptance(8.0), acceptedAt) }
             assertTrue("statement timeout" in error.message.orEmpty(), error.message)
             locker.rollback()
         }
         assertEquals(emptyList(), query("SELECT id FROM baseline_acceptances"))
         assertEquals(5.0, store.storedBaselines(null, null).single().value)
+    }
+
+    @Test
+    fun `only the value the user reviewed is accepted, a newer kept value is refused, and nothing is written`() {
+        keep(widgets, 5.0)
+        keep(widgets, 8.0, baselines = known(widgets, 5.0))
+        // The user reviewed 8; a run kept 12 since (or the user asked for 7 by mistake): neither is the newest value.
+        keep(widgets, 12.0, baselines = known(widgets, 5.0))
+        val refusal = "the newest kept value of suppressions.count is 12 (result ${resultId("run-3")}, run run-3), " +
+            "not 8: review it and accept that value"
+        assertEquals(AcceptanceOutcome.Refused(refusal), store.accept(acceptance(8.0), acceptedAt))
+        assertEquals(
+            AcceptanceOutcome.Refused(refusal.replace("not 8", "not 7.5")),
+            store.accept(acceptance(7.5), acceptedAt),
+        )
+        assertEquals(listOf(listOf("5", "run-1")), query("SELECT value, run_id FROM baselines"))
+        assertEquals(emptyList(), query("SELECT id FROM baseline_acceptances"))
+        // The value in front of the user is accepted as ever.
+        assertEquals(AcceptanceOutcome.Accepted(5.0, 12.0, resultId("run-3"), "run-3"), store.accept(acceptance(12.0), acceptedAt))
+    }
+
+    @Test
+    fun `an acceptance that waited for a keep reads what that keep committed, not what was there before`() {
+        keep(widgets, 5.0)
+        keep(widgets, 8.0, baselines = known(widgets, 5.0))
+        val waiting = Executors.newSingleThreadExecutor()
+        try {
+            PostgresTestSupport.connect(database).use { locker ->
+                locker.autoCommit = false
+                locker.createStatement().use { it.execute("SELECT pg_advisory_xact_lock($KEEP_LOCK_KEY)") }
+                // The acceptance of 12 would be refused against what is committed now (8): it can only succeed by reading after the lock.
+                val pending = waiting.submit<AcceptanceOutcome> { store.accept(acceptance(12.0), acceptedAt) }
+                awaitBlockedOnKeepLock()
+                assertEquals(false, pending.isDone)
+                locker.createStatement().use { statement ->
+                    statement.execute("INSERT INTO runs VALUES ('run-3', 'DUE', '0.21.0', 1, 2)")
+                    statement.execute(
+                        "INSERT INTO results (run_id, repo, pack, verdict, score) " +
+                            "VALUES ('run-3', '${widgets.address}', 'conv.v1', 'PASS', 100)",
+                    )
+                    statement.execute(
+                        "INSERT INTO measurements (result_id, check_id, name, value, unit, direction) " +
+                            "SELECT id, 'suppressions', 'count', 12, 'count', 'LOWER_IS_BETTER' FROM results WHERE run_id = 'run-3'",
+                    )
+                }
+                locker.commit()
+                assertEquals(AcceptanceOutcome.Accepted(5.0, 12.0, resultId("run-3"), "run-3"), pending.get(30, TimeUnit.SECONDS))
+            }
+        } finally {
+            waiting.shutdownNow()
+        }
+        assertEquals(12.0, store.storedBaselines(null, null).single().value)
+    }
+
+    /** Waits until a session waits for the keep lock (an advisory lock not granted), so the acceptance is really blocked. */
+    private fun awaitBlockedOnKeepLock() {
+        repeat(WAIT_ATTEMPTS) {
+            if (query("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").single().single() != "0") return
+            Thread.sleep(WAIT_STEP_MS)
+        }
+        error("no session waited for the keep lock")
     }
 
     @Test
@@ -276,9 +345,9 @@ class BaselineAcceptanceTest {
     fun `the newest of two acceptances of one baseline is the reason that is listed`() {
         keep(widgets, 5.0)
         keep(widgets, 8.0, baselines = known(widgets, 5.0))
-        store.accept(acceptance(reason = "first"), acceptedAt.minusSeconds(60))
+        store.accept(acceptance(8.0, reason = "first"), acceptedAt.minusSeconds(60))
         keep(widgets, 12.0, baselines = known(widgets, 8.0))
-        store.accept(acceptance(reason = "second"), acceptedAt)
+        store.accept(acceptance(12.0, reason = "second"), acceptedAt)
         assertEquals("second", store.storedBaselines(null, null).single().acceptedBecause)
         assertEquals(listOf("first", "second"), query("SELECT reason FROM baseline_acceptances ORDER BY id").map { it.single() })
         assertEquals(
@@ -289,9 +358,9 @@ class BaselineAcceptanceTest {
 
     @Test
     fun `a reason must say something and fit 500 characters`() {
-        listOf("", "   ", "\n\t").forEach { assertFailsWith<IllegalArgumentException> { acceptance(reason = it) } }
-        assertEquals(500, acceptance(reason = "x".repeat(500)).reason.length)
-        assertFailsWith<IllegalArgumentException> { acceptance(reason = "x".repeat(501)) }
+        listOf("", "   ", "\n\t").forEach { assertFailsWith<IllegalArgumentException> { acceptance(5.0, reason = it) } }
+        assertEquals(500, acceptance(5.0, reason = "x".repeat(500)).reason.length)
+        assertFailsWith<IllegalArgumentException> { acceptance(5.0, reason = "x".repeat(501)) }
     }
 
     @Test
@@ -312,5 +381,10 @@ class BaselineAcceptanceTest {
         } finally {
             older.toFile().deleteRecursively()
         }
+    }
+
+    private companion object {
+        const val WAIT_ATTEMPTS = 200
+        const val WAIT_STEP_MS = 50L
     }
 }

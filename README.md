@@ -40,8 +40,8 @@ anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis
 `scripts/schedule.sh up` starts the hourly run as a container (it joins Toadie's and the store's Docker networks and publishes nothing; the
 log is `docker`'s: `scripts/schedule.sh status`; `run-now` and `down` go with it). Nothing of Anubis runs on the host
 (`.claude/docs/schedule.md`). `scripts/schedule.sh baseline list` shows the ratchets' baselines, and `scripts/schedule.sh baseline accept
---repo … --pack conventions.v1 --check suppressions --measurement count --reason "…"` re-accepts one after a justified regression,
-in a one-off container on the store's network.
+--repo … --pack conventions.v1 --check suppressions --measurement count --value N --reason "…"` re-accepts one after a justified
+regression (`--value` is the newest kept value you reviewed: a newer one is refused), in a one-off container on the store's network.
 
 Secrets are read from `0600` files: `~/.config/anubis/github.token` (optional, raises GitHub's rate limit) and
 `~/.config/anubis/toadie-report.key` (Toadie's `report` key, for `--due`; `--toadie-key-file` names another). The history

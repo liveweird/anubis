@@ -117,14 +117,16 @@ class BaselineCommandTest {
             Instant.parse("2026-12-07T10:00:09Z"), runId, because,
         )
 
-    private fun accept(vararg more: String, reason: String = "a justified one") = anubis(
+    private fun accept(vararg more: String, reason: String = "a justified one", value: String = "5") = anubis(
         "baseline", "accept", "--repo", repo, "--pack", "ratchet.v1", "--check", "name-length", "--measurement", "chars",
-        "--reason", reason, *more,
+        "--value", value, "--reason", reason, *more,
     )
 
-    private fun acceptArgs(pack: String = "ratchet.v1", check: String = "name-length", measurement: String = "chars") = listOf(
-        "baseline", "accept", "--repo", repo, "--pack", pack, "--check", check, "--measurement", measurement, "--reason", "x",
-    )
+    private fun acceptArgs(pack: String = "ratchet.v1", check: String = "name-length", measurement: String = "chars", value: String = "5") =
+        listOf(
+            "baseline", "accept", "--repo", repo, "--pack", pack, "--check", check, "--measurement", measurement, "--value", value,
+            "--reason", "x",
+        )
 
     @Test
     fun `the root help lists baseline, and its own help lists both subcommands`() {
@@ -211,7 +213,7 @@ class BaselineCommandTest {
         assertEquals("baseline accepted: $repo ratchet.v1 name-length.chars: 3 -> 5 (result 12, run run-9)\n", result.out)
         assertEquals("", result.err)
         val (acceptance, at) = store.accepted.single()
-        assertEquals(BaselineAcceptance(repo, PackId("ratchet.v1"), chars, "a new, explained suppression"), acceptance)
+        assertEquals(BaselineAcceptance(repo, PackId("ratchet.v1"), chars, 5.0, "a new, explained suppression"), acceptance)
         assertEquals(Instant.parse("2026-12-08T12:00:00Z"), at)
     }
 
@@ -220,10 +222,11 @@ class BaselineCommandTest {
         store.outcome = AcceptanceOutcome.Accepted(null, 4.5, 7, "run-2")
         val result = anubis(
             "baseline", "accept", "--repo", "https://github.com/acme/widgets.git", "--pack", "ratchet.v1", "--check", "name-length",
-            "--measurement", "chars", "--reason", "why", "--store-url", "jdbc:postgresql://127.0.0.1:25441/anubis",
+            "--measurement", "chars", "--value", "4.5", "--reason", "why", "--store-url", "jdbc:postgresql://127.0.0.1:25441/anubis",
         )
         assertEquals("baseline accepted: $repo ratchet.v1 name-length.chars: none -> 4.5 (result 7, run run-2)\n", result.out)
         assertEquals(repo, store.accepted.single().first.repo)
+        assertEquals(4.5, store.accepted.single().first.value)
         assertEquals("jdbc:postgresql://127.0.0.1:25441/anubis", storeAsked.single().jdbc)
     }
 
@@ -231,7 +234,9 @@ class BaselineCommandTest {
     fun `accept that the store refuses is an ERROR with the reason, and nothing printed on stdout`() {
         listOf(
             "no result of ratchet.v1 for $repo has been kept",
-            "nothing to accept: the baseline already holds it (baseline 3, newest value 3)",
+            "nothing to accept: the baseline already holds the newest value 3",
+            "nothing to accept: the newest value 2 is not worse than the baseline 3",
+            "the newest kept value of name-length.chars is 7 (result 12, run run-9), not 5: review it and accept that value",
         ).forEach { why ->
             store.outcome = AcceptanceOutcome.Refused(why)
             val result = accept()
@@ -257,24 +262,37 @@ class BaselineCommandTest {
     }
 
     @Test
+    fun `--value is read as a number and handed to the store, and a word is a usage error`() {
+        listOf("5" to 5.0, "12.5" to 12.5, "-0.25" to -0.25, "1e2" to 100.0).forEach { (raw, number) ->
+            val result = accept(value = raw)
+            assertEquals(ExitCode.OK, result.code, "$raw: ${result.err}")
+            assertEquals(number, store.accepted.last().first.value, raw)
+        }
+        val notANumber = accept(value = "five")
+        assertEquals(ExitCode.USAGE, notANumber.code)
+        assertTrue("invalid value for --value: 'five' is not a number" in notANumber.err, notANumber.err)
+        assertEquals(4, store.accepted.size)
+    }
+
+    @Test
     fun `a pack Anubis does not have, or has with no ratchet on that measurement, is a usage error naming what it has`() {
         val unknown = anubis(
             "baseline", "accept", "--repo", repo, "--pack", "nope.v1", "--check", "name-length", "--measurement", "chars",
-            "--reason", "why",
+            "--value", "5", "--reason", "why",
         )
         assertEquals(ExitCode.USAGE, unknown.code)
         assertTrue("unknown pack nope.v1; known: fixed.v1, ratchet.v1" in unknown.err, unknown.err)
 
         val fixed = anubis(
             "baseline", "accept", "--repo", repo, "--pack", "fixed.v1", "--check", "name-length", "--measurement", "chars",
-            "--reason", "why",
+            "--value", "5", "--reason", "why",
         )
         assertEquals(ExitCode.USAGE, fixed.code)
         assertTrue("pack fixed.v1 has no ratchet on name-length.chars; its ratchets: none" in fixed.err, fixed.err)
 
         val another = anubis(
             "baseline", "accept", "--repo", repo, "--pack", "ratchet.v1", "--check", "name-length", "--measurement", "words",
-            "--reason", "why",
+            "--value", "5", "--reason", "why",
         )
         assertEquals(ExitCode.USAGE, another.code)
         assertTrue("pack ratchet.v1 has no ratchet on name-length.words; its ratchets: name-length.chars" in another.err, another.err)
@@ -288,6 +306,15 @@ class BaselineCommandTest {
             listOf("baseline"),
             listOf("baseline", "accept"),
             listOf("baseline", "accept", "--repo", repo, "--pack", "ratchet.v1", "--check", "name-length", "--measurement", "chars"),
+            // --value is required, and a number that is finite
+            listOf(
+                "baseline", "accept", "--repo", repo, "--pack", "ratchet.v1", "--check", "name-length", "--measurement", "chars",
+                "--reason", "x",
+            ),
+            acceptArgs(value = "five"),
+            acceptArgs(value = ""),
+            acceptArgs(value = "NaN"),
+            acceptArgs(value = "Infinity"),
             acceptArgs(pack = "Ratchet"),
             acceptArgs(check = "Name Length"),
             acceptArgs(measurement = "Chars!"),
