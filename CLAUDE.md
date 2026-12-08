@@ -10,8 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.18.1** = `scripts/app.sh cert` makes a self-signed certificate for anubis.localhost only with the JDK's keytool;
-no mkcert, no certificate authority. 0.18.0 was M3-3: the report app's home `/` is the cross-repo overview (repos × packs, each cell the newest kept
+**Current release: 0.19.0** = M2-10: `anubis new pack <name>.v<N>` writes a pack's skeleton (incubating, from the newest version
+when the name has one, never overwrites), the fixture repos `slow-ci` and `neglected`, and the goldens: `fixtures/expected/<check>/<repo>.json`
+for all eight checks, compared in `check` (`GoldensTest`), with what the released packs decide about the fixtures pinned by hand.
+0.18.1 was `scripts/app.sh cert`: a self-signed certificate for anubis.localhost only, made with the JDK's keytool; no mkcert, no
+certificate authority. 0.18.0 was M3-3: the report app's home `/` is the cross-repo overview (repos × packs, each cell the newest kept
 result of its pair whichever run kept it, with the arrow since last), and `/trend` charts and lists one pair's kept results.
 0.17.1 was dependency updates (Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104, kotlinx-serialization 1.13, Exposed 1.6.1).
 0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the

@@ -29,7 +29,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
   and confirms the defaults (DESIGN §12).
 - [new] **Start the store** The user runs `scripts/store.sh up` (creates `~/.config/anubis/store.password`, starts Postgres on
-  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.18.1 (`scripts/schedule.sh install`), so hourly runs are kept.
+  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.19.0 (`scripts/schedule.sh install`), so hourly runs are kept.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
 - [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.

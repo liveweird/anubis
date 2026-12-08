@@ -967,6 +967,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   Hammurabi; `deps.v1` PASS: Toadie, Flow, Astrolabe, Astrid, Adder, Hammurabi; `docs.v1` PASS: Covenant. Not yet (M2-9b):
   the catalogue page per pack version and "adopted" from 6.8; the scheduled sweep waits for the store (M3).
 - **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
+  **Built (0.19.0)**: `anubis new pack <id>`; seven fixture repos (new: `slow-ci`, `neglected`); 24 goldens over the eight checks,
+  each check a pack puts a bar on with a repo that keeps its bars and one that breaks one; the API answers canned in the tests;
+  `buildtime.v0` pinned over all seven repos (1 PASS, 2 FAIL, 4 ERROR). Not yet: `anubis new check` (waits for the `checks/`
+  manifests); a fixture that breaks `npm-update-gap.majors_behind` or `always_loaded_bytes`; the canned answers as files beside
+  the fixtures (BACKLOG).
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
   `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).
 - **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (for a pack that reads a
