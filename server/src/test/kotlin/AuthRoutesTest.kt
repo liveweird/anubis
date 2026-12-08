@@ -11,9 +11,12 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeStringUtf8
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -194,6 +197,29 @@ class AuthRoutesTest {
         assertEquals(HttpStatusCode.TooManyRequests, throttled.status)
         assertEquals("Rate limit exceeded - retry later", problem(throttled).detail)
         assertTrue(assertNotNull(throttled.headers[HttpHeaders.RetryAfter]).toLong() in 1..60)
+    }
+
+    @Test
+    fun `the login bucket counts the connecting address, not the forwarding headers a caller sets`() = testApplication {
+        val client = app(TestSignIn(perMinute = LOGIN_PER_MINUTE))
+
+        repeat(LOGIN_PER_MINUTE) {
+            val response = client.post("/api/v1/login") {
+                contentType(ContentType.Application.Json)
+                header("X-Forwarded-For", "203.0.113.$it")
+                header("Forwarded", "for=198.51.100.$it")
+                header("X-Real-IP", "192.0.2.$it")
+                setBody(LoginRequest("user$it@anubis.test", "x"))
+            }
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+        }
+        val throttled = client.post("/api/v1/login") {
+            contentType(ContentType.Application.Json)
+            header("X-Forwarded-For", "203.0.113.200")
+            setBody(LoginRequest("user-last@anubis.test", "x"))
+        }
+
+        assertEquals(HttpStatusCode.TooManyRequests, throttled.status)
     }
 
     @Test
@@ -385,6 +411,37 @@ class AuthRoutesTest {
             assertEquals(HttpStatusCode.NoContent, response.status, "$body / $type")
             assertEquals(HttpStatusCode.Unauthorized, client.runsStatus(pair.token), "$body / $type")
         }
+    }
+
+    @Test
+    fun `a logout body declared over the ceiling is a 413 before the route runs, and the session is left as it was`() = testApplication {
+        val client = app()
+        val pair = client.signIn()
+
+        val response = client.logout(pair.token, "x".repeat(MAX_REQUEST_BODY_BYTES.toInt() + 1))
+
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertEquals(HttpStatusCode.OK, client.runsStatus(pair.token))
+    }
+
+    @Test
+    fun `a logout body that streams past the ceiling is a 413 after the session has ended`() = testApplication {
+        val client = app()
+        val pair = client.signIn()
+
+        val response = client.post("/api/v1/logout") {
+            header(HttpHeaders.Authorization, "Bearer ${pair.token}")
+            setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.Application.Json
+
+                override suspend fun writeTo(channel: ByteWriteChannel) {
+                    channel.writeStringUtf8("x".repeat(MAX_REQUEST_BODY_BYTES.toInt() + 1))
+                }
+            })
+        }
+
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.runsStatus(pair.token))
     }
 
     // sessions

@@ -71,6 +71,7 @@ fun Application.app(
         header(HttpHeaders.Server, "anubis")
     }
     install(SecurityHeaders)
+    install(CrossSiteGuard)
     install(ContentNegotiation) {
         json()
     }
@@ -79,7 +80,7 @@ fun Application.app(
         // Routing's rejections are bodiless: give them the problem body every other error carries.
         status(HttpStatusCode.NotFound) { call, status -> call.respondProblem(status, "Resource not found") }
         status(HttpStatusCode.MethodNotAllowed) { call, status -> call.respondProblem(status, "Method not allowed for this resource") }
-        signInProblems()
+        signInProblems(RateLimitLog())
         // RequestBodyLimit rejects an oversized body with this exception.
         exception<PayloadTooLargeException> { call, _ ->
             call.respondProblem(HttpStatusCode.PayloadTooLarge, "Request body exceeds the size limit")

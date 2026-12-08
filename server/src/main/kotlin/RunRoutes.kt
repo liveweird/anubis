@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.store.StoreException
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -16,20 +17,24 @@ const val MIN_SCHEMA_VERSION = 2
 const val DEFAULT_HISTORY_LIMIT = 20
 
 /**
- * The public readiness probe: `200` when the store answers and its schema is [MIN_SCHEMA_VERSION] or later, else a `503` problem that
- * says which of the three it is (the fixed sentences below; a store's own message never reaches the caller).
+ * The public readiness probe: `200` (status only: an anonymous caller learns no schema version) when the store answers and its schema
+ * is [MIN_SCHEMA_VERSION] or later, else a `503` problem that says which of the three it is (the fixed sentences below; a store's
+ * own message never reaches the caller).
  */
 fun Route.readyRoutes(reads: HistoryReads) {
-    get("/api/v1/ready") {
-        val version = try {
-            reads.read { schemaVersion() }
-        } catch (_: StoreException) {
-            return@get call.respondUnavailable("The store cannot be reached")
-        }
-        when {
-            version == null -> call.respondUnavailable("The store's schema is not migrated or not readable")
-            version < MIN_SCHEMA_VERSION -> call.respondUnavailable("The store's schema is older than this app needs")
-            else -> call.respond(ReadyResponse("ok", version))
+    // Its own per-address bucket: the one open route that takes a store connection per call.
+    rateLimit(READY_BUCKET) {
+        get("/api/v1/ready") {
+            val version = try {
+                reads.read { schemaVersion() }
+            } catch (_: StoreException) {
+                return@get call.respondUnavailable("The store cannot be reached")
+            }
+            when {
+                version == null -> call.respondUnavailable("The store's schema is not migrated or not readable")
+                version < MIN_SCHEMA_VERSION -> call.respondUnavailable("The store's schema is older than this app needs")
+                else -> call.respond(ReadyResponse("ok"))
+            }
         }
     }
 }

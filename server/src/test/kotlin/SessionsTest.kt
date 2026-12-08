@@ -207,4 +207,56 @@ class SessionsTest {
         assertNotNull(sessions.authenticate(three.token))
         assertEquals(1, sessions.held().sessions)
     }
+
+    @Test
+    fun `a session ends 12 hours after its sign-in, however often it refreshes, and no pair outlives that`() {
+        val end = clock.now + MAX_SESSION_SECONDS * 1000
+        var pair = sessions.open()
+        assertEquals(12 * 3600L, MAX_SESSION_SECONDS)
+
+        while (pair.refreshExpiresAt < end) {
+            clock.advanceSeconds(2_400)
+            pair = issued(sessions.refresh(pair.refreshToken))
+            assertTrue(pair.expiresAt <= end && pair.refreshExpiresAt <= end, "no pair outlives the session")
+        }
+        assertEquals(end, pair.refreshExpiresAt, "the last refresh token ends with the session, not an hour after its issue")
+        clock.now = end - 600_000
+        pair = issued(sessions.refresh(pair.refreshToken))
+        assertEquals(end, pair.expiresAt, "the access token is cut to the end of the session too")
+        assertNotNull(sessions.authenticate(pair.token))
+
+        clock.now = end
+        assertNull(sessions.authenticate(pair.token))
+        assertEquals(Refreshed.Refused(RefreshRefusal.UNKNOWN), sessions.refresh(pair.refreshToken))
+        assertEquals(0, sessions.held().sessions)
+        assertEquals(0, sessions.held().retired)
+    }
+
+    @Test
+    fun `a session past its 12 hours takes no refresh token, retired or current`() {
+        val first = sessions.open()
+        val second = issued(sessions.refresh(first.refreshToken))
+        clock.advanceSeconds(MAX_SESSION_SECONDS)
+
+        assertEquals(Refreshed.Refused(RefreshRefusal.UNKNOWN), sessions.refresh(first.refreshToken))
+        assertEquals(Refreshed.Refused(RefreshRefusal.UNKNOWN), sessions.refresh(second.refreshToken))
+    }
+
+    @Test
+    fun `at most the cap of retired refresh tokens are remembered, the oldest forgotten first`() {
+        val capped = Sessions(clock::now, CountingRandom(), maxRetired = 3)
+        val first = capped.open()
+        var pair = first
+        val retiredTokens = mutableListOf(first.refreshToken)
+        repeat(4) {
+            pair = issued(capped.refresh(pair.refreshToken))
+            retiredTokens += pair.refreshToken
+        }
+        retiredTokens.removeLast()
+
+        assertEquals(3, capped.held().retired)
+        assertEquals(Refreshed.Refused(RefreshRefusal.UNKNOWN), capped.refresh(retiredTokens[0]), "the oldest was forgotten, not replayed")
+        assertIs<Refreshed.Issued>(capped.refresh(retiredTokens[3]), "the newest retired one is still inside its grace")
+        assertEquals(10_000, MAX_RETIRED)
+    }
 }

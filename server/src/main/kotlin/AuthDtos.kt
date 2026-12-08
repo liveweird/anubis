@@ -3,12 +3,13 @@ package ch.nokillswit.anubis.server
 import kotlinx.serialization.Serializable
 
 // The wire shapes of the sign-in routes: Hammurabi's `AuthDtos` without its userId, roles, disabledFeatures and language (the app has
-// one account and no features). Every one that carries a password or a token overrides `toString()` through `maskedSecret`: a default
-// data-class rendering would print the value into any log line or stack trace that mentions the object.
+// one account and no features). Every one that carries a password, a token or the account's email overrides `toString()` through
+// `maskedSecret`: a default data-class rendering would print the value into any log line or stack trace that mentions the object.
 
 @Serializable
 data class LoginRequest(val email: String, val password: String) {
-    override fun toString(): String = "LoginRequest(email=$email, password=${maskedSecret(password)})"
+    // The email is the account's identity, and a caller may type a password into it: masked like the password.
+    override fun toString(): String = "LoginRequest(email=${maskedSecret(email)}, password=${maskedSecret(password)})"
 }
 
 @Serializable

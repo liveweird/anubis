@@ -102,6 +102,18 @@ class OpenApiSpecTest {
     }
 
     @Test
+    fun `every operation declares the cross-site 403`() {
+        // The cross-site guard (Sec-Fetch-Site) runs before every /api/ route, so every operation can answer it.
+        val violations = OpenApiSpec.parsed.paths.flatMap { (path, item) ->
+            item.readOperationsMap().mapNotNull { (method, op) ->
+                if ("403" !in op.responses.keys) "$method $path declares no 403" else null
+            }
+        }
+
+        assertEquals(emptyList(), violations)
+    }
+
+    @Test
     fun `spec path templates are unambiguous`() {
         val normalized = OpenApiSpec.parsed.paths.keys.groupBy { it.replace(Regex("""\{[^}]+}"""), "{}") }
 

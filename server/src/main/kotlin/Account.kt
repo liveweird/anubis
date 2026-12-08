@@ -9,11 +9,11 @@ internal fun canonicalEmail(email: String): String = email.trim().lowercase()
 enum class Credentials { VALID, WRONG_PASSWORD, UNKNOWN_EMAIL }
 
 /**
- * The one account the app signs in (`ANUBIS_APP_EMAIL`, `ANUBIS_APP_PASSWORD`). Only SHA-256 digests of the two are kept, and a
- * submission is compared by digest in constant time ([MessageDigest.isEqual]): the work is the same whatever the submission, the
- * email's and the password's comparisons both always run, and the result is decided only after both. There is no password hash
- * to slow a guess down: the password is a long random value the installer generates (`scripts/app.sh`), and guessing is bounded by the
- * lockout and the rate limits instead.
+ * The one account the app signs in (`ANUBIS_APP_EMAIL`, and the password in the file `ANUBIS_APP_PASSWORD_FILE` names). Only SHA-256
+ * digests of the two are kept, and a submission is compared by digest in constant time ([MessageDigest.isEqual]): the work is the
+ * same whatever the submission, the email's and the password's comparisons both always run, and the result is decided only after
+ * both. There is no password hash to slow a guess down: the password is a long random value the installer generates
+ * (`scripts/app.sh`), and guessing is bounded by the lockout and the rate limits instead.
  */
 class Account private constructor(private val emailDigest: ByteArray, private val passwordDigest: ByteArray) {
     /** Judges one submission; it never throws and never short-circuits between the two comparisons. */

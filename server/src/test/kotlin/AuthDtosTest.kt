@@ -19,7 +19,9 @@ class AuthDtosTest {
         for (text in texts) {
             assertFalse("secret" in text, text)
         }
-        assertTrue("me@anubis.test" in texts[0] && "expiresAt=1" in texts[3] && "refreshExpiresAt=2" in texts[4])
+        assertFalse("me@anubis.test" in texts[0], "the email may hold a password typed in the wrong box: ${texts[0]}")
+        assertEquals("LoginRequest(email=***, password=***)", texts[0])
+        assertTrue("expiresAt=1" in texts[3] && "refreshExpiresAt=2" in texts[4])
     }
 
     @Test

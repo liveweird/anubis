@@ -34,10 +34,11 @@ export interface paths {
         };
         /**
          * Readiness probe
-         * @description Public and unauthenticated. `200` when the store answers and its schema is at the version this app needs (2 or later);
-         *     `503` when it does not, and the problem's `detail` says which: the store cannot be reached, its schema is not migrated or
-         *     not readable by the app's role, or its schema is older than this app needs. It reads the store, so it is bounded by the
-         *     store's time-outs.
+         * @description Public and unauthenticated. `200` (the status only: it discloses no schema version) when the store answers and its schema is
+         *     at the version this app needs (2 or later); `503` when it does not, and the problem's `detail` says which: the store cannot
+         *     be reached, its schema is not migrated or not readable by the app's role, or its schema is older than this app needs. It
+         *     reads the store, so it is bounded by the store's time-outs, and rate-limited (60 a minute, `429` with `Retry-After`) in a
+         *     bucket of its own, shared by every client behind the container's published port.
          */
         get: operations["ready"];
         put?: never;
@@ -60,10 +61,12 @@ export interface paths {
         /**
          * Sign in with the app's one account
          * @description Exchanges the account's email and password for an access token and a refresh token (opaque random strings; the server keeps
-         *     only their digests, in memory, so a restart signs everyone out). The email is compared without regard to case and padding.
+         *     only their digests, in memory, so a restart signs everyone out; a session ends 12 hours after the sign-in at the latest, and at
+         *     most 20 are live at once, the oldest making room). The email is compared without regard to case and padding.
          *     Whatever is wrong, an unknown email or a wrong password, the answer is the same `401`.
          *
-         *     Rate-limited per client address (10 a minute, `429` with `Retry-After`), and per submitted email: after 5 consecutive
+         *     Rate-limited per connecting address (10 a minute, `429` with `Retry-After`; every client behind the container's published port
+         *     shares that one address, so one bucket for all of them), and per submitted email: after 5 consecutive
          *     failures, further attempts for that email, even with the right password, answer `429` with `Retry-After` for 15 minutes.
          *     The answer is the same whether or not the email is the account's. A sign-in resets the counter. The server also bounds how
          *     many emails it tracks at once; past that bound a new email gets `429` before any comparison.
@@ -87,11 +90,13 @@ export interface paths {
         /**
          * Exchange a refresh token for a fresh access and refresh token
          * @description Rotates the session's tokens: the presented refresh token is retired and a new pair is issued, each with a full lifetime
-         *     (access 15 minutes, refresh one hour, so a session that keeps refreshing never ends). The access token of the superseded pair
+         *     (access 15 minutes, refresh one hour) but never past the session's end: a session ends 12 hours after the sign-in whatever it
+         *     does, and the expiries of every pair are capped to that instant. The access token of the superseded pair
          *     stops working. A retired refresh token presented again within 60 seconds of its retirement, at most twice, gets another pair
          *     (a response lost in flight, a second tab); presented after that, it ends the whole session (every token of it) and answers
          *     `401`. An unknown, expired or revoked refresh token answers the same `401`. Needs no `Authorization` header: the access token
-         *     may already have expired. Rate-limited per client address (30 a minute, `429` with `Retry-After`).
+         *     may already have expired. Rate-limited per connecting address (30 a minute, `429` with `Retry-After`; one bucket for every
+         *     client behind the container's published port).
          */
         post: operations["refresh"];
         delete?: never;
@@ -113,7 +118,9 @@ export interface paths {
          * End the session
          * @description Ends the session of the bearer access token: its access and refresh tokens, and every retired token of it, stop working at
          *     once. A `refreshToken` in the body ends the session that token belongs to as well (a different session, if the pair is
-         *     mismatched). The body is optional, and one that does not parse is ignored: signing out never fails for it.
+         *     mismatched). The body is optional, and one that is missing or does not parse is ignored. A body over the 16 KiB ceiling is no
+         *     such case and answers `413`: when its declared length is over the ceiling the request is refused before anything runs and the
+         *     session is left as it was; one that streams past it answers `413` after the session has ended.
          */
         post: operations["logout"];
         delete?: never;
@@ -219,14 +226,14 @@ export interface components {
             token: string;
             /**
              * Format: int64
-             * @description When the access token expires, as Unix epoch milliseconds (900 seconds after it was issued).
+             * @description When the access token expires, as Unix epoch milliseconds (900 seconds after it was issued, or the end of the session if that comes first).
              */
             expiresAt: number;
             /** @description The refresh token; `POST /api/v1/refresh` exchanges it for a fresh pair, once. */
             refreshToken: string;
             /**
              * Format: int64
-             * @description When the refresh token expires, as Unix epoch milliseconds (3600 seconds after it was issued).
+             * @description When the refresh token expires, as Unix epoch milliseconds (3600 seconds after it was issued, or the end of the session if that comes first).
              */
             refreshExpiresAt: number;
         };
@@ -250,8 +257,6 @@ export interface components {
              * @example ok
              */
             status: string;
-            /** @description The store's newest applied migration. */
-            schemaVersion: number;
         };
         RunPage: {
             items: components["schemas"]["RunSummary"][];
@@ -457,6 +462,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
+        /** @description The request is a browser's cross-site one (its `Sec-Fetch-Site` is neither `same-origin` nor `none`). Refused before any other check and not counted against a rate limit; the body's sentence is fixed. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description No valid access token (missing, unknown, expired or from a session that has ended), or, on the sign-in operations, credentials or a refresh token that are not accepted. One fixed sentence either way: it never says which part was wrong. */
         Unauthorized: {
             headers: {
@@ -484,7 +498,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Throttled: the per-address bucket of the operation is exhausted, or (sign-in only) the email is locked after repeated failures or the server tracks too many emails already. `Retry-After` says how many seconds to wait. The same status and body shape whatever the cause. */
+        /** @description Throttled: the per-address bucket of the operation is exhausted (one bucket for every client behind the container's published port), or (sign-in only) the email is locked after repeated failures or the server tracks too many emails already. `Retry-After` says how many seconds to wait. The same status and body shape whatever the cause. */
         TooManyRequests: {
             headers: {
                 /** @description Seconds to wait before trying again. */
@@ -557,6 +571,7 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -578,6 +593,8 @@ export interface operations {
                     "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];
         };
@@ -606,6 +623,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
@@ -636,6 +654,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
@@ -663,6 +682,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["InternalServerError"];
         };
@@ -692,6 +712,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];
         };
@@ -719,6 +740,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];
@@ -747,6 +769,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];
@@ -778,6 +801,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];

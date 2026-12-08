@@ -1,21 +1,12 @@
 package ch.nokillswit.anubis.server
 
-import ch.nokillswit.anubis.store.StoreUrl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class SignInTest {
-    private val config = AppConfig(
-        storeUrl = StoreUrl.onComposeNetwork("jdbc:postgresql://anubis-store:5432/anubis"),
-        reportPassword = "report-secret",
-        email = "me@anubis.test",
-        password = "app-secret",
-        httpPort = 0,
-        tls = null,
-        webStaticDir = null,
-    )
+    private val config = testConfig()
 
     @Test
     fun `the real sign-in is the configured account on the system clock, with the documented limits`() {
@@ -25,8 +16,8 @@ class SignInTest {
 
         assertEquals(10, signIn.loginPerMinute)
         assertEquals(30, signIn.refreshPerMinute)
-        assertEquals(Credentials.VALID, signIn.account.check(" ME@anubis.test", "app-secret"))
-        assertEquals(Credentials.UNKNOWN_EMAIL, signIn.account.check("owner@anubis.test", "app-secret"))
+        assertEquals(Credentials.VALID, signIn.account.check(" ME@anubis.test", TEST_APP_PASSWORD))
+        assertEquals(Credentials.UNKNOWN_EMAIL, signIn.account.check("owner@anubis.test", TEST_APP_PASSWORD))
         val pair = signIn.sessions.open()
         assertNotNull(signIn.sessions.authenticate(pair.token))
         assertEquals(900, (pair.expiresAt - before) / 1000)

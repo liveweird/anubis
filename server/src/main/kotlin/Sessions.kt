@@ -1,13 +1,17 @@
 package ch.nokillswit.anubis.server
 
+import org.slf4j.LoggerFactory
 import java.security.SecureRandom
 import java.util.Base64
 
 /** How long an access token lives: 15 minutes. */
 const val ACCESS_SECONDS = 900L
 
-/** How long a refresh token lives: one hour, from the moment it is issued (a session that keeps refreshing does not end). */
+/** How long a refresh token lives: one hour, from the moment it is issued. */
 const val REFRESH_SECONDS = 3600L
+
+/** How long a session lives at most, whatever it does: 12 hours from the sign-in. Refreshing cannot extend a session past it. */
+const val MAX_SESSION_SECONDS = 12L * 3600
 
 /** How long after its retirement a refresh token may still be presented once more (a lost response, a second tab). */
 const val REPLAY_GRACE_MILLIS = 60_000L
@@ -17,6 +21,11 @@ const val MAX_GRACE_REUSES = 2
 
 /** How many sessions are live at once: the oldest makes room for a new sign-in. */
 const val MAX_SESSIONS = 20
+
+/** How many retired refresh tokens are remembered at once: past it the oldest are forgotten (a replay of one is then just unknown). */
+const val MAX_RETIRED = 10_000
+
+private val log = LoggerFactory.getLogger(Sessions::class.java)
 
 private const val TOKEN_BYTES = 32
 private const val MILLIS_PER_SECOND = 1000L
@@ -53,8 +62,10 @@ sealed interface Refreshed {
  * A session has ONE current access token and ONE current refresh token. Refreshing RETIRES the presented refresh token and issues
  * a new pair (the old access token stops working). A retired token presented again within [REPLAY_GRACE_MILLIS] of its
  * retirement, at most [MAX_GRACE_REUSES] times, gets another pair (the donor's grace, `RefreshRotations`); presented after that, it
- * is a replay and ends the WHOLE session. At most [maxSessions] are live: signing in past that drops the oldest. A retired token is
- * remembered until its own expiry, so the memory is bounded by the sessions, the refresh rate limit and the hour.
+ * is a replay and ends the WHOLE session. At most [maxSessions] are live: signing in past that drops the oldest (and says so in the
+ * log). A session ends [MAX_SESSION_SECONDS] after its sign-in at the latest: the expiries of every pair are capped to that instant.
+ * A retired token is remembered until its own expiry, and at most [maxRetired] of them are (the oldest go first), so the memory is
+ * bounded whatever the refresh rate.
  *
  * Thread-safe: every operation holds one lock, and none of them blocks.
  */
@@ -62,8 +73,9 @@ class Sessions(
     private val clock: () -> Long,
     private val random: SecureRandom,
     private val maxSessions: Int = MAX_SESSIONS,
+    private val maxRetired: Int = MAX_RETIRED,
 ) {
-    private class Session(val id: Long) {
+    private class Session(val id: Long, val endsAt: Long) {
         var accessDigest = ""
         var accessExpiresAt = 0L
         var refreshDigest = ""
@@ -78,7 +90,8 @@ class Sessions(
     private val live = mutableListOf<Session>()
     private val byAccess = HashMap<String, Session>()
     private val byRefresh = HashMap<String, Session>()
-    private val retired = HashMap<String, Retired>()
+    // Insertion order is retirement order: the eldest entry is the first.
+    private val retired = LinkedHashMap<String, Retired>()
     private var nextId = 1L
     private val lock = Any()
 
@@ -86,8 +99,11 @@ class Sessions(
     fun open(): TokenPair = synchronized(lock) {
         val now = clock()
         prune(now)
-        if (live.size >= maxSessions) drop(live.minBy { it.issuedAt })
-        val session = Session(nextId++)
+        if (live.size >= maxSessions) {
+            log.warn("sign-in: {} sessions are live already, the one issued longest ago ended", maxSessions)
+            drop(live.minBy { it.issuedAt })
+        }
+        val session = Session(nextId++, endsAt = now + MAX_SESSION_SECONDS * MILLIS_PER_SECOND)
         live += session
         issue(session, now)
     }
@@ -138,9 +154,9 @@ class Sessions(
         byAccess.remove(session.accessDigest)
         byRefresh.remove(session.refreshDigest)
         session.accessDigest = sha256Hex(token)
-        session.accessExpiresAt = now + ACCESS_SECONDS * MILLIS_PER_SECOND
+        session.accessExpiresAt = minOf(now + ACCESS_SECONDS * MILLIS_PER_SECOND, session.endsAt)
         session.refreshDigest = sha256Hex(refreshToken)
-        session.refreshExpiresAt = now + REFRESH_SECONDS * MILLIS_PER_SECOND
+        session.refreshExpiresAt = minOf(now + REFRESH_SECONDS * MILLIS_PER_SECOND, session.endsAt)
         session.issuedAt = now
         byAccess[session.accessDigest] = session
         byRefresh[session.refreshDigest] = session
@@ -150,6 +166,7 @@ class Sessions(
     /** Remembers the session's current refresh token as retired at [now], for as long as it would have lived. */
     private fun retire(session: Session, now: Long) {
         retired[session.refreshDigest] = Retired(session, now, session.refreshExpiresAt)
+        while (retired.size > maxRetired) retired.remove(retired.keys.first())
     }
 
     private fun drop(session: Session) {

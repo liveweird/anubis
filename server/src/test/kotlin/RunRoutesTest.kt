@@ -9,6 +9,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class RunRoutesTest {
@@ -44,11 +46,26 @@ class RunRoutesTest {
     // ready
 
     @Test
-    fun `ready says ok with the schema version once the store is migrated`() = testApplication {
+    fun `ready says ok and nothing else once the store is migrated`() = testApplication {
         val response = client().get("/api/v1/ready")
 
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals(ReadyResponse("ok", 2), response.body())
+        assertEquals(ReadyResponse("ok"), response.body())
+        assertEquals("""{"status":"ok"}""", response.bodyAsText())
+    }
+
+    @Test
+    fun `ready has a bucket of its own, 60 a minute, that health does not share`() = testApplication {
+        appOver(history, TestSignIn().signIn)
+        val client = jsonClient()
+
+        repeat(READY_PER_MINUTE) { assertEquals(HttpStatusCode.OK, client.get("/api/v1/ready").status, "$it") }
+        val throttled = client.get("/api/v1/ready")
+
+        assertEquals(HttpStatusCode.TooManyRequests, throttled.status)
+        assertTrue(assertNotNull(throttled.headers[HttpHeaders.RetryAfter]).toLong() in 1..60)
+        assertEquals("Rate limit exceeded - retry later", problem(throttled).detail)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/health").status)
     }
 
     @Test

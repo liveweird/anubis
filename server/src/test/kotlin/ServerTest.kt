@@ -1,7 +1,6 @@
 package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.store.PostgresHistory
-import ch.nokillswit.anubis.store.StoreUrl
 import kotlinx.coroutines.runBlocking
 import java.net.URI
 import java.net.http.HttpClient
@@ -16,15 +15,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class ServerTest {
-    private val config = AppConfig(
-        storeUrl = StoreUrl.onComposeNetwork("jdbc:postgresql://anubis-store:5432/anubis"),
-        reportPassword = "report-secret",
-        email = "me@anubis.test",
-        password = "app-secret",
-        httpPort = 0,
-        tls = null,
-        webStaticDir = null,
-    )
+    private val config = testConfig()
 
     @Test
     fun `a server listens on the loopback only, once started, and answers health`() {

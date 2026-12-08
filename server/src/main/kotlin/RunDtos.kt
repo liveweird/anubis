@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
 internal fun Instant.rfc3339(): String = DateTimeFormatter.ISO_INSTANT.format(this)
 
 @Serializable
-data class ReadyResponse(val status: String, val schemaVersion: Int)
+data class ReadyResponse(val status: String)
 
 @Serializable
 data class RunSummaryDto(

@@ -23,15 +23,7 @@ class TlsTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val base = AppConfig.fromEnv(
-        mapOf(
-            AppConfig.STORE_URL to "jdbc:postgresql://anubis-store:5432/anubis",
-            AppConfig.REPORT_PASSWORD to "report-secret",
-            AppConfig.EMAIL to "me@anubis.test",
-            AppConfig.PASSWORD to "app-secret",
-            AppConfig.HTTP_PORT to "1",
-        ),
-    ).copy(httpPort = 0)
+    private val base = testConfig()
 
     private fun tls(keystore: Path = TestKeystore.file, password: String = TestKeystore.PASSWORD, host: String = "127.0.0.1") =
         TlsConfig(port = 0, keystore = keystore, keystorePassword = password, host = host)

@@ -1,6 +1,9 @@
 package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.store.StoreUrl
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 /** A refused configuration. Its message names the variables at fault, never a value. */
@@ -19,8 +22,11 @@ data class TlsConfig(val port: Int, val keystore: Path, val keystorePassword: St
  * What the report app runs with, typed and read once from the environment ([fromEnv]); nothing else reads the environment.
  *
  * - `ANUBIS_STORE_URL`: the store's address on the compose network (`jdbc:postgresql://HOST:PORT/DATABASE`).
- * - `ANUBIS_REPORT_PASSWORD`: the password of the SELECT-only store role.
- * - `ANUBIS_APP_EMAIL`, `ANUBIS_APP_PASSWORD`: the one account that may sign in.
+ * - `ANUBIS_REPORT_PASSWORD_FILE`: the path of a file holding the password of the SELECT-only store role.
+ * - `ANUBIS_APP_EMAIL`: the one account that may sign in; `ANUBIS_APP_PASSWORD_FILE`: the path of the file holding its password, at
+ *   least [MIN_APP_PASSWORD_CHARS] characters. Both passwords come by FILE (a 0600 file mounted read-only), never as an environment
+ *   value (`docker inspect` and `/proc` show an environment). A file is read once, here; one trailing newline is not part of the
+ *   password. A file that is missing, unreadable or empty is refused, naming the variable only.
  * - `ANUBIS_APP_HTTP_PORT` (default 8080): the plain connector, bound to 127.0.0.1 only.
  * - `ANUBIS_APP_TLS_KEYSTORE`, `ANUBIS_APP_TLS_KEYSTORE_PASSWORD`, `ANUBIS_APP_TLS_PORT` (default 8443): the https connector; no
  *   keystore, no https.
@@ -33,21 +39,21 @@ data class AppConfig(
     val storeUrl: StoreUrl,
     val reportPassword: String,
     val email: String,
-    val password: String,
+    val account: Account,
     val httpPort: Int,
     val tls: TlsConfig?,
     val webStaticDir: Path?,
 ) {
     /** Without the passwords: a configuration reaches a log line or a stack trace now and then. */
     override fun toString(): String =
-        "AppConfig(storeUrl=$storeUrl, reportPassword=***, email=$email, password=***, httpPort=$httpPort, tls=$tls, " +
+        "AppConfig(storeUrl=$storeUrl, reportPassword=***, email=$email, account=$account, httpPort=$httpPort, tls=$tls, " +
             "webStaticDir=$webStaticDir)"
 
     companion object {
         const val STORE_URL = "ANUBIS_STORE_URL"
-        const val REPORT_PASSWORD = "ANUBIS_REPORT_PASSWORD"
+        const val REPORT_PASSWORD_FILE = "ANUBIS_REPORT_PASSWORD_FILE"
         const val EMAIL = "ANUBIS_APP_EMAIL"
-        const val PASSWORD = "ANUBIS_APP_PASSWORD"
+        const val PASSWORD_FILE = "ANUBIS_APP_PASSWORD_FILE"
         const val HTTP_PORT = "ANUBIS_APP_HTTP_PORT"
         const val TLS_PORT = "ANUBIS_APP_TLS_PORT"
         const val TLS_HOST = "ANUBIS_APP_TLS_HOST"
@@ -55,19 +61,23 @@ data class AppConfig(
         const val TLS_KEYSTORE_PASSWORD = "ANUBIS_APP_TLS_KEYSTORE_PASSWORD"
         const val WEB_STATIC_DIR = "WEB_STATIC_DIR"
 
+        /** The shortest app password accepted: only a lockout and rate limits guard the account, so it must be a long random one. */
+        const val MIN_APP_PASSWORD_CHARS = 24
+
         private const val DEFAULT_HTTP_PORT = 8080
         private const val DEFAULT_TLS_PORT = 8443
 
         /**
          * The configuration [env] describes. Every problem is collected before the refusal, so one run names every missing or invalid
-         * variable; a value is never part of the message.
+         * variable; a value (or a file's path or content) is never part of the message. The app password is digested into the
+         * [Account] and not kept.
          */
         fun fromEnv(env: Map<String, String>): AppConfig {
             val reader = EnvReader(env)
             val storeUrl = reader.storeUrl()
-            val reportPassword = reader.required(REPORT_PASSWORD)
+            val reportPassword = reader.secretFile(REPORT_PASSWORD_FILE)
             val email = reader.required(EMAIL)
-            val password = reader.required(PASSWORD)
+            val password = reader.secretFile(PASSWORD_FILE, MIN_APP_PASSWORD_CHARS)
             val httpPort = reader.port(HTTP_PORT, DEFAULT_HTTP_PORT)
             val tlsPort = reader.port(TLS_PORT, DEFAULT_TLS_PORT)
             val tlsHost = reader.address(TLS_HOST, Server.LOOPBACK)
@@ -78,7 +88,7 @@ data class AppConfig(
                 storeUrl = storeUrl,
                 reportPassword = reportPassword,
                 email = email,
-                password = password,
+                account = Account.of(email, password),
                 httpPort = httpPort,
                 tls = keystore?.let { TlsConfig(tlsPort, Path.of(it), keystorePassword, tlsHost) },
                 webStaticDir = reader.text(WEB_STATIC_DIR)?.let { Path.of(it) },
@@ -99,6 +109,31 @@ private class EnvReader(private val env: Map<String, String>) {
 
     /** A missing value reads as "": the problem is recorded and [refuseIfProblems] keeps the placeholder from ever escaping. */
     fun required(name: String): String = text(name) ?: "".also { problems += "missing $name" }
+
+    /**
+     * The content of the file [name] points at, one trailing newline removed; "" (with the problem recorded) when the variable is
+     * unset, or the file is unreadable or empty, or shorter than [minChars]. Neither the path nor the content reaches a problem.
+     */
+    fun secretFile(name: String, minChars: Int = 1): String {
+        val path = text(name)
+        val content = path?.let(::readTrimmed)
+        when {
+            path == null -> problems += "missing $name"
+            content == null -> problems += "unreadable $name"
+            content.isEmpty() -> problems += "empty $name"
+            content.codePointCount(0, content.length) < minChars -> problems += "invalid $name (at least $minChars characters)"
+        }
+        return content ?: ""
+    }
+
+    /** The file's text without its one trailing newline, or null when it cannot be read as text. */
+    private fun readTrimmed(path: String): String? = try {
+        Files.readString(Path.of(path)).removeSuffix("\n").removeSuffix("\r")
+    } catch (_: IOException) {
+        null
+    } catch (_: InvalidPathException) {
+        null
+    }
 
     fun port(name: String, default: Int): Int {
         val raw = text(name) ?: return default

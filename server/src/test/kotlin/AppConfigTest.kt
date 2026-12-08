@@ -1,7 +1,10 @@
 package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.store.StoreUrl
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import java.nio.file.Path
+import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -10,12 +13,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppConfigTest {
-    private val complete = mapOf(
-        AppConfig.STORE_URL to "jdbc:postgresql://anubis-store:5432/anubis",
-        AppConfig.REPORT_PASSWORD to "report-secret",
-        AppConfig.EMAIL to "me@anubis.test",
-        AppConfig.PASSWORD to "app-secret",
-    )
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val appPassword = "app-secret-of-24-or-more-characters"
+
+    private fun file(content: String): String = folder.newFile().toPath().also { it.writeText(content) }.toString()
+
+    /** Every required variable, the passwords in files of their own (made fresh: the folder only exists once the test runs). */
+    private val complete: Map<String, String>
+        get() = mapOf(
+            AppConfig.STORE_URL to "jdbc:postgresql://anubis-store:5432/anubis",
+            AppConfig.REPORT_PASSWORD_FILE to file("report-secret\n"),
+            AppConfig.EMAIL to "me@anubis.test",
+            AppConfig.PASSWORD_FILE to file("$appPassword\n"),
+        )
 
     private fun refusal(env: Map<String, String>): String = assertFailsWith<ConfigException> { AppConfig.fromEnv(env) }.message.orEmpty()
 
@@ -26,7 +38,8 @@ class AppConfigTest {
         assertEquals(StoreUrl.onComposeNetwork("jdbc:postgresql://anubis-store:5432/anubis"), config.storeUrl)
         assertEquals("report-secret", config.reportPassword)
         assertEquals("me@anubis.test", config.email)
-        assertEquals("app-secret", config.password)
+        assertEquals(Credentials.VALID, config.account.check("me@anubis.test", appPassword))
+        assertEquals(Credentials.WRONG_PASSWORD, config.account.check("me@anubis.test", "app-secret"))
         assertEquals(8080, config.httpPort)
         assertNull(config.tls)
         assertNull(config.webStaticDir)
@@ -59,10 +72,74 @@ class AppConfigTest {
     @Test
     fun `a refusal names every missing variable and nothing else`() {
         assertEquals(
-            "invalid configuration: missing ANUBIS_STORE_URL; missing ANUBIS_REPORT_PASSWORD; missing ANUBIS_APP_EMAIL; " +
-                "missing ANUBIS_APP_PASSWORD",
+            "invalid configuration: missing ANUBIS_STORE_URL; missing ANUBIS_REPORT_PASSWORD_FILE; missing ANUBIS_APP_EMAIL; " +
+                "missing ANUBIS_APP_PASSWORD_FILE",
             refusal(emptyMap()),
         )
+    }
+
+    @Test
+    fun `a password comes from its file, one trailing newline removed and nothing else`() {
+        val env = complete + mapOf(
+            AppConfig.REPORT_PASSWORD_FILE to file(" spaced report secret \r\n"),
+            AppConfig.PASSWORD_FILE to file(" $appPassword "),
+        )
+
+        val config = AppConfig.fromEnv(env)
+
+        assertEquals(" spaced report secret ", config.reportPassword)
+        assertEquals(Credentials.VALID, config.account.check("me@anubis.test", " $appPassword "))
+    }
+
+    @Test
+    fun `a password in the environment itself is no password`() {
+        val env = complete - AppConfig.PASSWORD_FILE + mapOf("ANUBIS_APP_PASSWORD" to appPassword)
+
+        assertEquals("invalid configuration: missing ANUBIS_APP_PASSWORD_FILE", refusal(env))
+    }
+
+    @Test
+    fun `a password file that is unreadable or empty is refused by variable name, never by path or content`() {
+        val directory = folder.newFolder().toString()
+        val notText = folder.newFile().toPath().also { it.toFile().writeBytes(byteArrayOf(0xC3.toByte(), 0x28)) }.toString()
+        val cases = mapOf(
+            "unreadable" to listOf(directory, "$directory/no-such-file", notText, "bad\u0000path"),
+            "empty" to listOf(file(""), file("\n"), file("\r\n")),
+        )
+
+        for ((what, paths) in cases) {
+            for (path in paths) {
+                val message = refusal(complete + (AppConfig.REPORT_PASSWORD_FILE to path) + (AppConfig.PASSWORD_FILE to path))
+
+                assertEquals(
+                    "invalid configuration: $what ANUBIS_REPORT_PASSWORD_FILE; $what ANUBIS_APP_PASSWORD_FILE",
+                    message,
+                )
+                assertFalse(folder.root.name in message, "the refusal must not carry a path")
+            }
+        }
+    }
+
+    @Test
+    fun `an app password shorter than 24 characters is refused, 24 is enough, and the content is never echoed`() {
+        val tooShort = "x".repeat(23)
+
+        val message = refusal(complete + (AppConfig.PASSWORD_FILE to file("$tooShort\n")))
+
+        assertEquals("invalid configuration: invalid ANUBIS_APP_PASSWORD_FILE (at least 24 characters)", message)
+        assertFalse(tooShort in message)
+        val enough = AppConfig.fromEnv(complete + (AppConfig.PASSWORD_FILE to file("y".repeat(24))))
+        assertEquals(Credentials.VALID, enough.account.check("me@anubis.test", "y".repeat(24)))
+    }
+
+    @Test
+    fun `the length counts characters, not bytes`() {
+        val twentyFourLetters = "ą".repeat(24)
+
+        val config = AppConfig.fromEnv(complete + (AppConfig.PASSWORD_FILE to file(twentyFourLetters)))
+
+        assertEquals(Credentials.VALID, config.account.check("me@anubis.test", twentyFourLetters))
+        refusal(complete + (AppConfig.PASSWORD_FILE to file("ą".repeat(23))))
     }
 
     @Test
@@ -131,7 +208,7 @@ class AppConfigTest {
     fun `no secret ever reaches a refusal`() {
         val message = refusal(complete + (AppConfig.HTTP_PORT to "nope") + (AppConfig.STORE_URL to "jdbc:postgresql://bad.host:1/x"))
 
-        for (secret in listOf("report-secret", "app-secret", "me@anubis.test", "bad.host")) {
+        for (secret in listOf("report-secret", appPassword, "me@anubis.test", "bad.host")) {
             assertFalse(secret in message, "the refusal must not carry $secret")
         }
     }
@@ -144,7 +221,7 @@ class AppConfigTest {
 
         val text = config.toString()
 
-        for (secret in listOf("report-secret", "app-secret", "keystore-secret")) {
+        for (secret in listOf("report-secret", appPassword, "keystore-secret")) {
             assertFalse(secret in text, "toString must not carry $secret")
         }
         assertTrue("me@anubis.test" in text && "anubis-store" in text && "app.p12" in text, text)
