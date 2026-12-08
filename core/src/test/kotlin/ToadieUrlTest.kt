@@ -22,6 +22,9 @@ class ToadieUrlTest {
             "localhost:8081" to shape,
             "http://local host" to "'http://local host' is not a URL",
             "//toadie.example.com" to "the Toadie URL must be https, or http on localhost or 127.0.0.1",
+            "http://[::1]:8081" to "the Toadie URL must be https, or http on localhost or 127.0.0.1",
+            "http://localhost.:8081" to "the Toadie URL must be https, or http on localhost or 127.0.0.1",
+            "http://%6Cocalhost:8081" to shape,
         ).forEach { (raw, message) ->
             assertEquals(message, assertFailsWith<IllegalArgumentException> { ToadieUrl.parse(raw) }.message, raw)
         }
@@ -49,6 +52,14 @@ class ToadieUrlTest {
             "http://toadie-app:8081#x" to shape,
             "toadie-app:8081" to shape,
             "http://toadie app" to "'http://toadie app' is not a URL",
+            // Spellings of a host that are not the single label itself: an IPv6 literal, a trailing dot, a percent-encoded name.
+            "http://[::1]:8081" to scheme,
+            "http://[fd00::5]:8081" to scheme,
+            "http://toadie-app.:8081" to scheme,
+            "http://localhost.:8081" to scheme,
+            "http://toadie%2Dapp:8081" to shape,
+            "http://%74oadie-app:8081" to shape,
+            "http://toadie-app%00:8081" to shape,
         ).forEach { (raw, message) ->
             assertEquals(message, assertFailsWith<IllegalArgumentException> { ToadieUrl.onComposeNetwork(raw) }.message, raw)
         }

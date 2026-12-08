@@ -57,43 +57,94 @@ All environment variables of the script; none is remembered.
 | `ANUBIS_SCHEDULE_TOADIE_URL` | `http://toadie-app:8081` |
 | `ANUBIS_SCHEDULE_TOADIE_KEY_FILE` | `~/.config/anubis/toadie-report.key` (absolute) |
 | `ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE` | `~/.config/anubis/github.token` (absolute) |
+| `ANUBIS_SCHEDULE_ALLOW_CUSTOM` | unset; `1` lifts the fuse's second rule only (below) |
 | `ANUBIS_SCHEDULE_FIRST_DELAY`, `ANUBIS_SCHEDULE_INTERVAL` | `300`, `3600` seconds (digits; the interval at least 60) |
-| `ANUBIS_SCHEDULE_REPORT_URL` (with `--evidence` only) | `https://anubis.localhost:${ANUBIS_APP_PORT:-8091}` (must be https) |
+| `ANUBIS_SCHEDULE_REPORT_URL` (with `--evidence` only) | `https://anubis.localhost:${ANUBIS_APP_PORT:-8091}`; the CLI's rule (`ReportUrl.parse`): https, a DNS name with a dot (no address), an optional port, no credentials, path, query or fragment |
 | `ANUBIS_STORE_PROJECT` | `anubis` |
 
 `up` refuses, before any compose call: root (the container runs as your uid:gid, to read two `0600` files; the CLI refuses a secret that
 group or others can read, and so does the script), a project equal to the store's, a relative or missing, empty or group/other-readable
-key or token (their content is never read or shown by the script), and a missing store container or Toadie network. The compose file's
-variables are all set by the script, so the file cannot be started by hand by mistake.
+key or token (their content is never read or shown by the script), a report URL (`--evidence`) the CLI would refuse (checked before any
+docker call; the value is never shown), a missing store container or Toadie network, and **no running container on Toadie's network
+that answers to the host of `ANUBIS_SCHEDULE_TOADIE_URL`** (its name, or an alias on that network: a compose service name is one): without
+one the name would go to whatever else the DNS answers. The compose file's variables are all set by the script, so the file cannot be
+started by hand by mistake.
 
-**The fuse.** Only the project `anubis-schedule` may use Toadie's real network (`toadie_default`), the real key file
-(`~/.config/anubis/toadie-report.key`, symlinks resolved) or the real store project (`anubis`); a project of any other name is refused
-all three, so a throwaway can never report to the user's Toadie or write the real history.
+**The fuse**, in both directions (`check_fuse`, before any docker call):
+
+1. Only the project `anubis-schedule` may use Toadie's real network (`toadie_default`), the store's real one (`anubis_default`), the real
+   store project (`anubis`) or the real key and token files. Any other project is refused when **either** network setting names one of
+   the two real networks (the Toadie network, or `<store project>_default`, so a store project `toadie` or `anubis` is caught too), or
+   when either file slot (key or token) is a real file: compared by resolved path **and by device and inode** (`-ef`), so a symlink or a
+   hard link does not hide it, and a real file in the other slot does not either (the key as the "token" would go to GitHub). So a
+   throwaway can never report to the user's Toadie or write the real history, and needs files of its own, a dummy token included.
+2. The real key file (by the same comparison) goes only with the real Toadie network, `http://toadie-app:8081` and the store project
+   `anubis`, for **any** project, `anubis-schedule` too. `ANUBIS_SCHEDULE_ALLOW_CUSTOM=1` lifts this second rule only (a deliberate
+   use of the real key somewhere else, say Toadie on another network); it never lifts the first.
 
 ## A throwaway check
 
-A live check of the runner uses names of its own for everything, a stand-in for Toadie, and dummy files, and removes all of it
-afterwards. It never uses `anubis-schedule`, `toadie_default`, the real key or the real store:
+A live check of the runner uses names of its own for everything, a stand-in for Toadie and dummy files, and removes all of it
+afterwards. It never uses `anubis-schedule`, `toadie_default`, `anubis_default`, the real key, the real token or the real store, and it
+starts no app. The recipe, from the repo root:
 
 ```
-export ANUBIS_STORE_PROJECT=anubis-check ANUBIS_STORE_PORT=25443 ANUBIS_APP_PROJECT=anubis-check-app ANUBIS_APP_PORT=28093
+# 1. dummy 0600 files in a 0700 directory under build/ (ignored by git): the CLI refuses a secret others can read
+mkdir -p -m 700 build/runner-check
+for f in toadie.key github.token; do printf 'dummy' > build/runner-check/$f; chmod 600 build/runner-check/$f; done
+# 2. the stand-in for Toadie: a node container (the image of the Dockerfile's web stage) on a network of its own, answering the name
+#    toadie-stub; 6.8 with no work due, anything else with an empty result list
+docker network create anubis-check-toadie
+docker run -d --name anubis-check-stub --network anubis-check-toadie --network-alias toadie-stub \
+  "$(sed -n 's/^FROM \(node[^ ]*\) .*/\1/p' Dockerfile | head -1)" node -e \
+  'require("http").createServer((q,r)=>{r.setHeader("content-type","application/json");r.end(q.url.includes("/due")?"{\"items\":[]}":"{\"results\":[]}")}).listen(8081)'
+# 3. the settings: a project, a store project and a port of their own, the stub's network and name, the dummy files, short times
+export ANUBIS_STORE_PROJECT=anubis-check ANUBIS_STORE_PORT=25443
 export ANUBIS_SCHEDULE_PROJECT=anubis-check-schedule ANUBIS_SCHEDULE_TOADIE_NETWORK=anubis-check-toadie
 export ANUBIS_SCHEDULE_TOADIE_URL=http://toadie-stub:8081 ANUBIS_SCHEDULE_FIRST_DELAY=20 ANUBIS_SCHEDULE_INTERVAL=180
-export ANUBIS_SCHEDULE_TOADIE_KEY_FILE=/tmp/anubis-check/toadie.key ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE=/tmp/anubis-check/github.token
+export ANUBIS_SCHEDULE_TOADIE_KEY_FILE=$PWD/build/runner-check/toadie.key ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE=$PWD/build/runner-check/github.token
+scripts/store.sh up && scripts/schedule.sh up && scripts/schedule.sh status
+scripts/schedule.sh run-now --no-report-to-toadie
 ```
 
-(two dummy `0600` files in a `0700` directory; a Docker network `anubis-check-toadie` and a stub container with the network alias
-`toadie-stub` that answers 6.8 and 6.9; `scripts/store.sh up`, `scripts/app.sh up`, `scripts/schedule.sh up --evidence`). Clean up with
-`scripts/schedule.sh down`, `scripts/app.sh down` and `docker volume rm anubis-check-app_tls`, removing the stub, its network, the
-store's `down` and `docker volume rm anubis-check_store-data`, and the stack's images; never `docker system prune`.
+Clean up, all of it, and list what is left: `scripts/schedule.sh down` (the runner, its image, its workspace volume),
+`docker rm -f anubis-check-stub`, `docker network rm anubis-check-toadie`, `scripts/store.sh down` and `docker volume rm
+anubis-check_store-data`, `rm -rf build/runner-check`; never `docker system prune`.
+
+## What bounds the path to Toadie
+
+Plain http carries the report key in clear to whatever answers the name `toadie-app`, so the path is bounded in layers, none of which
+trusts the LAN (the sibling Hammurabi takes the same route; the boundary is the user's machine and its Docker networks):
+
+1. **Docker's own DNS** answers a container's name or alias on a network the runner is on before anything is asked outside; only a name it
+   does not know is forwarded to the host's resolvers.
+2. **`dns_search: .`** leaves the runner **no search list**, so a name is never retried as `<name>.<a domain of the host's network>`, which
+   a resolver outside could answer. Measured on 2026-12-08 on a throwaway network against the LAN's resolver: with `search box` a lookup
+   of the single label `fritz` was answered as `fritz.box`, **whatever `ndots` was (0, 1 or 5)**; with `dns_search: .` it was not
+   answered; a container's alias resolved in every case.
+3. **`ndots:0` does not stop that retry** (the measurement above): it only makes the name be tried as typed first. It stays, pinned by
+   `ComposeScheduleTest`, for that order: should a search list ever appear (an edited compose file, another engine's default), Docker's
+   own answer for a container comes before any suffix. This engine (OrbStack) writes `ndots:0` by itself; a stock Docker Engine does not.
+4. **The client's DNS** (`PrivateNetworkDns`, in `KtorToadie` for a plain-http URL only; https is held by its certificate): a name
+   other than `localhost` keeps only addresses of a private network (IPv4 10/8, 172.16/12, 192.168/16; IPv6 `fc00::/7`) and is refused,
+   with the reason, when none is left. A network of a Docker address pool outside these ranges is refused too.
+5. **`up`** refuses when no running container on Toadie's network answers to the host at that moment.
+
+What stays open: a host of the LAN with a private address that answers the bare name while Toadie's container is down, until the next
+`up`. It is accepted for the machine's own Docker networks; the user's Toadie-side network that holds only Toadie's app and the runner
+would close it (BACKLOG.md).
 
 ## Things to know
 
-- **Plain http to a single-label name.** The CLI takes a plain-http Toadie URL only from the environment, only for one single-label host
-  (`toadie-app`). The compose file sets `dns_search: .` and `ndots:0` so the name goes to Docker's own DNS as typed; when Toadie's
-  container is absent that resolver could, on a hostile LAN, answer the name, and the report key would go to the answerer. That is the
-  route the sibling Hammurabi takes; the boundary is the user's machine and its Docker networks.
+- **`run-now` and Ctrl-C.** `run-now` runs the loop's `once` through `docker compose exec`; Ctrl-C stops the client, **not the run**,
+  which goes on in the container and holds the lock, so the next `run-now` ends with 75 (skipped) until it ends (`status` shows the
+  log). Stopping the container (`docker stop`, `down`) ends a run cleanly.
+- **A store started before 0.20.0** has no `anubis-store` alias on its network: run `scripts/store.sh up` again (it recreates the
+  container with the alias; the data volume stays) before the first `scripts/schedule.sh up`.
+- **Plain http to a single-label name.** The CLI takes a plain-http Toadie URL only from the environment, only for one single-label
+  host (`toadie-app`); the bound on where that name may lead is the section above.
 - **The workspace volume** (`anubis-schedule_workspace`) holds the shallow snapshots of the repos a run reads; `down` removes it, and the
   next run fetches again.
-- **The tests** (`ScheduleScriptTest`, `ComposeScheduleTest`, `DueLoopTest`) never start a container: the first runs the script against a
-  stub `docker`, the second reads the compose file, the third runs the loop with real bash and a stub launcher.
+- **The tests** (`ScheduleScriptTest`, `ComposeScheduleTest`, `DueLoopTest`, `PrivateNetworkDnsTest`) never start a container: the first runs
+  the script against a stub `docker`, the second reads the compose file, the third runs the loop with real bash and a stub launcher, the
+  fourth gives the client's DNS a resolver of its own.

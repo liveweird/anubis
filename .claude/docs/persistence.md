@@ -70,7 +70,7 @@ store's database is granted to it explicitly), hold more than 8 connections (`CO
 each), take an advisory lock (`pg_advisory_lock` and its `try`, `xact` and `shared` forms are revoked from `PUBLIC` in the store's
 database; the owner, a superuser, keeps the keep lock and Flyway's), or keep a setting of its own: every run starts with `ALTER ROLE …
 RESET ALL`, role-wide and `IN DATABASE` each database, before the read-only default is set. What stays open because Postgres lets every
-role do it: **a role can change its own password**; that can only lock the app out, and `scripts/app.sh up` sets it back. The role's password is a committed literal like the store's (the family's way); it can read the history the store's own port already gives, so it adds no exposure (`.claude/docs/app.md`, "The boundary").
+role do it: **a role can change its own password**; that can only lock the app out, and `scripts/app.sh up` sets it back. The role's password is a committed literal like the store's (the family's way); it can read the history the store's own port already gives, so it adds no exposure (`.claude/docs/app.md`, "The boundary": this Mac and every container on its engine).
 `ReportRoleTest` holds all of it, including a pre-existing role made `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`REPLICATION`/`BYPASSRLS`, a
 member of two roles and holding stray grants, which the file brings back with its login and password kept. The app reaches the
 store by its compose service name, and the hourly runner by the alias `anubis-store` (the store's `networks.default.aliases`, because a container on two networks also meets Toadie's `postgres`): `StoreUrl.onComposeNetwork` admits one single-label host, and the CLI reads `ANUBIS_STORE_URL` with it; `StoreUrl.parse`, the CLI's, stays
@@ -120,8 +120,10 @@ The password is `anubis`, a **committed literal** (`POSTGRES_PASSWORD: anubis`),
 and the CLI is built with the same literal (`PostgresStore.LOCAL_PASSWORD`; `StoreComposeTest` holds the two equal). There is no
 password file and no flag, and nothing of the store is written on the host. **The boundary is the port's loopback publishing**
 (`127.0.0.1:${ANUBIS_STORE_PORT:-5441}:5432`, pinned by `StoreComposeTest`): do not widen it, and know that a running container
-keeps its old binding until it is recreated (`scripts/store.sh up` after a change). Any local process can read and write the history;
-`docker inspect` shows the value. The log is a json-file of at most three files of 10 MB. A volume made before 0.20.0 keeps the
+keeps its old binding until it is recreated (`scripts/store.sh up` after a change). **The boundary is this Mac and every container on its
+engine** (a container reaches the Mac's loopback through `host.docker.internal`), not only the user's own processes: any of them can read
+and write the history; `docker inspect` shows the value. The container itself takes no new privilege and forks at most 256 processes
+(`security_opt: no-new-privileges:true`, `pids_limit: 256`, pinned by `StoreComposeTest`) next to its 512 MB and its bounded log. The log is a json-file of at most three files of 10 MB. A volume made before 0.20.0 keeps the
 password it was made with: set the new one once with `docker exec anubis-postgres-1 psql -U anubis -d anubis -c "ALTER ROLE anubis
 PASSWORD 'anubis'"` (over the container's own socket, which needs no password), or the CLI's first call is refused.
 

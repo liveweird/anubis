@@ -65,6 +65,8 @@ check_settings() {
   [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "ANUBIS_APP_PORT must be a port from 1 to 65535"
   [ -n "$email" ] || die "ANUBIS_APP_EMAIL is empty"
   local own_password="${ANUBIS_APP_PASSWORD:-}"
+  # Unset or empty is no override; a value of only whitespace is a blank password, which the app refuses as missing (AppConfig).
+  [ "${#own_password}" -eq 0 ] || [ -n "${own_password//[[:space:]]/}" ] || die "ANUBIS_APP_PASSWORD must not be blank"
   [ "${#own_password}" -eq 0 ] || [ "${#own_password}" -ge "$min_app_password_chars" ] \
     || die "ANUBIS_APP_PASSWORD must be at least $min_app_password_chars characters"
 }

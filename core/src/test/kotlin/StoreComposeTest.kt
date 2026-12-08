@@ -42,6 +42,13 @@ class StoreComposeTest {
     }
 
     @Test
+    fun `the store takes no new privilege and forks a bounded number of processes`() {
+        assertEquals(listOf("- no-new-privileges:true"), block("security_opt", 4).map { it.trim() })
+        assertEquals("pids_limit: 256", compose.single { it.trim().startsWith("pids_limit:") }.trim())
+        assertEquals("mem_limit: 512m", compose.single { it.trim().startsWith("mem_limit:") }.trim())
+    }
+
+    @Test
     fun `the container's log is bounded`() {
         assertEquals(
             listOf("driver: json-file", "options:", "max-size: \"10m\"", "max-file: \"3\""),

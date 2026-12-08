@@ -15,14 +15,18 @@
 # networks and publishes nothing. `up` always recreates the runner: run it again after a replaced key or token file, a changed
 # setting, or a re-created Toadie or store stack (the runner holds the old network until then).
 #
-# THE FUSE: only the project `anubis-schedule` may use Toadie's real network, the real report key file or the real store project; a
-# project of any other name (a live check's throwaway) is refused all three, so it can never report to the user's Toadie or write
-# the real history.
+# THE FUSE, both ways. (1) Only the project `anubis-schedule` may use Toadie's real network (`toadie_default`), the store's real one
+# (`anubis_default`, whichever of the two settings names it: the Toadie network, or the store project, since its network is
+# `<store project>_default`), the real store project (`anubis`) or the real report key and token files (compared by their inode as well
+# as their path, so a link to one does not hide it): a project of any other name (a live check's throwaway) is refused all of them,
+# so it can never report to the user's Toadie or write the real history. (2) The real report key file is used only with the real
+# Toadie network, the default Toadie URL and the real store project (any project, the default one too): ANUBIS_SCHEDULE_ALLOW_CUSTOM=1
+# lifts this second rule only, for a deliberate use of the real key somewhere else.
 #
 # Settings (environment): ANUBIS_SCHEDULE_PROJECT (compose project, default anubis-schedule), ANUBIS_SCHEDULE_TOADIE_NETWORK
 # (toadie_default), ANUBIS_SCHEDULE_TOADIE_URL (http://toadie-app:8081), ANUBIS_SCHEDULE_TOADIE_KEY_FILE
 # (~/.config/anubis/toadie-report.key), ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE (~/.config/anubis/github.token),
-# ANUBIS_SCHEDULE_FIRST_DELAY (300) and ANUBIS_SCHEDULE_INTERVAL (3600, at least 60) in seconds, ANUBIS_SCHEDULE_REPORT_URL (the
+# ANUBIS_SCHEDULE_ALLOW_CUSTOM (1 lifts the fuse's second rule), ANUBIS_SCHEDULE_FIRST_DELAY (300) and ANUBIS_SCHEDULE_INTERVAL (3600, at least 60) in seconds, ANUBIS_SCHEDULE_REPORT_URL (the
 # evidence links' base, used with --evidence only: https://anubis.localhost:$ANUBIS_APP_PORT, 8091) and ANUBIS_STORE_PROJECT (anubis).
 set -euo pipefail
 # Character ranges below mean ASCII ranges, whatever the user's locale.
@@ -44,7 +48,11 @@ compose_file="$root/ops/schedule/compose.yaml"
 default_project=anubis-schedule
 real_toadie_network=toadie_default
 real_store_project=anubis
+real_anubis_network="${real_store_project}_default"
+real_toadie_url=http://toadie-app:8081
 real_key_file="${HOME:-/nonexistent}/.config/anubis/toadie-report.key"
+real_token_file="${HOME:-/nonexistent}/.config/anubis/github.token"
+allow_custom="${ANUBIS_SCHEDULE_ALLOW_CUSTOM:-}"
 # The evidence setting compose gets: set by `up --evidence` only (set and empty is off).
 evidence_url=""
 
@@ -101,6 +109,9 @@ check_settings() {
   check_absolute ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE "$token_file"
   [ -n "$toadie_url" ] || die "ANUBIS_SCHEDULE_TOADIE_URL is empty"
   [ -n "$toadie_network" ] || die "ANUBIS_SCHEDULE_TOADIE_NETWORK is empty"
+  case "$toadie_network" in
+    *[!a-zA-Z0-9_.-]* | [!a-zA-Z0-9]*) die "ANUBIS_SCHEDULE_TOADIE_NETWORK must be a Docker network name (letters, digits, - _ and .)" ;;
+  esac
 }
 
 # A file that holds a credential: a regular file only its owner can reach (a group or other bit is refused, as the CLI would), not
@@ -117,12 +128,82 @@ check_secret() { # <variable name> <file>
   [ -s "$file" ] || die "$1: $file is empty"
 }
 
-# Only the real project may use what is the user's own (see THE FUSE above).
+# Whether two paths are one file: the same resolved path, or the same device and inode (a hard link, or a link under another name).
+same_file() { # <file> <file>
+  [ "$(resolved "$1")" = "$(resolved "$2")" ] || [ "$1" -ef "$2" ]
+}
+
+# The fuse (see THE FUSE above): the first rule keeps a throwaway project away from everything real, whichever setting names it; the
+# second keeps the real key where it belongs.
 check_fuse() {
-  [ "$project" != "$default_project" ] || return 0
-  [ "$toadie_network" != "$real_toadie_network" ] || die "project $project may not use Toadie's network $real_toadie_network: only $default_project does"
-  [ "$(resolved "$key_file")" != "$(resolved "$real_key_file")" ] || die "project $project may not use the real Toadie report key: only $default_project does"
-  [ "$store_project" != "$real_store_project" ] || die "project $project may not use the real store (project $real_store_project): only $default_project does"
+  if [ "$project" != "$default_project" ]; then
+    [ "$toadie_network" != "$real_toadie_network" ] || die "project $project may not use Toadie's network $real_toadie_network: only $default_project does"
+    [ "$toadie_network" != "$real_anubis_network" ] || die "project $project may not use the real store's network $real_anubis_network as Toadie's: only $default_project does"
+    [ "${store_project}_default" != "$real_toadie_network" ] || die "project $project may not take Toadie's network $real_toadie_network as its store's (store project $store_project): only $default_project does"
+    [ "$store_project" != "$real_store_project" ] || die "project $project may not use the real store (project $real_store_project): only $default_project does"
+    local slot file real
+    for slot in "key:$key_file" "token:$token_file"; do
+      file="${slot#*:}"
+      for real in "$real_key_file" "$real_token_file"; do
+        ! same_file "$file" "$real" || die "project $project may not use the real Toadie report key or the real GitHub token (${slot%%:*} file): only $default_project does"
+      done
+    done
+  fi
+  if same_file "$key_file" "$real_key_file" && [ "$allow_custom" != 1 ]; then
+    [ "$toadie_network" = "$real_toadie_network" ] && [ "$toadie_url" = "$real_toadie_url" ] && [ "$store_project" = "$real_store_project" ] ||
+      die "the real Toadie report key goes only with Toadie's network $real_toadie_network, $real_toadie_url and the store project $real_store_project (ANUBIS_SCHEDULE_ALLOW_CUSTOM=1 overrides)"
+  fi
+}
+
+# The host of a base URL, lower case: what a container on Toadie's network must answer to.
+url_host() { # <url>
+  local rest="${1#*://}"
+  rest="${rest%%/*}"
+  rest="${rest##*@}"
+  rest="${rest%%:*}"
+  printf '%s' "$rest" | tr '[:upper:]' '[:lower:]'
+}
+
+# A running container on Toadie's network that answers to the URL's host: its name or one of its aliases there (a compose service
+# name is one). Without one the runner would send the report key to whatever else the name resolves to.
+check_toadie_host() {
+  local host id names=""
+  local -a ids=()
+  host="$(url_host "$toadie_url")"
+  while IFS= read -r id; do
+    [ -z "$id" ] || ids+=("$id")
+  done < <(docker ps -q --filter "network=$toadie_network" --filter "status=running")
+  if [ "${#ids[@]}" -gt 0 ]; then
+    names="$(docker inspect --format \
+      "{{.Name}} {{with index .NetworkSettings.Networks \"$toadie_network\"}}{{range .Aliases}}{{.}} {{end}}{{end}}" "${ids[@]}")"
+  fi
+  case " ${names//$'\n'/ } " in
+    *" $host "* | *" /$host "*) ;;
+    *) die "no running container on network $toadie_network answers to the host $host of ANUBIS_SCHEDULE_TOADIE_URL: is Toadie's stack up, and is the URL right?" ;;
+  esac
+}
+
+# The report URL the CLI would accept (`ReportUrl.parse`): https://host.name[:port][/], a DNS name with a dot whose last label starts
+# with a letter, no address, no credentials, path, query or fragment, printable ASCII. The value is never shown (it may hold a secret).
+valid_report_url() { # <url>
+  local url="$1" host port label last re='^[Hh][Tt][Tt][Pp][Ss]://([^/:@?#]+)(:([0-9]{1,5}))?/?$'
+  local -a labels
+  [[ "$url" != *[!\!-\~]* ]] && [[ "$url" =~ $re ]] || return 1
+  host="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
+  port="${BASH_REMATCH[3]}"
+  [ "${#host}" -le 253 ] || return 1
+  case "$host" in
+    .* | *. | *..*) return 1 ;; # a dot is needed, and no empty label
+    *.*) ;;
+    *) return 1 ;;
+  esac
+  IFS=. read -r -a labels <<< "$host"
+  for label in "${labels[@]}"; do
+    [ "${#label}" -le 63 ] && [[ "$label" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || return 1
+  done
+  last="${labels[${#labels[@]}-1]}"
+  [[ "$last" =~ ^[a-z] ]] || return 1
+  [ -z "$port" ] || { [ "$((10#$port))" -ge 1 ] && [ "$((10#$port))" -le 65535 ]; }
 }
 
 # Runs compose for the project. Every variable the compose file interpolates without a default is set here (paths, names, numbers and
@@ -163,13 +244,17 @@ up() {
     *) usage ;;
   esac
   if [ -n "$evidence" ]; then
-    case "$report_url" in
-      https://?*) ;;
-      *) die "ANUBIS_SCHEDULE_REPORT_URL must start with https://" ;;
-    esac
+    report_url="${report_url#"${report_url%%[![:space:]]*}"}" # trimmed, as the CLI does
+    report_url="${report_url%"${report_url##*[![:space:]]}"}"
     case "$app_port" in
       '' | *[!0-9]*) die "ANUBIS_APP_PORT must be a port number" ;;
     esac
+    case "$report_url" in
+      [Hh][Tt][Tt][Pp][Ss]://?*) ;;
+      *) die "ANUBIS_SCHEDULE_REPORT_URL must start with https://" ;;
+    esac
+    valid_report_url "$report_url" ||
+      die "ANUBIS_SCHEDULE_REPORT_URL must be https://host.name[:port], a DNS name with a dot (no address), without credentials, path, query or fragment"
     evidence_url="$report_url"
   fi
   check_fuse
@@ -178,6 +263,7 @@ up() {
   need_docker
   [ -n "$(store_container)" ] || die "the store is not running (project $store_project): scripts/store.sh up"
   docker network inspect "$toadie_network" > /dev/null 2>&1 || die "Toadie's network $toadie_network does not exist: is Toadie's stack up?"
+  check_toadie_host
   compose up -d --build --wait --force-recreate
   echo "schedule: up (project $project): the first run in ${first_delay}s, then every ${interval}s"
   if [ -n "$evidence" ]; then

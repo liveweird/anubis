@@ -422,6 +422,14 @@ class StoreRunTest {
         assertEquals("anubis: invalid configuration: invalid ANUBIS_TOADIE_URL; invalid ANUBIS_STORE_URL\n", result.err)
         assertEquals(ExitCode.OK, anubis("--version", env = broken).code)
         assertEquals(ExitCode.OK, anubis("run", "--help", env = broken).code)
+        // A flag overrides a place, not the check of the environment: every set ANUBIS_* variable is validated as soon as the run
+        // reads any place (the catalog reads the token file's), so the flags of the two wrong ones do not hide them.
+        val flagged = anubis(
+            "run", "--due", "--toadie-url", "http://localhost:18081", "--store-url", "jdbc:postgresql://localhost:15441/anubis",
+            env = broken,
+        )
+        assertEquals(ExitCode.ERROR, flagged.code, flagged.err)
+        assertEquals("anubis: invalid configuration: invalid ANUBIS_TOADIE_URL; invalid ANUBIS_STORE_URL\n", flagged.err)
     }
 
     @Test

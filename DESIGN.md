@@ -725,8 +725,9 @@ Not before M5.
   retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run; (11) V2 keeps
   every check, every threshold outcome and the first 200 findings per check; older results show as kept without detail.
 - **Report app defaults, taken for the user to confirm** (2026-12-08, M3-2b, 0.17.0): (1) the app reads the store as its own
-  Postgres role `anubis_report`, `SELECT` only (it never holds the store superuser's password, so a flaw in it cannot write or
-  alter history); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from
+  Postgres role `anubis_report`, `SELECT` only (the app is given that role's credentials and never the store owner's, so a flaw in
+  the app's own code cannot write or alter history over its connection; since 0.20.0 both passwords are committed literals, so this
+  does not stop a process that can reach the store's port and tries the owner's, which is why the boundary below matters); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from
   `ANUBIS_APP_PASSWORD` (at least 8 characters; since 0.20.0 a fixed local value, see the note below; until then a `0600` file of at least
   24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
   3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
@@ -744,7 +745,8 @@ Not before M5.
 - **Fixed local credentials, like the siblings'** (2026-12-08, the user's decision, 0.20.0): the report role's password
   (`anubis_report`) and the sign-in (`admin@anubis.local` / `changeme`) are committed values in `ops/app/compose.yaml`, as Toadie, Flow,
   Lettuce and Hammurabi commit theirs; no password file is made or read, `scripts/app.sh` writes nothing on the host. The boundary is
-  the loopback publishing of `:8091` and `:5441`. Unchanged: the lockout, the rate limits, the cross-site guard, the sessions and https.
+  the loopback publishing of `:8091` and `:5441`, which is **this Mac and every container on its engine** (a container reaches the Mac's
+  loopback through `host.docker.internal`), not only the user's own processes. Unchanged: the lockout, the rate limits, the cross-site guard, the sessions and https.
   Changed: the app reads `ANUBIS_APP_PASSWORD` and `ANUBIS_REPORT_PASSWORD` as values (the `_FILE` names are not read), the minimum is 8
   characters instead of 24, and the app warns once at start while the account has the default password. An own password is exported
   as `ANUBIS_APP_PASSWORD` at every `scripts/app.sh up` (it is not remembered).
@@ -862,8 +864,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   loop `ops/schedule/anubis-due` as PID 1: the first run after 300 s, then every 3600 s, one at a time under a lock, each stopped after
   3000 s; a header and the exit code to stdout, Docker's log the only log). It joins the store's network (`anubis-store`) and Toadie's
   (`toadie-app:8081`), publishes nothing, is read-only, capability-free and bounded, mounts only the user's two `0600` files read-only,
-  and runs as the host uid:gid. Its places come from `ANUBIS_*` variables (`Places`, §11). A fuse refuses any project but `anubis-schedule`
-  Toadie's real network, the real key file and the real store. `.claude/docs/schedule.md`. **Built (0.20.0).**
+  and runs as the host uid:gid. Its places come from `ANUBIS_*` variables (`Places`, §11). A fuse keeps any project but `anubis-schedule` away
+  from Toadie's real network, the store's, the real store project and the real key and token files (by path and by inode), and keeps
+  the real key to Toadie's real network, URL and store unless told otherwise; `up` also needs a running container on Toadie's network
+  that answers to the URL's host, and a plain-http Toadie name is held to private-network addresses by the client (`PrivateNetworkDns`).
+  `.claude/docs/schedule.md`. **Built (0.20.0).**
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
 - **M1-3a** The manifest schemas and `anubis validate`, `anubis try` (§6.1).
   **Built (0.6.0)**: `buildtime.v0` moved from Kotlin to `packs/buildtime/v0/pack.yaml` (same checks and thresholds, so no

@@ -2,7 +2,8 @@
 # `docker-compose.yaml` service. Started by `scripts/store.sh up`; never run it by hand.
 #
 # The password is a committed literal, the family's way (every sibling does it): there is no secret here. The boundary is the
-# loopback publishing of the port below, pinned by `StoreComposeTest`: never widen it. The CLI's literal is
+# loopback publishing of the port below, pinned by `StoreComposeTest`: never widen it. That is this Mac and every container on its
+# engine (a container reaches the Mac's loopback through `host.docker.internal`), not only processes of the user. The CLI's literal is
 # `PostgresStore.LOCAL_PASSWORD`, which `StoreComposeTest` holds to this file.
 services:
   postgres:
@@ -40,6 +41,11 @@ services:
         max-file: "3"
     # Bounded; a run's history is a few thousand rows a week.
     mem_limit: 512m
+    # Postgres is a process per connection (100 at most) and a few of its own: 256 leaves room and stops a fork bomb of a flaw in it.
+    pids_limit: 256
+    # No setuid binary of the image can gain a privilege (the entrypoint drops from root to `postgres` itself, which is allowed).
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   store-data:

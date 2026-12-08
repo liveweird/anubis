@@ -180,6 +180,20 @@ class AppScriptTest {
     }
 
     @Test
+    fun `an app password of only whitespace is refused as blank, as the app would, before anything runs and without showing it`() {
+        listOf(" ", "          ", "\t\t\t\t\t\t\t\t\t", " \n ").forEach { blank ->
+            listOf("up", "cert", "status", "down").forEach { subcommand ->
+                val result = app(subcommand, extra = mapOf("ANUBIS_APP_PASSWORD" to blank))
+                assertEquals(1, result.code, "$subcommand '$blank'")
+                assertEquals("app: ANUBIS_APP_PASSWORD must not be blank\n", result.err)
+            }
+        }
+        assertTrue(calls().isEmpty())
+        // A password with real characters among whitespace is not blank (the app does not trim it).
+        assertEquals(0, app("up", extra = mapOf("ANUBIS_APP_PASSWORD" to "  pass  word  ")).code)
+    }
+
+    @Test
     fun `the role's password is the one the compose file gives the app`() {
         assertEquals(0, app("up").code)
         val given = Regex("""ALTER ROLE anubis_report LOGIN PASSWORD '([^']+)';""").find(docker.stdinFile.readText())!!.groupValues[1]

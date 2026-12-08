@@ -91,7 +91,10 @@ internal class RunCommand(private val environment: Environment, private val vers
 
     private val noStore by option("--no-store", help = "read no baselines and keep nothing: the history store is not used").flag()
 
-    /** The places the environment names, read on first use: `--help` and a flag-only run never read them. */
+    /**
+     * The places the environment names, read on first use: `--help` and `--version` never read them. A run reads them at once (the
+     * catalog needs the GitHub token's place), and every `ANUBIS_*` variable that is set is validated then, even one a flag overrides.
+     */
     private val places by lazy { setUp { environment.stacks.places() } }
 
     /** The Toadie of the flags, else of the places; built by a `--due` run only. */

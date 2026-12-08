@@ -83,7 +83,13 @@ class ScheduleScriptTest {
             printf '\n' >> "$callsFile"
             case "${'$'}1" in
               ps)
-                [ -z "${'$'}{STUB_STORE-abc123}" ] || echo "${'$'}{STUB_STORE-abc123}"
+                case " ${'$'}* " in
+                  *" --filter network="*) [ -z "${'$'}{STUB_TOADIE_IDS-toadiec1}" ] || echo "${'$'}{STUB_TOADIE_IDS-toadiec1}" ;;
+                  *) [ -z "${'$'}{STUB_STORE-abc123}" ] || echo "${'$'}{STUB_STORE-abc123}" ;;
+                esac
+                ;;
+              inspect)
+                echo "${'$'}{STUB_TOADIE_NAMES-/toadie-app toadie-app app }"
                 ;;
               network)
                 exit "${'$'}{STUB_NETWORK_EXIT:-0}"
@@ -181,7 +187,7 @@ class ScheduleScriptTest {
         assertEquals(0, result.code, result.err)
         assertEquals("", result.err)
         val c = calls()
-        assertEquals(listOf("ps", "network", "compose"), c.map { it.first }, c.map { it.line() }.toString())
+        assertEquals(listOf("ps", "network", "ps", "inspect", "compose"), c.map { it.first }, c.map { it.line() }.toString())
         assertEquals(
             listOf(
                 "ps", "-q", "--filter", "label=com.docker.compose.project=anubis",
@@ -190,8 +196,16 @@ class ScheduleScriptTest {
             c[0].args,
         )
         assertEquals(listOf("network", "inspect", "toadie_default"), c[1].args)
-        assertEquals(listOf("compose", "-p", "anubis-schedule", "-f", "$repo/ops/schedule/compose.yaml"), c[2].args.take(5))
-        assertEquals(listOf("up", "-d", "--build", "--wait", "--force-recreate"), c[2].args.drop(5))
+        assertEquals(listOf("ps", "-q", "--filter", "network=toadie_default", "--filter", "status=running"), c[2].args)
+        assertEquals(
+            listOf(
+                "inspect", "--format",
+                "{{.Name}} {{with index .NetworkSettings.Networks \"toadie_default\"}}{{range .Aliases}}{{.}} {{end}}{{end}}", "toadiec1",
+            ),
+            c[3].args,
+        )
+        assertEquals(listOf("compose", "-p", "anubis-schedule", "-f", "$repo/ops/schedule/compose.yaml"), c[4].args.take(5))
+        assertEquals(listOf("up", "-d", "--build", "--wait", "--force-recreate"), c[4].args.drop(5))
         assertEquals(
             mapOf(
                 "ANUBIS_SCHEDULE_USER" to "${id("-u")}:${id("-g")}",
@@ -204,7 +218,7 @@ class ScheduleScriptTest {
                 "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN" to "$token",
                 "ANUBIS_STORE_PROJECT" to "anubis",
             ),
-            c[2].env,
+            c[4].env,
             "the variable is set and empty, so compose reads the evidence links as off",
         )
         assertTrue(result.out.contains("schedule: up (project anubis-schedule): the first run in 300s, then every 3600s"), result.out)
@@ -229,6 +243,16 @@ class ScheduleScriptTest {
         )
         assertEquals("https://reports.example:9443", composeCalls().single().env.getValue("ANUBIS_SCHEDULE_EVIDENCE_URL"))
 
+        // What the CLI accepts: a host in any case, a trailing slash, the whole value trimmed, a port at either end of the range.
+        listOf(
+            "HTTPS://Reports.Example/", " https://reports.example:9443\n", "https://a-1.example.com:1", "https://anubis.localhost:65535",
+        ).forEach {
+            Files.delete(callsFile)
+            val accepted = schedule("up", "--evidence", extra = mapOf("ANUBIS_SCHEDULE_REPORT_URL" to it))
+            assertEquals(0, accepted.code, "$it: ${accepted.err}")
+            assertEquals(it.trim(), composeCalls().single().env.getValue("ANUBIS_SCHEDULE_EVIDENCE_URL"))
+        }
+
         Files.delete(callsFile)
         schedule("up", extra = mapOf("ANUBIS_SCHEDULE_REPORT_URL" to "https://reports.example:9443"))
         assertEquals("", composeCalls().single().env.getValue("ANUBIS_SCHEDULE_EVIDENCE_URL"), "without the flag the URL is not used")
@@ -250,6 +274,7 @@ class ScheduleScriptTest {
                 "ANUBIS_SCHEDULE_FIRST_DELAY" to "20",
                 "ANUBIS_SCHEDULE_INTERVAL" to "180",
                 "ANUBIS_STORE_PROJECT" to "anubis-check",
+                "STUB_TOADIE_NAMES" to "/toadie-stub-1 toadie-stub ",
             ),
         )
         assertEquals(0, result.code, result.err)
@@ -270,6 +295,19 @@ class ScheduleScriptTest {
         assertEquals("network inspect anubis-check-toadie", calls()[1].line())
         assertTrue(calls()[0].args.contains("label=com.docker.compose.project=anubis-check"))
     }
+
+    private val reportUrlRefusal = "ANUBIS_SCHEDULE_REPORT_URL must be https://host.name[:port], a DNS name with a dot (no address), " +
+        "without credentials, path, query or fragment"
+
+    /** What `ReportUrl.parse` refuses (`ReportUrlTest`): the script refuses it too, before any docker call, and never shows it. */
+    private val badReportUrls = listOf(
+        "https://localhost:8091", "https://127.0.0.1:8091", "https://anubis.8091", "https://user:pw@anubis.localhost",
+        "https://anubis.localhost/runs", "https://anubis.localhost?x=1", "https://anubis.localhost#x", "https://anubis.localhost:0",
+        "https://anubis.localhost:65536", "https://anubis.localhost:123456", "https://anubis.localhost:", "https://anubis.localhost.",
+        "https://.anubis.localhost", "https://anubis..localhost", "https://-anubis.localhost", "https://anubis-.localhost",
+        "https://${"a".repeat(64)}.example", "https://${"a.".repeat(127)}com", "https://ex ample.com", "https://exämple.com",
+        "https://anubis.localhost\tx",
+    )
 
     @Test
     fun `the refusals that need no docker happen before any docker call`() {
@@ -320,7 +358,16 @@ class ScheduleScriptTest {
                 listOf("up", "--evidence"),
             ),
             Case(mapOf("ANUBIS_APP_PORT" to "http"), "ANUBIS_APP_PORT must be a port number", listOf("up", "--evidence")),
-        )
+            Case(
+                mapOf("ANUBIS_SCHEDULE_REPORT_URL" to "https://"),
+                "ANUBIS_SCHEDULE_REPORT_URL must start with https://",
+                listOf("up", "--evidence"),
+            ),
+            Case(
+                mapOf("ANUBIS_SCHEDULE_TOADIE_NETWORK" to "bad network"),
+                "ANUBIS_SCHEDULE_TOADIE_NETWORK must be a Docker network name (letters, digits, - _ and .)",
+            ),
+        ) + badReportUrls.map { Case(mapOf("ANUBIS_SCHEDULE_REPORT_URL" to it), reportUrlRefusal, listOf("up", "--evidence")) }
         cases.forEach { case ->
             Files.deleteIfExists(callsFile)
             val result = schedule(*case.args.toTypedArray(), extra = case.extra)
@@ -367,38 +414,153 @@ class ScheduleScriptTest {
         assertEquals(emptyList(), composeCalls())
     }
 
-    @Test
-    fun `a project other than anubis-schedule may not use Toadie's network, the real key file or the real store`() {
+    /** A throwaway: a project, a Toadie network, a store project and both files of its own (nothing real among them). */
+    private fun throwaway(): Map<String, String> {
         val other = Files.createDirectories(tmp.resolve("other"))
-        write(other.resolve("toadie.key"), keyContent)
-        val throwaway = mapOf(
+        if (!other.resolve("toadie.key").exists()) {
+            write(other.resolve("toadie.key"), keyContent)
+            write(other.resolve("github.token"), tokenContent)
+        }
+        return mapOf(
             "ANUBIS_SCHEDULE_PROJECT" to "anubis-check-schedule",
             "ANUBIS_SCHEDULE_TOADIE_NETWORK" to "anubis-check-toadie",
             "ANUBIS_SCHEDULE_TOADIE_KEY_FILE" to "${other.resolve("toadie.key")}",
+            "ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE" to "${other.resolve("github.token")}",
             "ANUBIS_STORE_PROJECT" to "anubis-check",
         )
+    }
+
+    private val project = "project anubis-check-schedule"
+    private val onlyDefault = "only anubis-schedule does"
+    private val realFiles = "may not use the real Toadie report key or the real GitHub token"
+
+    @Test
+    fun `a project other than anubis-schedule may not use Toadie's network, the store's, the real store or the real files`() {
+        val throwaway = throwaway()
         assertEquals(0, schedule("up", extra = throwaway).code)
         Files.delete(callsFile)
 
         assertRefused(
             schedule("up", extra = throwaway + ("ANUBIS_SCHEDULE_TOADIE_NETWORK" to "toadie_default")),
-            "project anubis-check-schedule may not use Toadie's network toadie_default: only anubis-schedule does",
+            "$project may not use Toadie's network toadie_default: $onlyDefault",
         )
         assertRefused(
-            schedule("up", extra = throwaway - "ANUBIS_SCHEDULE_TOADIE_KEY_FILE"),
-            "project anubis-check-schedule may not use the real Toadie report key: only anubis-schedule does",
+            schedule("up", extra = throwaway + ("ANUBIS_SCHEDULE_TOADIE_NETWORK" to "anubis_default")),
+            "$project may not use the real store's network anubis_default as Toadie's: $onlyDefault",
         )
-        // A link to the real file does not hide it.
-        val link = Files.createSymbolicLink(other.resolve("linked"), config)
         assertRefused(
-            schedule("up", extra = throwaway + ("ANUBIS_SCHEDULE_TOADIE_KEY_FILE" to "$link/toadie-report.key")),
-            "project anubis-check-schedule may not use the real Toadie report key: only anubis-schedule does",
+            schedule("up", extra = throwaway + ("ANUBIS_STORE_PROJECT" to "toadie")),
+            "$project may not take Toadie's network toadie_default as its store's (store project toadie): $onlyDefault",
         )
         assertRefused(
             schedule("up", extra = throwaway - "ANUBIS_STORE_PROJECT"),
-            "project anubis-check-schedule may not use the real store (project anubis): only anubis-schedule does",
+            "$project may not use the real store (project anubis): $onlyDefault",
         )
         assertEquals(emptyList(), calls(), "the fuse trips before any docker call")
+    }
+
+    @Test
+    fun `a project other than anubis-schedule may use neither the real key nor the real token in either slot, by path, link or inode`() {
+        val throwaway = throwaway()
+        val other = tmp.resolve("other")
+        val linkedConfig = Files.createSymbolicLink(other.resolve("linked"), config)
+        val hardKey = Files.createLink(other.resolve("hard.key"), key)
+        val hardToken = Files.createLink(other.resolve("hard.token"), token)
+        val symlinkToKey = Files.createSymbolicLink(other.resolve("symlink.key"), key)
+        val keyFile = "ANUBIS_SCHEDULE_TOADIE_KEY_FILE"
+        val tokenFile = "ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE"
+        listOf(
+            keyFile to "$key", keyFile to "$token", tokenFile to "$token", tokenFile to "$key",
+            keyFile to "$linkedConfig/toadie-report.key", tokenFile to "$linkedConfig/github.token",
+            keyFile to "$hardKey", tokenFile to "$hardKey", keyFile to "$hardToken", tokenFile to "$hardToken",
+            keyFile to "$symlinkToKey",
+        ).forEach { (slot, file) ->
+            val which = if (slot == keyFile) "key" else "token"
+            assertRefused(schedule("up", extra = throwaway + (slot to file)), "$project $realFiles ($which file): $onlyDefault")
+        }
+        assertEquals(emptyList(), calls(), "the fuse trips before any docker call")
+        // The throwaway's own files, made apart, are no problem.
+        assertEquals(0, schedule("up", extra = throwaway).code)
+    }
+
+    @Test
+    fun `the real key goes only with Toadie's network, the default URL and the real store, however the file is reached`() {
+        val refusal = "the real Toadie report key goes only with Toadie's network toadie_default, http://toadie-app:8081 and the store " +
+            "project anubis (ANUBIS_SCHEDULE_ALLOW_CUSTOM=1 overrides)"
+        val other = Files.createDirectories(tmp.resolve("other"))
+        val hardKey = Files.createLink(other.resolve("hard.key"), key)
+        val symlinkKey = Files.createSymbolicLink(other.resolve("symlink.key"), key)
+        val custom = mapOf(
+            "ANUBIS_SCHEDULE_TOADIE_NETWORK" to "anubis-check-toadie",
+            "ANUBIS_SCHEDULE_TOADIE_URL" to "http://toadie-stub:8081",
+            "ANUBIS_STORE_PROJECT" to "anubis-check",
+            "STUB_TOADIE_NAMES" to "/toadie-stub-1 toadie-stub ",
+        )
+        // Each of the three alone, with the default project and the real key.
+        custom.filterKeys { !it.startsWith("STUB_") }.forEach { (name, value) ->
+            assertRefused(schedule("up", extra = mapOf(name to value, "STUB_TOADIE_NAMES" to "/toadie-stub-1 toadie-stub ")), refusal)
+        }
+        assertRefused(schedule("up", extra = custom), refusal)
+        // Reached by another name, or by a hard link, it is still the real key.
+        listOf("$hardKey", "$symlinkKey").forEach {
+            assertRefused(schedule("up", extra = custom + ("ANUBIS_SCHEDULE_TOADIE_KEY_FILE" to it)), refusal)
+        }
+        assertEquals(emptyList(), calls(), "the fuse trips before any docker call")
+
+        // The real settings pass, and so does a link to the real key.
+        assertEquals(0, schedule("up", extra = mapOf("ANUBIS_SCHEDULE_TOADIE_KEY_FILE" to "$hardKey")).code)
+        Files.delete(callsFile)
+        // Only the override lifts the second rule: the deliberate custom use of the real key.
+        assertEquals(0, schedule("up", extra = custom + ("ANUBIS_SCHEDULE_ALLOW_CUSTOM" to "1")).code)
+        assertEquals("anubis-check-toadie", composeCalls().single().env.getValue("ANUBIS_SCHEDULE_TOADIE_NETWORK"))
+        Files.delete(callsFile)
+        assertRefused(schedule("up", extra = custom + ("ANUBIS_SCHEDULE_ALLOW_CUSTOM" to "yes")), refusal)
+        // The override does not lift the first rule: a throwaway project never gets the real key.
+        assertRefused(
+            schedule(
+                "up",
+                extra = custom + ("ANUBIS_SCHEDULE_ALLOW_CUSTOM" to "1") + ("ANUBIS_SCHEDULE_PROJECT" to "anubis-check-schedule"),
+            ),
+            "$project $realFiles (key file): $onlyDefault",
+        )
+    }
+
+    @Test
+    fun `up refuses when no running container on Toadie's network answers to the URL's host`() {
+        val message = { host: String ->
+            "no running container on network toadie_default answers to the host $host of ANUBIS_SCHEDULE_TOADIE_URL: " +
+                "is Toadie's stack up, and is the URL right?"
+        }
+        // Nothing runs on the network.
+        assertRefused(schedule("up", extra = mapOf("STUB_TOADIE_IDS" to "")), message("toadie-app"))
+        assertEquals(listOf("ps", "network", "ps"), calls().map { it.first })
+        // Containers run, but none is called that (a name or an alias, whatever its case in the URL).
+        Files.delete(callsFile)
+        assertRefused(
+            schedule("up", extra = mapOf("STUB_TOADIE_NAMES" to "/toadie-postgres toadie-postgres postgres \n/toadie-mailpit mailpit ")),
+            message("toadie-app"),
+        )
+        assertEquals(listOf("ps", "network", "ps", "inspect"), calls().map { it.first })
+        assertEquals(emptyList(), composeCalls())
+        // An address, localhost and a part of a name are no answer either.
+        mapOf(
+            "http://localhost:8081" to "localhost", "http://toadie:8081" to "toadie",
+            "https://toadie-app.example.com" to "toadie-app.example.com",
+        ).forEach { (url, host) ->
+            val custom = mapOf("ANUBIS_SCHEDULE_TOADIE_URL" to url, "ANUBIS_SCHEDULE_ALLOW_CUSTOM" to "1")
+            assertRefused(schedule("up", extra = custom), message(host))
+        }
+        // The container's own name answers, an alias answers, and a name that only starts like it does not.
+        mapOf("/toadie-app " to 0, "/other app toadie-app " to 0, "/toadie-app-1 something " to 1).forEach { (names, code) ->
+            Files.delete(callsFile)
+            val result = schedule("up", extra = mapOf("STUB_TOADIE_NAMES" to names))
+            assertEquals(code, result.code, "$names ${result.err}")
+        }
+        // The host is read lower case, without port, path or credentials.
+        Files.delete(callsFile)
+        val shapedUrl = mapOf("ANUBIS_SCHEDULE_TOADIE_URL" to "http://TOADIE-APP:8081/base", "ANUBIS_SCHEDULE_ALLOW_CUSTOM" to "1")
+        val shaped = schedule("up", extra = shapedUrl)
+        assertEquals(0, shaped.code, shaped.err)
     }
 
     @Test

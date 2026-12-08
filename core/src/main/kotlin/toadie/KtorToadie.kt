@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.io.IOException
 
@@ -97,6 +98,9 @@ class KtorToadie internal constructor(
                 if (!response.status.isSuccess()) throw ToadieException(refusal(path, response))
                 response.boundedText(maxAnswerBytes) ?: throw ToadieException(overBound(maxAnswerBytes) + if (post) ACCEPTED else "")
             }
+        } catch (e: NotOnPrivateNetworkException) {
+            // The DNS bound says why in its own words (a name and a range, never the key).
+            throw ToadieException("Toadie at $baseUrl could not be reached (${e.message})", e)
         } catch (e: IOException) {
             // Connection refused, a time-out (Ktor's are IOExceptions too): the message names the URL, never the key.
             throw ToadieException("Toadie at $baseUrl could not be reached (${e.javaClass.simpleName})", e)
@@ -156,14 +160,24 @@ class KtorToadie internal constructor(
         )
 
         /** The production client for the Toadie at [baseUrl] (see [ToadieUrl.onComposeNetwork]) with the `report` [key]. */
-        fun connect(baseUrl: String, key: String): Toadie = KtorToadie(httpClient(), key, ToadieUrl.onComposeNetwork(baseUrl))
+        fun connect(baseUrl: String, key: String): Toadie {
+            val url = ToadieUrl.onComposeNetwork(baseUrl)
+            return KtorToadie(httpClient(dnsFor(url)), key, url)
+        }
 
-        /** OkHttp, no redirects, no retries; the contract's times: connect 5 s, the whole call 10 s. */
-        internal fun httpClient(): HttpClient = HttpClient(OkHttp) {
+        /**
+         * The names of [url] resolve through [PrivateNetworkDns] when it is plain http (a container's name or this machine); https is
+         * held by its certificate, so its DNS is the system's. The scheme is read in any case: the URL keeps what the user typed.
+         */
+        internal fun dnsFor(url: String): Dns = if (url.lowercase().startsWith("http://")) PrivateNetworkDns() else Dns.SYSTEM
+
+        /** OkHttp, no redirects, no retries; the contract's times: connect 5 s, the whole call 10 s; names resolved by [dns]. */
+        internal fun httpClient(dns: Dns = Dns.SYSTEM): HttpClient = HttpClient(OkHttp) {
             followRedirects = false
             expectSuccess = false
             engine {
                 preconfigured = OkHttpClient.Builder()
+                    .dns(dns)
                     .followRedirects(false)
                     .followSslRedirects(false)
                     .retryOnConnectionFailure(false)

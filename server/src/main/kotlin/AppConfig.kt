@@ -59,7 +59,7 @@ data class AppConfig(
         const val TLS_KEYSTORE_PASSWORD = "ANUBIS_APP_TLS_KEYSTORE_PASSWORD"
         const val WEB_STATIC_DIR = "WEB_STATIC_DIR"
 
-        /** The password `ops/app/compose.yaml` gives the account unless `ANUBIS_APP_PASSWORD` says otherwise: public,. */
+        /** The password `ops/app/compose.yaml` gives the account unless `ANUBIS_APP_PASSWORD` says otherwise: public. */
         const val DEFAULT_APP_PASSWORD = "changeme"
 
         /** The shortest app password accepted: the default's length, so an override is never weaker than the default. */

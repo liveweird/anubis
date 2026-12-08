@@ -58,11 +58,15 @@ services:
     # Bounded: a run is a JVM (half of this is its heap) and a git process or two.
     mem_limit: 1g
     pids_limit: 256
-    # No search domain: the single-label names (`anubis-store`, `toadie-app`) are then asked of Docker's own DNS as they are, and never
-    # retried as `<name>.<some domain of the host's network>`, which a resolver outside could answer with an address of its own.
+    # What bounds the path of a name to Toadie (`.claude/docs/schedule.md`, "What bounds the path to Toadie"): `dns_search: .` leaves
+    # the container NO search list, so `toadie-app` is never retried as `toadie-app.<a domain of the host's network>`, which a resolver
+    # outside could answer (measured 2026-12-08: with `search box` a lookup of `fritz` was answered as `fritz.box`, `ndots:0` or not).
     dns_search:
       - .
-    # And `ndots:0`: a name is tried as typed before any suffix.
+    # `ndots:0` does NOT stop that retry (the same measurement: it only puts the name as typed FIRST, the suffixes still follow).
+    # It stays for that order: should a search list ever be there, Docker's own answer for a container on the network comes first.
+    # `ComposeScheduleTest` pins both. The rest of the bound is in the client (the answer's address must be a
+    # private one, `PrivateNetworkDns`) and in `scripts/schedule.sh up` (a running container must answer to the host).
     dns_opt:
       - ndots:0
     # The container's log lives in the Docker engine's own file: bounded, three files of 10 MB at most. It is the only log there is.

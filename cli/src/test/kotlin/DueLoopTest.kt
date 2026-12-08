@@ -136,6 +136,32 @@ class DueLoopTest {
     }
 
     @Test
+    fun `the tick and the time limit are positive numbers, decimals allowed, and anything else is refused before anything runs`() {
+        listOf(
+            "ANUBIS_DUE_TICK" to "0", "ANUBIS_DUE_TICK" to "0.0", "ANUBIS_DUE_TICK" to "soon",
+            "ANUBIS_DUE_TICK" to "-1", "ANUBIS_DUE_TICK" to "1e3", "ANUBIS_DUE_TICK" to ".5", "ANUBIS_DUE_TICK" to "5.",
+            "ANUBIS_DUE_TICK" to "1.2.3",
+            "ANUBIS_DUE_TICK" to "1234567890", "ANUBIS_DUE_TICK" to "0.1234567890",
+            "ANUBIS_DUE_MAX_SECONDS" to "0", "ANUBIS_DUE_MAX_SECONDS" to "0.00", "ANUBIS_DUE_MAX_SECONDS" to "1h",
+            "ANUBIS_DUE_MAX_SECONDS" to "-5", "ANUBIS_DUE_MAX_SECONDS" to "1234567890",
+        ).forEach { (name, value) ->
+            val loop = start(env = mapOf(name to value))
+            assertEquals(64, finish(loop), "$name=$value")
+            assertEquals("anubis-due: $name must be a positive number of seconds\n", loop.errors(), "$name=$value")
+            assertEquals("", loop.text())
+        }
+        // The time limit also guards a single run; the tick does not matter to it.
+        val single = start("once", env = mapOf("ANUBIS_DUE_MAX_SECONDS" to "0"))
+        assertEquals(64, finish(single))
+        assertEquals("anubis-due: ANUBIS_DUE_MAX_SECONDS must be a positive number of seconds\n", single.errors())
+        assertEquals(0, once(env = mapOf("ANUBIS_DUE_TICK" to "nonsense")).first)
+        listOf("1", "0.5", "0.1", "30", "000.100", "123456789.123456789").forEach {
+            assertEquals(0, once(env = mapOf("ANUBIS_DUE_MAX_SECONDS" to it)).first, it)
+        }
+        assertEquals(emptyList(), callLines().filter { it == "anubis run --due" }.drop(7), "only the accepted runs ran")
+    }
+
+    @Test
     fun `the time limit is a setting`() {
         once(env = mapOf("ANUBIS_DUE_MAX_SECONDS" to "7"))
         assertEquals("timeout -s TERM -k 30 7 $app/bin/anubis run --due", callLines().first())
@@ -153,34 +179,62 @@ class DueLoopTest {
 
     @Test
     fun `a run that holds the lock keeps a second one out, with exit 75 and no run`() {
-        Files.createDirectories(lock)
         val holder = ProcessHandle.current().pid()
-        lock.resolve("pid").writeText("$holder\n")
+        lock.writeText("$holder\n")
         val (code, text) = once()
         assertEquals(75, code, text)
         assertTrue(Regex("=== $stamp skipped: run $holder is still going").containsMatchIn(text), text)
         assertEquals(emptyList(), callLines())
-        assertEquals("$holder", lock.resolve("pid").readText().trim(), "the holder's lock is left alone")
+        assertEquals("$holder", lock.readText().trim(), "the holder's lock is left alone")
+        assertEquals(listOf("due.lock"), tmp.toFile().list()!!.filter { it.startsWith("due.lock") }, "no file of the taker's is left")
     }
 
     @Test
     fun `a lock whose process is gone is taken over`() {
         val gone = ProcessBuilder("true").start()
         gone.waitFor()
-        Files.createDirectories(lock)
-        lock.resolve("pid").writeText("${gone.pid()}\n")
+        lock.writeText("${gone.pid()}\n")
         val (code, text) = once()
         assertEquals(0, code, text)
         assertEquals(2, callLines().size)
         assertFalse(lock.exists(), "the taken-over lock is given back")
+        assertEquals(emptyList(), tmp.toFile().list()!!.filter { it.startsWith("due.lock") }, "nothing of the takeover is left")
     }
 
     @Test
-    fun `a lock with no pid in it is taken over too`() {
+    fun `a lock with no pid in it, or a leftover of the old directory kind, is no owner and is taken over`() {
+        lock.writeText("")
+        assertEquals(0, once().first)
+        lock.writeText("not a pid\n")
+        assertEquals(0, once().first)
         Files.createDirectories(lock)
+        lock.resolve("pid").writeText("${ProcessHandle.current().pid()}\n")
         val (code, text) = once()
         assertEquals(0, code, text)
-        assertEquals(2, callLines().size)
+        assertEquals(6, callLines().size)
+        assertFalse(lock.exists())
+        assertEquals(emptyList(), tmp.toFile().list()!!.filter { it.startsWith("due.lock") }, "nothing of the takeovers is left")
+    }
+
+    @Test
+    fun `the lock never exists without its owner's pid in it`() {
+        val run = start("once", env = mapOf("STUB_HOLD" to "1"))
+        await("the lock") { lock.exists() }
+        assertEquals("${run.process.pid()}", lock.readText().trim())
+    }
+
+    @Test
+    fun `of many runs started at once on a free lock exactly one runs, and the others are skipped`() {
+        val runs = List(8) { start("once", env = mapOf("STUB_HOLD" to "1")) }
+        val skipped = runs.filter { it.process.waitFor(20, TimeUnit.SECONDS) && it.process.exitValue() == 75 }
+        assertEquals(7, skipped.size, runs.map { it.text() }.toString())
+        val holder = runs.single { it.process.isAlive }
+        assertEquals("${holder.process.pid()}", lock.readText().trim())
+        assertEquals(1, callLines().count { it.startsWith("timeout ") })
+        holder.process.destroy()
+        assertEquals(143, finish(holder))
+        assertFalse(lock.exists())
+        assertEquals(emptyList(), tmp.toFile().list()!!.filter { it.startsWith("due.lock") }, "no file of a taker's is left")
     }
 
     @Test

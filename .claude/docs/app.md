@@ -52,10 +52,13 @@ Toadie, Flow, Lettuce and Hammurabi (0.20.0, the user's decision; DESIGN.md "Fix
 `ops/app/compose.yaml`, and `docker inspect` shows them; nothing is secret about them. **The boundary is that the app (`:8091`) and the
 store (`:5441`) are published on this machine's loopback only** (`127.0.0.1:…`, pinned by `ComposeAppTest` and `StoreComposeTest`):
 do not widen either binding, and know that a running container keeps its old binding until it is recreated (`scripts/app.sh up`
-after a change). The lockout (5 failures, 15 minutes), the per-address rate limits, the cross-site guard, the in-memory sessions and
-https are unchanged; they bound guessing, they do not make a public value private. Anyone on this machine who can reach the loopback
-can sign in and read the history, which the store's own port already gives them. Before the app is reachable from anywhere else,
-set a password of your own (below).
+after a change). **"This machine's loopback" is this Mac and every container on its engine**, not only the user's own processes: a
+container reaches the Mac's loopback through `host.docker.internal`, so any container of any project on this engine (a stack of a
+sibling, a throwaway, an image someone runs) can reach both ports. The lockout (5 failures, 15 minutes), the per-address rate limits,
+the cross-site guard, the in-memory sessions and https are unchanged; they bound guessing, they do not make a public value private.
+Anyone on this Mac, or in a container of its engine, who can reach the loopback can sign in and read the history, which the store's
+own port already gives them (and write it: the store's owner password is the same kind of committed literal). Before the app is
+reachable from anywhere else, set a password of your own (below).
 
 ## The files
 
@@ -88,7 +91,8 @@ it. `.dockerignore` keeps `cli/src/` but not its tests, and `ops/` but not `ops/
   Without a keystore (a local `:server:run`, the tests) the plain connector is the whole app. Nothing else is published, which is what
   stops a DNS-rebinding page from reaching the app;
 - sets `dns_search: .` and `dns_opt: ndots:0`, so the single-label store host `postgres` never resolves through a search domain of the
-  host's network;
+  host's network (`dns_search: .` is what leaves no search list; `ndots:0` only tries the name as typed first, measured in
+  `schedule.md` "What bounds the path to Toadie");
 - joins the store's network as an external one, `${ANUBIS_STORE_PROJECT:-anubis}_default`; it never loads the store's compose file.
 
 ## A lockout: restart the app
@@ -106,8 +110,8 @@ a link to each result's page in the app; without it (the default) there are no l
 ## Overrides, and a throwaway for a live check
 
 `ANUBIS_APP_PROJECT` (the compose project, default `anubis-app`), `ANUBIS_APP_PORT` (8091), `ANUBIS_STORE_PROJECT` (the store's, default
-`anubis`), `ANUBIS_APP_EMAIL` (default `admin@anubis.local`), `ANUBIS_APP_PASSWORD` (default `changeme`; at least 8 characters, shorter is
-refused before anything runs, and never shown) (the keystore's volume and the image's name follow `ANUBIS_APP_PROJECT`). **The email and the password are read by compose from the environment
+`anubis`), `ANUBIS_APP_EMAIL` (default `admin@anubis.local`), `ANUBIS_APP_PASSWORD` (default `changeme`; at least 8 characters, shorter or only whitespace
+(as the app reads it, blank) is refused before anything runs, and never shown) (the keystore's volume and the image's name follow `ANUBIS_APP_PROJECT`). **The email and the password are read by compose from the environment
 of the `up` that starts the container and are not remembered**: give them at every `up`, or the container goes back to the defaults
 (`ANUBIS_APP_PASSWORD=… scripts/app.sh up`; the shell's history and process list then hold the value, so this is for a password you accept
 as local). A live check uses a throwaway store (`ANUBIS_STORE_PROJECT=anubis-wt ANUBIS_STORE_PORT=25442

@@ -76,3 +76,13 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
   Node 26.14.0 LTS (`mise.toml`, `.nvmrc`, the image, `@types/node` 26) on 2026-12-08, ahead of Hammurabi and Astrolabe; through the
   user, so the siblings can move too.
+- [new] **A Toadie-side network for the runner alone** `toadie_default` holds Toadie's app, its Postgres and its mailpit, and the runner joins
+  all of it to reach `toadie-app:8081` (audit L4). A network that holds only Toadie's app and the runner closes what the runner's DNS
+  and `up` checks leave open (a LAN host answering the bare name while Toadie is down). Through the user and Toadie's session.
+- [new] **A git floor and a label on the runner image** The runner's git is whatever apt gives (audit L5): refuse a git older than a floor at
+  start (`anubis --version` or `status` prints it), and label the image with the commit and whether the tree was dirty, which `status` prints.
+- [new] **Bound what a fetch can write, and sweep the workspace safely** An `fsize` ulimit on the runner (a fetch cannot fill the volume
+  with one file) and a workspace sweep that only cleans a directory it marked as its own (audit L6), so a wrong `ANUBIS_WORKSPACE` cannot
+  make it delete a directory it did not make.
+- [new] **A takeover of a stale run lock is not atomic** `ops/schedule/anubis-due` takes a fresh lock atomically with its pid, but two runs that
+  find the same dead holder in the same instant could both take it over (a duplicate run, microseconds of window); a `flock` would close it.

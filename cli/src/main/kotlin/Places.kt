@@ -9,7 +9,8 @@ import java.nio.file.Path
  * history store, the report app's URL for the evidence links (none: off), the GitHub token's file and the workspace of fetched
  * repos. A flag wins over the environment, the environment over the built-in place ([DEFAULT]); an unset or blank variable keeps
  * the built-in one. The runner in its container is told its places this way ([fromEnv], the `ANUBIS_*` variables), so nothing of
- * Anubis has to be on the host.
+ * Anubis has to be on the host. [fromEnv] validates every variable that is set, **also one a flag overrides**: a run reads the places
+ * as a whole (the catalog needs the token file's), so a wrong `ANUBIS_*` variable is refused whatever the flags say.
  *
  * The two URLs may name one single-label host on a compose network (`http://toadie-app:8081`, `anubis-store`): only the
  * environment can, never a flag (`ToadieUrl.onComposeNetwork`, `StoreUrl.onComposeNetwork`). The report URL is kept as given: the

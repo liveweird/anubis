@@ -6,12 +6,18 @@
 #   anubis-due                 loop: the first run after ANUBIS_DUE_FIRST_DELAY seconds (300), then one every ANUBIS_DUE_INTERVAL (3600)
 #   anubis-due once [ARGS...]  one run now, `anubis run --due ARGS...` (scripts/schedule.sh run-now); the exit code is the run's
 #
-# One run at a time, also against a run started by hand with `once` (a lock directory, ANUBIS_DUE_LOCK): a second one is skipped
-# with exit 75. A lock whose process is gone (killed) is taken over. A run is stopped after ANUBIS_DUE_MAX_SECONDS (3000): TERM,
-# then KILL 30 s later (exit 124 from `timeout`); the loop goes on. TERM or INT stops the loop and a run in progress cleanly: the
-# lock is removed and the loop exits 0 (`once`: 143). ANUBIS_DUE_TICK is how often the loop looks at the clock (tests make it short).
+# One run at a time, also against a run started by hand with `once` (a lock FILE, ANUBIS_DUE_LOCK, that holds the holder's pid): a
+# second one is skipped with exit 75. The lock is taken atomically WITH its pid in it (the pid is written to a file of its own, which
+# is then hard-linked to the lock's name: `ln` fails when the name exists), so no run ever sees a lock without an owner. A lock whose
+# process is gone (killed), or whose content is no pid, is taken over: moved aside (one taker wins the move), checked to be what was
+# judged, and made again (two takers that find the same stale lock in the same instant could, in a window of microseconds, both run:
+# a duplicate run is the worst of it, and a stale lock is rare: only a SIGKILLed run leaves one, a restart of the container clears /tmp). A run
+# is stopped after ANUBIS_DUE_MAX_SECONDS (3000, a positive number): TERM, then KILL 30 s later (exit 124 from `timeout`); the loop
+# goes on. TERM or INT stops the loop and a run in progress cleanly: the lock is removed and the loop exits 0 (`once`: 143).
+# ANUBIS_DUE_TICK (a positive number, 30) is how often the loop looks at the clock (tests make it short). A setting that is no number
+# is refused with exit 64, before anything runs.
 #
-# Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date` and `sleep`.
+# Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date`, `sleep`, `ln`, `mv` and `rm`.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,22 +41,48 @@ stop() {
     wait "$child" 2> /dev/null
   fi
   [ -z "$held" ] || rm -rf "$lock"
+  rm -f "$lock.$$"
   echo "=== $(stamp) stopped"
   exit "$stop_code"
 }
 
+# Takes the lock: 0 when it is ours, 75 (after saying so) when a live run holds it. The lock is a file holding the holder's pid,
+# made whole before it has its name: `ln` of a file that already holds the pid fails when the name is taken, so there is no moment
+# at which the lock exists without its owner (a second run could otherwise take a lock that is just being made).
+take_lock() {
+  local mine="$lock.$$" holder
+  echo "$$" > "$mine" || return 75
+  for _ in 1 2; do
+    if ln "$mine" "$lock" 2> /dev/null; then
+      rm -f "$mine"
+      held=1
+      return 0
+    fi
+    holder="$(cat "$lock" 2> /dev/null || true)"
+    if [ -n "$holder" ] && kill -0 "$holder" 2> /dev/null; then
+      break
+    fi
+    # Nobody holds it (the holder is gone, or the content is no pid): move it aside, which only one taker can do, and try again. A
+    # lock that is no longer what was judged (another taker was quicker and made its own) is put back and respected.
+    if mv "$lock" "$lock.stale.$$" 2> /dev/null; then
+      if [ "$(cat "$lock.stale.$$" 2> /dev/null || true)" != "$holder" ]; then
+        ln "$lock.stale.$$" "$lock" 2> /dev/null || true
+        rm -rf "$lock.stale.$$"
+        holder="$(cat "$lock" 2> /dev/null || true)"
+        break
+      fi
+      rm -rf "$lock.stale.$$"
+    fi
+  done
+  rm -f "$mine"
+  echo "=== $(stamp) skipped: run ${holder:-?} is still going"
+  return 75
+}
+
 # One run, under the lock; the run's exit code, or 75 when another run holds the lock.
 run_once() {
-  local holder code
-  if ! mkdir "$lock" 2> /dev/null; then
-    holder="$(cat "$lock/pid" 2> /dev/null || true)"
-    if [ -n "$holder" ] && kill -0 "$holder" 2> /dev/null; then
-      echo "=== $(stamp) skipped: run $holder is still going"
-      return 75
-    fi
-  fi
-  echo "$$" > "$lock/pid"
-  held=1
+  local code
+  take_lock || return 75
   echo "=== $(stamp) anubis run --due${*:+ $*}"
   timeout -s TERM -k 30 "$max_seconds" "$here/bin/anubis" run --due "$@" &
   child=$!
@@ -63,7 +95,33 @@ run_once() {
   return "$code"
 }
 
+# A setting is digits (at most nine, so the arithmetic below cannot overflow); anything else is refused before the first wait.
+whole_seconds() { # <variable name> <value>
+  case "$2" in
+    '' | *[!0-9]* | ??????????*)
+      echo "anubis-due: $1 must be a whole number of seconds" >&2
+      exit 64
+      ;;
+  esac
+}
+
+# A positive number of seconds, decimals allowed (`30`, `0.1`; at most nine digits on either side of the point): the argument of `sleep`
+# and `timeout`. Not zero (`timeout 0` is no limit, `sleep 0` a busy loop).
+positive_seconds() { # <variable name> <value>
+  local whole="${2%%.*}" fraction=""
+  case "$2" in *.*) fraction="${2#*.}" ;; esac
+  case "$2" in
+    '' | *[!0-9.]* | .* | *. | *.*.*) ;;
+    *[1-9]*)
+      if [ "${#whole}" -le 9 ] && [ "${#fraction}" -le 9 ]; then return 0; fi
+      ;;
+  esac
+  echo "anubis-due: $1 must be a positive number of seconds" >&2
+  exit 64
+}
+
 if [ "${1:-}" = once ]; then
+  positive_seconds ANUBIS_DUE_MAX_SECONDS "$max_seconds"
   shift
   stop_code=143
   trap stop TERM INT
@@ -74,18 +132,10 @@ if [ $# -gt 0 ]; then
   echo "usage: anubis-due [once [ARGS...]]" >&2
   exit 64
 fi
-
-# A setting is digits (at most nine, so the arithmetic below cannot overflow); anything else is refused before the first wait.
-whole_seconds() { # <variable name> <value>
-  case "$2" in
-    '' | *[!0-9]* | ??????????*)
-      echo "anubis-due: $1 must be a whole number of seconds" >&2
-      exit 64
-      ;;
-  esac
-}
+positive_seconds ANUBIS_DUE_MAX_SECONDS "$max_seconds"
 whole_seconds ANUBIS_DUE_FIRST_DELAY "$first_delay"
 whole_seconds ANUBIS_DUE_INTERVAL "$interval"
+positive_seconds ANUBIS_DUE_TICK "$tick"
 
 trap stop TERM INT
 echo "=== $(stamp) anubis-due started: the first run in ${first_delay}s, then every ${interval}s"
