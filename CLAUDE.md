@@ -10,7 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.21.0** = the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
+**Current release: 0.22.0** = M2-8 + M5-2, the known pairs: every `--due` remembers what 6.8 returned (store V4 `known_pairs`), and the
+runner's hourly run adds the pairs last reported 7 or more days ago (`--known-older-than 7`), so every (rule, repo) is re-assessed weekly,
+waived or not; a pair is forgotten on `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE`.
+0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
 `available` (an ADR may adopt them; their fixture verdicts pinned in `GoldensTest`); a ratchet's baseline is re-accepted with a reason by
 `anubis baseline accept` (Q15; store V3 `baseline_acceptances`; `scripts/schedule.sh baseline …` runs it in a one-off container); a doc
 names another repo's file as `~/Sources/<repo>/path`; the overview dims a pair kept over 30 days ago.
@@ -94,10 +97,10 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
   budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
-  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; the migrations are `resources/db/migration`,
+  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `PairStatements`: the known pairs; the migrations are `resources/db/migration`,
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
-  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--known-older-than`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
   `BaselineCommand.kt` (`anubis baseline list|accept`: re-accepting a ratchet's baseline with a reason, Q15), `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,

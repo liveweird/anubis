@@ -66,7 +66,7 @@ class ReportRoleTest {
     /** Everything the report app reads, as the role. */
     private fun assertReads() {
         val history = asReport()
-        assertEquals(3, history.schemaVersion())
+        assertEquals(4, history.schemaVersion())
         assertEquals(1L, history.runs(0, 10).total)
         val result = assertNotNull(history.run(RunId("run-1"))).results.single()
         assertEquals(1, assertNotNull(history.result(result.id)).thresholds.size)
@@ -74,14 +74,15 @@ class ReportRoleTest {
         assertEquals(listOf(result.id), history.overview(5).items.map { it.result.id })
         val repo = RepoRef.of(result.repo)
         assertEquals(listOf(result.id), history.pairTrend(repo, result.pack, 0, 5).items.map { it.resultId })
-        assertReadsAcceptances()
+        assertReadsUnused("baseline_acceptances")
+        assertReadsUnused("known_pairs")
     }
 
-    /** The app does not read `baseline_acceptances`, but the role's privileges must cover the table like any other (V3). */
-    private fun assertReadsAcceptances() {
+    /** The app reads neither `baseline_acceptances` (V3) nor `known_pairs` (V4), but the role's privileges must cover [table] too. */
+    private fun assertReadsUnused(table: String) {
         PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).use { connection ->
             connection.createStatement().use { statement ->
-                statement.executeQuery("SELECT count(*) FROM baseline_acceptances").use {
+                statement.executeQuery("SELECT count(*) FROM $table").use {
                     assertTrue(it.next())
                     assertEquals(0L, it.getLong(1))
                 }
@@ -111,6 +112,8 @@ class ReportRoleTest {
             "INSERT INTO runs VALUES ('run-x', 'DUE', '0', 1, 2)",
             "UPDATE results SET score = 0",
             "DELETE FROM baselines",
+            "DELETE FROM known_pairs",
+            "UPDATE known_pairs SET last_reported_at = 0",
             "DELETE FROM measurements",
             "TRUNCATE results CASCADE",
             "UPDATE flyway_schema_history SET success = false",
@@ -153,8 +156,8 @@ class ReportRoleTest {
         val before = rows(privileges)
         assertEquals(
             listOf(
-                "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "measurements", "results", "runs",
-                "thresholds",
+                "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "known_pairs", "measurements",
+                "results", "runs", "thresholds",
             ),
             before.map { it.first() }.distinct(),
         )

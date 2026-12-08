@@ -1,7 +1,9 @@
 package ch.nokillswit.anubis.store
 
 import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.KnownPair
 import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Run
 import java.time.Instant
@@ -35,6 +37,28 @@ interface Store {
      * both in one transaction taken after every earlier keep has committed. A refusal ([AcceptanceOutcome.Refused]) changes nothing.
      */
     fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome
+
+    /**
+     * Remembers [pairs], the records 6.8 listed at [at] (DESIGN.md §7.2, M2-8): a new pair is inserted, one already known has its
+     * repository and its last-seen time updated and nothing else changed. One transaction, no keep lock (a statement per pair, and
+     * nothing here reads what a keep writes). Answers how many were remembered; no pairs is an answer that never connects.
+     */
+    fun rememberPairs(pairs: Collection<KnownPair>, at: Instant): Int
+
+    /**
+     * The known pairs Toadie has had no accepted row for since [cutoff]: never, or at [cutoff] or earlier (so a cut-off of "now" asks
+     * for every pair), in the order of (repo, pack, rule, entity id).
+     */
+    fun stalePairs(cutoff: Instant): List<KnownPair>
+
+    /**
+     * Records that Toadie accepted a row (stored, or a duplicate of one) for each of [keys] at [at]. A key that is not known is
+     * skipped. Answers how many pairs were marked; no keys is an answer that never connects.
+     */
+    fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int
+
+    /** Forgets [keys], which 6.9 answered `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE` for; how many were known. No keys never connects. */
+    fun forgetPairs(keys: Collection<PairKey>): Int
 }
 
 /**

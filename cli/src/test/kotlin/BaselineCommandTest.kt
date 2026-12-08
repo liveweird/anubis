@@ -9,10 +9,12 @@ import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckKind
 import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.KnownPair
 import ch.nokillswit.anubis.model.MeasurementRef
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Threshold
@@ -77,6 +79,14 @@ class BaselineCommandTest {
             accepted += acceptance to at
             return outcome
         }
+
+        override fun rememberPairs(pairs: Collection<KnownPair>, at: Instant): Int = error("a baseline command remembers no pair")
+
+        override fun stalePairs(cutoff: Instant): List<KnownPair> = error("a baseline command reads no pair")
+
+        override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int = error("a baseline command marks no pair")
+
+        override fun forgetPairs(keys: Collection<PairKey>): Int = error("a baseline command forgets no pair")
     }
 
     private var store = StubStore()

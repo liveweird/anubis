@@ -2,6 +2,8 @@ package ch.nokillswit.anubis.cli
 
 import ch.nokillswit.anubis.engine.Plan
 import ch.nokillswit.anubis.model.Baselines
+import ch.nokillswit.anubis.model.KnownPair
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.store.Recorded
@@ -9,11 +11,13 @@ import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreUrl
+import java.time.Instant
 
 /**
  * One run's dealings with the history store (DESIGN.md §4.2 component 6, §11): it reads the baselines the plan's ratchets are
- * judged against, and keeps the run. The store is opened on first need, never earlier: a run whose plan has no ratchet and
- * whose results are empty (an hourly `--due` with nothing due) never opens it. Trouble never stops a run: it is one `store:` note
+ * judged against, keeps the run, and keeps the known pairs (M2-8: remembers, reads, marks and forgets them). The store is opened on
+ * first need, never earlier: a run whose plan has no ratchet, whose results are empty and that has no pair to remember or to ask for
+ * (a `--due` with nothing due, without `--known-older-than`) never opens it. Trouble never stops a run: it is one `store:` note
  * through [note], after which the session leaves the store alone, and [trouble] makes the run an `ERROR` (unless it has a `FAIL`).
  *
  * @param enabled false for `--no-store`: nothing is read and nothing is kept, silently.
@@ -77,6 +81,43 @@ internal class StoreSession(
                 null
             }
             is Access.Without -> null
+        }
+    }
+
+    /**
+     * Remembers [pairs], the records 6.8 listed at [at] (M2-8); how many were. No pairs, no store (`--no-store`), or a store that
+     * failed (the `store:` note says so) is 0, and an empty list never opens the store.
+     */
+    fun remember(pairs: List<KnownPair>, at: Instant): Int = withStore(pairs.isNotEmpty(), 0) { it.rememberPairs(pairs, at) }
+
+    /**
+     * The known pairs Toadie has had no accepted row for since [cutoff] (never, or at it or earlier); none when the store is off or
+     * failed. Only a `--known-older-than` run asks.
+     */
+    fun stalePairs(cutoff: Instant): List<KnownPair> = withStore(true, emptyList()) { it.stalePairs(cutoff) }
+
+    /** Records that Toadie accepted a row for each of [keys] at [at]; none and an unusable store change nothing. */
+    fun markReported(keys: List<PairKey>, at: Instant) {
+        withStore(keys.isNotEmpty(), 0) { it.markPairsReported(keys, at) }
+    }
+
+    /** Forgets [keys] (6.9 said `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE`); how many were known, 0 when the store is off or failed. */
+    fun forget(keys: List<PairKey>): Int = withStore(keys.isNotEmpty(), 0) { it.forgetPairs(keys) }
+
+    /**
+     * Runs [call] on the store when there is [something] to do and a store to do it on; [none] when there is not, or when the store
+     * fails (a [StoreException] is the one note and the one `ERROR`, as everywhere in this class).
+     */
+    private fun <T> withStore(something: Boolean, none: T, call: (Store) -> T): T {
+        if (!something) return none
+        return when (val current = access()) {
+            is Access.Ready -> try {
+                call(current.store)
+            } catch (e: StoreException) {
+                giveUp("${e.message}")
+                none
+            }
+            is Access.Without -> none
         }
     }
 

@@ -1,7 +1,9 @@
 package ch.nokillswit.anubis.store
 
 import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.KnownPair
 import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import org.flywaydb.core.Flyway
 import java.time.Duration
@@ -50,6 +52,18 @@ class PostgresStore private constructor(
 
     override fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome =
         calls.call("accept the baseline", " (it may have been accepted)") { acceptBaseline(acceptance, at.toEpochMilli()) }
+
+    override fun rememberPairs(pairs: Collection<KnownPair>, at: Instant): Int =
+        if (pairs.isEmpty()) 0 else calls.call("remember the known pairs", "") { upsertPairs(pairs, at.toEpochMilli()) }
+
+    override fun stalePairs(cutoff: Instant): List<KnownPair> =
+        calls.call("read the known pairs", "", readOnly = true) { readStalePairs(cutoff.toEpochMilli()) }
+
+    override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int =
+        if (keys.isEmpty()) 0 else calls.call("mark the known pairs reported", "") { setPairsReported(keys, at.toEpochMilli()) }
+
+    override fun forgetPairs(keys: Collection<PairKey>): Int =
+        if (keys.isEmpty()) 0 else calls.call("forget the known pairs", "") { deletePairs(keys) }
 
     private fun migrate() {
         // pgjdbc's defaults wait forever to connect, to log in and on every read; Flyway never retries (a run is not a service).

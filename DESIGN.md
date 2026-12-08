@@ -162,7 +162,7 @@ assessor run [--due | --repo X --pack P | --all]
 
 **Component 6 as built (M3-1).** The CLI's `StoreSession` opens the store only when it has something to do: to read when the plan
 has a ratchet (the baselines go to the Assessor, so the Evaluator stays deterministic), to keep when a `--due` or `--all` run has
-results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it. A run is kept
+results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it unless it adds known pairs (the runner's loop always does since 0.22.0, M2-8, so a store that is down makes each hourly run an `ERROR`). A run is kept
 after its report and, in `--due`, before Toadie is told (M3-2: the kept run answers each score's predecessor, which the 6.9
 message needs; a store that fails costs Toadie the change, never the row). Without the store (`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
 told must not rest on a guess). A store that is not there or fails (unreachable, a refused statement; since 0.20.0 there is no "never set up" state: the password is a fixed local one, the family's way) is one
@@ -184,11 +184,12 @@ GitHub-hosted CI may still run the **advisory sweep** (§5.5), which only produc
 
 | Trigger | Runs | Typical scope |
 |---|---|---|
-| Weekly schedule (the runner container) | the **known pairs** (§7.2) for every pack, plus whatever 6.8 returns | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
+| Known pairs, kept fresh (the runner's loop, since 0.22.0) | the **known pairs** (§7.2) last reported 7 or more days ago, added to the hourly run | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
 | Frequent poll (the runner's loop, hourly) | `--due` only; exits in seconds when 6.8 returns nothing | new and unknown records, and **on-demand from the UI**: a person flags a record for re-check in Toadie (6.10), and the next poll picks it up as `RECHECK` |
 | Local CLI | `--repo X [--pack P]`, report to Toadie optional | a developer checking before a release; also callable from a Claude Code session the way `gate-runner` is |
 
-Why the weekly run is not `--due` only: 6.8 returns only `UNKNOWN`, `STALE`, `ADOPTING` without a fresh result, and `RECHECK`. With
+Why the known pairs are needed beside `--due` (written for a weekly run; since 0.22.0 the hourly run adds each pair once its last
+report is 7 days old, which keeps the same promise per pair, M2-8): 6.8 returns only `UNKNOWN`, `STALE`, `ADOPTING` without a fresh result, and `RECHECK`. With
 a weekly `--due` and `freshnessDays` 8, a record is still fresh on day 7, so it is skipped and sits `STALE` from day 8 until day 14.
 (A `--due`-only weekly run would need `freshnessDays` ≥ 2× the interval and would still leave records `STALE` part of the time.)
 
@@ -614,11 +615,11 @@ Not before M5.
   every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: <why>` when the store does not
   answer, which makes the run an `ERROR` (exit 3) unless a result is a `FAIL` (`--no-store` is the opt-out; Toadie still gets its rows). A `--due` run with `--no-store` judges its ratchets `UNMEASURED`; `--repo`
   and `--all` hold them with "no baseline yet".
-- **Regular:** the runner container on the user's machine (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
-  per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
+- **Regular:** the runner container on the user's machine (§4.2). Hourly, it runs `--due` (which is what picks up `RECHECK` flags) and,
+  since 0.22.0, adds every known pair (§7.2) last reported 7 or more days ago (`--known-older-than 7`, M2-8), so each is re-assessed weekly. It checks out each repo at its default branch,
   runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
 - **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
-  known pairs; a full sweep of the targets file is `--all`.
+  known pairs that are 7 or more days old; a full sweep of the targets file is `--all`.
 - **Places (0.20.0):** where a run finds Toadie, its key, the store, the report app, the GitHub token and the workspace comes from the flag
   (`--toadie-url`, `--toadie-key-file`, `--store-url`, `--report-url`), else the environment (`ANUBIS_TOADIE_URL`, `ANUBIS_TOADIE_KEY_FILE`,
   `ANUBIS_STORE_URL`, `ANUBIS_REPORT_URL`, `ANUBIS_GITHUB_TOKEN_FILE`, `ANUBIS_WORKSPACE`; `Places.kt`), else the built-in place. Only the
@@ -800,6 +801,9 @@ Not before M5.
 - **H2** Results name the entity by the `id` from 6.8; the repository form is a fallback for pairs that never came from 6.8
   (§4.0, §7.2, §10.1).
 - **H3** The weekly run assesses every known pair (§7.2) plus whatever 6.8 returns; the hourly poll stays `--due` only (§4.2, §11).
+  **Amended in 0.22.0** (M2-8): no separate weekly run; each hourly `--due` adds the known pairs whose last report Toadie accepted 7 or
+  more days ago (`--known-older-than 7`), so every pair is re-reported at least weekly, the state is per pair in the store, and a missed
+  week or a restart loses nothing.
 - **H4** The scheduler runs on the user's machine, because both stacks are loopback-only; not a self-hosted GitHub runner.
   GitHub-hosted CI may run the report-only advisory sweep (§4.2). **Superseded in 0.20.0** (Q16): a container on Toadie's Docker
   network, not a launchd agent on the Mac.
@@ -1034,7 +1038,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   manifests); a fixture that breaks `npm-update-gap.majors_behind` or `always_loaded_bytes`; the canned answers as files beside
   the fixtures (BACKLOG).
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
-  `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).
+  `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2). **Built (0.22.0)** with M5-2: the store's `known_pairs` (V4: rule, pack, entity id,
+  repository, first and last seen in 6.8, last accepted by 6.9); every `--due` that reaches the store remembers what 6.8 returned;
+  `--due --known-older-than DAYS` adds the pairs last reported DAYS or more ago (never reported: always), for the packs that were
+  polled and answered; a pair is marked reported when 6.9 answers `STORED` or `DUPLICATE` and forgotten on `NOT_IN_SCOPE` or
+  `RULE_NOT_ACTIVE`. The runner's loop passes 7 (`ANUBIS_DUE_KNOWN_DAYS`). Not yet: the report marking a waived repo's numbers
+  "waived" (Anubis cannot read waivers; §7.2's last point).
 - **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (for a pack that reads a
   registry, against the same registry answers; two runs on the same
   sha give the same measurements).
@@ -1077,7 +1086,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 ### M5 Rollout
 
 - **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4.
-- **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9.
+- **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
+  M2-8's per-pair rule in the hourly loop (H3 amended).
 - **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
 - **M5-4** A runbook for a pack version bump: the superseding ADR, rebinding the `report` key's check ids in Toadie, retiring the old id.
 - **Accept:** the Hammurabi weekly report and the Toadie entity pages reflect the assessor's verdicts for every sibling.

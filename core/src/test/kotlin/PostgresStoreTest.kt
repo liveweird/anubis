@@ -90,19 +90,20 @@ class PostgresStoreTest {
                 listOf("1", "create store", "true"),
                 listOf("2", "keep detail", "true"),
                 listOf("3", "baseline acceptances", "true"),
+                listOf("4", "known pairs", "true"),
             ),
             query("SELECT version, description, CAST(success AS text) FROM flyway_schema_history ORDER BY installed_rank"),
         )
         assertEquals(
             listOf(
-                "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "measurements", "results", "runs",
-                "thresholds",
+                "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "known_pairs", "measurements",
+                "results", "runs", "thresholds",
             ),
             query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1").map { it.single() },
         )
         // A second store on the same database finds it migrated and changes nothing.
         assertEquals(emptyMap(), PostgresStore.connect(url, PostgresTestSupport.PASSWORD).baselines(setOf(key())))
-        assertEquals(3, query("SELECT version FROM flyway_schema_history").size)
+        assertEquals(4, query("SELECT version FROM flyway_schema_history").size)
     }
 
     @Test
@@ -284,7 +285,7 @@ class PostgresStoreTest {
                 statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
             }
         }
-        assertEquals(listOf("1", "2", "3"), rows("SELECT version FROM flyway_schema_history ORDER BY installed_rank"))
+        assertEquals(listOf("1", "2", "3", "4"), rows("SELECT version FROM flyway_schema_history ORDER BY installed_rank"))
         assertEquals(listOf("run-old", "run-new"), rows("SELECT run_id FROM results ORDER BY id"))
         // The old result has no detail rows; the new one has them.
         assertEquals(

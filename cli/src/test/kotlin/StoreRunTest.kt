@@ -10,11 +10,13 @@ import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckKind
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.Direction
+import ch.nokillswit.anubis.model.KnownPair
 import ch.nokillswit.anubis.model.Measurement
 import ch.nokillswit.anubis.model.MeasurementRef
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackStatus
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
@@ -118,6 +120,16 @@ class StoreRunTest {
         override fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline> = emptyList()
 
         override fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome = AcceptanceOutcome.Refused("not here")
+
+        val pairs = KnownPairsMemory()
+
+        override fun rememberPairs(pairs: Collection<KnownPair>, at: Instant): Int = this.pairs.remember(pairs, at)
+
+        override fun stalePairs(cutoff: Instant): List<KnownPair> = pairs.stale(cutoff)
+
+        override fun markPairsReported(keys: Collection<PairKey>, at: Instant): Int = pairs.mark(keys, at)
+
+        override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
     }
 
     private var toadie = StubToadie(events)
@@ -250,7 +262,10 @@ class StoreRunTest {
         )
         val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "ratchet.v1")
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("anubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\nanubis: toadie: 2 result(s) stored\n", result.err)
+        assertEquals(
+            "anubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\nanubis: toadie: 2 result(s) stored\n${pairs(2)}",
+            result.err,
+        )
         assertTrue(result.out.contains("HOLDS       name-length.chars ratchet  value 3, baseline 3, margin 0\n"), result.out)
         assertEquals(listOf("store.baselines", "store.record", "toadie.report"), events)
         assertEquals(RunKind.DUE, stub.kept.single().second)
@@ -273,7 +288,7 @@ class StoreRunTest {
         assertEquals(ExitCode.ERROR, result.code, result.err)
         assertEquals(
             "anubis: store: the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused\n" +
-                "anubis: toadie: 1 result(s) stored\n",
+                "anubis: toadie: 1 result(s) stored\n${pairs(1)}",
             result.err,
         )
         assertEquals(1, toadie.reports.single().size)
@@ -294,6 +309,9 @@ class StoreRunTest {
 
     private fun dueNames() = StubToadie(events, mapOf("names.v1" to listOf(item("ADR-1", 21, abc), item("ADR-2", 21, abc))))
 
+    /** The one `known pairs:` line of a `--due` run that remembered [remembered] pairs and forgot none. */
+    private fun pairs(remembered: Int) = "anubis: known pairs: $remembered remembered, 0 forgotten\n"
+
     private val keptNote = "anubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\n"
     private val oneKeptNote = "anubis: store: 1 result(s) kept, 1 baseline(s) set or advanced\n"
 
@@ -309,7 +327,7 @@ class StoreRunTest {
         )
         val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "ratchet.v1", "--report-url", "https://anubis.localhost:8091/")
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("${keptNote}anubis: toadie: 2 result(s) stored\n", result.err)
+        assertEquals("${keptNote}anubis: toadie: 2 result(s) stored\n${pairs(2)}", result.err)
         assertEquals(
             listOf(
                 "https://anubis.localhost:8091/runs/store-run#abc/names.v1",
@@ -341,7 +359,7 @@ class StoreRunTest {
         toadie = dueNames()
         val result = anubis("run", "--due", "--pack", "names.v1")
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("${oneKeptNote}anubis: toadie: 2 result(s) stored\n", result.err)
+        assertEquals("${oneKeptNote}anubis: toadie: 2 result(s) stored\n${pairs(2)}", result.err)
         assertEquals(listOf(null, null), links())
         assertEquals(null, Places.DEFAULT.reportUrl)
 
@@ -362,7 +380,7 @@ class StoreRunTest {
         val url = "http://user:hunter2@anubis.localhost:8091"
         val result = anubis("run", "--due", "--pack", "names.v1", "--report-url", url)
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("${oneKeptNote}anubis: report: $refusal\nanubis: toadie: 2 result(s) stored\n", result.err)
+        assertEquals("${oneKeptNote}anubis: report: $refusal\nanubis: toadie: 2 result(s) stored\n${pairs(2)}", result.err)
         assertTrue("hunter2" !in result.err, result.err)
         assertEquals(listOf(null, null), links())
 
@@ -453,7 +471,7 @@ class StoreRunTest {
         toadie = StubToadie(events, mapOf("ratchet.v1" to listOf(item("ADR-1", 21, abc))))
         val result = anubis("run", "--due")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("anubis: store: $why\nanubis: toadie: 1 result(s) stored\n", result.err)
+        assertEquals("anubis: store: $why\nanubis: toadie: 1 result(s) stored\n${pairs(1)}", result.err)
         assertTrue(result.out.contains("UNMEASURED  name-length.chars ratchet  (no baseline: $why)\n"), result.out)
         assertEquals(emptyList(), stub.kept)
         assertEquals(listOf("store.baselines", "toadie.report"), events)

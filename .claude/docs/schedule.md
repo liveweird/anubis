@@ -9,8 +9,8 @@ Starting it starts real reports to the user's Toadie, so only with the user's OK
 ## What runs when
 
 The image is the Dockerfile's `runner` stage (the `:cli` distribution, git, and the loop `ops/schedule/anubis-due` as PID 1; `app.md`
-"What the container is"). The loop waits `ANUBIS_DUE_FIRST_DELAY` seconds after the container starts (300), then runs `anubis run --due`
-every `ANUBIS_DUE_INTERVAL` seconds (3600). It prints a header and the exit code of every run to stdout: **Docker's json-file log is the
+"What the container is"). The loop waits `ANUBIS_DUE_FIRST_DELAY` seconds after the container starts (300), then runs `anubis run --due
+--known-older-than $ANUBIS_DUE_KNOWN_DAYS` every `ANUBIS_DUE_INTERVAL` seconds (3600). It prints a header and the exit code of every run to stdout: **Docker's json-file log is the
 only log** (three files of 10 MB), read with `scripts/schedule.sh status`. A run takes the lock `/tmp/anubis-due.lock`, so a second one
 (`run-now` during a scheduled run) is skipped, exit 75; a run is stopped after 3000 s (TERM, KILL 30 s later, exit 124) and the loop goes
 on. A stopped container (`docker stop`, a restart of the engine) ends a run in progress, releases the lock and logs `stopped`.
@@ -22,6 +22,16 @@ on. A stopped container (`docker stop`, a restart of the engine) ends a run in p
 | 3 | no `FAIL`, at least one `ERROR`: something could not be measured, or the store did not answer (`anubis: store: <why>`) |
 | 75 | skipped: another run holds the lock |
 | 124 | the run took longer than 3000 s and was stopped |
+
+**The known pairs (the weekly sweep, M2-8, M5-2).** 6.8 skips a record that is fresh or waived, so its numbers would stop and it would go `STALE`
+between polls. So every run remembers the pairs 6.8 returned (`persistence.md` "The known pairs"), and the loop's runs also **add every known pair
+Toadie has had no accepted row for in `ANUBIS_DUE_KNOWN_DAYS` days** (7; a whole number, 0 is every known pair at every run) to what they assess and
+report, waived or not: so every pair is reported at least weekly, with no separate weekly job, and the state lives per pair in the store. A pair that
+Toadie answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE` for is forgotten. Each run says what it did in one stderr line, `anubis: known pairs: N remembered,
+A added (last reported over 7 days ago), F forgotten`. `ANUBIS_DUE_KNOWN_DAYS`, like the loop's tick and time limit, is read by the loop only, not set
+by `scripts/schedule.sh`; a value that is no whole number is refused with exit 64 before anything runs. **`run-now` passes only its own ARGS**: add
+`--known-older-than DAYS` to it to add known pairs by hand. Because the loop's runs read the store every time, **a store that is down is an `ERROR`
+(exit 3) at every hourly run, even one with nothing due** (before 0.22.0 a run with nothing due never opened the store).
 
 A pack the report key is not bound to (Toadie answers 403 to its poll) is skipped by the hourly run, which names no `--pack`: one stderr line
 `anubis: toadie: <pack>: skipped, the report key is not bound to it (bind it in Toadie to report it)`, and the run's code is by the verdicts.
@@ -70,8 +80,8 @@ scripts/schedule.sh baseline accept --repo URL --pack ID --check ID --measuremen
 The fuse's store half holds here: a project other than `anubis-schedule` is refused the real store project (`anubis`) and Toadie's network
 as its store's (`check_store_fuse`, before any docker call), so a throwaway can never accept a baseline in the user's history. The tests
 (`ScheduleBaselineScriptTest`) run it against the stub `docker`, like the other subcommands. **`list` migrates too**: every store call opens
-the store with Flyway's `migrate`, and the image is this checkout's, so run `baseline` (like `up`) from master: a branch with an unfinished
-`V4` would apply it to the user's real store, which cannot be undone.
+the store with Flyway's `migrate`, and the image is this checkout's, so run `baseline` (like `up`) from master: a branch with a migration
+that has not merged would apply it to the user's real store, which cannot be undone.
 
 ## Settings
 
