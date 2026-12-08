@@ -97,7 +97,7 @@ describe("Overview", () => {
 
     const down = within(hammurabi).getAllByRole("cell")[0];
     expect(within(down).getByText("Fail")).toBeInTheDocument();
-    expect(within(down).getByRole("link", { name: "hammurabi, buildtime.v0: open the result" })).toHaveTextContent("Score 50");
+    expect(within(down).getByRole("link", { name: "Score 50, hammurabi, buildtime.v0: open the result" })).toHaveTextContent("Score 50");
     expect(within(down).getByRole("img", { name: "−25 since last" })).toBeInTheDocument();
     expect(within(down).getByText("3 hours ago")).toHaveAttribute("datetime", "2026-12-08T09:00:00Z");
     expect(within(down).getByText("3 hours ago")).toHaveAttribute("title", "2026-12-08 09:00 UTC");
@@ -113,13 +113,13 @@ describe("Overview", () => {
     expect(within(level).getByText("this minute")).toBeInTheDocument();
 
     const first = within(anubis).getAllByRole("cell")[1];
-    expect(within(first).getByRole("link", { name: "anubis, docs.v1: open the result" })).toHaveTextContent("Score 60");
+    expect(within(first).getByRole("link", { name: "Score 60, anubis, docs.v1: open the result" })).toHaveTextContent("Score 60");
     expect(within(first).queryByRole("img")).not.toBeInTheDocument();
     expect(within(first).getByText("2 weeks ago")).toBeInTheDocument();
 
     const unscored = within(toadie).getAllByRole("cell")[0];
     expect(within(unscored).getByText("Not applicable")).toBeInTheDocument();
-    expect(within(unscored).getByRole("link", { name: "toadie, buildtime.v0: open the result" })).toHaveTextContent("No score");
+    expect(within(unscored).getByRole("link", { name: "No score, toadie, buildtime.v0: open the result" })).toHaveTextContent("No score");
     expect(within(unscored).queryByRole("img")).not.toBeInTheDocument();
   });
 
@@ -139,7 +139,7 @@ describe("Overview", () => {
     renderOverview();
     const user = userEvent.setup();
 
-    const open = await screen.findByRole("link", { name: "toadie, buildtime.v0: open the result" });
+    const open = await screen.findByRole("link", { name: "No score, toadie, buildtime.v0: open the result" });
     expect(open).toHaveAttribute("href", "/runs/run%20a%2Fb#toadie/buildtime.v0");
     await user.click(open);
     expect(await screen.findByTestId("where")).toHaveTextContent("/runs/run%20a%2Fb#toadie/buildtime.v0");
@@ -203,7 +203,7 @@ describe("Overview", () => {
     const table = await screen.findByRole("table", { name: "Najnowsze wyniki według repozytorium i pakietu" });
     expect(screen.getByRole("heading", { name: "Zestawienie", level: 1 })).toBeInTheDocument();
     expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Repozytorium");
-    expect(within(table).getByRole("link", { name: "hammurabi, buildtime.v0: otwórz wynik" })).toHaveTextContent("Wynik 50");
+    expect(within(table).getByRole("link", { name: "Wynik 50, hammurabi, buildtime.v0: otwórz wynik" })).toHaveTextContent("Wynik 50");
     expect(within(table).getByText("3 godziny temu")).toBeInTheDocument();
     expect(within(table).getByRole("img", { name: "−25 od ostatniego" })).toBeInTheDocument();
     expect(within(table).getAllByText("Brak zapisanego wyniku")).toHaveLength(3);

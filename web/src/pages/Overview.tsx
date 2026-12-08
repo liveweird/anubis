@@ -16,12 +16,13 @@ function Cell({ cell, now }: { cell: OverviewCell; now: number }) {
   const { t, i18n } = useTranslation();
   const { result } = cell;
   const names = { repo: result.name, pack: result.pack };
+  const score = result.score === null ? t("runs.card.noScore") : t("runs.card.score", { score: formatNumber(result.score, i18n.language) });
   return (
     <Stack gap={4} align="flex-start">
       <Group gap="xs" wrap="nowrap">
         <VerdictBadge verdict={result.verdict} />
-        <Anchor component={RouterLink} to={cardPath(cell.runId, result)} aria-label={t("overview.open", names)} size="sm">
-          {result.score === null ? t("runs.card.noScore") : t("runs.card.score", { score: formatNumber(result.score, i18n.language) })}
+        <Anchor component={RouterLink} to={cardPath(cell.runId, result)} aria-label={t("overview.open", { ...names, score })} size="sm">
+          {score}
         </Anchor>
         <TrendArrow score={result.score} previousScore={result.previousScore} />
       </Group>

@@ -246,8 +246,8 @@ export interface paths {
          * The kept results of one repo and pack, newest first
          * @description One page of the kept results of the repo at `repo` and the pack `pack`, newest first, with how many there are in all. The
          *     pair travels as query parameters because a repo's address contains slashes. A page past the last one is empty. `404` when
-         *     no result of the pair was ever kept. A `repo` that is not a canonical `https://` address (as `ResultSummary.repo` gives it)
-         *     is a `400`.
+         *     no result of the pair was ever kept. A `repo` that is not an `https://` address, or holds a control character, whitespace other
+         *     than a space, `@`, `?` or `#`, is a `400`.
          */
         get: operations["getTrend"];
         put?: never;
@@ -930,7 +930,7 @@ export interface operations {
     getTrend: {
         parameters: {
             query: {
-                /** @description The repo's address, in the canonical form a result's `repo` has (`https://host/path`, no trailing slash or `.git`). */
+                /** @description The repo's address exactly as a result's `repo` gives it (an `https://` address of at most 512 characters), compared as written. */
                 repo: string;
                 /** @description The pack's id with its version. */
                 pack: string;

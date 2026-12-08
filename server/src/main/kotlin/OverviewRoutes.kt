@@ -37,20 +37,26 @@ fun Route.overviewRoutes(reads: HistoryReads) {
 }
 
 /**
- * The `repo` query parameter as the repo it names. It must already be in the canonical form a result's `repo` has: the `https://`
- * test comes first, so nothing else (a local path) ever reaches [RepoRef.of], and the canonical-form test is what keeps one repo
- * from having many addresses.
+ * The `repo` query parameter as the repo it names. The address is the one a result's `repo` gives, kept as it came: a stored address
+ * is not always canonical (`--due` stores what [RepoRef.of] made of Toadie's `repository`, and that is not idempotent), so the store
+ * is asked for the raw string and a miss is a `404`. The `https://` test comes first, so nothing else (a local path) ever reaches
+ * [RepoRef.of], which is only here to give the name.
  */
 private fun ApplicationCall.repoParameter(): RepoRef {
     val raw = request.queryParameters.singleValue("repo") ?: throw BadInput("repo is required")
-    return canonicalRepo(raw)
-        ?: throw BadInput("repo must be a canonical https:// repository address of at most $MAX_REPO_ADDRESS characters")
+    return storedRepo(raw) ?: throw BadInput("repo must be an https:// repository address of at most $MAX_REPO_ADDRESS characters")
 }
 
-private fun canonicalRepo(raw: String): RepoRef? {
-    if (raw.length > MAX_REPO_ADDRESS || !raw.startsWith(HTTPS)) return null
-    return runCatching { RepoRef.of(raw) }.getOrNull()?.takeIf { it.address == raw }
+private fun storedRepo(raw: String): RepoRef? {
+    if (raw.length > MAX_REPO_ADDRESS || !raw.startsWith(HTTPS) || raw.any(::isForeign)) return null
+    return runCatching { RepoRef.of(raw) }.getOrNull()?.let { RepoRef(it.name, raw) }
 }
+
+/**
+ * A character no stored address holds: a control character (NUL would only fail in Postgres, as a 503), the user, query and fragment
+ * marks of `Targets` (`@?#`), and whitespace other than the plain space an address such as `https://github.com/acme/odd name` has.
+ */
+private fun isForeign(c: Char): Boolean = c.isISOControl() || c in "@?#" || (c.isWhitespace() && c != ' ')
 
 private fun ApplicationCall.packParameter(): PackId {
     val raw = request.queryParameters.singleValue("pack") ?: throw BadInput("pack is required")

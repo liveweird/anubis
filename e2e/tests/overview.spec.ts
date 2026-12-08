@@ -64,7 +64,7 @@ test("the overview shows the latest result of every repo and pack, whichever run
 test("an overview cell opens its result's card in the run that kept it", async ({ page }) => {
   await login(page, "/");
   // The newest run's own result.
-  await page.getByRole("link", { name: "widgets, docs.v1: open the result" }).click();
+  await page.getByRole("link", { name: "Score 25, widgets, docs.v1: open the result" }).click();
   await expect(page).toHaveURL(/\/runs\/e2e-run-4#widgets\/docs\.v1$/);
   await expect(page.getByRole("heading", { name: "Run e2e-run-4", level: 1 })).toBeVisible();
   const docs = page.getByRole("article", { name: "widgets/docs.v1" });
@@ -74,7 +74,7 @@ test("an overview cell opens its result's card in the run that kept it", async (
 
   // A result an older run kept: the run that holds it, not the newest. The name has a space, so the fragment carries it encoded.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("link", { name: "odd name, tests.v1: open the result" }).click();
+  await page.getByRole("link", { name: "Score 100, odd name, tests.v1: open the result" }).click();
   await expect(page).toHaveURL(/\/runs\/e2e-run-3#odd(%20| )name\/tests\.v1$/);
   await expect(page.getByRole("heading", { name: "Run e2e-run-3", level: 1 })).toBeVisible();
   const tests = page.getByRole("article", { name: "odd name/tests.v1" });

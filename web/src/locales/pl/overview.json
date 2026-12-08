@@ -3,7 +3,7 @@
   "table": "Najnowsze wyniki według repozytorium i pakietu",
   "repo": "Repozytorium",
   "none": "Brak zapisanego wyniku",
-  "open": "{{repo}}, {{pack}}: otwórz wynik",
+  "open": "{{score}}, {{repo}}, {{pack}}: otwórz wynik",
   "trendLink": "Trend",
   "trendLabel": "{{repo}}, {{pack}}: trend",
   "truncated": "Zapisanych par jest więcej, niż pokazuje zestawienie (limit: {{count}}).",

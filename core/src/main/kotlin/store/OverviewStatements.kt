@@ -19,7 +19,8 @@ import org.jetbrains.exposed.v1.r2dbc.selectAll
  * result is a [summaries] one, so its `previousScore` is `lastScore`, the run report's and the 6.9 message's rule.
  */
 internal suspend fun R2dbcTransaction.readOverview(limit: Int): KeptOverview {
-    // One id more than asked tells "truncated"; DISTINCT ON walks the index once per pair, without a sort.
+    // One id more than asked tells "truncated". DISTINCT ON is a Unique over an ordered scan of the index: no sort, but linear in the
+    // number of kept results, not in the number of pairs.
     val newest = ResultsTable.select(ResultsTable.id)
         .withDistinctOn(ResultsTable.repo, ResultsTable.pack)
         .orderBy(ResultsTable.repo to SortOrder.ASC, ResultsTable.pack to SortOrder.ASC, ResultsTable.id to SortOrder.DESC)

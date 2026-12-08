@@ -3,7 +3,7 @@
   "table": "Latest results by repo and pack",
   "repo": "Repo",
   "none": "No kept result",
-  "open": "{{repo}}, {{pack}}: open the result",
+  "open": "{{score}}, {{repo}}, {{pack}}: open the result",
   "trendLink": "Trend",
   "trendLabel": "{{repo}}, {{pack}}: trend",
   "truncated": "More pairs are kept than the overview shows (its limit is {{count}}).",

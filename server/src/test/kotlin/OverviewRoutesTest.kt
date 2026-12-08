@@ -25,6 +25,9 @@ import kotlin.test.assertTrue
 class OverviewRoutesTest {
     private val widgets = "https://github.com/acme/widgets"
     private val oddName = "https://github.com/acme/odd name"
+
+    // `--due` stored RepoRef.of("https://h.example/acme/x.git.git"), and RepoRef.of does not make that address canonical again.
+    private val dotGit = "https://h.example/acme/x.git"
     private val docs = PackId("docs.v1")
 
     private fun cell(id: Long, runId: String, previousScore: Int?) = KeptLatest(
@@ -42,6 +45,7 @@ class OverviewRoutesTest {
         pairs = mapOf(
             (widgets to docs) to listOf(point(4, 25), point(3, null, null), point(2, 60), point(1, 50)),
             (oddName to docs) to listOf(point(2, 70)),
+            (dotGit to docs) to listOf(point(1, 10)),
             (widgets to PackId("many.v1")) to (1L..150L).map { ScorePoint(it, RunId("r$it"), Samples.finished, Verdict.FAIL, 1, null) },
         )
     }
@@ -154,6 +158,30 @@ class OverviewRoutesTest {
     }
 
     @Test
+    fun `a stored address that is not canonical is asked for as written and answered as written`() = testApplication {
+        val response = client().trend(dotGit, "docs.v1")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val trend = response.body<PairTrendDto>()
+        assertEquals(listOf("pairTrend($dotGit,docs.v1,0,20)"), history.calls)
+        assertEquals(dotGit, trend.repo)
+        assertEquals("x", trend.name)
+    }
+
+    @Test
+    fun `an address the store does not hold as written is a 404 problem, however close to a stored one`() = testApplication {
+        val http = client()
+        val misses = listOf("$widgets/", "$widgets.git", "$widgets ", "https://GitHub.com/acme/widgets", "$dotGit.git")
+
+        for ((index, repo) in misses.withIndex()) {
+            val response = http.trend(repo, "docs.v1")
+            assertEquals(HttpStatusCode.NotFound, response.status, "case $index")
+            assertEquals("Resource not found", problem(response).detail, "case $index")
+        }
+        assertEquals(misses.size, history.calls.size)
+    }
+
+    @Test
     fun `a pair nobody kept is a 404 problem`() = testApplication {
         val response = client().trend("https://github.com/acme/gadgets", "docs.v1")
 
@@ -165,7 +193,7 @@ class OverviewRoutesTest {
     @Test
     fun `a repo or pack that is not what the operation takes is a 400 with fixed words and never reads the store`() = testApplication {
         val http = client()
-        val repoRule = "repo must be a canonical https:// repository address of at most 512 characters"
+        val repoRule = "repo must be an https:// repository address of at most 512 characters"
         val packRule = "pack must be 1 to 64 characters of a-z 0-9 . _ -, starting with a letter or digit"
         val bad = listOf(
             http.trend(null, "docs.v1") to "repo is required",
@@ -177,10 +205,13 @@ class OverviewRoutesTest {
             http.trend("", "docs.v1") to repoRule,
             http.trend("https://", "docs.v1") to repoRule,
             http.trend("https://github.com", "docs.v1") to repoRule,
-            http.trend("https://GitHub.com/acme/widgets", "docs.v1") to repoRule,
-            http.trend("$widgets/", "docs.v1") to repoRule,
-            http.trend("$widgets.git", "docs.v1") to repoRule,
-            http.trend("$widgets ", "docs.v1") to repoRule,
+            http.trend("$widgets\u0000", "docs.v1") to repoRule,
+            http.trend("$widgets\t", "docs.v1") to repoRule,
+            http.trend("$widgets\n", "docs.v1") to repoRule,
+            http.trend("$widgets\u00a0", "docs.v1") to repoRule,
+            http.trend("$widgets?x=1", "docs.v1") to repoRule,
+            http.trend("$widgets#top", "docs.v1") to repoRule,
+            http.trend("https://me@github.com/acme/widgets", "docs.v1") to repoRule,
             http.trend("https://github.com/" + "a".repeat(MAX_REPO_ADDRESS), "docs.v1") to repoRule,
             http.trend(widgets, null) to "pack is required",
             http.trend(widgets, null, "pack=docs.v1&pack=docs.v1") to "pack must not be repeated",
