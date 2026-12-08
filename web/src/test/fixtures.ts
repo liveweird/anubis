@@ -1,6 +1,7 @@
 // Read-API bodies the page tests answer with (the shapes of server/src/main/resources/openapi/documentation.yaml).
 
 import type { Overview, OverviewCell, PairTrend, ScorePoint } from "../api/overview";
+import type { PackDetail, PackList, PackSummary } from "../api/packs";
 import type { History, ResultDetail, ResultSummary, Run, RunPage, RunSummary } from "../api/runs";
 
 export function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
@@ -122,4 +123,47 @@ export function pairTrend(items: ScorePoint[], overrides: Partial<PairTrend> = {
 
 export function problem(status: number, title: string) {
   return { type: "about:blank", title, status, detail: title, instance: "/api/v1/x" };
+}
+
+/** One pack version of the catalogue's list. */
+export function packSummary(overrides: Partial<PackSummary> = {}): PackSummary {
+  return { id: "docs.v1", name: "docs", version: "v1", dimension: "docs", status: "AVAILABLE", newest: true, adoptedBy: [], ...overrides };
+}
+
+export function packList(items: PackSummary[]): PackList {
+  return { items };
+}
+
+/** One pack version's page: a check that applies to Gradle repos with a bound of each kind, and a changelog of two lines. */
+export function packDetail(overrides: Partial<PackDetail> = {}): PackDetail {
+  return {
+    id: "docs.v1",
+    name: "docs",
+    version: "v1",
+    dimension: "docs",
+    status: "AVAILABLE",
+    newest: true,
+    description: "docs.v1 (DESIGN.md M2-6a): the Markdown a repo keeps\ntells the truth.\n\nA doc names another repo's file with its repo.",
+    checks: [
+      {
+        id: "doc-references",
+        measures: ["broken_refs", "refs"],
+        appliesTo: [],
+        thresholds: [{ measurement: "broken_refs", kind: "AT_MOST", limit: 0 }],
+      },
+      {
+        id: "gradle-update-gap",
+        measures: ["libyears"],
+        appliesTo: ["gradle", "kotlin"],
+        thresholds: [
+          { measurement: "coverage_pct", kind: "AT_LEAST", limit: 36000 },
+          { measurement: "libyears", kind: "RATCHET", limit: null },
+        ],
+      },
+    ],
+    changelog: ["v1: initial (material)", "v1: available (non-material)"],
+    adoptedBy: [],
+    versions: [],
+    ...overrides,
+  };
 }

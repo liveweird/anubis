@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis.server
 
+import ch.nokillswit.anubis.engine.PackCatalogue
 import ch.nokillswit.anubis.store.History
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -38,10 +39,11 @@ fun ApplicationTestBuilder.appOver(
     history: History = UnreadHistory,
     signIn: SignIn = TestSignIn().signIn,
     webStaticDir: Path? = null,
+    catalogue: PackCatalogue = PackCatalogue.builtIn(),
     extra: Route.() -> Unit = {},
 ) {
     application {
-        app(history, signIn, webStaticDir = webStaticDir)
+        app(history, signIn, webStaticDir = webStaticDir, catalogue = catalogue)
         routing(extra)
     }
 }

@@ -11,6 +11,7 @@ import enAppShell from "./locales/en/appShell.json";
 import enAuth from "./locales/en/auth.json";
 import enCommon from "./locales/en/common.json";
 import enOverview from "./locales/en/overview.json";
+import enPacks from "./locales/en/packs.json";
 import enRuns from "./locales/en/runs.json";
 
 /**
@@ -51,6 +52,7 @@ export const en = {
   auth: enAuth,
   common: enCommon,
   overview: enOverview,
+  packs: enPacks,
   runs: enRuns,
 };
 

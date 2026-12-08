@@ -47,6 +47,9 @@ class FakeHistory(
     /** The results of each (repo address, pack), newest first. */
     var pairs: Map<Pair<String, PackId>, List<ScorePoint>> = emptyMap()
 
+    /** The rules each pack is adopted by (the known pairs' distinct rules), packs in id order. */
+    var adopted: Map<PackId, List<String>> = emptyMap()
+
     /** When set, every read throws a [StoreException] with this message. */
     var failure: String? = null
 
@@ -90,6 +93,8 @@ class FakeHistory(
             val all = pairs[repo.address to pack].orEmpty()
             KeptPairTrend(all.drop(offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(limit), all.size.toLong())
         }
+
+    override fun adoptions(): Map<PackId, List<String>> = data("adoptions") { adopted }
 }
 
 object Samples {

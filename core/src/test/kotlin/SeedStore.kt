@@ -8,8 +8,11 @@ import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
 import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
+import ch.nokillswit.anubis.model.KnownPair
 import ch.nokillswit.anubis.model.Measurement
 import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.RepoRef
@@ -34,6 +37,9 @@ import kotlin.system.exitProcess
  * - `odd name` `conv.v1`: a ratchet on the suppression count (9, 8, 10: the baseline moves to 8, then the last run breaks it), a
  *   score that stays 50, and findings (3, 1, 2).
  *
+ * The shipped packs' catalogue pages show "adopted by" from the known pairs, so the seed remembers four pairs (the rules a Toadie would
+ * list): `docs.v1` under ADR-0007 (two entities) and ADR-0031, `deps.v1` under ADR-0012; `buildtime.v1` stays with none.
+ *
  * The run ids are `e2e-run-1` to `e2e-run-4`, started a day apart, so the newest is the last. The fourth is a PARTIAL due run, as
  * `--due` keeps one: it keeps only `widgets` `docs.v1` (score 25, down from 50), so the other three pairs' latest results stay in
  * run 3 and the overview shows every arrow state (down, up, no change, none) with the newest run not holding them all. It lives in
@@ -57,7 +63,8 @@ fun main(args: Array<String>) {
         val kind = if (index == 1) RunKind.SWEEP else RunKind.DUE
         store.record(Run(RunId("e2e-run-${index + 1}"), "0.16.0", started, started.plusMillis(RUN_MILLIS), results), kind)
     }
-    println("seeded $SEED_RUNS runs")
+    store.rememberPairs(seedPairs, first)
+    println("seeded $SEED_RUNS runs and ${seedPairs.size} known pairs")
 }
 
 private const val SEED_RUNS = 4
@@ -72,6 +79,13 @@ private val widgets = RepoRef.of("https://github.com/acme/widgets")
 private val oddName = RepoRef.of("https://github.com/acme/odd name")
 
 private fun id(value: String) = CheckId(value)
+
+private val seedPairs = listOf(
+    KnownPair(PairKey("ADR-0007", PackId("docs.v1"), 21), widgets.address),
+    KnownPair(PairKey("ADR-0007", PackId("docs.v1"), 22), oddName.address),
+    KnownPair(PairKey("ADR-0031", PackId("docs.v1"), 21), widgets.address),
+    KnownPair(PairKey("ADR-0012", PackId("deps.v1"), 21), widgets.address),
+)
 
 private val docs = pack(
     "docs.v1",

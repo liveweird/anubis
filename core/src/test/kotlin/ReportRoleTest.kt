@@ -74,11 +74,12 @@ class ReportRoleTest {
         assertEquals(listOf(result.id), history.overview(5).items.map { it.result.id })
         val repo = RepoRef.of(result.repo)
         assertEquals(listOf(result.id), history.pairTrend(repo, result.pack, 0, 5).items.map { it.resultId })
+        // The catalogue pages' "adopted by" (M2-9b) reads the known pairs (V4); none is known here.
+        assertEquals(emptyMap(), history.adoptions())
         assertReadsUnused("baseline_acceptances")
-        assertReadsUnused("known_pairs")
     }
 
-    /** The app reads neither `baseline_acceptances` (V3) nor `known_pairs` (V4), but the role's privileges must cover [table] too. */
+    /** The app does not read `baseline_acceptances` (V3), but the role's privileges must cover [table] too. */
     private fun assertReadsUnused(table: String) {
         PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).use { connection ->
             connection.createStatement().use { statement ->

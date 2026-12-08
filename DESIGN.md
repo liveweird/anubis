@@ -207,8 +207,7 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   pair, whichever run kept it, with its verdict, score, age and the arrow since the previous kept score) and a pair's trend page (its
   scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
   the verdict, score, the change since the last result, commit, each threshold with its margin, each measurement with a sparkline
-  over the repo's earlier results, the checks and their first findings; EN and PL. **Later (none built):** search, statistics and the distribution across repos, and the
-  catalogue pages (§10.2).
+  over the repo's earlier results, the checks and their first findings; EN and PL. **Later (none built):** search, statistics and the distribution across repos. The catalogue pages: built (M2-9b, 0.24.0, §10.2).
 - Push triggers (a webhook on merge to re-assess one repo right away) when an hourly poll is too slow.
 - Many concurrent runs that need a queue.
 
@@ -326,7 +325,8 @@ incubating ──► available ──► adopted (by ≥ 1 ADR) ──► deprec
 - **available:** shown stable (for example the same measurements on the same sha, within tolerance, over N runs; for a pack that
   reads a registry, such as `deps.v1`, against the same registry answers); an ADR may adopt it.
 - **adopted:** derived, never declared: the assessor sees the pack id in 6.8 due work and lists the rule keys on the catalogue page
-  ("adopted by ADR-0031").
+  ("adopted by ADR-0031"). **Built (M2-9b, 0.24.0):** the rule keys come from the store's known pairs (§7.2), the (rule, pack)
+  pairs 6.8 has listed and 6.9 has not said are gone; so a pack shows as adopted once its key is bound and 6.8 has listed a record of it.
 - **deprecated:** replaced by a newer version; kept runnable while any ADR in force still names it.
 
 **The advisory sweep** runs every catalogue pack (incubating and available) over the repos in the targets file, on the same
@@ -592,7 +592,9 @@ with `security-auditor` until then.
   0.16.0 shows as kept without detail. The **cross-repo overview** (**built, M3-3, 0.18.0**) is the app's home: a matrix of repos × packs, each cell the newest kept
   result of the pair (a `--due` run keeps only the due pairs), its score and the trend arrow (the previous kept score by the same
   `lastScore` rule as the delta), linking to its card and to the pair's trend page. Not yet built: the exceptions in effect (tiers
-  0–3) and the catalogue pages (M2-9b).
+  0–3). **The catalogue pages (built, M2-9b, 0.24.0)** are the app's `/packs` (every pack version the release ships, grouped by name)
+  and `/packs/<id>` (the page an ADR links: status, dimension, description, each check with what it measures, when it applies and its
+  bars, the changelog, the other versions and the rules that adopted it); a deep link survives the sign-in.
 
 ### 10.3 Later: trends inside the apps (contract change, through the user)
 
@@ -1037,7 +1039,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   **M2-9a built (0.12.0)**: `targets.yaml` and `anubis run --all` (§5.5). The first sweep (2026-12-07, 8 repos × 4 packs, 3–4
   minutes, two runs identical): 10 PASS, 22 FAIL, no ERROR. `buildtime.v0` PASS: Adder, Hammurabi; `buildtime.v1` PASS:
   Hammurabi; `deps.v1` PASS: Toadie, Flow, Astrolabe, Astrid, Adder, Hammurabi; `docs.v1` PASS: Covenant. Not yet (M2-9b):
-  the catalogue page per pack version and "adopted" from 6.8; the scheduled sweep waits for the store (M3).
+  the catalogue page per pack version and "adopted" from 6.8; the scheduled sweep waits for the store (M3). **M2-9b built (0.24.0)**:
+  the catalogue pages in the report app (§10.2), "adopted" read from the known pairs (§5.5); the daily sweep came in 0.23.0.
 - **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
   **Built (0.19.0)**: `anubis new pack <id>`; seven fixture repos (new: `slow-ci`, `neglected`); 24 goldens over the eight checks,
   each check a pack puts a bar on with a repo that keeps its bars and one that breaks one; the API answers canned in the tests;

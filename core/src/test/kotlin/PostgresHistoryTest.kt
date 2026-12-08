@@ -7,9 +7,11 @@ import ch.nokillswit.anubis.model.Bound
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.KnownPair
 import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.MeasurementRef
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.Provenance
@@ -95,6 +97,29 @@ class PostgresHistoryTest {
         assertFailsWith<StoreException> { history.trend(1, 5) }
         assertFailsWith<StoreException> { history.overview(10) }
         assertFailsWith<StoreException> { history.pairTrend(widgets, conv, 0, 10) }
+        assertFailsWith<StoreException> { history.adoptions() }
+    }
+
+    @Test
+    fun `the adoptions are the distinct rules of the known pairs per pack, sorted, and a pack no pair names is absent`() {
+        assertNull(store.newestRunStart(RunKind.DUE)) // the store's first call migrates the database
+        assertEquals(emptyMap(), history.adoptions())
+
+        val docs = PackId("docs.v1")
+        val deps = PackId("deps.v1")
+        fun pair(rule: String, pack: PackId, entity: Long) = KnownPair(PairKey(rule, pack, entity), widgets.address)
+        store.rememberPairs(
+            listOf(
+                pair("ADR-0031", docs, 21), pair("ADR-0007", docs, 21), pair("ADR-0031", docs, 22), pair("ADR-0012", deps, 23),
+            ),
+            t0,
+        )
+
+        assertEquals(mapOf(deps to listOf("ADR-0012"), docs to listOf("ADR-0007", "ADR-0031")), history.adoptions())
+
+        // A pair 6.9 said is gone is forgotten, and its rule leaves the page with it.
+        store.forgetPairs(listOf(PairKey("ADR-0012", deps, 23), PairKey("ADR-0007", docs, 21)))
+        assertEquals(mapOf(docs to listOf("ADR-0031")), history.adoptions())
     }
 
     @Test
@@ -475,6 +500,7 @@ class PostgresHistoryTest {
         assertFailsWith<StoreException> { dead.trend(1, 1) }
         assertFailsWith<StoreException> { dead.overview(1) }
         assertFailsWith<StoreException> { dead.pairTrend(widgets, conv, 0, 1) }
+        assertFailsWith<StoreException> { dead.adoptions() }
         val wrong = PostgresHistory.connect(url, "not-the-password-1", user = PostgresTestSupport.USER)
         val refused = assertFailsWith<StoreException> { wrong.runs(0, 10) }
         assertTrue("not-the-password-1" !in refused.message.orEmpty() && PostgresTestSupport.PASSWORD !in refused.message.orEmpty())

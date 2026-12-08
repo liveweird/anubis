@@ -12,6 +12,14 @@ export const TREND_PATH = "/trend";
 /** The kept runs. */
 export const RUNS_PATH = "/runs";
 
+/** The catalogue: every pack version, grouped by name. */
+export const PACKS_PATH = "/packs";
+
+/** One pack version's catalogue page, the address an ADR links (`/packs/docs.v1`). */
+export function packPath(id: string): string {
+  return `${PACKS_PATH}/${encodeURIComponent(id)}`;
+}
+
 const listeners = new Set<() => void>();
 
 /** Subscribe to the session changing in this tab (notifyAuthChange) or another (a `storage` event on the token key, or a cleared storage). */

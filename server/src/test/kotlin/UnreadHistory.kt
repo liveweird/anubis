@@ -27,5 +27,7 @@ object UnreadHistory : History {
 
     override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend = unread()
 
+    override fun adoptions(): Map<PackId, List<String>> = unread()
+
     private fun unread(): Nothing = throw AssertionError("the history was read")
 }

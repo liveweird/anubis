@@ -1,12 +1,12 @@
 import { lazy, Suspense } from "react";
 import { AppShell, Burger, Button, Group, NavLink, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconListDetails, IconLogout, IconTable } from "@tabler/icons-react";
+import { IconListDetails, IconLogout, IconPackage, IconTable } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "./api/auth";
 import { RedirectIfAuthed, RequireAuth } from "./auth";
-import { flagSignedOut, OVERVIEW_PATH, RUNS_PATH, TREND_PATH } from "./authStore";
+import { flagSignedOut, OVERVIEW_PATH, PACKS_PATH, RUNS_PATH, TREND_PATH } from "./authStore";
 import BrandLogo from "./components/BrandLogo";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import LanguageSwitcher from "./components/LanguageSwitcher";
@@ -17,6 +17,8 @@ const Overview = lazy(() => import("./pages/Overview"));
 const Trend = lazy(() => import("./pages/Trend"));
 const Runs = lazy(() => import("./pages/Runs"));
 const RunReport = lazy(() => import("./pages/RunReport"));
+const Packs = lazy(() => import("./pages/Packs"));
+const Pack = lazy(() => import("./pages/Pack"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 function Shell() {
@@ -27,6 +29,7 @@ function Shell() {
   // Exactly the root and the pair pages: every path starts with `/`, so a prefix match would light the overview everywhere.
   const overviewActive = pathname === OVERVIEW_PATH || pathname === TREND_PATH;
   const runsActive = pathname === RUNS_PATH || pathname.startsWith(`${RUNS_PATH}/`);
+  const packsActive = pathname === PACKS_PATH || pathname.startsWith(`${PACKS_PATH}/`);
 
   async function handleSignOut() {
     const revocation = logout();
@@ -104,6 +107,15 @@ function Shell() {
           aria-current={runsActive ? "page" : undefined}
           onClick={close}
         />
+        <NavLink
+          component={RouterLink}
+          to={PACKS_PATH}
+          label={t("appShell.nav.packs")}
+          leftSection={<IconPackage size={18} stroke={1.5} />}
+          active={packsActive}
+          aria-current={packsActive ? "page" : undefined}
+          onClick={close}
+        />
       </AppShell.Navbar>
 
       <AppShell.Main id="main-content" tabIndex={-1}>
@@ -137,6 +149,8 @@ export default function App() {
             <Route path="trend" element={<Trend />} />
             <Route path="runs" element={<Runs />} />
             <Route path="runs/:runId" element={<RunReport />} />
+            <Route path="packs" element={<Packs />} />
+            <Route path="packs/:id" element={<Pack />} />
             {/* The authenticated catch-all is the LAST child. */}
             <Route path="*" element={<NotFound />} />
           </Route>

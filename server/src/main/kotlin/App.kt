@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis.server
 
+import ch.nokillswit.anubis.engine.PackCatalogue
 import ch.nokillswit.anubis.store.History
 import ch.nokillswit.anubis.store.StoreException
 import io.ktor.http.CacheControl
@@ -41,8 +42,9 @@ const val MAX_REQUEST_BODY_BYTES: Long = 16L * 1024
 data class HealthResponse(val status: String)
 
 /**
- * The report app: the plugins every answer goes through, then the routes. [history] is the store's read side, the one thing the
- * routes read besides the request; every read goes through [reads] (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once).
+ * The report app: the plugins every answer goes through, then the routes. [history] is the store's read side; every read goes
+ * through a [HistoryReads] over it (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once). The other thing the routes read
+ * is [catalogue], the packs this release ships (from the jar, no store): the catalogue pages need the store only for "adopted by".
  * [signIn] is the one account and its sessions: every route but the probes and the sign-in itself is behind it. With [webStaticDir]
  * the built web app is served beside the API ([Spa]); without it there is no web app (local development uses Vite's server).
  * With [httpsOnly] the plain connector answers the liveness probe alone ([PlainConnectorGuard]).
@@ -50,24 +52,15 @@ data class HealthResponse(val status: String)
 fun Application.app(
     history: History,
     signIn: SignIn,
-    reads: HistoryReads = HistoryReads(history),
     webStaticDir: Path?,
     httpsOnly: Boolean = false,
+    catalogue: PackCatalogue = PackCatalogue.builtIn(),
 ) {
+    val reads = HistoryReads(history)
     install(RequestBodyLimit) {
         bodyLimit { MAX_REQUEST_BODY_BYTES }
     }
-    install(CachingHeaders) {
-        options { call, content ->
-            val type = content.contentType?.withoutParameters()
-            when (type) {
-                // Every JSON answer is the API's (the web app is HTML, scripts and styles) and carries a signed-in caller's data:
-                // `no-store` keeps it out of browser and proxy caches, problem bodies included.
-                ContentType.Application.Json, ContentType.Application.ProblemJson -> CachingOptions(CacheControl.NoStore(null))
-                else -> Spa.caching(call, type)
-            }
-        }
-    }
+    installCaching()
     // DefaultHeaders' own `Server: Ktor/<version>` would tell every client the framework and its exact version.
     install(DefaultHeaders) {
         header(HttpHeaders.Server, "anubis")
@@ -120,9 +113,25 @@ fun Application.app(
             signOutRoute(signIn)
             runRoutes(reads)
             overviewRoutes(reads)
+            packRoutes(reads, catalogue)
         }
         // Last: the declared routes out-rank the web app's catch-all.
         webStaticDir?.let { Spa.mount(this, it) }
+    }
+}
+
+/** The caching rule of every answer: the API's JSON is never cached, the web app's files have the rules of [Spa.caching]. */
+private fun Application.installCaching() {
+    install(CachingHeaders) {
+        options { call, content ->
+            val type = content.contentType?.withoutParameters()
+            when (type) {
+                // Every JSON answer is the API's (the web app is HTML, scripts and styles) and carries a signed-in caller's data:
+                // `no-store` keeps it out of browser and proxy caches, problem bodies included.
+                ContentType.Application.Json, ContentType.Application.ProblemJson -> CachingOptions(CacheControl.NoStore(null))
+                else -> Spa.caching(call, type)
+            }
+        }
     }
 }
 

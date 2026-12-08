@@ -27,23 +27,15 @@ data class PackSkeleton(val text: String, val from: PackId?) {
          * [IllegalArgumentException]: [id] has no version, or it is not the next version of its name.
          */
         fun of(id: PackId, packs: List<Pack>, checks: List<Check>): PackSkeleton {
-            val (name, number) = requireNotNull(versionOf(id)) { notVersioned(id.value) }
-            val newest = packs.mapNotNull { pack -> versionOf(pack.id)?.takeIf { it.first == name }?.let { pack to it.second } }
+            val (name, number) = requireNotNull(id.nameAndVersion()) { notVersioned(id.value) }
+            val newest = packs.mapNotNull { pack ->
+                pack.id.nameAndVersion()?.takeIf { it.first == name }?.let { pack to it.second }
+            }
                 .maxByOrNull { it.second }
                 ?: return PackSkeleton(fresh(id, name, number, checks), null)
             val next = newest.second.toLong() + 1
             require(number.toLong() == next) { "pack $name has v${newest.second} already: its next version is $name.v$next" }
             return PackSkeleton(following(id, number, newest.first), newest.first.id)
-        }
-
-        /**
-         * A pack id's name and version number, from where its manifest sits; null for an id without a version, or one whose
-         * number is not written plainly (`v02` would sit beside `v2` and name the same version).
-         */
-        private fun versionOf(id: PackId): Pair<String, Int>? {
-            val path = PackManifests.pathOf(id) ?: return null
-            val parts = path.split("/")
-            return parts[1].removePrefix("v").toIntOrNull()?.takeIf { "v$it" == parts[1] }?.let { parts[0] to it }
         }
 
         /** A scalar as YAML reads it back unchanged: plain when it is safe, else double-quoted. */

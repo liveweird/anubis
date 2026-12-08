@@ -50,7 +50,10 @@ class SpaTest {
 
     @Test
     fun `the page is served at the root and for every address the browser's router owns, and is always revalidated`() = withBuiltApp {
-        listOf("/", "/login", "/runs", "/runs/abc", "/runs/abc/", "/trend", "/apix", "/a/b/c").forEach { path ->
+        listOf(
+            "/", "/login", "/runs", "/runs/abc", "/runs/abc/", "/trend", "/packs", "/packs/docs.v1", "/packs/buildtime.v0",
+            "/apix", "/a/b/c",
+        ).forEach { path ->
             val response = client.get(path)
             assertEquals(HttpStatusCode.OK, response.status, path)
             assertEquals(page, response.bodyAsText(), path)

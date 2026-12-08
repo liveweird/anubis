@@ -109,6 +109,6 @@ class AnonymousAccessTest {
         val PATH_PARAMETER = Regex("\\{[^}]+}")
 
         /** The secured surface today: the six reads (runs, results, overview, trend) and the logout. Raise it with growth. */
-        const val MIN_SECURED_OPERATIONS = 7
+        const val MIN_SECURED_OPERATIONS = 9
     }
 }

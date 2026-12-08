@@ -48,7 +48,8 @@ run is kept BEFORE Toadie is told, so the 6.9 message can say `score 82 (−3 si
 `History` (`store/History.kt`, `PostgresHistory`) is what the report app reads: `schemaVersion()` (from `flyway_schema_history`,
 rows with a version and `success`; `null` when the database was never migrated, or the role cannot read the table), `runs(offset,
 limit)` (newest first, with the total and each run's verdict counts), `run(id)`, `result(id)` (thresholds, checks with their
-findings, measurements) and `trend(id, limit)` (that repo and pack up to the result, oldest first). It never migrates and never
+findings, measurements) and `trend(id, limit)` (that repo and pack up to the result, oldest first), the overview and a pair's trend, and
+`adoptions()` (M2-9b: the distinct `rule` of the known pairs per pack, sorted; needs V4). It never migrates and never
 writes: every one of its transactions is **read-only** (`StoreCalls.call(readOnly = true)`, Exposed's `readOnly`, which the server
 enforces; a test holds it). It shares the connection, the bounds and the one-line failures with `PostgresStore` (`StoreCalls`). A
 result's `previousScore` is `lastScore` of `StoreStatements.kt`, the very rule of the 6.9 message's delta, read over the results kept
@@ -156,7 +157,11 @@ The rules (the CLI's side is `RunCommand`, the store's `Store` and `PairStatemen
 - **Trouble** (remembering, reading, marking or forgetting failing) is one `store:` note and an `ERROR`, like every store failure; the run goes on with what it has, and
   the session leaves the store alone from then on and prints no `known pairs:` counts line (the counts of a store that gave up would read as fact). A run with `--known-older-than` opens the store at every run, even when nothing is due (it reads the pairs).
 
-The report role reads the table like any other (default privileges, no change to `report-role.sql`); the report app does not use it.
+The report role reads the table like any other (default privileges, no change to `report-role.sql`). **The report app reads it for one thing**
+(M2-9b): `History.adoptions()`, `SELECT DISTINCT pack, rule FROM known_pairs ORDER BY pack, rule`, which is the catalogue pages' "adopted by"
+(`app.md` "The catalogue pages"). That is what "adopted" means (DESIGN.md §5.5): derived from Toadie's due work as the assessor last saw it,
+never declared; a pair 6.9 says is gone is forgotten and its rule leaves the page, a pack whose key is not bound has no pair and no rules.
+`ReportRoleTest` reads it as the role. A store older than V4 has no table, and a store that is down cannot answer: the pack pages are still served, with `adoptedBy` null ("unknown", shown as such) until a newer `anubis` migrates it or the store is back. The rules and the packs are sorted in Kotlin (`readAdoptions`), not by the database's collation.
 
 ## The newest run of a kind (M2-8 follow-up, 0.23.0)
 
