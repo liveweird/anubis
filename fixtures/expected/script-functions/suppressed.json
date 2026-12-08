@@ -9,7 +9,7 @@
     "measurements": [
         {
             "name": "functions",
-            "value": 4.0,
+            "value": 3.0,
             "unit": "count",
             "direction": "LOWER_IS_BETTER"
         },

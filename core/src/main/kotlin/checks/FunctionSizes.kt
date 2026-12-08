@@ -14,14 +14,6 @@ import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.Severity
 import java.util.TreeMap
 
-/** The bounds on what a check of the repo's source reads, as [Suppressions] holds them; a test narrows them. */
-class ReadBounds(
-    val maxFiles: Int = Suppressions.MAX_FILES,
-    val maxBytes: Int = ManifestFiles.MAX_BYTES,
-    val maxTotalBytes: Long = Suppressions.MAX_TOTAL_BYTES,
-    val batchBytes: Long = Suppressions.BATCH_BYTES,
-)
-
 /** The size and the decisions over which a function is flagged. */
 internal class FunctionLimits(val lines: Int, val decisions: Int)
 
@@ -179,7 +171,8 @@ class KotlinFunctions(private val bounds: ReadBounds = ReadBounds()) : Check, Re
  * reads as a function. A function is LONG over [MAX_LINES] lines and COMPLEX over [MAX_DECISIONS] decision points, the family's
  * consensus on 2026-12-08 from the siblings' `eslint.config.js`: `max-lines-per-function` 360 in four of eight (the others 250 to
  * 700), `complexity` 50 in five (35 to 40 in the others). ESLint skips blank and comment lines; this counts the lines a function
- * spans, so it is the stricter of the two.
+ * spans, so it is the stricter of the two. It reads JavaScript files as well as TypeScript, but the pack applies it to repos with the
+ * `typescript` trait only (`appliesTo` needs all the traits it names), so a repo of JavaScript only is not applicable.
  */
 class ScriptFunctions(private val bounds: ReadBounds = ReadBounds()) : Check, ReadsRepo {
     override val id = ID

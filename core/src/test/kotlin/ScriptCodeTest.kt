@@ -46,7 +46,7 @@ class ScriptCodeTest {
         assertEquals("f(`${blanks(2)}{ a: 1 }${blanks(1)}`)", mask("f(`\${{ a: 1 }}`)"))
     }
 
-    @Test
+    @Test(timeout = LINEAR_TIME_MS)
     fun `a template nested deeper than the stack is text, and the scan does not fail`() {
         val deep = "`\${".repeat(TemplateFrames.MAX_FRAMES + 8) + "x" + "}`".repeat(TemplateFrames.MAX_FRAMES + 8)
         assertEquals(deep.length, mask(deep).length)
@@ -62,6 +62,16 @@ class ScriptCodeTest {
         assertEquals("x = _${blanks(5)}", mask("x = /a\\/b/"))
     }
 
+    @Test(timeout = LINEAR_TIME_MS)
+    fun `a regular expression that is never closed is looked for once on a line, however many slashes the line has`() {
+        val line = "x = (" + "/[".repeat(100_000)
+        assertEquals(line, mask(line))
+        val lines = (1..2_000).joinToString("\n") { "x = (" + "/[".repeat(50) }
+        assertEquals(lines, mask(lines))
+        assertEquals("(/[ /x/", mask("(/[ /x/"))
+        assertEquals("(/[ /x/\n(_${blanks(2)}", mask("(/[ /x/\n(/a/"))
+    }
+
     @Test
     fun `a slash that follows an operand, or has no closing slash on its line, is a division`() {
         val divisions = listOf(
@@ -69,6 +79,11 @@ class ScriptCodeTest {
             "x = /[a/", "x = /a\\\nb/",
         )
         divisions.forEach { assertEquals(it, mask(it)) }
+    }
+
+    private companion object {
+        /** Far above what a linear scan needs, far below what a quadratic one would take: a regression fails instead of hanging. */
+        const val LINEAR_TIME_MS = 30_000L
     }
 
     @Test

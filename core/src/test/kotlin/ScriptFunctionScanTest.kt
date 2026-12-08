@@ -199,8 +199,141 @@ class ScriptFunctionScanTest {
     }
 
     @Test
-    fun `a type with an arrow is read as a function, a known error`() {
-        assertEquals(listOf("arrow F 1-1 d1"), scan("type F = (a: number) => void"))
+    fun `a function type is no arrow, in an annotation, an alias, a cast, an interface, a class or type arguments`() {
+        assertEquals(emptyList(), scan("type F = (a: number) => void"))
+        assertEquals(emptyList(), scan("export type G<T> = {", "  run: (x: T) => void", "} | null", "type H = () => void"))
+        assertEquals(emptyList(), scan("let cb: (e: Event) => void"))
+        assertEquals(emptyList(), scan("const x = y as (a: number) => void", "const z = y satisfies () => void"))
+        assertEquals(
+            emptyList(),
+            scan(
+                "interface P {",
+                "  onChange: (v: string) => void;",
+                "  onBlur?: () => void",
+                "  nested: { go: (a: number) => string }",
+                "}",
+            ),
+        )
+        assertEquals(emptyList(), scan("class A {", "  handler: (x: number) => void", "  other: string", "}"))
+        assertEquals(emptyList(), scan("x = { a: 1 } as Record<string, (x: number) => void>"))
+        assertEquals(listOf("function f 1-1 d1"), scan("function f(cb: (x: number) => void, n: number) {}"))
+        assertEquals(listOf("arrow g 1-1 d1"), scan("const g = (cb: (x: number) => void) => cb(1)"))
+    }
+
+    @Test
+    fun `a function type before a real arrow does not become the arrow, which is counted once`() {
+        assertEquals(listOf("arrow f 1-3 d1"), scan("const f: (e: Event) => void = (e) => {", "  go(e)", "}"))
+        assertEquals(listOf("arrow Comp 1-3 d1"), scan("const Comp: React.FC<Props> = ({ a }) => {", "  return a", "}"))
+        assertEquals(listOf("arrow g 1-1 d1"), scan("const g: (a: number) => (b: number) => void = (a) => (b) => go(a, b)"))
+        assertEquals(
+            listOf("arrow onClick 3-3 d1"),
+            scan("const o: { onClick: (e: Event) => void } = {", "  // a", "  onClick: (e) => go(e),", "}"),
+        )
+        assertEquals(listOf("arrow f 1-1 d1", "arrow g 2-2 d1"), scan("let f: Foo = (a) => 1", "const g = (b) => 2"))
+    }
+
+    @Test
+    fun `a handler table with a function type spans only its own functions, however long it is`() {
+        val rows = (1..400).joinToString("\n") { "  h$it: (x) => x + $it," }
+        val found = ScriptFunctionScan.find("const handlers: Record<string, (x: number) => void> = {\n$rows\n}\n")
+        assertEquals(400, found.size)
+        assertEquals(1, found.maxOf { it.lines })
+        val typed = ScriptFunctionScan.find("const handlers: Record<\n  string,\n  (x: number) => void\n> = {\n$rows\n}\n")
+        assertEquals(400, typed.size)
+        assertEquals(1, typed.maxOf { it.lines })
+    }
+
+    @Test
+    fun `a typed name keeps its name for the arrow, an object key does too, and a ternary's arrows are both found`() {
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f: Foo = () => 1"))
+        assertEquals(listOf("arrow a 1-1 d1", "arrow b 2-2 d1"), scan("x = { a: () => 1,", "  b: () => 2 }"))
+        assertEquals(2, ScriptFunctionScan.find("const h = ok ? (a) => 1 : (b) => 2").size)
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = async (x): Promise<void> => go(x)"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("xs.map((x): number => x + 1)"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("xs.map((x: number): Foo<Bar> => ({ x }))"))
+    }
+
+    @Test
+    fun `an annotation ends at the next statement even when nothing else ends it`() {
+        assertEquals(listOf("arrow 2-2 d1"), scan("let a: Foo", "bar((x) => 1)"))
+        assertEquals(listOf("arrow 3-3 d1"), scan("const a: Foo | ", "  Bar", "bar((x) => 1)"))
+        assertEquals(listOf("arrow 3-3 d1"), scan("let a: Foo", "if (b) {", "  bar((x) => 1)", "}"))
+    }
+
+    @Test
+    fun `a type alias goes on across lines and ends at the next declaration`() {
+        assertEquals(emptyList(), scan("type A =", "  | ((x: number) => void)", "  | null"))
+        assertEquals(listOf("arrow f 3-3 d1"), scan("type A = {", "} | (() => void)", "const f = () => 1"))
+        assertEquals(listOf("arrow f 3-3 d1"), scan("type A = () => void", "", "const f = () => 1"))
+        assertEquals(listOf("arrow type 1-1 d1"), scan("const type = () => 1"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("run(() => x.type)"))
+    }
+
+    @Test
+    fun `a curried arrow is one function, from its first line to its end`() {
+        assertEquals(listOf("arrow f 1-3 d1"), scan("const f = (a) => (b) => {", "  return a + b", "}"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = a => b => c => a + b + c"))
+        assertEquals(listOf("arrow f 1-1 d2"), scan("const f = (a) => (b, c) => a && b"))
+        assertEquals(listOf("arrow f 1-3 d1"), scan("const f = (a) =>", "  (b) =>", "  go(a, b)"))
+        assertEquals(listOf("arrow 1-1 d1", "arrow 1-1 d1"), scan("foo((a) => (b) => 1, (c) => 2)"))
+        assertEquals(listOf("arrow 1-1 d1", "arrow f 1-1 d1"), scan("const f = (a) => foo((b) => 1)"))
+    }
+
+    @Test
+    fun `type arguments are one token, so their commas and arrows end and begin nothing`() {
+        assertEquals(listOf("arrow m 1-4 d1"), scan("const m = () => new Map<string, number>([", "  ['a', 1],", "  ['b', 2],", "])"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("go<string, number>((a) => a)"))
+        assertEquals(listOf("function f 1-1 d1"), scan("function f<T extends (x: number) => void>(cb: T) {}"))
+        assertEquals(listOf("method m 2-3 d1"), scan("class A {", "  m<T, U>(x: T) {", "  }", "}"))
+        assertEquals(listOf("arrow f 1-4 d1"), scan("const f = () => use<", "  A,", "  B", ">(1)"))
+        assertEquals(listOf("function f 1-1 d3"), scan("function f(a, b) { if (a<b && b>(a)) { return a<b } }"))
+        assertEquals(listOf("function f 1-1 d2"), scan("function f(n) { for (let i = 0; i<n; i++) go(i) }"))
+    }
+
+    @Test
+    fun `type arguments over the window, or with an operator in them, are not skipped`() {
+        val few = listOf("const f = () => g<") + (1..10).map { "  Type$it," } + ">(1)"
+        assertEquals(listOf("arrow f 1-12 d1"), scan(*few.toTypedArray()))
+        val many = listOf("const f = () => g<") + (1..60).map { "  Type$it," } + ">(1)"
+        assertEquals(listOf("arrow f 1-1 d1"), scan(*many.toTypedArray()))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<A, B>", "  .x()"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<A, -1>(1)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<A>>(1)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<(A>(1)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<A)>(1)"))
+        assertEquals(listOf("arrow f 1-1 d2"), scan("const f = () => g<A && B>(1)"))
+        assertEquals(listOf("arrow f 1-1 d2"), scan("const f = () => g<A || B>(1)"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("<a>(x => 1)"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("foo()<b>(c => 2)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<A | B>(1)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<{ a: A }>(1)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = () => g<A", ""))
+    }
+
+    @Test
+    fun `a second arrow after more than one token, or in another function, is a function of its own`() {
+        assertEquals(listOf("arrow 1-1 d1", "arrow f 1-1 d1"), scan("const f = (a) => a + b => 2"))
+        assertEquals(listOf("arrow g 1-1 d1", "function f 1-1 d1"), scan("function f() { const g = (a) => 1 }"))
+        assertEquals(listOf("arrow a 1-1 d1", "arrow b 1-1 d1"), scan("const a = (x) => { const b = (y) => 1 }"))
+    }
+
+    @Test
+    fun `a type ends at the next line that starts with a word, unless the word goes on with the type`() {
+        assertEquals(listOf("arrow 2-2 d1"), scan("let a: Foo", "_go((x) => 1)"))
+        assertEquals(listOf("arrow 2-2 d1"), scan("let a: Foo[]", "go((x) => 1)"))
+        assertEquals(listOf("arrow 2-2 d1"), scan("let a: Array<Foo>", "go((x) => 1)"))
+        assertEquals(listOf("arrow 2-2 d1"), scan("var a: Foo", "\$go((x) => 1)"))
+        assertEquals(emptyList(), scan("let cb: Foo", "  extends Bar", "    ? (x: number) => void", "    : never"))
+        assertEquals(emptyList(), scan("type A =", "  Foo | ((x: number) => void)"))
+        assertEquals(listOf("arrow f 3-3 d1"), scan("type _A = () => void", "type \$B = () => void", "const f = () => 1"))
+        assertEquals(emptyList(), scan("type"))
+        assertEquals(listOf("arrow x 1-1 d1"), scan("type x1 = 1; const x = () => 1"))
+    }
+
+    @Test
+    fun `a line that starts with a star or a plus does not continue an expression, so a generator method is found`() {
+        assertEquals(listOf("arrow f 1-1 d1", "method gen 2-2 d1"), scan("const f = (x) => x", "*gen() { yield 1 }"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = (x) => x", "+g(1)"))
     }
 
     @Test
@@ -231,7 +364,7 @@ class ScriptFunctionScanTest {
         assertEquals(emptyList(), scan("x = (c ? foo(a) : b) {"))
     }
 
-    @Test
+    @Test(timeout = LINEAR_TIME_MS)
     fun `a large file is scanned in time proportional to its size, however deep it nests`() {
         val flat = (1..20_000).joinToString("\n") { "function f$it(x) {\n  if (x && x > 1) {\n  }\n}" }
         assertEquals(20_000, ScriptFunctionScan.find(flat).size)
@@ -244,5 +377,17 @@ class ScriptFunctionScanTest {
         assertEquals(10_000, ScriptFunctionScan.find(arrows).size)
         val slashes = "x = (/" + "a/".repeat(100_000)
         assertEquals(emptyList(), scan(slashes))
+        assertEquals(emptyList(), scan("x = (" + "/[".repeat(100_000)))
+        val generics = "const g = a" + "<a".repeat(100_000) + ">(1)"
+        assertEquals(0, ScriptFunctionScan.find(generics).size)
+        val curried = "const k = " + "a => ".repeat(100_000) + "1"
+        assertEquals(1, ScriptFunctionScan.find(curried).size)
+        val annotated = "const t: " + "(a: T) => ".repeat(50_000) + "void = (x) => 1"
+        assertEquals(1, ScriptFunctionScan.find(annotated).size)
+    }
+
+    private companion object {
+        /** Far above what a linear scan needs, far below what a quadratic one would take: a regression fails instead of hanging. */
+        const val LINEAR_TIME_MS = 30_000L
     }
 }

@@ -7,7 +7,8 @@ package ch.nokillswit.anubis.checks
  * between, so the file is masked once instead.
  *
  * - A function starts at a `function` keyword (not after a `.`), at an `=>` (an arrow; it starts at the line of its parameters'
- *   `(`, or of its one parameter), or at a method `name(…)` with an optional `: type`, then a `{`, where the name is no keyword
+ *   `(`, or of its one parameter; `(a) => (b) => …` is one function, the first), or at a method `name(…)` (or `name<T>(…)`) with an
+ *   optional `: type`, then a `{`, where the name is no keyword
  *   (`if`, `for`, `while`, `switch`, `catch`, `with`, `await`…). Its lines run from that first line to its end: the `}` that closes
  *   its block body; for an arrow with an expression body, the line where the brackets are back at the arrow's depth and the line
  *   ends without the next line going on with it (it starts with `.`, `?`, `:`, `&`, `|`, an arithmetic operator, `instanceof`, `in`,
@@ -18,14 +19,21 @@ package ch.nokillswit.anubis.checks
  *   ternary `?` (one not followed by `.`, `:`, `)`, `,` or `;`, which are an optional chain, an optional parameter or member),
  *   counted in the function's own body only. Not after a `.` (`promise.catch(…)` is a call).
  *
- * Known errors, accepted: a function type is read as an arrow when it has an `=>` (`type F = (a: A) => void`, `cb: (e) => void`), so
- * such a type counts as a one-line function; a method with type arguments (`foo<T>(…) {`) or a computed name (`[k](…) {`) is not seen;
- * a method whose return type is a function type is missed; `extends Mixin(Base) {` reads as a method named `Mixin`; an arrow's
+ * A function TYPE (`cb: (e: Event) => void`, `type F = (a: A) => void`, `x as () => void`, `Record<string, () => void>`) is
+ * not an arrow: [ScriptTypes] says where a type is being read, and a `<…>` after a word that has a `>` and then a `(`, or that is in
+ * a type, is skipped whole ([TypeArguments]); a `,` or `=>` in it is not seen.
+ *
+ * Known errors, accepted: a function type whose `=>` is not in what [ScriptTypes] reads as a type (a method's or a function's return
+ * type: `foo(): () => void {`; an annotation in an object literal's call argument; type arguments over [TypeArguments.WINDOW]
+ * characters) is read as an arrow; a method with a computed name (`[k](…) {`) is not seen; a method whose return type is a
+ * function type is missed; `extends Mixin(Base) {` reads as a method named `Mixin`; `a<b>(c)` with no operator between is read as
+ * type arguments (its decisions are lost); a line that starts with `*` or `+` ends an expression body before it (a generator method
+ * `*foo() {` or a statement `+x` there; a multiplication continued on the next line is cut); an arrow's
  * parameters that are on several lines and are followed by a return type with a `,`, `;`, `{` or `=` start the arrow at the `=>`'s
  * line; a decision in the default value of a method's parameter is the enclosing function's; a `do { } while (…)` counts twice; a
  * `?` that ends a line (a ternary split after it) or starts an optional method (`foo?()`) is read as the other kind; a conditional
- * type's `?` counts; JSX text with `&&` counts; an expression body that is continued by a line that starts with `<`, `>` or `=` is
- * ended early; a ternary's `:` ends nothing, so an arrow in a ternary's branch runs to the end of the ternary.
+ * type's `?` counts; JSX text with `&&` counts; an expression body that is continued by a line that starts with `<`, `>`, `=`, `*` or
+ * `+` is ended early; a ternary's `:` ends nothing, so an arrow in a ternary's branch runs to the end of the ternary.
  */
 internal class ScriptFunctionScan private constructor(code: String) :
     FunctionScanner(code, code, AFTER_SIGNATURE, AFTER_EXPRESSION, DECISIONS) {
@@ -39,8 +47,14 @@ internal class ScriptFunctionScan private constructor(code: String) :
     /** The identifier before the last `=` or `:` at each depth, which names an arrow assigned there. */
     private val labels = Labels()
 
+    /** Where a type is being read: an `=>` there is a function type. */
+    private val types = ScriptTypes(cur)
+
+    override val inType: Boolean get() = types.inType
+
     /** The parameters stay a candidate for a method or an arrow through `{`, `:` and `=>`, and in a return type through anything else. */
     override fun before(c: Char) {
+        types.tokenStart(c)
         if (after == null) return
         val stays = brackets.size >= afterDepth && when {
             c == '{' || c == ':' || cur.code.startsWith("=>", cur.at) -> true
@@ -52,6 +66,11 @@ internal class ScriptFunctionScan private constructor(code: String) :
     override fun symbol(c: Char): Int {
         val used = super.symbol(c)
         if (c in CLOSERS) labels.drop(brackets.size)
+        when (c) {
+            in BRACKETS -> types.bracket(c, brackets.size)
+            ';' -> types.equalsOrEnd(c)
+            ',' -> types.comma()
+        }
         if (c == ')') {
             after = lastClosed?.takeIf { it.open == '(' }
             afterDepth = brackets.size
@@ -61,12 +80,13 @@ internal class ScriptFunctionScan private constructor(code: String) :
     }
 
     override fun word(word: String) {
+        types.word(word)
         if (word == "function" && cur.lastChar != '.') begin("function", "", cur.line) else nameFunction(word, first = true)
     }
 
     override fun other(c: Char): Int = when {
         cur.code.startsWith("=>", cur.at) -> {
-            arrow()
+            if (!types.inType) arrow()
             2
         }
         LOGICAL.any { cur.code.startsWith(it, cur.at) } -> {
@@ -75,7 +95,10 @@ internal class ScriptFunctionScan private constructor(code: String) :
         }
         cur.code.startsWith("?.", cur.at) -> 2
         c == '?' -> {
-            if (cur.charAt(cur.at + 1) !in NOT_TERNARY) decide()
+            if (cur.charAt(cur.at + 1) !in NOT_TERNARY) {
+                decide()
+                types.question()
+            }
             1
         }
         c == '=' || c == ':' -> {
@@ -87,11 +110,20 @@ internal class ScriptFunctionScan private constructor(code: String) :
 
     /** What a `=` or `:` that follows an identifier says: the name of an arrow that comes next; a `:` after parameters types them. */
     private fun labelFrom(c: Char) {
+        val endsType = c == '=' && types.inType
+        val assigns = cur.charAt(cur.at + 1) != '='
+        if (c == ':') types.colon() else if (assigns && cur.code[maxOf(cur.at - 1, 0)] !in "=!<>") types.equalsOrEnd(c)
         if (c == ':' && after != null) typed = true
-        if (cur.prevWord.isNotEmpty() && cur.charAt(cur.at + 1) != '=') labels.set(brackets.size, cur.prevWord)
+        if (cur.prevWord.isNotEmpty() && assigns && !endsType) labels.set(brackets.size, cur.prevWord)
     }
 
     private fun arrow() {
+        val outer = top
+        if (outer != null && outer.curries(brackets.size)) {
+            outer.restart()
+            after = null
+            return
+        }
         val parameters = after?.takeIf { afterDepth == brackets.size }
         val first = parameters?.line ?: if (cur.prevWord.isNotEmpty()) cur.prevWordLine else cur.line
         begin("arrow", labels.take(brackets.size), first, Phase.EXPRESSION)
@@ -127,6 +159,7 @@ internal class ScriptFunctionScan private constructor(code: String) :
         fun find(text: String): List<FunctionSpan> = ScriptFunctionScan(ScriptCode.mask(text)).scan()
 
         private const val CLOSERS = ")]}"
+        private const val BRACKETS = "([{)]}"
         private val LOGICAL = listOf("&&", "||", "??")
         private const val NOT_TERNARY = ".:),;"
         private const val TYPE_OPENERS = ":|&<,"
@@ -136,7 +169,7 @@ internal class ScriptFunctionScan private constructor(code: String) :
         )
         private val DECISIONS = setOf("if", "for", "while", "do", "case", "catch")
         private val AFTER_SIGNATURE = Continuation("{:", emptySet())
-        private val AFTER_EXPRESSION = Continuation(".?:&|+-*/%", setOf("instanceof", "in", "as", "satisfies"))
+        private val AFTER_EXPRESSION = Continuation(".?:&|-/%", setOf("instanceof", "in", "as", "satisfies"))
     }
 }
 

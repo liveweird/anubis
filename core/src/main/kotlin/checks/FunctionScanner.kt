@@ -33,6 +33,29 @@ internal class OpenFunction(
     /** In an expression body: something other than blanks has come after the `=` or `=>`. */
     var started = false
 
+    /** In an expression body: how many tokens have come after the `=` or `=>` at its own bracket depth (a bracket is one). */
+    private var tokens = 0
+
+    /** The `=>` of a curried arrow that came next has restarted the expression: that token itself is not counted in it. */
+    private var restarted = false
+
+    /** Counts a token of the expression, one at the function's own depth when [atDepth]. */
+    fun count(atDepth: Boolean) {
+        if (restarted) {
+            restarted = false
+            return
+        }
+        started = true
+        if (atDepth) tokens++
+    }
+
+    /** The expression starts over, with the body of the arrow that follows (`(a) => (b) => …`: one function). */
+    fun restart() {
+        started = false
+        tokens = 0
+        restarted = true
+    }
+
     /** A line ended where the function could end: it does, unless the next token goes on with it. */
     var pending = false
 
@@ -41,6 +64,9 @@ internal class OpenFunction(
 
     /** Whether its parameters have closed and it is at [depth]: a `{` starts its body, an `=` its expression. */
     fun hasParametersAt(depth: Int): Boolean = phase == Phase.SIGNATURE && sawParams && this.depth == depth
+
+    /** Whether it is an arrow at [depth] whose expression body so far is one token: the parameters of the arrow that is next. */
+    fun curries(depth: Int): Boolean = kind == "arrow" && phase == Phase.EXPRESSION && this.depth == depth && tokens == 1
 
     /** Whether its expression body has not begun (so nothing, no bracket, has come since its `=>`): a `{` is its block body. */
     fun awaitsBody(): Boolean = phase == Phase.EXPRESSION && !started
@@ -59,6 +85,9 @@ internal class Bracket(val open: Char, val isWhen: Boolean, val name: String, va
 internal class Continuation(val chars: String, val words: Set<String>)
 
 internal fun isWordPart(c: Char): Boolean = c.isLetterOrDigit() || c == '_' || c == '$'
+
+/** Whether an identifier or a keyword can start with [c]. */
+internal fun isWordStart(c: Char): Boolean = c.isLetter() || c == '_' || c == '$'
 
 /** Where the scan of a file is: the offset, its line, the last token and the word before it. */
 internal class Cursor(val code: String) {
@@ -87,6 +116,26 @@ internal class Cursor(val code: String) {
 
     /** The character at [i], or a blank past the end of the text. */
     fun charAt(i: Int): Char = if (i < code.length) code[i] else ' '
+
+    /** Whether an identifier starts after the blanks that follow [from]. */
+    fun identifierAfter(from: Int): Boolean {
+        var i = from
+        while (i < code.length && code[i].isWhitespace()) i++
+        return i < code.length && isWordStart(code[i])
+    }
+
+    /**
+     * Skips the type arguments `<…>` that start at the cursor when the last token is a word that ends at once before it ([TypeArguments]
+     * says where they end; [anywhere] when they are known to be in a type): the cursor moves past them, and the line with it.
+     */
+    fun skipTypeArguments(anywhere: Boolean): Boolean {
+        val end = if (at > 0 && lastAt == at - 1 && isWordPart(code[lastAt])) TypeArguments.end(code, at, anywhere) else -1
+        if (end >= 0) {
+            for (i in at until end) if (code[i] == '\n') line++
+            at = end
+        }
+        return end >= 0
+    }
 
     /**
      * Whether the line that just ended stops at an operator, so that the expression goes on (`++` and `--` end one). Asked only of
@@ -260,19 +309,20 @@ internal abstract class FunctionScanner(
         before(c)
         val frame = top
         val inExpression = frame?.phase == Phase.EXPRESSION
-        if (c.isLetter() || c == '_' || c == '$') {
+        val atDepth = frame != null && brackets.size == frame.depth
+        if (isWordStart(c)) {
             val word = cur.code.substring(cur.at, cur.wordEnd())
             if (word in decisionWords && cur.lastChar != '.') decide() else word(word)
             cur.at += word.length
             cur.prevWord = word
             cur.prevWordLine = cur.line
-        } else {
+        } else if (c != '<' || !cur.skipTypeArguments(inType)) {
             cur.at += symbol(c)
             cur.prevWord = ""
         }
         cur.lastAt = cur.at - 1
         cur.lastLine = cur.line
-        if (inExpression) frame.started = true
+        if (inExpression) frame.count(atDepth)
     }
 
     /** The brackets, `;` and `,`, then whatever the language reads of the other symbols; returns how many characters it consumed. */
@@ -302,6 +352,9 @@ internal abstract class FunctionScanner(
 
     /** Called with the token about to be read, once the functions that ended before it have ended. */
     protected open fun before(c: Char) = Unit
+
+    /** Whether the code at the cursor is known to be a type, where a `<…>` after a word is type arguments whatever follows it. */
+    protected open val inType: Boolean get() = false
 
     protected abstract fun word(word: String)
 

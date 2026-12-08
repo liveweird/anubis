@@ -18,8 +18,10 @@ package ch.nokillswit.anubis.checks
  *   function's go to it. Not after a `.` (`flow.catch { }` is a call).
  *
  * Known errors, accepted: a `do { } while (…)` counts twice; a function type as the receiver of a function
- * (`fun ((Int) -> Int).twice()`) ends its parameters at the receiver's `)`, so a line break before its `{` ends it early; a
- * generic function's `>` is not a bracket, so a `=` default inside type arguments is not seen (none exists); a `when` entry whose
+ * (`fun ((Int) -> Int).twice()`) ends its parameters at the receiver's `)`, so a line break before its `{` ends it early; type
+ * arguments are skipped whole only when a `(` follows them at once (`mapOf<String, Int>(…)`, [TypeArguments]), so a `,` in other
+ * ones (`fun f() = x as Map<String, Int>` and more on the next line) ends an expression body, and `a<b>(c)` is read as type
+ * arguments; a `when` entry whose
  * condition holds a `->` outside brackets (a function type after `is`) counts twice; a backtick name is read as one word, so
  * one with a `{` or a keyword in it is fine, but its text in a finding is the file's.
  */

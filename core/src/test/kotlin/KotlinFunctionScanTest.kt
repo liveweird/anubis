@@ -222,7 +222,7 @@ class KotlinFunctionScanTest {
         assertEquals(listOf("fun a 1-4 d2", "fun b 5-6 d1"), scan(lf))
     }
 
-    @Test
+    @Test(timeout = LINEAR_TIME_MS)
     fun `a large file is scanned in time proportional to its size, however deep it nests`() {
         val flat = (1..20_000).joinToString("\n") { "fun f$it(x: Int) {\n    if (x > 0 && x < 5) {\n    }\n}" }
         assertEquals(20_000, KotlinFunctionScan.find(flat).size)
@@ -235,5 +235,22 @@ class KotlinFunctionScanTest {
         assertEquals(50_001, KotlinFunctionScan.find(chained).single().lines)
         val brackets = "fun d() = " + "(".repeat(50_000) + ")".repeat(50_000)
         assertEquals(1, KotlinFunctionScan.find(brackets).single().lines)
+        val generics = "fun e() = a" + "<a".repeat(100_000) + ">(1)"
+        assertEquals(1, KotlinFunctionScan.find(generics).size)
+    }
+
+    @Test
+    fun `type arguments before a parenthesis are one token, so their commas do not end an expression body`() {
+        assertEquals(listOf("fun routes 1-4 d1"), scan("fun routes() = mapOf<String, Int>(", "    \"a\" to 1,", "    \"b\" to 2,", ")"))
+        assertEquals(listOf("fun f 1-3 d1"), scan("fun f() = foo<A, B<C, D>>(", "    1,", "    2)"))
+        assertEquals(listOf("fun f 1-1 d1"), scan("fun f() = foo<(Int) -> Int, Map<String, List<Int>>>(1)"))
+        assertEquals(listOf("fun f 1-1 d3"), scan("fun f(a: Int, b: Int) = if (a<b && b>(a)) 1 else 2"))
+        assertEquals(listOf("fun f 1-1 d1"), scan("fun f() = x as Map<String, Int>"))
+        assertEquals(listOf("fun f 1-1 d1"), scan("fun f() = foo<Int"))
+    }
+
+    private companion object {
+        /** Far above what a linear scan needs, far below what a quadratic one would take: a regression fails instead of hanging. */
+        const val LINEAR_TIME_MS = 30_000L
     }
 }

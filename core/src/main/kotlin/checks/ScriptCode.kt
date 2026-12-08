@@ -11,12 +11,14 @@ private enum class ScriptMode { CODE, TEMPLATE }
  *
  * Read once, front to back, without recursion; a template inside a template expression is told apart by [TemplateFrames] (at most
  * [TemplateFrames.MAX_FRAMES] deep, then a `${` is text). Every step consumes what it reads, and a look-ahead stops at the end of its
- * line (a string, a regular expression), so the scan is linear in the file.
+ * line (a string, a regular expression); a regular expression's look-ahead that finds no closing `/` is not made again on that line,
+ * so the scan is linear in the file whatever one line holds (`(/[/[/[…`).
  *
  * Known errors, accepted: a `/` is a regular expression where it follows `(`, `,`, `=`, `:`, `[`, `!`, `&`, `|`, `?`, `{`, `}`, `;`,
  * `return` or the start of a line, and has a closing `/` on its line (`/>` never is one), so a division that starts a line or follows
- * `}` and closes later on its line is read as a regular expression; a quote in JSX text starts a string that ends with its line; a
- * `//` in JSX text blanks the rest of its line; a line break inside a string after a backslash continues the string.
+ * `}` and closes later on its line is read as a regular expression; after one `/` on a line that has no closing `/`, no later `/` of
+ * that line starts a regular expression; a quote in JSX text starts a string that ends with its line; a `//` in JSX text blanks the
+ * rest of its line; a line break inside a string after a backslash continues the string.
  */
 internal object ScriptCode {
     /** Where a `/` can start a regular expression, apart from `return` and the start of a line. */
@@ -70,6 +72,9 @@ internal object ScriptCode {
         private var mode = ScriptMode.CODE
         private var last = LINE_START
         private var lastWordIsReturn = false
+
+        /** A regular expression's look-ahead found no closing `/` before this offset, the end of its line: none is tried before it. */
+        private var noRegexBefore = 0
 
         fun run(): String {
             var at = 0
@@ -129,8 +134,13 @@ internal object ScriptCode {
             lastWordIsReturn = false
         }
 
-        private fun startsRegex(at: Int): Boolean =
-            !text.startsWith("/>", at) && (last == LINE_START || last in REGEX_PRECEDERS || lastWordIsReturn) && regexEnd(text, at) >= 0
+        private fun startsRegex(at: Int): Boolean {
+            val possible = !text.startsWith("/>", at) && (last == LINE_START || last in REGEX_PRECEDERS || lastWordIsReturn)
+            val tried = possible && at >= noRegexBefore
+            val found = tried && regexEnd(text, at) >= 0
+            if (tried && !found) noRegexBefore = lineEnd(text, at)
+            return found
+        }
 
         private fun regex(at: Int): Int {
             val end = regexEnd(text, at)

@@ -94,7 +94,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs`
   (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `FunctionSizes` (`KotlinFunctions`,
-  `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptCode`, `MainSources`); `GradleUpdateGap`,
+  `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptTypes`, `TypeArguments`, `ScriptCode`, `MainSources`; the read bounds are `ReadBounds`'s, as for `Suppressions`); `GradleUpdateGap`,
   `NpmUpdateGap`, `DependabotBumps`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
   `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,

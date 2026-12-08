@@ -5,7 +5,9 @@
 # and the maximum of their lengths. The count of functions over a limit is a ratchet (never more than the repo's accepted
 # baseline: a repo that has some keeps them from growing, and an ADR can tighten it later); the 90th percentile of the lengths has
 # a provisional ceiling, set where most of today's repos are (measured 2026-12-08). The user confirms the bars; until then it is
-# incubating: it may change freely, no ADR can adopt it, and `--due` skips it.
+# incubating: it may change freely, no ADR can adopt it, and `--due` skips it. `script-functions` reads JavaScript too, but `appliesTo`
+# needs all the traits it lists and cannot say "typescript or javascript", so it names `typescript`: a repo of JavaScript only is
+# NOT_APPLICABLE.
 id: complexity.v1
 dimension: complexity
 status: incubating

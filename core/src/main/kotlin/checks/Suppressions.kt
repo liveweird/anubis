@@ -28,10 +28,10 @@ import ch.nokillswit.anubis.model.Severity
  * `count`), and `source_files`.
  */
 class Suppressions(
-    private val maxFiles: Int = MAX_FILES,
+    private val maxFiles: Int = ReadBounds.MAX_FILES,
     private val maxBytes: Int = ManifestFiles.MAX_BYTES,
-    private val maxTotalBytes: Long = MAX_TOTAL_BYTES,
-    private val batchBytes: Long = BATCH_BYTES,
+    private val maxTotalBytes: Long = ReadBounds.MAX_TOTAL_BYTES,
+    private val batchBytes: Long = ReadBounds.BATCH_BYTES,
 ) : Check, ReadsRepo {
     override val id = ID
     override val kind = CheckKind.SCRIPT
@@ -69,14 +69,6 @@ class Suppressions(
     companion object {
         val ID = CheckId("suppressions")
 
-        /** The most source files read: a repo with more is refused, not sampled. */
-        const val MAX_FILES = 20_000
-
-        /** The most bytes of source read in all: 256 MiB. */
-        const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
-
-        /** The most bytes read at a time: 8 MiB, well under the 64 MiB one `git cat-file --batch` answer is held to. */
-        const val BATCH_BYTES = 8L * 1024 * 1024
         private const val NO_SOURCE = "the repo has no Kotlin, TypeScript or JavaScript source of its own"
         private val PROVENANCE = Provenance("repo-files", "suppressions-1")
     }

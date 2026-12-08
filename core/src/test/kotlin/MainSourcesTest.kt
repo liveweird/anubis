@@ -27,7 +27,23 @@ class MainSourcesTest {
 
     @Test
     fun `a name that only looks like a rule is main code`() {
-        val paths = listOf("src/Latest.kt", "web/src/rapi/schema.ts", "web/src/api/schema.tsx", "src/contest/A.kt", "tests.kt", "a/b.test")
+        val paths = listOf(
+            "src/Latest.kt", "web/src/rapi/schema.ts", "web/src/api/schema.tsx", "src/contest/A.kt", "tests.kt", "a/b.test",
+            "src/testimonials/Quote.kt", "web/src/testing/render.ts", "src/Test/A.kt", "web/src/restories/A.ts", "web/src/stories.ts",
+        )
         assertEquals(paths, main(*paths.toTypedArray()))
+    }
+
+    @Test
+    fun `a source set of tests is test, testFixtures or a name that ends in Test, and the front end's mocks and stories are out`() {
+        assertEquals(
+            emptyList(),
+            main(
+                "src/test/A.kt", "src/testFixtures/A.kt", "app/src/jvmTest/kotlin/A.kt", "app/src/androidTest/A.kt",
+                "src/integrationTest/A.kt", "src/commonTest/A.kt", "web/src/__mocks__/api.ts", "web/__tests__/a.ts",
+                "web/src/Button.stories.tsx", "web/src/Button.stories.ts",
+            ),
+        )
+        assertEquals(listOf("src/main/A.kt", "src/jvmMain/A.kt"), main("src/main/A.kt", "src/jvmMain/A.kt"))
     }
 }

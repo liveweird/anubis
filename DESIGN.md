@@ -1025,19 +1025,25 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     in `GoldensTest`'s released verdicts). The tool parts (detekt, sonarjs) stay with the repos' own gates; what Anubis measures is
     the size and branchiness of functions, from the snapshot only, with hand-read linear scanners shaped like `suppressions`
     (no parser; the known errors are listed in each scanner's KDoc):
-    - `kotlin-functions` (applies to Kotlin) and `script-functions` (TypeScript and JavaScript): in the main sources only (not
-      tests, `build/`, generated or `.d.ts` files, build scripts), every function, method, lambda-bodied arrow and local function,
-      with its first and last line and its decision points counted in its own body (nested functions count their own). Decisions:
+    - `kotlin-functions` (applies to Kotlin) and `script-functions` (reads TypeScript and JavaScript; it applies to repos with the
+      `typescript` trait, since `appliesTo` asks for ALL the traits it lists and cannot say "TypeScript or JavaScript": a repo of
+      JavaScript only is `NOT_APPLICABLE`): in the main sources only (not a `test`, `testFixtures` or `*Test` source set, a
+      `test`, `tests`, `__tests__` or `__mocks__` directory, `.test.`, `.spec.` or `.stories.` names, `build/`, generated or `.d.ts`
+      files, build scripts), every function, method, lambda-bodied arrow and local function, with its first and last line and its decision points counted in its own body (nested functions count their own). Decisions:
       `if for while do catch`, `&&`, `||`, `?:`, the entries of a `when` but not `else` (Kotlin); `case`, `??` and the ternary `?`
       instead of `?:` and `when` (TypeScript). Measured: `functions`, `long_functions` (over 100 lines in Kotlin, over 360 in
       TypeScript, where a React component is a function), `complex_functions` (over 25 decision points, 50 in TypeScript),
       `function_lines_p90` (nearest rank), `function_lines_max`, `decision_points_max`. One finding per function over a limit, at
-      `path:line` (the cap `DocFindings.CAP`, then a count).
+      `path:line` (the cap `DocFindings.CAP`, then a count). In TypeScript a function TYPE (`cb: (e: Event) => void`, an alias, an
+      `as` cast, an interface member) is no function (the scanner follows where an annotation begins and ends, without parsing),
+      `<…>` after a word is skipped whole when a `(` follows it or it is inside a type (a bounded look-ahead, so a `,` in
+      `mapOf<String, Int>(` ends nothing), and a curried arrow `(a) => (b) => …` is one function. The reading's limits are the scanners' KDoc.
     - Thresholds (`packs/complexity/v1/pack.yaml`, provisional, chosen after measuring the eight siblings on 2026-12-08, so
       that the pack is not a surprise to most): the two counts of functions over a limit **ratchet** (a pair is never worse than
       its accepted baseline; no baseline holds), and `function_lines_p90` at most 30 lines for both languages. Measured
-      (p90 Kotlin / TypeScript): Lettuce 29 / 27, Toadie 25 / 24, Covenant 29 / 25, Flow 25 / 23, Astrolabe 24 / 20, Astrid 35 / 22,
-      Adder 25 / 20, Hammurabi 23 / 22: seven PASS, Astrid FAIL on its Kotlin p90. The largest functions are route
+      (p90 Kotlin / TypeScript): Lettuce 29 / 29, Toadie 25 / 25, Covenant 29 / 27, Flow 25 / 26, Astrolabe 24 / 22, Astrid 35 / 24,
+      Adder 25 / 21, Hammurabi 23 / 25 (the TypeScript p90s rose by 1 to 3 once function types stopped counting as one-line
+      functions): seven PASS, Astrid FAIL on its Kotlin p90. The largest functions are route
       installers (`configureAuthRoutes` 524 lines in Lettuce), React page components and a sample-data script (684 lines).
     - Not yet: cognitive complexity, nesting depth, file size, dead code, a parser-backed count (detekt's own). Why a limit of 360
       for TypeScript: a component's body is its markup; 100 would flag every page.
