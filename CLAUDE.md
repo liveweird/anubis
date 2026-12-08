@@ -10,7 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.19.0** = M2-10: `anubis new pack <name>.v<N>` writes a pack's skeleton (incubating, from the newest version
+**Current release: 0.20.0** = every process of a running environment in a container, nothing of Anubis on the host: the hourly
+`anubis run --due` is the `anubis-runner` container (`scripts/schedule.sh up|status|run-now|down`, on the store's network and
+Toadie's `toadie_default`; the launchd agent is gone); the store, the report role and the app's sign-in are fixed local values like
+the siblings' (`admin@anubis.local` / `changeme`); the keystore is a Docker volume; the CLI reads `ANUBIS_*` places.
+0.19.0 was M2-10: `anubis new pack <name>.v<N>` writes a pack's skeleton (incubating, from the newest version
 when the name has one, never overwrites), the fixture repos `slow-ci` and `neglected`, and the goldens: `fixtures/expected/<check>/<repo>.json`
 for all eight checks, compared in `check` (`GoldensTest`), with what the released packs decide about the fixtures pinned by hand.
 0.18.1 was `scripts/app.sh cert`: a self-signed certificate for anubis.localhost only, made with the JDK's keytool; no mkcert, no
