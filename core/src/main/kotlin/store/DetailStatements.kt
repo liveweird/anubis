@@ -19,6 +19,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
+import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import java.time.Instant
 
@@ -47,8 +48,7 @@ internal suspend fun R2dbcTransaction.readTrend(id: Long, limit: Int): List<Tren
         .orderBy(ResultsTable.id, SortOrder.DESC)
         .limit(limit)
         .toList()
-    val finished = RunsTable.selectAll().where { RunsTable.runId inList rows.map { it[ResultsTable.runId] } }
-        .toList().associate { it[RunsTable.runId] to Instant.ofEpochMilli(it[RunsTable.finishedAt]) }
+    val finished = finishTimes(rows.map { it[ResultsTable.runId] })
     val measurements = keptMeasurements(rows.map { it[ResultsTable.id].value })
     return rows.asReversed().map { result ->
         val resultId = result[ResultsTable.id].value
@@ -63,6 +63,11 @@ internal suspend fun R2dbcTransaction.readTrend(id: Long, limit: Int): List<Tren
         )
     }
 }
+
+/** When each of [runIds] finished, by run id (a run id with no run is absent). */
+internal suspend fun R2dbcTransaction.finishTimes(runIds: List<String>): Map<String, Instant> =
+    RunsTable.select(RunsTable.runId, RunsTable.finishedAt).where { RunsTable.runId inList runIds }
+        .toList().associate { it[RunsTable.runId] to Instant.ofEpochMilli(it[RunsTable.finishedAt]) }
 
 private fun keptThreshold(row: ResultRow) = KeptThreshold(
     ordinal = row[ThresholdsTable.ordinal],

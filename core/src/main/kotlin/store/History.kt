@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.Verdict
@@ -35,6 +36,18 @@ interface History {
      * Empty when there is no such result.
      */
     fun trend(id: Long, limit: Int): List<TrendPoint>
+
+    /**
+     * The newest kept result of every (repo address, pack id) that ever had one, ordered by repo address, then pack id: at most
+     * [limit] (at least 1) pairs, [KeptOverview.truncated] when more are kept. Empty when nothing was kept.
+     */
+    fun overview(limit: Int): KeptOverview
+
+    /**
+     * One page of the kept results of [repo] and [pack], newest first, with how many there are in all ([offset] at least 0, [limit]
+     * at least 1). An unknown pair is an empty page with a total of 0.
+     */
+    fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend
 }
 
 /** A page of runs: [items] newest first, and [total], how many runs were kept in all. */
@@ -137,4 +150,23 @@ data class TrendPoint(
     val score: Int?,
     val commit: String?,
     val measurements: List<KeptMeasurement>,
+)
+
+/** The overview: [items] ordered by repo address, then pack id, and whether more pairs are kept than [items] holds. */
+data class KeptOverview(val items: List<KeptLatest>, val truncated: Boolean)
+
+/** The newest kept result of a repo and pack, with the run that kept it and when that run finished ([at]). */
+data class KeptLatest(val runId: RunId, val at: Instant, val result: KeptResultSummary)
+
+/** A page of a pair's results, newest first, and [total], how many were kept in all. */
+data class KeptPairTrend(val items: List<ScorePoint>, val total: Long)
+
+/** One kept result of a repo and pack without its measurements: [at] is when its run finished. */
+data class ScorePoint(
+    val resultId: Long,
+    val runId: RunId,
+    val at: Instant,
+    val verdict: Verdict,
+    val score: Int?,
+    val commit: String?,
 )

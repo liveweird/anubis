@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.model.ThresholdOutcome
@@ -13,7 +14,10 @@ import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.store.History
 import ch.nokillswit.anubis.store.KeptCheck
 import ch.nokillswit.anubis.store.KeptDetail
+import ch.nokillswit.anubis.store.KeptLatest
 import ch.nokillswit.anubis.store.KeptMeasurement
+import ch.nokillswit.anubis.store.KeptOverview
+import ch.nokillswit.anubis.store.KeptPairTrend
 import ch.nokillswit.anubis.store.KeptResultSummary
 import ch.nokillswit.anubis.store.KeptRun
 import ch.nokillswit.anubis.store.KeptRunHeader
@@ -21,6 +25,7 @@ import ch.nokillswit.anubis.store.KeptRunItem
 import ch.nokillswit.anubis.store.KeptRuns
 import ch.nokillswit.anubis.store.KeptThreshold
 import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.ScorePoint
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.TrendPoint
 import java.time.Instant
@@ -36,6 +41,12 @@ class FakeHistory(
     val details: Map<Long, KeptDetail> = emptyMap(),
     val trends: Map<Long, List<TrendPoint>> = emptyMap(),
 ) : History {
+    /** The overview's cells in store order (set by a test: the constructor is at detekt's parameter limit). */
+    var overview: List<KeptLatest> = emptyList()
+
+    /** The results of each (repo address, pack), newest first. */
+    var pairs: Map<Pair<String, PackId>, List<ScorePoint>> = emptyMap()
+
     /** When set, every read throws a [StoreException] with this message. */
     var failure: String? = null
 
@@ -70,6 +81,15 @@ class FakeHistory(
 
     override fun trend(id: Long, limit: Int): List<TrendPoint> =
         data("trend($id,$limit)") { trends[id].orEmpty().takeLast(limit) }
+
+    override fun overview(limit: Int): KeptOverview =
+        data("overview($limit)") { KeptOverview(overview.take(limit), truncated = overview.size > limit) }
+
+    override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend =
+        data("pairTrend(${repo.address},${pack.value},$offset,$limit)") {
+            val all = pairs[repo.address to pack].orEmpty()
+            KeptPairTrend(all.drop(offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(limit), all.size.toLong())
+        }
 }
 
 object Samples {

@@ -71,6 +71,9 @@ class ReportRoleTest {
         val result = assertNotNull(history.run(RunId("run-1"))).results.single()
         assertEquals(1, assertNotNull(history.result(result.id)).thresholds.size)
         assertEquals(listOf(result.id), history.trend(result.id, 5).map { it.resultId })
+        assertEquals(listOf(result.id), history.overview(5).items.map { it.result.id })
+        val repo = RepoRef.of(result.repo)
+        assertEquals(listOf(result.id), history.pairTrend(repo, result.pack, 0, 5).items.map { it.resultId })
     }
 
     // The role's session default is read-only, which it may switch off: the privileges must refuse on their own.
