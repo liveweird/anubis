@@ -27,9 +27,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **conventions.v1 thresholds** The user sets the bars (provisional: no suppression without a comment that says why, and
   the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
   and confirms the defaults (DESIGN §12).
-- [new] **Start the store and the runner** The user runs `scripts/store.sh up` (starts Postgres on `127.0.0.1:5441`; it writes no file),
-  then `scripts/schedule.sh up` (the hourly runner container, `.claude/docs/schedule.md`), a dry `scripts/schedule.sh run-now --no-store
-  --no-report-to-toadie`, and one real `run-now`: the first run of the real store (Flyway from empty) and of the 0.20.0 CLI.
+- [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
+  is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
+- [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
+  nothing was due for `buildtime.v0`); the first run with results is the real store's first Flyway migration and the first eight-repo
+  run in the container: check `scripts/schedule.sh status` and the memory peak against the 1 GiB limit.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
 - [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
