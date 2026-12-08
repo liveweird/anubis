@@ -1,0 +1,43 @@
+{
+    "check": "always-loaded-docs",
+    "repo": "docs-drift",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "claude-md-imports-1"
+    },
+    "measurements": [
+        {
+            "name": "always_loaded_bytes",
+            "value": 484.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "always_loaded_files",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "missing_imports",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "nested_claude_md_bytes",
+            "value": 96.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "CLAUDE.md",
+            "line": 9,
+            "severity": "MEDIUM",
+            "message": "import @.claude/docs/gone.md names no file of the repo"
+        }
+    ]
+}

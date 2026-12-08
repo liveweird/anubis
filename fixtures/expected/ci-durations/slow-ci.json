@@ -1,0 +1,49 @@
+{
+    "check": "ci-durations",
+    "repo": "slow-ci",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [
+        {
+            "name": "build_median_s",
+            "value": 700.0,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "build_alarm_s",
+            "value": 600.0,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "budget_declared",
+            "value": 1.0,
+            "unit": "flag",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "jobs_over_alarm",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "budgets_unmeasured",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".github/workflows/ci.yml",
+            "line": null,
+            "severity": "HIGH",
+            "message": "job build: median 11m40s of 3 run(s) is over the alarm 10m00s"
+        }
+    ]
+}

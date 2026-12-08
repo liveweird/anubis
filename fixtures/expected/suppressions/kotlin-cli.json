@@ -1,0 +1,48 @@
+{
+    "check": "suppressions",
+    "repo": "kotlin-cli",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "suppressions-1"
+    },
+    "measurements": [
+        {
+            "name": "count",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unjustified",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "kotlin_suppress",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "eslint_disable",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "ts_directive",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "source_files",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": []
+}

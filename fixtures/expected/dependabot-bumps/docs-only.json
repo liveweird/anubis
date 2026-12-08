@@ -1,0 +1,31 @@
+{
+    "check": "dependabot-bumps",
+    "repo": "docs-only",
+    "error": null,
+    "provenance": {
+        "source": "github-issues-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [
+        {
+            "name": "open_bumps",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "oldest_bump_days",
+            "value": 0.0,
+            "unit": "days",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".github/dependabot.yml",
+            "line": null,
+            "severity": "LOW",
+            "message": "the repo has no Dependabot configuration (.github/dependabot.yml)"
+        }
+    ]
+}

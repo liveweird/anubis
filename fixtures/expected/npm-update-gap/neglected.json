@@ -1,0 +1,55 @@
+{
+    "check": "npm-update-gap",
+    "repo": "neglected",
+    "error": null,
+    "provenance": {
+        "source": "npm-registry",
+        "version": "packument"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 9.0,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "web/package.json",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "react 17.0.2 -> 20.0.0: 6.0 year(s) behind, a new major version"
+        },
+        {
+            "path": "web/package.json",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "typescript 4.9.5 -> 6.0.0: 3.0 year(s) behind, a new major version"
+        }
+    ]
+}

@@ -26,9 +26,14 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   only for code no in-JVM test can run (today: `MainKt`, which calls `exitProcess`), with its reason in `build.gradle.kts`.
 - **Sample repos** (from M2-1): small repos under `fixtures/repos/` with known facts (`FactDetectorTest`, `anubis facts`), a
   `Test` input of both modules; tests that need git history build it in a temp dir through `TestGit` (hermetic).
-- **Golden fixtures** (from M2-10; `docs-drift` pinned by `DocsPackTest`, `suppressed` by `ConventionsPackTest`): sample repos
-  with known flaws, and the expected measurements under `fixtures/expected/`; a changed golden verdict for a released pack
-  version is a material change (DESIGN.md §5.3).
+- **Goldens** (from M2-10, `GoldensTest`): `fixtures/expected/<check>/<repo>.json` is what that check measures on that fixture
+  repo (measurements, findings, provenance or the error), compared byte for byte; GitHub's and the registries' answers are the
+  canned ones of `core/src/test/kotlin/GoldenAnswers.kt`. Every check has a golden, every fixture repo is used, and every check a
+  pack puts a bar on has a repo that keeps its bars and one that breaks one. After a change that is meant, run
+  `./gradlew :core:updateGoldens` and review the diff (`--args="<check>/<repo>"` adds one); never edit a golden by hand. What the
+  released packs decide about the fixture repos is pinned by hand in `GoldensTest` and never regenerated: if a line moves, the
+  change is material (DESIGN.md §5.3) and belongs in the pack's next version (`anubis new pack`). Adding a fixture repo:
+  `fixtures/README.md`.
 
 - **The SPA's tests** (`web/`, vitest on happy-dom, from M3-2b S9): flat beside their sources, `isolate: false` and run in a shuffled
   order by the gates (a test that leaks state across files fails there: reset it in `afterEach`), `fetch` stubbed per test (never

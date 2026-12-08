@@ -1,0 +1,36 @@
+{
+    "check": "always-loaded-docs",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "claude-md-imports-1"
+    },
+    "measurements": [
+        {
+            "name": "always_loaded_bytes",
+            "value": 107.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "always_loaded_files",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "missing_imports",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "nested_claude_md_bytes",
+            "value": 0.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": []
+}

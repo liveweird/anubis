@@ -1,0 +1,48 @@
+{
+    "check": "doc-references",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "markdown-references-1"
+    },
+    "measurements": [
+        {
+            "name": "refs",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "docs",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_links",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_paths",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_lines",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_refs",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": []
+}

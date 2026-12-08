@@ -442,8 +442,10 @@ The authoring loop runs locally with the CLI:
   against the checks Anubis has, every threshold against a measurement the check declares, and with `--since` the
   material-change rule against that release, read from git: a released pack may not be removed (deprecate it) and its checks
   and thresholds may not change, unless it was still `incubating` (built, 0.6.0; CI runs it against the nearest `v*` tag);
-- the assessor's CI runs every check against `fixtures/` and diffs the result against the golden measurements; an LLM check is
-  compared within its tolerance;
+- the assessor's CI runs every check against `fixtures/` and diffs the result against the golden measurements (built, 0.19.0:
+  `GoldensTest` rides `check`, byte for byte, with canned API answers; `./gradlew :core:updateGoldens` rewrites them after a
+  change that is meant; what the released packs decide about the fixture repos is pinned by hand beside them, so a check change
+  that moves one is seen as the material change it is, §5.3); an LLM check is compared within its tolerance (M4);
 - on merge, the catalogue pages are regenerated and published (Q5).
 
 **In practice the conversation is the GUI.** You describe the rule in a Claude Code session in the assessor repo ("flag any

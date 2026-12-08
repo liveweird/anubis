@@ -176,3 +176,15 @@ tasks.register<JavaExec>("seedStore") {
     mainClass.set("ch.nokillswit.anubis.SeedStoreKt")
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
+
+// Rewrites the golden measurements (`fixtures/expected`, `core/src/test/kotlin/Goldens.kt`, `fixtures/README.md`):
+// `./gradlew :core:updateGoldens` rewrites every golden, `--args="<check>/<repo> ..."` adds or rewrites those. It reuses the test
+// runtime classpath, so it adds no dependency; review the diff it leaves.
+tasks.register<JavaExec>("updateGoldens") {
+    group = "verification"
+    description = "Rewrites fixtures/expected from what the checks measure on the fixture repos (args: <check>/<repo> ... to add)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("ch.nokillswit.anubis.UpdateGoldensKt")
+    systemProperty("repo.root", rootDir.absolutePath)
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
