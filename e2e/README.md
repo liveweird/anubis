@@ -43,6 +43,7 @@ One markdown file per spec in `scenarios/` (`scenarios/README.md`); `npm run che
 |---|---|
 | Sign in, a wrong password, sign out, a missing or expired session | `auth` |
 | The overview (latest result of every repo and pack, the arrows, the links to a card and to a pair's trend), a pair's trend page, the navigation | `overview` |
+| The catalogue: the packs list grouped by name, a pack's page (description, checks, bounds, changelog, "adopted by"), the deep link from a signed-out visitor, the overview's pack header links | `packs` |
 | The runs list (newest first), a run's cards, thresholds and margins, sparkline, ratchet and findings, a deep link from a signed-out visitor | `run-report` |
 | The language switch (sign-in page, report page), kept over a reload | `i18n` |
 

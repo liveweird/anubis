@@ -1,0 +1,50 @@
+{
+  "title": "Pakiety",
+  "intro": "Każda wersja pakietu, którą dostarcza to wydanie, czyli strona, do której odsyła ADR. Pakiet jest rozwijany, dopóki jest nowy lub niestabilny (mierzony tylko w przeglądzie doradczym), dostępny, gdy ADR może go przyjąć, i wycofany, gdy zastąpi go nowsza wersja.",
+  "adoptionNote": "„Przyjęty przez” jest wyprowadzany, nigdy deklarowany: to reguły (ADR), które wskazały pakiet w pracy do wykonania z Toadie, tak jak ostatnio widział ją asesor. Pakiet, którego klucz nie jest powiązany w Toadie, albo który żadna reguła jeszcze nie wskazała, nie pokazuje żadnej.",
+  "table": "Wersje pakietu {{name}}",
+  "version": "Wersja",
+  "status": "Stan",
+  "dimension": "Wymiar",
+  "adoptedBy": "Przyjęty przez",
+  "notAdopted": "Nieprzyjęty, o ile wynika to z pracy do wykonania z Toadie",
+  "adoptionUnknown": "Przyjęcie nieznane: magazyn historii nie odpowiedział",
+  "newest": "najnowsza",
+  "empty": "To wydanie nie dostarcza żadnych pakietów.",
+  "back": "Do pakietów",
+  "newerVersion": "Ta wersja nie jest najnowszą wersją pakietu {{name}}.",
+  "openNewer": "Otwórz {{id}}",
+  "notFoundTitle": "Nie ma takiej wersji pakietu",
+  "notFoundMessage": "To wydanie nie dostarcza pakietu o tym identyfikatorze.",
+  "dimensionLine": "Wymiar: {{dimension}}",
+  "adopted": {
+    "title": "Przyjęty przez",
+    "none": "Żaden ADR nie przyjął tego pakietu, o ile wynika to z pracy do wykonania z Toadie."
+  },
+  "checks": {
+    "title": "Sprawdzenia",
+    "measures": "Mierzy",
+    "applies": "Kiedy obowiązuje",
+    "everyRepo": "Każde repozytorium.",
+    "traits": "Repozytoria, które mają wszystkie z: {{traits}}.",
+    "thresholds": "Progi",
+    "noThresholds": "Żaden próg tego pakietu nie dotyczy tego sprawdzenia."
+  },
+  "bound": {
+    "AT_MOST": "{{measurement}} ≤ {{limit}}",
+    "AT_LEAST": "{{measurement}} ≥ {{limit}}",
+    "RATCHET": "{{measurement}}, zapadka: nigdy gorzej niż wartość bazowa"
+  },
+  "changelog": {
+    "title": "Historia zmian"
+  },
+  "versions": {
+    "title": "Inne wersje",
+    "none": "To jedyna wersja."
+  },
+  "statusName": {
+    "INCUBATING": "Rozwijany",
+    "AVAILABLE": "Dostępny",
+    "DEPRECATED": "Wycofany"
+  }
+}

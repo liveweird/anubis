@@ -258,6 +258,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every pack version this release ships
+         * @description The catalogue: every pack version the app's release ships (the same packs `anubis` runs), deprecated ones included, so an old
+         *     ADR's link keeps working. Ordered by the pack's name, then the newest version first. `adoptedBy` is derived, never declared: the
+         *     distinct rules (ADR keys) of the known pairs the store holds for the pack, that is, the rules Toadie's due work (6.8) last
+         *     listed it under and 6.9 has not said are gone. A pack whose key is not bound, or that nothing has listed yet, has none. The
+         *     catalogue comes from the app's jar, so it never needs the store: when the store cannot answer (it is down, or older than schema
+         *     version 4, which has no known pairs) the answer is still `200`, with `adoptedBy` null ("unknown", not "none").
+         */
+        get: operations["listPacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/packs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One pack version's catalogue page
+         * @description One pack version: its description (the leading `#` comment block of its `pack.yaml`, as written), every check with what it
+         *     measures, where it applies and the pack's thresholds on it, the changelog, the rules that adopted it (as for `listPacks`) and
+         *     the other versions of its name. `adoptedBy` is null when the store cannot answer, as for `listPacks`: the page does not need it.
+         *     `404` for an id this release does not ship, whatever it looks like.
+         */
+        get: operations["getPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -527,6 +575,71 @@ export interface components {
             score: number | null;
             commit: string | null;
         };
+        /**
+         * @description Where the pack version is in its life cycle (DESIGN.md §5.5); "adopted" is not one, it is derived (`adoptedBy`).
+         * @enum {string}
+         */
+        PackStatus: "INCUBATING" | "AVAILABLE" | "DEPRECATED";
+        PackList: {
+            /** @description By name, then the newest version first. */
+            items: components["schemas"]["PackSummary"][];
+        };
+        PackSummary: {
+            /** @description The pack's id with its version, such as `docs.v1`. */
+            id: string;
+            /** @description The id without its version, such as `docs`. */
+            name: string;
+            /** @description Such as `v1`. */
+            version: string;
+            dimension: string;
+            status: components["schemas"]["PackStatus"];
+            /** @description True for the highest version of the name. */
+            newest: boolean;
+            /** @description The rules (ADR keys) the pack is adopted by, as Toadie's due work last showed them; sorted, empty when nothing was listed. Null when the store did not answer (unknown, not none). */
+            adoptedBy: string[] | null;
+        };
+        PackDetail: {
+            id: string;
+            name: string;
+            version: string;
+            dimension: string;
+            status: components["schemas"]["PackStatus"];
+            newest: boolean;
+            /** @description The leading `#` comment block of the pack's `pack.yaml`, each line without its marker, joined by newlines (a blank line separates paragraphs); empty when the file has none. */
+            description: string;
+            /** @description In the pack's order. */
+            checks: components["schemas"]["PackCheck"][];
+            /** @description The manifest's lines as written, each ending in its kind, `(material)` or `(non-material)`. */
+            changelog: string[];
+            /** @description As for the list, null included. */
+            adoptedBy: string[] | null;
+            /** @description The other versions of the name, newest first. */
+            versions: components["schemas"]["PackVersion"][];
+        };
+        PackCheck: {
+            id: string;
+            /** @description The measurements the check reports whenever it measures (the ones a threshold may name), sorted. */
+            measures: string[];
+            /** @description The traits (`gradle`, `npm`, `kotlin`...) a repo must all have for the check to apply to it; empty means every repo. */
+            appliesTo: string[];
+            /** @description The pack's thresholds on this check, in the pack's order. */
+            thresholds: components["schemas"]["PackThreshold"][];
+        };
+        PackThreshold: {
+            measurement: string;
+            /** @enum {string} */
+            kind: "AT_LEAST" | "AT_MOST" | "RATCHET";
+            /**
+             * Format: double
+             * @description The pack's limit for `AT_LEAST` and `AT_MOST`; null for `RATCHET`, whose limit is each repo's accepted baseline.
+             */
+            limit: number | null;
+        };
+        PackVersion: {
+            id: string;
+            version: string;
+            status: components["schemas"]["PackStatus"];
+        };
         /** @description RFC 9457 problem detail. Served as `application/problem+json`; `instance` is the request path without its query. */
         ProblemDetail: {
             /**
@@ -601,7 +714,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description No such run, result or pair */
+        /** @description No such run, result, pair or pack version */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -640,6 +753,8 @@ export interface components {
         PageSize: number;
         /** @description The run's id (1 to 128 printable ASCII characters, no space). */
         RunId: string;
+        /** @description The pack version's id, such as `docs.v1`. */
+        PackIdPath: string;
         /** @description The result's id, as a run's results list it. */
         ResultId: number;
     };
@@ -960,6 +1075,56 @@ export interface operations {
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];
+        };
+    };
+    listPacks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The packs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The pack version's id, such as `docs.v1`. */
+                id: components["parameters"]["PackIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pack version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
         };
     };
 }

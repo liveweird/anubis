@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: anubis-api
-  version: 0.23.0
+  version: 0.24.0
   description: |
     The read API of the Anubis report app: the runs Anubis kept in its history store and what each result was made of. It serves
     the report web app, is read-only, and is versioned by its `/api/v1` path prefix.
@@ -35,6 +35,8 @@ tags:
     description: The runs Anubis kept, newest first, and what each result of a run was.
   - name: results
     description: One kept result with what it was made of, its history (the same repo and pack over time), the overview of every pair and a pair's trend.
+  - name: packs
+    description: The catalogue, a page per pack version (the page an ADR links), and which rules adopted it as Toadie's due work last showed.
 
 paths:
   /api/v1/health:
@@ -323,6 +325,51 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
+  /api/v1/packs:
+    get:
+      tags: [packs]
+      operationId: listPacks
+      summary: Every pack version this release ships
+      description: |
+        The catalogue: every pack version the app's release ships (the same packs `anubis` runs), deprecated ones included, so an old
+        ADR's link keeps working. Ordered by the pack's name, then the newest version first. `adoptedBy` is derived, never declared: the
+        distinct rules (ADR keys) of the known pairs the store holds for the pack, that is, the rules Toadie's due work (6.8) last
+        listed it under and 6.9 has not said are gone. A pack whose key is not bound, or that nothing has listed yet, has none. The
+        catalogue comes from the app's jar, so it never needs the store: when the store cannot answer (it is down, or older than schema
+        version 4, which has no known pairs) the answer is still `200`, with `adoptedBy` null ("unknown", not "none").
+      responses:
+        '200':
+          description: The packs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackList' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/packs/{id}:
+    get:
+      tags: [packs]
+      operationId: getPack
+      summary: One pack version's catalogue page
+      description: |
+        One pack version: its description (the leading `#` comment block of its `pack.yaml`, as written), every check with what it
+        measures, where it applies and the pack's thresholds on it, the changelog, the rules that adopted it (as for `listPacks`) and
+        the other versions of its name. `adoptedBy` is null when the store cannot answer, as for `listPacks`: the page does not need it.
+        `404` for an id this release does not ship, whatever it looks like.
+      parameters:
+        - $ref: '#/components/parameters/PackIdPath'
+      responses:
+        '200':
+          description: The pack version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -348,6 +395,12 @@ components:
       required: true
       description: The run's id (1 to 128 printable ASCII characters, no space).
       schema: { type: string, minLength: 1, maxLength: 128 }
+    PackIdPath:
+      name: id
+      in: path
+      required: true
+      description: The pack version's id, such as `docs.v1`.
+      schema: { type: string }
     ResultId:
       name: id
       in: path
@@ -397,7 +450,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
     NotFound:
-      description: No such run, result or pair
+      description: No such run, result, pair or pack version
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -703,6 +756,100 @@ components:
           enum: [PASS, FAIL, ERROR, NOT_APPLICABLE]
         score: { type: integer, nullable: true }
         commit: { type: string, nullable: true }
+    PackStatus:
+      type: string
+      description: Where the pack version is in its life cycle (DESIGN.md §5.5); "adopted" is not one, it is derived (`adoptedBy`).
+      enum: [INCUBATING, AVAILABLE, DEPRECATED]
+    PackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: By name, then the newest version first.
+          items: { $ref: '#/components/schemas/PackSummary' }
+    PackSummary:
+      type: object
+      required: [id, name, version, dimension, status, newest, adoptedBy]
+      properties:
+        id: { type: string, description: "The pack's id with its version, such as `docs.v1`." }
+        name: { type: string, description: "The id without its version, such as `docs`." }
+        version: { type: string, description: "Such as `v1`." }
+        dimension: { type: string }
+        status: { $ref: '#/components/schemas/PackStatus' }
+        newest: { type: boolean, description: True for the highest version of the name. }
+        adoptedBy:
+          type: array
+          nullable: true
+          description: "The rules (ADR keys) the pack is adopted by, as Toadie's due work last showed them; sorted, empty when nothing was listed. Null when the store did not answer (unknown, not none)."
+          items: { type: string }
+    PackDetail:
+      type: object
+      required: [id, name, version, dimension, status, newest, description, checks, changelog, adoptedBy, versions]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        dimension: { type: string }
+        status: { $ref: '#/components/schemas/PackStatus' }
+        newest: { type: boolean }
+        description:
+          type: string
+          description: The leading `#` comment block of the pack's `pack.yaml`, each line without its marker, joined by newlines (a blank line separates paragraphs); empty when the file has none.
+        checks:
+          type: array
+          description: In the pack's order.
+          items: { $ref: '#/components/schemas/PackCheck' }
+        changelog:
+          type: array
+          description: The manifest's lines as written, each ending in its kind, `(material)` or `(non-material)`.
+          items: { type: string }
+        adoptedBy:
+          type: array
+          nullable: true
+          description: As for the list, null included.
+          items: { type: string }
+        versions:
+          type: array
+          description: The other versions of the name, newest first.
+          items: { $ref: '#/components/schemas/PackVersion' }
+    PackCheck:
+      type: object
+      required: [id, measures, appliesTo, thresholds]
+      properties:
+        id: { type: string }
+        measures:
+          type: array
+          description: The measurements the check reports whenever it measures (the ones a threshold may name), sorted.
+          items: { type: string }
+        appliesTo:
+          type: array
+          description: The traits (`gradle`, `npm`, `kotlin`...) a repo must all have for the check to apply to it; empty means every repo.
+          items: { type: string }
+        thresholds:
+          type: array
+          description: The pack's thresholds on this check, in the pack's order.
+          items: { $ref: '#/components/schemas/PackThreshold' }
+    PackThreshold:
+      type: object
+      required: [measurement, kind, limit]
+      properties:
+        measurement: { type: string }
+        kind:
+          type: string
+          enum: [AT_LEAST, AT_MOST, RATCHET]
+        limit:
+          type: number
+          format: double
+          nullable: true
+          description: The pack's limit for `AT_LEAST` and `AT_MOST`; null for `RATCHET`, whose limit is each repo's accepted baseline.
+    PackVersion:
+      type: object
+      required: [id, version, status]
+      properties:
+        id: { type: string }
+        version: { type: string }
+        status: { $ref: '#/components/schemas/PackStatus' }
     ProblemDetail:
       type: object
       description: RFC 9457 problem detail. Served as `application/problem+json`; `instance` is the request path without its query.

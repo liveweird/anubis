@@ -24,6 +24,13 @@ class ManifestException(message: String, cause: Throwable? = null) : IllegalArgu
 data class PackSet(val packs: List<Pack>, val problems: List<String>)
 
 /**
+ * A manifest with the two things a [Pack] leaves out because no run needs them, and the catalogue page does: the [description], the
+ * leading `#` comment block of the file (the marker and one space after it removed, the lines joined by `\n`; empty when the file
+ * does not begin with a comment), and the [changelog] lines as written.
+ */
+data class PackManifest(val pack: Pack, val description: String, val changelog: List<String>)
+
+/**
  * The pack manifests (DESIGN.md §6.1): one `pack.yaml` per pack version at `packs/<name>/<version>/pack.yaml`, changed by pull
  * request. They are read strictly: an unknown key, a missing field or a manifest in the wrong place is refused, never guessed.
  *
@@ -51,8 +58,14 @@ object PackManifests {
     fun pathOf(id: PackId): String? = VERSIONED_ID.matchEntire(id.value)?.let { "${it.groupValues[1]}/${it.groupValues[2]}/$FILE" }
 
     /** One manifest; [path] is where it sits, relative to the packs directory (the messages name it, and the id must match it). */
-    fun parse(text: String, path: String): Pack = try {
-        yaml.decodeFromString(PackDocument.serializer(), text).toPack(path)
+    fun parse(text: String, path: String): Pack = parseManifest(text, path).pack
+
+    /** One manifest with its description and changelog, read as strictly as [parse]. */
+    fun parseManifest(text: String, path: String): PackManifest = try {
+        // A byte order mark is no part of the file's text: left in, it would hide the first `#` line (and the YAML reader's first key).
+        val body = text.removePrefix("\uFEFF")
+        val document = yaml.decodeFromString(PackDocument.serializer(), body)
+        PackManifest(document.toPack(path), descriptionOf(body), document.changelog)
     } catch (e: IllegalArgumentException) {
         // kaml's errors (unknown key, missing field, wrong type) are SerializationExceptions, which are IllegalArgumentExceptions.
         throw ManifestException("$path: ${e.message}", e)
@@ -77,34 +90,24 @@ object PackManifests {
 
     /** The manifests at [paths], read through [text] (null when a file cannot be read). */
     fun read(paths: List<String>, text: (String) -> String?): PackSet {
-        val packs = mutableListOf<Pack>()
-        val problems = mutableListOf<String>()
-        for (path in paths) {
-            val content = text(path)
-            if (content == null) {
-                problems += "$path: cannot be read"
-                continue
-            }
-            try {
-                packs += parse(content, path)
-            } catch (e: ManifestException) {
-                problems += "${e.message}"
-            }
-        }
-        return PackSet(packs, problems)
+        val (manifests, problems) = readManifests(paths, text)
+        return PackSet(manifests.map { it.pack }, problems)
     }
 
     /** The packs Anubis ships: `packs/` is copied into the jar with an index (a jar cannot be listed), see `core/build.gradle.kts`. */
-    fun builtIn(): List<Pack> = fromResources(::resource)
+    fun builtIn(): List<Pack> = builtInManifests().map { it.pack }
+
+    /** The manifests Anubis ships, with their descriptions and changelogs (the catalogue pages' source). */
+    fun builtInManifests(): List<PackManifest> = manifestsFromResources(::resource)
 
     /** A file of the jar's `packs/`, or null. */
     internal fun resource(path: String): String? = PackManifests::class.java.getResource("/packs/$path")?.readText()
 
-    internal fun fromResources(resource: (String) -> String?): List<Pack> {
+    internal fun manifestsFromResources(resource: (String) -> String?): List<PackManifest> {
         val index = checkNotNull(resource("index")) { "the built-in pack index is missing from the jar" }
-        val set = read(index.lines().filter { it.isNotBlank() }, resource)
-        check(set.problems.isEmpty()) { "the built-in packs are broken: ${set.problems.joinToString("; ")}" }
-        return set.packs
+        val (manifests, problems) = readManifests(index.lines().filter { it.isNotBlank() }, resource)
+        check(problems.isEmpty()) { "the built-in packs are broken: ${problems.joinToString("; ")}" }
+        return manifests
     }
 
     private fun PackDocument.toPack(path: String): Pack {
@@ -124,32 +127,64 @@ object PackManifests {
             .map { (check, checkId) -> checkId to traitsOf(check.id, check.appliesTo) }
         return Pack(packId, dimension, packStatus, checkIds, thresholds, appliesTo.toMap())
     }
+}
 
-    /** The traits a check's `appliesTo` names: at least one, each once, each one Anubis knows. */
-    private fun traitsOf(check: String, ids: List<String>?): Set<Trait> {
-        requireNotNull(ids) { "check $check: appliesTo needs at least one trait" }
-        require(ids.isNotEmpty()) { "check $check has an empty appliesTo: omit it to apply to every repo" }
-        ids.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let {
-            throw IllegalArgumentException("check $check names the trait ${it.key} twice in appliesTo")
-        }
-        return ids.map { id ->
-            requireNotNull(Trait.of(id)) {
-                "check $check names the unknown trait '$id' in appliesTo; the traits are ${Trait.entries.joinToString { it.id }}"
-            }
-        }.toSet()
+/** The traits a check's `appliesTo` names: at least one, each once, each one Anubis knows. */
+private fun traitsOf(check: String, ids: List<String>?): Set<Trait> {
+    requireNotNull(ids) { "check $check: appliesTo needs at least one trait" }
+    require(ids.isNotEmpty()) { "check $check has an empty appliesTo: omit it to apply to every repo" }
+    ids.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let {
+        throw IllegalArgumentException("check $check names the trait ${it.key} twice in appliesTo")
     }
+    return ids.map { id ->
+        requireNotNull(Trait.of(id)) {
+            "check $check names the unknown trait '$id' in appliesTo; the traits are ${Trait.entries.joinToString { it.id }}"
+        }
+    }.toSet()
+}
 
-    private fun ThresholdDocument.toThreshold(check: CheckId): Threshold {
-        val ref = MeasurementRef(check, measurement)
-        require(ratchet != false) { "the threshold on $ref says ratchet: false; write min or max, or ratchet: true" }
-        val bound = when {
-            min != null && max == null && ratchet == null -> Bound.AtLeast(min)
-            max != null && min == null && ratchet == null -> Bound.AtMost(max)
-            ratchet == true && min == null && max == null -> Bound.Ratchet
-            else -> throw IllegalArgumentException("the threshold on $ref needs exactly one of min, max, ratchet")
-        }
-        return Threshold(ref, bound)
+private fun ThresholdDocument.toThreshold(check: CheckId): Threshold {
+    val ref = MeasurementRef(check, measurement)
+    require(ratchet != false) { "the threshold on $ref says ratchet: false; write min or max, or ratchet: true" }
+    val bound = when {
+        min != null && max == null && ratchet == null -> Bound.AtLeast(min)
+        max != null && min == null && ratchet == null -> Bound.AtMost(max)
+        ratchet == true && min == null && max == null -> Bound.Ratchet
+        else -> throw IllegalArgumentException("the threshold on $ref needs exactly one of min, max, ratchet")
     }
+    return Threshold(ref, bound)
+}
+
+/** The leading `#` lines of [text], each without its marker and the one space after it, joined by newlines. */
+private fun descriptionOf(text: String): String =
+    text.lineSequence().takeWhile { it.startsWith("#") }.joinToString("\n") { it.removePrefix("#").removePrefix(" ") }
+
+private fun readManifests(paths: List<String>, text: (String) -> String?): Pair<List<PackManifest>, List<String>> {
+    val manifests = mutableListOf<PackManifest>()
+    val problems = mutableListOf<String>()
+    for (path in paths) {
+        val content = text(path)
+        if (content == null) {
+            problems += "$path: cannot be read"
+            continue
+        }
+        try {
+            manifests += PackManifests.parseManifest(content, path)
+        } catch (e: ManifestException) {
+            problems += "${e.message}"
+        }
+    }
+    return manifests to problems
+}
+
+/**
+ * A pack id's name and its version number (`docs.v1` is `docs` and 1), from where its manifest sits; null for an id without a
+ * version, or one whose number is not written plainly (`v02` would sit beside `v2` and name the same version).
+ */
+fun PackId.nameAndVersion(): Pair<String, Int>? {
+    val path = PackManifests.pathOf(this) ?: return null
+    val parts = path.split("/")
+    return parts[1].removePrefix("v").toIntOrNull()?.takeIf { "v$it" == parts[1] }?.let { parts[0] to it }
 }
 
 @Serializable

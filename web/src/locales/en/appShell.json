@@ -5,7 +5,8 @@
   "navLabel": "Main",
   "nav": {
     "overview": "Overview",
-    "runs": "Runs"
+    "runs": "Runs",
+    "packs": "Packs"
   },
   "signOut": "Sign out"
 }

@@ -50,6 +50,8 @@ class HistoryReadsTest {
         override fun overview(limit: Int): KeptOverview = KeptOverview(emptyList(), false)
 
         override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend = KeptPairTrend(emptyList(), 0)
+
+        override fun adoptions(): Map<PackId, List<String>> = emptyMap()
     }
 
     @Test

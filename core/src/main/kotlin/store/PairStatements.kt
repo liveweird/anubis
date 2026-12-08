@@ -18,6 +18,7 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.deleteWhere
+import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.update
 
@@ -96,3 +97,17 @@ internal suspend fun R2dbcTransaction.setPairsMarked(tried: Collection<PairKey>,
 /** Deletes [keys]; how many pairs there were to delete (a key that is not known is skipped). */
 internal suspend fun R2dbcTransaction.deletePairs(keys: Collection<PairKey>): Int =
     keys.sumOf { key -> KnownPairsTable.deleteWhere { key.matches() } }
+
+/**
+ * The distinct rules of the known pairs per pack, rules sorted and packs in id order, both in Kotlin (the catalogue page's "adopted
+ * by"): a pair stays known until 6.9 says it is gone, so this is what Toadie's due work last listed, not a declaration.
+ */
+internal suspend fun R2dbcTransaction.readAdoptions(): Map<PackId, List<String>> =
+    KnownPairsTable.select(KnownPairsTable.pack, KnownPairsTable.rule)
+        .withDistinct()
+        .toList()
+        .groupBy({ it[KnownPairsTable.pack] }, { it[KnownPairsTable.rule] })
+        // Sorted here, by code unit, not by the database: its collation would otherwise decide the order of ADR keys.
+        .mapValues { (_, rules) -> rules.sorted() }
+        .toSortedMap()
+        .mapKeys { (pack, _) -> PackId(pack) }

@@ -1,0 +1,103 @@
+import { APP_PASSWORD } from "../stack.ts";
+import { expect, login, signOutButton, submitSignIn, test } from "./helpers.ts";
+
+// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, conventions.v1, deps.v1,
+// docs.v1) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
+// under ADR-0012; every other pack has none.
+
+test("the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them", async ({ page }) => {
+  await login(page, "/packs");
+  await expect(page.getByRole("heading", { name: "Packs", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Packs", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("derived, never declared")).toBeVisible();
+
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["buildtime", "conventions", "deps", "docs"]);
+
+  const buildtime = page.getByRole("table", { name: "Versions of buildtime" }).getByRole("row");
+  await expect(buildtime).toHaveCount(3);
+  await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("buildtime.v1");
+  await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("newest");
+  await expect(buildtime.nth(2).getByRole("rowheader")).toHaveText("buildtime.v0");
+  await expect(buildtime.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
+
+  const docs = page.getByRole("table", { name: "Versions of docs" }).getByRole("row").nth(1);
+  await expect(docs.getByRole("cell").nth(1)).toHaveText("docs");
+  await expect(docs.getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
+  const deps = page.getByRole("table", { name: "Versions of deps" }).getByRole("row").nth(1);
+  await expect(deps.getByRole("cell").nth(2)).toHaveText("ADR-0012");
+  // A pack no rule listed says so in words, not in a dash alone.
+  const conventions = page.getByRole("table", { name: "Versions of conventions" }).getByRole("row").nth(1);
+  await expect(conventions.getByRole("cell").nth(2)).toHaveText("—Not adopted as far as Toadie's due work shows");
+});
+
+test("a pack's page has its description, its checks with their bounds, its changelog and the rules that adopted it", async ({ page }) => {
+  await login(page, "/packs");
+  await page.getByRole("link", { name: "docs.v1", exact: true }).click();
+  await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
+  await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
+  await expect(page.getByText("Available", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dimension: docs")).toBeVisible();
+  await expect(page.getByText("the Markdown a repo keeps tells the truth about its files")).toBeVisible();
+
+  const adopted = page.getByRole("region", { name: "Adopted by" });
+  await expect(adopted).toContainText("ADR-0007, ADR-0031");
+
+  const references = page.getByRole("region", { name: "doc-references" });
+  await expect(references).toContainText("broken_refs");
+  await expect(references).toContainText("Every repo.");
+  await expect(references).toContainText("broken_refs ≤ 0");
+  const alwaysLoaded = page.getByRole("region", { name: "always-loaded-docs" });
+  await expect(alwaysLoaded).toContainText("always_loaded_bytes ≤ 36,000");
+  await expect(alwaysLoaded).toContainText("missing_imports ≤ 0");
+
+  const changelog = page.getByRole("region", { name: "Changelog" }).getByRole("listitem");
+  await expect(changelog).toHaveCount(2);
+  await expect(changelog.nth(1)).toContainText("(non-material)");
+  await expect(page.getByRole("region", { name: "Other versions" })).toContainText("This is the only version.");
+
+  // A bound that depends on the repo, and one that applies to some repos only.
+  await page.goto("/packs/conventions.v1");
+  await expect(page.getByRole("region", { name: "suppressions" })).toContainText("count ratchet: never worse than the baseline");
+  await expect(page.getByRole("region", { name: "suppressions" })).toContainText("unjustified ≤ 0");
+  await page.goto("/packs/deps.v1");
+  await expect(page.getByRole("region", { name: "gradle-update-gap" })).toContainText("Repos that have all of: gradle.");
+  await expect(page.getByRole("region", { name: "Adopted by" })).toContainText("ADR-0012");
+  await page.goto("/packs/buildtime.v1");
+  await expect(page.getByRole("region", { name: "Adopted by" })).toContainText("No ADR has adopted this pack, as far as Toadie's due work shows.");
+});
+
+test("an older version names the newer one, and an id this release does not ship says so", async ({ page }) => {
+  await login(page, "/packs/buildtime.v0");
+  await expect(page.getByRole("heading", { name: "buildtime.v0", level: 1 })).toBeVisible();
+  await expect(page.getByText("This version is not the newest of buildtime.")).toBeVisible();
+  await page.getByRole("link", { name: "Open buildtime.v1" }).click();
+  await expect(page).toHaveURL(/\/packs\/buildtime\.v1$/);
+  await expect(page.getByRole("heading", { name: "buildtime.v1", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+
+  await page.goto("/packs/nope.v9");
+  await expect(page.getByRole("heading", { name: "No such pack version", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "To the packs" }).click();
+  await expect(page).toHaveURL(/\/packs$/);
+});
+
+test("a signed-out visitor to a pack's page, the link an ADR carries, lands on that page after signing in", async ({ page }) => {
+  await page.goto("/packs/docs.v1");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await submitSignIn(page, APP_PASSWORD);
+  await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
+  await expect(signOutButton(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
+});
+
+test("the overview's pack column headers link to the packs' pages", async ({ page }) => {
+  await login(page, "/");
+  const matrix = page.getByRole("table", { name: "Latest results by repo and pack" });
+  await expect(matrix.getByRole("columnheader").getByRole("link")).toHaveText(["api.v1", "conv.v1", "docs.v1", "tests.v1"]);
+
+  await matrix.getByRole("columnheader").getByRole("link", { name: "docs.v1" }).click();
+  await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
+  await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Adopted by" })).toContainText("ADR-0007, ADR-0031");
+});

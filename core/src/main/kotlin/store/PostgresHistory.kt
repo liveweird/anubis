@@ -44,6 +44,8 @@ class PostgresHistory private constructor(
         return calls.call("read the pair's trend", "", readOnly = true) { readPairTrend(repo.address, pack.value, offset, limit) }
     }
 
+    override fun adoptions(): Map<PackId, List<String>> = calls.call("read the adoptions", "", readOnly = true) { readAdoptions() }
+
     companion object {
         /** The role `ops/postgres/report-role.sql` makes: it may read every table and change nothing. */
         const val REPORT_ROLE = "anubis_report"

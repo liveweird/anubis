@@ -17,8 +17,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   check, not per bar.
 - [new] **The goldens' canned answers as files** They are Kotlin (`core/src/test/kotlin/GoldenAnswers.kt`); as data beside each
   fixture repo they could also let `anubis try` run offline.
-- [new] **M2-9b: the catalogue** a generated page per pack version (the page an ADR links) and "adopted" derived from 6.8;
-  then the scheduled advisory sweep once the store exists (M3).
 - [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; OpenAPI paths == routes (Q11). A
   sibling that names another repo's file bare (Astrid's `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes
   `~/Sources/<repo>/path`.
@@ -91,3 +89,5 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
+- [new] **The e2e teardown leaves its app image** `npm --prefix e2e test` removes its stores, volumes and networks but keeps the image
+  `anubis-app-e2e-app` (seen twice, 2026-12-08, removed by hand); the global teardown should remove it too.

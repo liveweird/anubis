@@ -43,7 +43,29 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
    its data and the keystore volume stay). The app has no state of its own.
 
 The first `up` of a store that was never migrated shows the app's `/api/v1/ready` as 503 until a run has been kept
-(`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 2 or newer.
+(`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 2 or newer (4 for the pack pages' "adopted by").
+
+## The catalogue pages (M2-9b)
+
+The report app has a page per pack version, behind the same sign-in (the page an ADR links, DESIGN.md §5.5, §6.1, Q5): `/packs` (every
+version this release ships, grouped by name, the newest first, with its status, dimension and "adopted by") and `/packs/<id>` (for example
+`https://anubis.localhost:8091/packs/docs.v1`: the id, status and dimension, the description, "adopted by", each check with what it
+measures, where it applies (`appliesTo`: the traits a repo must have) and the pack's bounds on it (`≤`, `≥`, or the ratchet), the changelog,
+the other versions). A signed-out visitor to either lands on it after signing in (the sign-in keeps the address, query and fragment). The
+overview's pack column headers link to their page, and the navigation has "Packs".
+
+The API is `GET /api/v1/packs` and `GET /api/v1/packs/{id}` (spec: `documentation.yaml`; DTOs `PackDtos.kt`, routes `PackRoutes.kt`; an id this
+release does not ship is a `404` problem). **What is listed is the release's own packs**: `PackCatalogue.builtIn()` in core (`engine/`), the
+manifests of the jar's `packs/index` that `anubis` runs (read through `PackManifests`, never copied), deprecated ones included so an old ADR's
+link keeps working, with the manifest's leading `#` comment block as the description (`PackManifest.description`) and each check's `measures`
+from the checks' own declarations (`Catalog.measures()`; the checks are built over clients that refuse every call, so the app reaches nothing).
+**"Adopted by" comes from the store and nothing else**: the distinct rule keys of the `known_pairs` per pack (`History.adoptions()`,
+`persistence.md` "The known pairs"), that is "as last seen in Toadie's due work"; the page says so, and a pack whose key is not bound in Toadie,
+or that nothing has listed yet, shows none. The app calls no Toadie and runs no migration. The read needs schema V4. **The pages never need
+the store**: the catalogue is the jar's, and an ADR links the page, so when the read fails (the store is down, or older than V4 and has no
+`known_pairs`) the routes still answer `200` with `adoptedBy` null, one `warn` line in the log (the request, never the store's words), and
+the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. (The other pages need only V2.) The older
+version's notice links the highest newer version that is not incubating, and none when there is no such version.
 
 ## The boundary
 

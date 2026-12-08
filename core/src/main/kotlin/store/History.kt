@@ -48,6 +48,12 @@ interface History {
      * at least 1). An unknown pair is an empty page with a total of 0.
      */
     fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend
+
+    /**
+     * The rules (ADR keys) each pack is adopted by, as Toadie's due work last showed them (M2-9b, DESIGN.md §5.5): the distinct
+     * `rule` of the known pairs (V4) per pack, rules sorted, packs in id order. A pack no pair names is absent. Needs schema V4.
+     */
+    fun adoptions(): Map<PackId, List<String>>
 }
 
 /** A page of runs: [items] newest first, and [total], how many runs were kept in all. */

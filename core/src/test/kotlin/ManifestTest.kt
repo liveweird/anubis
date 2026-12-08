@@ -174,14 +174,16 @@ class ManifestTest {
         )
         assertEquals(null, PackManifests.resource("nowhere/v1/pack.yaml"))
         val files = mapOf("index" to "tests/v1/pack.yaml\n\n", "tests/v1/pack.yaml" to manifest())
-        assertEquals(listOf(PackId("tests.v1")), PackManifests.fromResources(files::get).map { it.id })
+        assertEquals(listOf(PackId("tests.v1")), PackManifests.manifestsFromResources(files::get).map { it.pack.id })
         assertEquals(
             "the built-in pack index is missing from the jar",
-            assertFailsWith<IllegalStateException> { PackManifests.fromResources { null } }.message,
+            assertFailsWith<IllegalStateException> { PackManifests.manifestsFromResources { null } }.message,
         )
         assertEquals(
             "the built-in packs are broken: tests/v2/pack.yaml: cannot be read",
-            assertFailsWith<IllegalStateException> { PackManifests.fromResources(mapOf("index" to "tests/v2/pack.yaml")::get) }.message,
+            assertFailsWith<IllegalStateException> {
+                PackManifests.manifestsFromResources(mapOf("index" to "tests/v2/pack.yaml")::get)
+            }.message,
         )
     }
 

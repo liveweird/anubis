@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
 import { getOverview, type OverviewCell } from "../api/overview";
+import { packPath } from "../authStore";
 import ProblemAlert from "../components/ProblemAlert";
 import TrendArrow from "../components/TrendArrow";
 import VerdictBadge from "../components/VerdictBadge";
@@ -59,7 +60,9 @@ function Matrix({ items, now }: { items: OverviewCell[]; now: number }) {
           <Table.Tr>
             <Table.Th scope="col">{t("overview.repo")}</Table.Th>
             {packs.map((pack) => (
-              <Table.Th key={pack} scope="col">{pack}</Table.Th>
+              <Table.Th key={pack} scope="col">
+                <Anchor component={RouterLink} to={packPath(pack)} inherit>{pack}</Anchor>
+              </Table.Th>
             ))}
           </Table.Tr>
         </Table.Thead>

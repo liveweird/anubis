@@ -89,6 +89,19 @@ describe("Overview", () => {
     ]);
   });
 
+  test("a pack's column header links to the pack's catalogue page", async () => {
+    serve();
+    renderOverview();
+    const table = await screen.findByRole("table", { name: "Latest results by repo and pack" });
+    const user = userEvent.setup();
+
+    const docs = within(table).getByRole("columnheader", { name: "docs.v1" });
+    expect(within(docs).getByRole("link", { name: "docs.v1" })).toHaveAttribute("href", "/packs/docs.v1");
+    expect(within(table).getByRole("link", { name: "buildtime.v0" })).toHaveAttribute("href", "/packs/buildtime.v0");
+    await user.click(within(docs).getByRole("link", { name: "docs.v1" }));
+    expect(await screen.findByTestId("where")).toHaveTextContent(/^\/packs\/docs\.v1$/);
+  });
+
   test("a filled cell has the verdict, the score, the change since last, how long ago and the trend link", async () => {
     serve();
     renderOverview();

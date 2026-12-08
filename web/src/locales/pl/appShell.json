@@ -5,7 +5,8 @@
   "navLabel": "Główna",
   "nav": {
     "overview": "Zestawienie",
-    "runs": "Uruchomienia"
+    "runs": "Uruchomienia",
+    "packs": "Pakiety"
   },
   "signOut": "Wyloguj"
 }

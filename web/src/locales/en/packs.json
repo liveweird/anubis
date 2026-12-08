@@ -1,0 +1,50 @@
+{
+  "title": "Packs",
+  "intro": "Every pack version this release ships, the page an ADR links. A pack is incubating while it is new or noisy (measured in the advisory sweep only), available once an ADR may adopt it, and deprecated once a newer version replaces it.",
+  "adoptionNote": "\"Adopted by\" is derived, never declared: it lists the rules (ADRs) that named the pack in Toadie's due work as the assessor last saw it. A pack whose key is not bound in Toadie, or that no rule has listed yet, shows none.",
+  "table": "Versions of {{name}}",
+  "version": "Version",
+  "status": "Status",
+  "dimension": "Dimension",
+  "adoptedBy": "Adopted by",
+  "notAdopted": "Not adopted as far as Toadie's due work shows",
+  "adoptionUnknown": "Adoption unknown: the history store did not answer",
+  "newest": "newest",
+  "empty": "This release ships no packs.",
+  "back": "To the packs",
+  "newerVersion": "This version is not the newest of {{name}}.",
+  "openNewer": "Open {{id}}",
+  "notFoundTitle": "No such pack version",
+  "notFoundMessage": "This release ships no pack with that id.",
+  "dimensionLine": "Dimension: {{dimension}}",
+  "adopted": {
+    "title": "Adopted by",
+    "none": "No ADR has adopted this pack, as far as Toadie's due work shows."
+  },
+  "checks": {
+    "title": "Checks",
+    "measures": "Measures",
+    "applies": "When it applies",
+    "everyRepo": "Every repo.",
+    "traits": "Repos that have all of: {{traits}}.",
+    "thresholds": "Thresholds",
+    "noThresholds": "No threshold of this pack is on this check."
+  },
+  "bound": {
+    "AT_MOST": "{{measurement}} ≤ {{limit}}",
+    "AT_LEAST": "{{measurement}} ≥ {{limit}}",
+    "RATCHET": "{{measurement}} ratchet: never worse than the baseline"
+  },
+  "changelog": {
+    "title": "Changelog"
+  },
+  "versions": {
+    "title": "Other versions",
+    "none": "This is the only version."
+  },
+  "statusName": {
+    "INCUBATING": "Incubating",
+    "AVAILABLE": "Available",
+    "DEPRECATED": "Deprecated"
+  }
+}

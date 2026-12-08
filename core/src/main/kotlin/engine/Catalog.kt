@@ -16,6 +16,7 @@ import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.registry.MavenRepository
 import ch.nokillswit.anubis.registry.NpmRegistry
+import java.lang.reflect.Proxy
 import java.time.Clock
 
 /**
@@ -46,6 +47,13 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
         fun builtIn(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): Catalog =
             Catalog(PackManifests.builtIn(), checks(github, maven, npm, clock))
 
+        /**
+         * What each check Anubis ships measures, for a reader that never runs one (the report app's catalogue pages): the checks are
+         * built over clients that refuse every call, so nothing here can reach GitHub or a registry.
+         */
+        fun measures(): Map<CheckId, Set<String>> =
+            checks(refusing(), refusing(), refusing(), Clock.systemUTC()).associate { it.id to it.measures }
+
         /** The checks Anubis ships. */
         fun checks(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): List<Check> =
             listOf(
@@ -54,3 +62,10 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
             )
     }
 }
+
+/** An [T] whose every method throws: for building what only describes itself (a check's `measures`), never for a run. */
+internal inline fun <reified T : Any> refusing(): T = T::class.java.cast(
+    Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+        throw UnsupportedOperationException("${T::class.java.simpleName}.${method.name} is not available here")
+    },
+)

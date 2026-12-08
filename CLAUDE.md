@@ -10,11 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.23.0** = the daily advisory sweep: the runner's loop runs `anubis run --all --since-last 24` after each hourly
-`--due` (it sweeps only when the newest kept sweep is 24 h old; `ANUBIS_SWEEP_HOURS`, `off`), so the store and the overview fill daily.
-0.22.0 was M2-8 + M5-2, the known pairs: every `--due` remembers what 6.8 returned (store V4 `known_pairs`), and the
-runner's hourly run adds the pairs last tried 7 or more days ago (`--known-older-than 7`, at most 16 repos a run), so every (rule, repo) is
-re-assessed weekly, waived or not; a pair is forgotten when 6.9 says it is gone (`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`/`_RULE`).
+**Current release: 0.24.0** = M2-9b, the catalogue pages: the app's `/packs` and `/packs/<id>` (the page an ADR links), "adopted by"
+read from the known pairs. 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
+`ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
+7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
 `available` (an ADR may adopt them; their fixture verdicts pinned in `GoldensTest`); a ratchet's baseline is re-accepted with a reason by
 `anubis baseline accept` (Q15; store V3 `baseline_acceptances`; `scripts/schedule.sh baseline …` runs it in a one-off container); a doc
@@ -84,7 +83,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 
 Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root `build.gradle.kts`) and two npm projects, `web/` and `e2e/`:
 
-- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`,
+- **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`, `PackCatalogue`: the catalogue pages' source,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, `MemoGitHub`: one
   memo per run, the token file), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
@@ -112,7 +111,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (`create(config, history)`, the plain connector on 127.0.0.1) and opens the SELECT-only history; `App.kt` installs the body
   limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes:
   `GET /api/v1/health`, `/ready` (open) and the read API of `RunRoutes.kt` (`/runs`, `/runs/{runId}`, `/results/{id}`,
-  `/results/{id}/history`) and of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) inside `protectedRoutes` (the bearer provider), with
+  `/results/{id}/history`), of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) and of `PackRoutes.kt` (`/packs`, `/packs/{id}`: core's `PackCatalogue` + `History.adoptions()`) inside `protectedRoutes` (the bearer provider), with
   `RunDtos.kt`/`ResultDtos.kt`/`OverviewDtos.kt` and `Paging.kt`; every
   store read goes through `HistoryReads` (IO dispatcher, at most 4 at once). The sign-in (D2): ONE account from `ANUBIS_APP_EMAIL`
   and `ANUBIS_APP_PASSWORD` (at least 8 characters; the store role's password is `ANUBIS_REPORT_PASSWORD`; both are the committed local values
@@ -129,7 +128,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   With `WEB_STATIC_DIR` set, `Spa.kt` serves the built `web/dist` (an unknown `/api/` path stays a 404 problem, any other path falls
   back to `index.html`; hashed `/assets/` immutable, the rest `no-cache`); without it there is no web app.
 - **`web/`** — the report app's SPA (React 19, Mantine 9, TanStack Query, react-router, i18next EN + PL, Vite): `pages/` (`Login`,
-  `Overview` at `/`, `Trend`, `Runs`, `RunReport`), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks,
+  `Overview` at `/`, `Trend`, `Runs`, `RunReport`, `Packs`, `Pack`: the catalogue pages), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks,
   `TrendArrow`, `ScoreTrendChart`), `api/` (`schema.ts` generated from
   the server's spec, the fetch client, the session), `locales/{en,pl}/` (a parity test holds the keys). **`e2e/`** — Playwright against the
   real container on a throwaway stack: `tests/*.spec.ts`, one `scenarios/*.md` per spec (`check:scenarios`; `e2e/README.md`).
