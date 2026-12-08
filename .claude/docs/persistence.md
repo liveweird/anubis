@@ -123,6 +123,9 @@ The password is `ANUBIS_STORE_PASSWORD`, which `scripts/store.sh` sets from `~/.
 - `scripts/schedule.sh install` warns when the file is missing (runs are not kept). `StoreScriptTest` runs the script against a stub
   `docker`, which records the arguments and only the length of the password variable.
 
+The report app's container (`scripts/app.sh up`, `.claude/docs/app.md`) applies `ops/postgres/report-role.sql` to this store and sets the
+role's login password over `docker exec`, so the store's container must be running first.
+
 Never run the real store from a test, and never stop or reuse another stack's container.
 
 ## Tests

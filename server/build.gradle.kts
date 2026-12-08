@@ -73,6 +73,12 @@ tasks.withType<Test> {
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
     // SpaTest pins that the web app's page has no inline script (its CSP allows only same-origin ones): an edit alone must re-run it.
     inputs.file(rootDir.resolve("web/index.html")).withPropertyName("webIndexHtml")
+    // ComposeAppTest reads the image and its compose file, and the toolchain pins they must agree with: an edit alone re-runs it.
+    inputs.file(rootDir.resolve("Dockerfile")).withPropertyName("dockerfile")
+    inputs.file(rootDir.resolve("ops/app/compose.yaml")).withPropertyName("appCompose")
+    inputs.file(rootDir.resolve("mise.toml")).withPropertyName("miseToml")
+    inputs.file(rootDir.resolve(".nvmrc")).withPropertyName("nvmrc")
+    inputs.file(rootDir.resolve(".github/workflows/ci.yml")).withPropertyName("ciWorkflow")
 }
 
 // Fails the build when a dependency FAMILY that must move as one resolves to several versions on the runtime classpath: the Netty

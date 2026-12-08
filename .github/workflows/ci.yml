@@ -125,7 +125,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # .nvmrc mirrors mise.toml's node pin (and, from S11, the Dockerfile's node tag); bump them together.
+          # .nvmrc mirrors mise.toml's node pin (and the Dockerfile's node tag, which ComposeAppTest holds to it); bump them together.
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
@@ -156,10 +156,38 @@ jobs:
       - name: Audit runtime dependencies (high+)
         run: npm audit --omit=dev --audit-level=high
 
+  images:
+    # Dockerfile drift guard: the report app's image must still build and, built, must carry no fixable HIGH/CRITICAL vulnerability
+    # (the base images are pinned by digest, so this is where a stale digest or an unpatched OS package surfaces). Master pushes only
+    # (a pull request's `build` and `web` jobs do not build the image): a few minutes of runner time, in parallel with the other jobs.
+    # Hammurabi's job, trimmed (no AppCDS archive here). A plain `docker build`, deliberately without a layer cache: the expensive layer
+    # is the Gradle `installDist` and it depends on the sources, so it is rebuilt on every commit anyway.
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The Docker build context must not carry a checkout token.
+          persist-credentials: false
+      - name: Build the app image
+        run: docker build --tag anubis-app:ci .
+      # HIGH/CRITICAL with a published fix fail the job; unfixed ones are reported nowhere on purpose (nothing to act on). The
+      # digest-pinned scanner is the one the Gradle lockfile scan uses.
+      - name: Scan the app image for vulnerabilities (HIGH/CRITICAL, fixable)
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$RUNNER_TEMP/trivy-cache:/cache" \
+            ghcr.io/aquasecurity/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --cache-dir /cache --no-progress anubis-app:ci
+
   # Any red job on a master push opens (or comments on) the one "master CI is failing" issue (`ci-alert.yml`; closing it is
   # manual). Keep the `needs` list complete when a job is added.
   alert:
-    needs: [build, gradle-vulnerability-scan, web]
+    needs: [build, gradle-vulnerability-scan, web, images]
     if: ${{ failure() && github.ref == 'refs/heads/master' }}
     permissions:
       issues: write

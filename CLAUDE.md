@@ -58,8 +58,11 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
 - The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
   loading it starts real reports to the user's Toadie, so only with the user's OK.
-- CI: `.github/workflows/ci.yml` re-runs the gates on push/PR and scans the lockfiles (`.claude/docs/ci.md`); Dependabot
-  checks Gradle and Actions weekly.
+- The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|up|status|down|evidence on|off|status`, after
+  `scripts/store.sh up` (`.claude/docs/app.md`; `cert` needs the user's mkcert, and `up` writes files under `~/.config/anubis`, so a check
+  uses its throwaway overrides).
+- CI: `.github/workflows/ci.yml` re-runs the gates on push/PR, scans the lockfiles and, on master, builds and scans the app image
+  (`.claude/docs/ci.md`); Dependabot checks Gradle, npm, Actions and the Dockerfile weekly.
 
 ## Architecture
 
@@ -139,6 +142,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/dependency-reproducibility.md` | lockfiles or `gradle/verification-metadata.xml` (the empty-`GRADLE_USER_HOME` rule) |
 | `.claude/docs/build-times.md` | any build/test-time change |
 | `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
+| `.claude/docs/app.md` | the report app's image, compose file or `scripts/app.sh`, its files and certificate, the evidence links |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 

@@ -36,7 +36,7 @@
   and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12). `npm ci` needs
   `--legacy-peer-deps`: `openapi-typescript` declares a TypeScript `^5` peer and the repo uses 6 (Dependabot holds TypeScript
   majors back for the same reason). `web/package-lock.json` is committed; the `web` job audits the runtime dependencies (high).
-  Node is pinned in `mise.toml` and `.nvmrc` (24.22.3, together; a Dockerfile tag joins them with S11).
+  Node is pinned in `mise.toml` and `.nvmrc` (24.22.3, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum
@@ -61,7 +61,9 @@
   version, what it pairs with, what to check before bumping). Prefer the family's versions (`~/Sources/astrolabe` and
   `~/Sources/hammurabi` carry the newest line) so the siblings move together.
 - **Toolchains:** the JDK is pinned in three places that move together: `mise.toml`, `.github/workflows/ci.yml`
-  (`java-version`), and the `jvmToolchain(21)` of each module (the LTS major only).
+  (`java-version`), and the `jvmToolchain(21)` of each module (the LTS major only). The Dockerfile's `eclipse-temurin` JDK and JRE tags
+  (`21.0.13_9`) and its `node` tag are the same pins, each also by digest (the digests are Hammurabi's and Astrolabe's); `ComposeAppTest`
+  fails when a tag drifts from `mise.toml`, `.nvmrc` or `ci.yml`. Dependabot's `docker` ecosystem bumps the Dockerfile.
 - **Every dependency change regenerates the locks and the verification metadata** in the same commit
   (`dependency-reproducibility.md`).
 

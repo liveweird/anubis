@@ -1,0 +1,79 @@
+# syntax=docker/dockerfile:1
+
+# The report app's image (M3-2b, `.claude/docs/app.md`): the web build and the :server distribution on a JRE, ported from Hammurabi's
+# Dockerfile (a CDS archive, build identity and mail settings left out: this app is small and has none of them). Every base image is
+# pinned by digest (`ComposeAppTest`); a bump moves the digest, the tag and the toolchain pins (mise.toml, .nvmrc, ci.yml) together.
+# Built by `scripts/app.sh up` (ops/app/compose.yaml) and by CI's `images` job.
+
+# ── Stage 1: build the SPA ────────────────────────────────────────────────────
+# The Node of mise.toml and .nvmrc (24.22.3); the tag and the digest are Astrolabe's.
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS web
+WORKDIR /web
+# Dependencies first, for layer caching. --legacy-peer-deps per web/README.md (openapi-typescript declares TypeScript ^5, the repo
+# uses 6); --no-audit: CI audits in its own step.
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
+COPY web/ ./
+# src/api/schema.ts is committed, so the build needs no running server.
+RUN npm run build
+
+# ── Stage 2: build the server distribution ────────────────────────────────────
+FROM eclipse-temurin:21.0.13_9-jdk-noble@sha256:114cabb73033ca4ce7ceec3deb62396bc1b716282bae051ed3c1d82e38fcab2d AS server
+WORKDIR /src
+# The build scripts and the wrapper first, so the Gradle distribution download caches.
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile ./
+COPY gradle/ gradle/
+# gradle-retry.sh re-runs a Gradle command only when it failed on a transient network miss (Maven Central / plugin portal 404 or
+# 5xx, the distribution download); strict locking and dependency verification stay on.
+COPY scripts/gradle-retry.sh /usr/local/bin/gradle-retry
+RUN gradle-retry ./gradlew --version --no-daemon
+# The module build files and locks (every module of settings.gradle.kts is configured, :cli's too; its sources are not built),
+# then the sources. :core packages the pack manifests and the targets file as resources.
+COPY core/build.gradle.kts core/gradle.lockfile core/buildscript-gradle.lockfile core/
+COPY cli/build.gradle.kts cli/gradle.lockfile cli/buildscript-gradle.lockfile cli/
+COPY server/build.gradle.kts server/gradle.lockfile server/buildscript-gradle.lockfile server/
+COPY targets.yaml ./
+COPY packs/ packs/
+COPY core/src/ core/src/
+COPY server/src/ server/src/
+# installDist keeps every dependency as its own JAR, so Flyway's ServiceLoader plugin discovery works exactly as under
+# `:server:run` (a fat JAR collapses the duplicate META-INF/services descriptors and breaks Flyway at startup).
+RUN gradle-retry ./gradlew --dependency-verification strict :server:installDist --no-daemon
+
+# ── Stage 3: runtime ──────────────────────────────────────────────────────────
+# Same major as the toolchain (jvmToolchain(21)) and the test JVM: what is tested is what runs.
+FROM eclipse-temurin:21.0.13_9-jre-noble@sha256:0eda5830ed7b669abc246a8dc520ea8a23cab06f9a8d4b6964109e2f2394e46f AS runtime
+# The reviewed Temurin index still ships older Noble revisions of these packages (Hammurabi's step: upgrade them from Ubuntu's signed
+# repositories and enforce the security floors; exact revision pins would stop clean rebuilds when Ubuntu supersedes them).
+# Error-Mode=any: an index that cannot be fetched fails HERE with the real cause.
+RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends --only-upgrade \
+      libexpat1 libsqlite3-0 perl-base libssl3t64 libbrotli1 apt libapt-pkg6.0t64 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libexpat1)" ge 2.6.1-2ubuntu0.5 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libsqlite3-0)" ge 3.45.1-1ubuntu2.8 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' perl-base)" ge 5.38.2-3.2ubuntu0.6 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge 3.0.13-0ubuntu3.16 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge 1.1.0-2ubuntu0.1 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+# Root-owned and world-readable: the compose file runs the container as the host user's uid (so it can read the 0600 files mounted
+# read-only), and nothing under /app is ever written.
+COPY --from=server /src/server/build/install/server/ ./
+COPY --from=web /web/dist web
+ENV WEB_STATIC_DIR=/app/web
+# glibc gives every thread a malloc arena (up to 8 x cores); two are plenty for a process that is I/O- and heap-bound.
+ENV MALLOC_ARENA_MAX=2
+# A small heap inside the compose file's memory limit (512m): the JVM sizes it from the container's limit.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC"
+# An unprivileged fixed uid by default; `docker run` and the compose file may pick another.
+RUN groupadd --system --gid 10001 anubis \
+    && useradd --system --uid 10001 --gid anubis --home-dir /app --shell /usr/sbin/nologin anubis
+USER 10001
+# The TLS connector's port (published on the host's loopback only, by the compose file) and the plain connector, which binds the
+# container's loopback and serves the health check alone.
+EXPOSE 8443
+# /api/v1/health is the liveness probe (the process is up, no database). The plain connector is on 127.0.0.1 inside the container.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || exit 1
+ENTRYPOINT ["/app/bin/server"]
