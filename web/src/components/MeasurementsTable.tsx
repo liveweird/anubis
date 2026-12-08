@@ -3,6 +3,7 @@ import { Loader, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { History, Measurement } from "../api/runs";
 import { formatNumber, formatSigned, isImprovement, lastChange, trendValues, withUnit } from "../utils/report";
+import { BAD_TEXT, GOOD_TEXT } from "../tones";
 
 const Sparkline = lazy(() => import("./Sparkline"));
 
@@ -17,7 +18,7 @@ function ChangeCell({ change, direction, trend }: { change: number | null; direc
   const better = isImprovement(change, direction);
   if (better === null) return <Text size="sm" c="dimmed">{t("runs.detail.change.none")}</Text>;
   return (
-    <Text size="sm" c={better ? "teal.8" : "red.8"}>
+    <Text size="sm" c={better ? GOOD_TEXT : BAD_TEXT}>
       {t(better ? "runs.detail.change.better" : "runs.detail.change.worse", { amount: formatSigned(change, i18n.language) })}
     </Text>
   );

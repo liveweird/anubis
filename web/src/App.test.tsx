@@ -6,6 +6,7 @@ import { overview, packDetail, packList, packSummary, pairTrend, runPage, scoreP
 import { jsonResponse } from "./test/http";
 import { persistSession } from "./api/session";
 import { consumeSignedOut } from "./authStore";
+import { APP_VERSION } from "./changelog/version";
 import i18n from "./i18n";
 import App from "./App";
 
@@ -219,12 +220,36 @@ describe("App", () => {
     renderWithProviders(<App />, { route: "/runs" });
     await screen.findByRole("heading", { name: "Runs" });
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Sign out" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^Account/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(await screen.findByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByText("You've been signed out.")).toBeInTheDocument();
     expect(localStorage.getItem("anubis.auth.token")).toBeNull();
     await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/v1/logout"));
+  });
+
+  test("signing out of a deep page and signing in again lands on the overview, not on the page signed out from", async () => {
+    fetchMock.mockImplementation((url) => {
+      if (url === "/api/v1/login") return Promise.resolve(jsonResponse(200, SESSION));
+      if (url === "/api/v1/overview") return Promise.resolve(jsonResponse(200, overview([])));
+      if (url.startsWith("/api/v1/runs?")) return Promise.resolve(jsonResponse(200, runPage([])));
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    persistSession(SESSION);
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/runs?page=1" });
+    await screen.findByRole("heading", { name: "Runs" });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^Account/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
   });
 
   test("a refresh the server rejects signs the user out where they stand", async () => {
@@ -247,13 +272,60 @@ describe("App", () => {
     renderWithProviders(<App />, { route: "/runs" });
     await screen.findByRole("heading", { name: "Runs" });
 
-    await userEvent.setup().click(screen.getByLabelText("Polski"));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^Account/ }));
+    await user.click(screen.getByLabelText("Polski"));
 
     expect(await screen.findByRole("heading", { name: "Uruchomienia" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zestawienie" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Wyloguj" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Wyloguj" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("pl");
     expect(localStorage.getItem("anubis.lang")).toBe("pl");
+  });
+
+  test("the version in the navigation foot opens the changelog, which is then the current page and clears the what's-new dot", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/runs" });
+    await screen.findByRole("heading", { name: "Runs" });
+    expect(screen.getByTitle("What's new")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const stamp = screen.getByRole("link", { name: `v${APP_VERSION}` });
+    expect(stamp).not.toHaveAttribute("aria-current");
+    await user.click(stamp);
+
+    expect(await screen.findByRole("heading", { name: "Changelog", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `v${APP_VERSION}` })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: `v${APP_VERSION}`, level: 2 })).toBeInTheDocument();
+    expect(screen.queryByTitle("What's new")).toBeNull();
+    expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
+  });
+
+  test("the account menu leads to the changelog too", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/runs" });
+    await screen.findByRole("heading", { name: "Runs" });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^Account/ }));
+    await user.click(screen.getByRole("menuitem", { name: /^Changelog/ }));
+
+    expect(await screen.findByRole("heading", { name: "Changelog", level: 1 })).toBeInTheDocument();
+  });
+
+  test("an anonymous visitor to the changelog signs in and lands on it", async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url === "/api/v1/login" ? jsonResponse(200, SESSION) : new Response(null, { status: 204 })),
+    );
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/changelog" });
+
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await screen.findByRole("heading", { name: "Changelog", level: 1 });
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/changelog$/);
   });
 
   test("the sign-in page is in the visitor's language too, and the tab title follows", async () => {

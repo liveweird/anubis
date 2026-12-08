@@ -32,10 +32,13 @@
   `typescript` ~6.0, `vitest` and `@vitest/coverage-v8`, `happy-dom`, `@testing-library/*`, `eslint` 10 with `@eslint/js`,
   `globals`, `typescript-eslint`, `eslint-plugin-react-hooks`, `-react-refresh` and `-sonarjs`, `knip`, `openapi-typescript`,
   `postcss` with `postcss-preset-mantine` and `postcss-simple-vars` (the preset's partner), `@types/*`. Not taken: `@mantine/form`,
-  `-notifications`, `-spotlight`, `-dates`, markdown and editor packages, Spectral, `ajv`, `eslint-plugin-jsx-a11y`. `@mantine/charts`
+  `-notifications`, `-spotlight`, `-dates`, editor packages, `remark-gemoji`, Spectral, `ajv`, `eslint-plugin-jsx-a11y`. `@mantine/charts`
   and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12, 2026-12-08: `e2e/package.json`, Astrolabe's newest line `^1.65.2`, with the dev tooling `web/` already has: eslint 10, `@eslint/js`, `globals`, sonarjs, typescript-eslint, knip, typescript ~6.0, `@types/node`; Dependabot covers `/e2e`; no `@axe-core/playwright`). `npm ci` needs
   `--legacy-peer-deps`: `openapi-typescript` declares a TypeScript `^5` peer and the repo uses 6 (Dependabot holds TypeScript
   majors back for the same reason). `web/package-lock.json` is committed; the `web` job audits the runtime dependencies (high).
+  `react-markdown` ^10.1.0 and `remark-gfm` ^4.0.1 (approved by the user, 2026-12-08, for the changelog page; Adder's renderer and ranges, the only
+  markdown packages; `npm install` added 96 packages to the lockfile, all their transitive remark/unified/micromark tree, and changed no existing
+  version; `npm audit --omit=dev` reports none; `MarkdownView` renders the "document" variant only, with no raw HTML).
   Node is pinned in `mise.toml` and `.nvmrc` (26.14.0 since 2026-12-08, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent

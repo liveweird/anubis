@@ -1,0 +1,36 @@
+/* The unseen cue: ONE blue, drawn the same way wherever it appears (UnreadCue.tsx). Blue and never red (red is a failure here) or the teal
+   brand (the interactive accent). Each fill clears 3:1 as a mark and 4.5:1 under its own text: blue-8 is 5.0:1 against white (white text) and
+   the body, blue-4 is 6.3:1 against the dark body and 7.4:1 under the dark body's own colour (dark-9). */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4));
+}
+
+/* The count: painted here, not through Mantine's private --badge-* variables. The attribute selector outranks the Badge's own
+   single-class rule, so the order the two stylesheets load in does not matter. */
+.count[data-variant] {
+  background: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4));
+  color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-9));
+}
+
+.anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Pinned to the top right corner of what it flags. */
+.corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  transform: translate(35%, -35%);
+}
+
+/* A ring in the body colour keeps the cue apart from what is underneath it. */
+.ring {
+  box-shadow: 0 0 0 2px var(--mantine-color-body);
+}

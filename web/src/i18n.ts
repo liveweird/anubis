@@ -9,6 +9,7 @@ import LanguageDetector from "i18next-browser-languagedetector";
 // auto-discovered from its `locales/<lang>/` folder by the glob further down.
 import enAppShell from "./locales/en/appShell.json";
 import enAuth from "./locales/en/auth.json";
+import enChangelog from "./locales/en/changelog.json";
 import enCommon from "./locales/en/common.json";
 import enOverview from "./locales/en/overview.json";
 import enPacks from "./locales/en/packs.json";
@@ -50,6 +51,7 @@ const LANGUAGE_STORAGE_KEY = "anubis.lang";
 export const en = {
   appShell: enAppShell,
   auth: enAuth,
+  changelog: enChangelog,
   common: enCommon,
   overview: enOverview,
   packs: enPacks,

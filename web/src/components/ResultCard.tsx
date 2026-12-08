@@ -5,6 +5,7 @@ import type { ResultSummary } from "../api/runs";
 import { cardId, formatNumber, scoreDelta, shortCommit } from "../utils/report";
 import ResultDetailPanel from "./ResultDetailPanel";
 import VerdictBadge from "./VerdictBadge";
+import { BAD_TEXT, GOOD_TEXT } from "../tones";
 
 /** The change since the last kept score, in the words and signs of the 6.9 message; nothing without a score or an earlier one. */
 function Delta({ score, previousScore }: { score: number | null; previousScore: number | null }) {
@@ -14,9 +15,9 @@ function Delta({ score, previousScore }: { score: number | null; previousScore: 
   if (delta === 0) return <Text size="sm" c="dimmed">{t("runs.card.deltaNone")}</Text>;
   const amount = formatNumber(Math.abs(delta), i18n.language);
   return delta < 0 ? (
-    <Text size="sm" c="red.8">{t("runs.card.deltaDown", { amount })}</Text>
+    <Text size="sm" c={BAD_TEXT}>{t("runs.card.deltaDown", { amount })}</Text>
   ) : (
-    <Text size="sm" c="teal.8">{t("runs.card.deltaUp", { amount })}</Text>
+    <Text size="sm" c={GOOD_TEXT}>{t("runs.card.deltaUp", { amount })}</Text>
   );
 }
 

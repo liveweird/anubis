@@ -1,16 +1,16 @@
 import { lazy, Suspense } from "react";
-import { AppShell, Burger, Button, Group, NavLink, Text } from "@mantine/core";
+import { AppShell, Burger, Group, NavLink, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconListDetails, IconLogout, IconPackage, IconTable } from "@tabler/icons-react";
+import { IconListDetails, IconPackage, IconTable } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { logout } from "./api/auth";
+import { Link as RouterLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { RedirectIfAuthed, RequireAuth } from "./auth";
-import { flagSignedOut, OVERVIEW_PATH, PACKS_PATH, RUNS_PATH, TREND_PATH } from "./authStore";
+import { CHANGELOG_PATH, OVERVIEW_PATH, PACKS_PATH, RUNS_PATH, TREND_PATH } from "./authStore";
+import AccountMenu from "./components/AccountMenu";
 import BrandLogo from "./components/BrandLogo";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
-import LanguageSwitcher from "./components/LanguageSwitcher";
 import LoadingBlock from "./components/LoadingBlock";
+import VersionStamp from "./components/VersionStamp";
 
 const Login = lazy(() => import("./pages/Login"));
 const Overview = lazy(() => import("./pages/Overview"));
@@ -19,26 +19,17 @@ const Runs = lazy(() => import("./pages/Runs"));
 const RunReport = lazy(() => import("./pages/RunReport"));
 const Packs = lazy(() => import("./pages/Packs"));
 const Pack = lazy(() => import("./pages/Pack"));
+const Changelog = lazy(() => import("./pages/Changelog"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 function Shell() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const [opened, { toggle, close }] = useDisclosure();
   // Exactly the root and the pair pages: every path starts with `/`, so a prefix match would light the overview everywhere.
   const overviewActive = pathname === OVERVIEW_PATH || pathname === TREND_PATH;
   const runsActive = pathname === RUNS_PATH || pathname.startsWith(`${RUNS_PATH}/`);
   const packsActive = pathname === PACKS_PATH || pathname.startsWith(`${PACKS_PATH}/`);
-
-  async function handleSignOut() {
-    const revocation = logout();
-    flagSignedOut();
-    // The explicit navigation commits the cleared session and /login together. Broadcasting the
-    // clear here can rerender RequireAuth on the old protected URL and save it as a login return.
-    navigate("/login", { replace: true });
-    await revocation;
-  }
 
   return (
     <AppShell
@@ -73,18 +64,7 @@ function Shell() {
             <BrandLogo />
             <Text fw={600}>{t("appShell.brand")}</Text>
           </Group>
-          <Group gap="sm" wrap="nowrap">
-            <LanguageSwitcher />
-            <Button
-              variant="subtle"
-              color="gray"
-              size="compact-sm"
-              leftSection={<IconLogout size={16} />}
-              onClick={() => void handleSignOut()}
-            >
-              {t("appShell.signOut")}
-            </Button>
-          </Group>
+          <AccountMenu />
         </Group>
       </AppShell.Header>
 
@@ -116,6 +96,8 @@ function Shell() {
           aria-current={packsActive ? "page" : undefined}
           onClick={close}
         />
+        {/* The foot of the navigation: the release's version, a link to what is new in it. */}
+        <VersionStamp to={CHANGELOG_PATH} current={pathname === CHANGELOG_PATH} onNavigate={close} mt="auto" px="sm" py="xs" />
       </AppShell.Navbar>
 
       <AppShell.Main id="main-content" tabIndex={-1}>
@@ -151,6 +133,7 @@ export default function App() {
             <Route path="runs/:runId" element={<RunReport />} />
             <Route path="packs" element={<Packs />} />
             <Route path="packs/:id" element={<Pack />} />
+            <Route path="changelog" element={<Changelog />} />
             {/* The authenticated catch-all is the LAST child. */}
             <Route path="*" element={<NotFound />} />
           </Route>

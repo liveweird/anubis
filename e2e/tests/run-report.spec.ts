@@ -1,5 +1,5 @@
 import { APP_PASSWORD } from "../stack.ts";
-import { expect, FULL_RUN, login, NEWEST_RUN, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
+import { accountButton, expect, FULL_RUN, login, NEWEST_RUN, signInButton, submitSignIn, test } from "./helpers.ts";
 
 // What the seed keeps (core/src/test/kotlin/SeedStore.kt): four runs a day apart; the first three keep the same four results, the
 // fourth (a partial due run) keeps only widgets/docs.v1. The report tests read run 3, the newest run that holds all four.
@@ -120,7 +120,7 @@ test("a deep link opened signed out lands on its card, opened and in view, after
   await expect(page).toHaveURL(/\/login$/);
 
   await submitSignIn(page, APP_PASSWORD);
-  await expect(signOutButton(page)).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/runs/${FULL_RUN}#odd(%20| )name/tests\\.v1$`));
 
   const card = page.getByRole("article", { name: "odd name/tests.v1" });

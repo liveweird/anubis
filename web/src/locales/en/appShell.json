@@ -6,7 +6,16 @@
   "nav": {
     "overview": "Overview",
     "runs": "Runs",
-    "packs": "Packs"
+    "packs": "Packs",
+    "changelog": "Changelog"
   },
-  "signOut": "Sign out"
+  "signOut": "Sign out",
+  "userMenu": {
+    "open": "Account",
+    "language": "Language",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeAuto": "System"
+  }
 }

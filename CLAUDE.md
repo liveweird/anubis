@@ -10,8 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.24.0** = M2-9b, the catalogue pages: the app's `/packs` and `/packs/<id>` (the page an ADR links), "adopted by"
-read from the known pairs. 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
+**Current release: 0.25.0** = the siblings' account menu (language, light/dark/system theme, sign-out), the `/changelog` page and
+the jade medallion logo. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
@@ -63,6 +63,8 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - The report app's SPA (`web/`, Vite + React + Mantine): `cd web && npm ci --legacy-peer-deps`, then `npm run lint | knip |
   test:coverage | build | check:api`; after a spec change `npm run gen:api` (same commit, `check:api` fails on drift). Dev server on
   `:5182`, proxying `/api` to the app's plain port. No `eslint-disable`, `@ts-ignore` or `istanbul ignore`: conventions.v1 counts them.
+- A release: bump `version` in `build.gradle.kts` and the spec's `info.version`, add its entry to `web/src/changelog/entries.ts` and bump
+  `APP_VERSION` (`web/src/changelog/version.ts`); a web test pins all four (`.claude/docs/app.md`, "The theme and the changelog").
 - Build and test: `./gradlew check`; a single test: `./gradlew :core:test --tests "ch.nokillswit.anubis.ModelTest"`.
 - Static analysis: `./gradlew detekt` — rides `check`, zero findings, no baseline; rule tuning lives in
   `config/detekt/detekt.yml` ONLY; never add an uncommented `@Suppress`.
@@ -128,8 +130,8 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   With `WEB_STATIC_DIR` set, `Spa.kt` serves the built `web/dist` (an unknown `/api/` path stays a 404 problem, any other path falls
   back to `index.html`; hashed `/assets/` immutable, the rest `no-cache`); without it there is no web app.
 - **`web/`** — the report app's SPA (React 19, Mantine 9, TanStack Query, react-router, i18next EN + PL, Vite): `pages/` (`Login`,
-  `Overview` at `/`, `Trend`, `Runs`, `RunReport`, `Packs`, `Pack`: the catalogue pages), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks,
-  `TrendArrow`, `ScoreTrendChart`), `api/` (`schema.ts` generated from
+  `Overview` at `/`, `Trend`, `Runs`, `RunReport`, `Packs`, `Pack`: the catalogue pages, `Changelog`), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks,
+  `TrendArrow`, `ScoreTrendChart`, `AccountMenu`: language, light/dark/system theme, changelog, sign-out), `api/` (`schema.ts` generated from
   the server's spec, the fetch client, the session), `locales/{en,pl}/` (a parity test holds the keys). **`e2e/`** — Playwright against the
   real container on a throwaway stack: `tests/*.spec.ts`, one `scenarios/*.md` per spec (`check:scenarios`; `e2e/README.md`).
 

@@ -91,3 +91,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
 - [new] **The e2e teardown leaves its app image** `npm --prefix e2e test` removes its stores, volumes and networks but keeps the image
   `anubis-app-e2e-app` (seen twice, 2026-12-08, removed by hand); the global teardown should remove it too.
+- [new] **The account menu holds radiogroups inside `role="menu"`** Ported from the siblings (Adder): the language and theme
+  SegmentedControls sit in a Mantine `Menu.Dropdown`, which ARIA does not allow (axe would flag it), and Up/Down cannot move a segment;
+  a family-wide fix (a popover instead of a menu) belongs with the siblings (0.25.0 review).
