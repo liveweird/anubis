@@ -36,7 +36,7 @@
   and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12, 2026-12-08: `e2e/package.json`, Astrolabe's newest line `^1.65.2`, with the dev tooling `web/` already has: eslint 10, `@eslint/js`, `globals`, sonarjs, typescript-eslint, knip, typescript ~6.0, `@types/node`; Dependabot covers `/e2e`; no `@axe-core/playwright`). `npm ci` needs
   `--legacy-peer-deps`: `openapi-typescript` declares a TypeScript `^5` peer and the repo uses 6 (Dependabot holds TypeScript
   majors back for the same reason). `web/package-lock.json` is committed; the `web` job audits the runtime dependencies (high).
-  Node is pinned in `mise.toml` and `.nvmrc` (24.22.3, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
+  Node is pinned in `mise.toml` and `.nvmrc` (26.14.0 since 2026-12-08, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum
