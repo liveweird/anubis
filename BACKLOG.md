@@ -49,8 +49,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   add-trusted-cert` line it prints, and signs in at `https://anubis.localhost:8091` as `admin@anubis.local` / `changeme`
   (`.claude/docs/app.md`).
 - [new] **The runner in the nightly e2e** with a committed stub Toadie, so the loop, the networks and the file-mode handling are proven by CI and not only by a manual throwaway check.
-- [new] **`anubis run --all` from the runner** The advisory sweep of `targets.yaml` (every pack, never to Toadie) on a schedule, so the
-  overview has every repo × pack, adopted or not; today it is on demand only. The known pairs are kept fresh by the hourly run since 0.22.0.
 - [new] **A waived repo's numbers marked "waived"** (§7.2's last point) The known pairs keep measuring a waived record, but Anubis
   cannot read waivers (a `report` key cannot); the report could mark it from Toadie's 6.9 answer or a future contract field.
 - [new] **A failing run is visible only in `status`** The loop logs the exit code; nothing tells the user when runs keep ending in `ERROR` (a notification, or a check Toadie shows).

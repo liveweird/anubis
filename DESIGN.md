@@ -339,7 +339,10 @@ clone address (no per-repo packs or fact hints: `appliesTo` decides what applies
 stays the authority for scope; the file is only for the advisory sweep and local runs. **Built (M2-9a, 0.12.0):** shipped in the
 jar, strict (`repos: [{ url: https://… }]`, canonical addresses, no duplicates); `anubis run --all [--pack …] [--targets FILE]`
 sweeps it with every pack that is not `deprecated`, as one run, and never contacts Toadie. On demand only until the store
-exists (M3): no history, so no schedule yet.
+existed (M3). **Daily since 0.23.0:** the runner's loop runs `anubis run --all --since-last 24` after each hourly `--due`, which sweeps
+only when the newest kept sweep started 24 or more hours ago (`ANUBIS_SWEEP_HOURS`, `off` disables it). Measured on 2026-12-08 in the
+runner: 8 repos × 5 packs, 40 results in 305 s, at most 486 MiB of its 1 GiB. A sweep is kept like any run (`SWEEP`), so it fills the
+overview and its trends and sets and advances ratchet baselines.
 
 ## 6. The check interface (sketch, language-neutral)
 
@@ -714,7 +717,7 @@ Not before M5.
 - **M2-9a defaults, taken overnight for the user to confirm** (2026-12-07): (1) `targets.yaml` lives in the Anubis repo and
   ships in the jar (`--targets FILE` for another list; not the working directory, not `~/.config`); (2) it lists repos only, no
   per-repo packs; (3) `--all` runs every pack that is not deprecated (incubating included), never contacts Toadie, and exits by
-  verdict like any run; (4) on demand only until M3.
+  verdict like any run; (4) on demand only until M3 (daily in the runner since 0.23.0, §5.5).
 - **Store and ratchet defaults, taken for the user to confirm** (2026-12-07, M3-1 and M2-2): (1) a baseline is keyed by (repo
   address, pack id with its version, check, measurement), so a new pack version starts without one; (2) no baseline yet holds,
   and the first kept run sets it; (3) a baseline moves only to a strictly better value of a kept run, whatever the pack's

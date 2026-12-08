@@ -15,7 +15,7 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only; **V3** `baseline_acceptances` (below), creating only; **V4** `known_pairs` (below), creating only.
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
   objects in `StoreTables.kt` are query-only: they describe the schema, never create it. The write side's statements live in
-  `StoreStatements.kt` (the known pairs' in `PairStatements.kt`), the read side's in `HistoryStatements.kt` (runs, a run), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
+  `StoreStatements.kt` (the known pairs' in `PairStatements.kt`), the read side's in `HistoryStatements.kt` (runs, a run, the newest run of a kind), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
   trend);
   `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
   `PostgresHistory.kt` the read side's.
@@ -84,7 +84,10 @@ app needs" (schema below 2) apart.
 
 ## The baseline rule
 
-A baseline is kept under (repo address, pack id with its version, check, measurement); a new pack version starts without one. The
+A baseline is kept under (repo address, pack id with its version, check, measurement); a new pack version starts without one. **Every kept run
+moves baselines the same way, `DUE` or `SWEEP`**: since 0.23.0 the runner keeps a sweep of the targets file every day (`schedule.sh` "The daily sweep"),
+so a repo's ratchets are set and advanced by it, not only by `--due` runs, and what the sweep measures first is the baseline the next run is judged
+against. The
 upsert in `StoreStatements.kt` makes the **database** enforce "only better": a first value inserts, and a later one replaces the
 stored value only when it is strictly better the way the measurement's direction now says (`LOWER_IS_BETTER`: lower;
 `HIGHER_IS_BETTER`: higher), the direction the evaluator judges by. A stored baseline whose direction differs (a check that
@@ -154,6 +157,14 @@ The rules (the CLI's side is `RunCommand`, the store's `Store` and `PairStatemen
   the session leaves the store alone from then on and prints no `known pairs:` counts line (the counts of a store that gave up would read as fact). A run with `--known-older-than` opens the store at every run, even when nothing is due (it reads the pairs).
 
 The report role reads the table like any other (default privileges, no change to `report-role.sql`); the report app does not use it.
+
+## The newest run of a kind (M2-8 follow-up, 0.23.0)
+
+`Store.newestRunStart(kind)` answers when the newest kept run of a `RunKind` started (`runs.started_at`, `null` for none): a read-only call over the
+existing `runs` table, no migration. `anubis run --all --since-last HOURS` asks it of `SWEEP` to make the sweep daily (`schedule.md`). The order is
+served by `runs (started_at DESC)` (V2) with the kind as a filter on it: the store holds one `--due` run an hour and one sweep a day, so the newest
+sweep is within the newest day's rows and an index on `(kind, started_at)` would buy nothing today (should the due runs ever be kept in the thousands
+between two sweeps, a `V5` creating it is the answer). A failure is the usual one-line `StoreException`, so a sweep that cannot read it does not run.
 
 ## Calls and bounds
 

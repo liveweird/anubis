@@ -101,6 +101,11 @@ class StoreRunTest {
         private val previous: Map<Pair<String, PackId>, Int> = emptyMap(),
     ) : Store {
         val reads = mutableListOf<Set<BaselineKey>>()
+
+        /** When the newest run of each kind started, what [newestRunStart] answers, or fails with [startFailure]. */
+        val starts = mutableMapOf<RunKind, Instant>()
+        var startFailure: String? = null
+        val startsAsked = mutableListOf<RunKind>()
         val kept = mutableListOf<Pair<Run, RunKind>>()
 
         override fun baselines(keys: Set<BaselineKey>): Map<BaselineKey, Double> {
@@ -115,6 +120,13 @@ class StoreRunTest {
             keepFailure?.let { throw StoreException(it, IllegalStateException(it)) }
             kept += run to kind
             return Recorded(run.results.size, 1, previous)
+        }
+
+        override fun newestRunStart(kind: RunKind): Instant? {
+            events += "store.newestRunStart"
+            startsAsked += kind
+            startFailure?.let { throw StoreException(it, IllegalStateException(it)) }
+            return starts[kind]
         }
 
         override fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline> = emptyList()
@@ -195,6 +207,13 @@ class StoreRunTest {
         previous: Map<Pair<String, PackId>, Int> = emptyMap(),
     ) = StubStore(events, accepted, read, keep, previous).also { store = it }
 
+    /** A stub that knows when the newest run of each kind started, or cannot say ([failure]). */
+    private fun stubWithRuns(starts: Map<RunKind, Instant> = emptyMap(), failure: String? = null) =
+        stub().also {
+            it.starts += starts
+            it.startFailure = failure
+        }
+
     /** The `message` of every row Toadie was sent, in order. */
     private fun messages() = toadie.reports.flatten().map { it.message.orEmpty() }
 
@@ -224,6 +243,81 @@ class StoreRunTest {
         assertEquals(ExitCode.FAIL, result.code, result.err)
         assertTrue(result.out.contains("BREAKS      name-length.chars ratchet  value 3, baseline 2, margin -1\n"), result.out)
         assertEquals(1, stub.kept.size)
+    }
+
+    private val now = Instant.parse("2026-12-07T18:00:00Z")
+
+    private val sweepLine = "anubis: sweeping 1 repo(s) with names.v1, ratchet.v1; nothing goes to Toadie\n"
+
+    private fun sinceLast(hours: String = "24") = anubis("run", "--all", "--since-last", hours, "--targets", targets(abc))
+
+    @Test
+    fun `--since-last sweeps when no sweep was kept, or the newest started HOURS or more ago, whichever kind kept the last run`() {
+        // Nothing kept yet: the sweep runs, and the store is asked before anything else.
+        val none = stubWithRuns()
+        val first = sinceLast()
+        assertEquals(ExitCode.OK, first.code, first.err)
+        assertEquals(sweepLine + "anubis: store: 2 result(s) kept, 1 baseline(s) set or advanced\n", first.err)
+        assertEquals(listOf(RunKind.SWEEP), none.startsAsked)
+        assertEquals(listOf("store.newestRunStart", "store.baselines", "store.record"), events)
+        assertEquals(RunKind.SWEEP, none.kept.single().second)
+
+        // Exactly HOURS ago is due (the bound is "HOURS or more"), and so is longer; a due run kept a minute ago does not count.
+        listOf("PT24H", "PT30H").forEach { age ->
+            val old = stubWithRuns(mapOf(RunKind.SWEEP to now.minus(Duration.parse(age)), RunKind.DUE to now.minusSeconds(60)))
+            assertEquals(ExitCode.OK, sinceLast().code, age)
+            assertEquals(1, old.kept.size, age)
+        }
+        val other = stubWithRuns(mapOf(RunKind.SWEEP to now.minusSeconds(61 * 60)))
+        assertEquals(ExitCode.OK, sinceLast("1").code)
+        assertEquals(1, other.kept.size)
+    }
+
+    @Test
+    fun `--since-last skips a sweep kept under HOURS ago with one line, exit 0, and fetches and keeps nothing`() {
+        val recent = Instant.parse("2026-12-06T19:00:00Z")
+        val stub = stubWithRuns(mapOf(RunKind.SWEEP to recent))
+        val skipped = sinceLast()
+        assertEquals(ExitCode.OK, skipped.code, skipped.err)
+        assertEquals("", skipped.out)
+        assertEquals("anubis: sweep: the last kept sweep started 2026-12-06T19:00:00Z, under 24 hours ago; skipped\n", skipped.err)
+        assertEquals(listOf("store.newestRunStart"), events)
+        assertEquals(emptyList(), stub.kept)
+        assertEquals(emptyList(), stub.reads)
+        assertEquals(emptyList(), toadieAsked)
+
+        // One second short of HOURS is still too soon; the hours are the ones asked for.
+        stubWithRuns(mapOf(RunKind.SWEEP to now.minusSeconds(3599)))
+        assertEquals("anubis: sweep: the last kept sweep started 2026-12-07T17:00:01Z, under 1 hours ago; skipped\n", sinceLast("1").err)
+    }
+
+    @Test
+    fun `a skipped sweep builds no catalog, so it needs no token`() {
+        stubWithRuns(mapOf(RunKind.SWEEP to now.minusSeconds(60)))
+        var built = false
+        val env = Environment(
+            catalog = { _ -> built = true; error("the catalog must not be built") },
+            runtime = environment.runtime,
+            clock = environment.clock,
+            newRunId = environment.newRunId,
+            stacks = environment.stacks,
+            workspace = environment.workspace,
+        )
+        val result = anubis("run", "--all", "--since-last", "24", env = env)
+        assertEquals(ExitCode.OK, result.code, result.err)
+        assertTrue(!built)
+    }
+
+    @Test
+    fun `--since-last with a store that cannot answer is a note and an ERROR, and no sweep is made blind`() {
+        val why = "the store at jdbc:postgresql://127.0.0.1:5441/anubis could not read the newest run: connection refused"
+        val stub = stubWithRuns(failure = why)
+        val result = sinceLast()
+        assertEquals(ExitCode.ERROR, result.code, result.err)
+        assertEquals("", result.out)
+        assertEquals("anubis: store: $why\n", result.err)
+        assertEquals(emptyList(), stub.kept)
+        assertEquals(listOf("store.newestRunStart"), events)
     }
 
     @Test

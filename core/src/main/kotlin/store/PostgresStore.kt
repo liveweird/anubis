@@ -47,6 +47,9 @@ class PostgresStore private constructor(
     override fun record(run: Run, kind: RunKind): Recorded =
         calls.call("keep the run", " (it may have been kept)") { keepRun(run, kind) }
 
+    override fun newestRunStart(kind: RunKind): Instant? =
+        calls.call("read the newest run", "", readOnly = true) { readNewestRunStart(kind) }?.let(Instant::ofEpochMilli)
+
     override fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline> =
         calls.call("list the baselines", "", readOnly = true) { listBaselines(repo, pack?.value) }
 

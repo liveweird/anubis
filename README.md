@@ -5,11 +5,12 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.22.0**: `anubis run` with five available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+Status: **0.23.0**: `anubis run` with five available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
 ratcheted; `anubis baseline accept` re-accepts a baseline with a reason). The hourly runner also re-assesses every (rule, repo) pair Toadie
-has ever listed once its last attempt is a week old, waived or not. `--repo …
+has ever listed once its last attempt is a week old, waived or not, and once a day sweeps every repo of `targets.yaml` with every pack
+(nothing goes to Toadie), so the report app's overview fills. `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
 manifests under [`packs/`](packs), started with `anubis new pack`, checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
 repos with given traits (`appliesTo`), which `anubis facts` shows. `--due` and `--all` runs are kept in a Postgres history store
@@ -36,6 +37,7 @@ anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc r
 anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason
 anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie, the run is kept
 anubis run --all --no-store         # the same, reading no baselines and keeping nothing
+anubis run --all --since-last 24    # the same, only if the newest kept sweep is 24 h old (the runner's daily sweep)
 anubis run --due --store-url jdbc:postgresql://localhost:15441/anubis
 ```
 

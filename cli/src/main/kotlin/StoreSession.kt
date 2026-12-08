@@ -85,6 +85,12 @@ internal class StoreSession(
     }
 
     /**
+     * When the newest kept [kind] run started, or null when the store holds none. Null for a store that failed too, but that one
+     * has said so ([note]) and made [trouble] an `ERROR`: a caller that must not act on a store it could not read looks there.
+     */
+    fun newestRunStart(kind: RunKind): Instant? = withStore(true, null) { it.newestRunStart(kind) }
+
+    /**
      * Remembers [pairs], the records 6.8 listed at [at] (M2-8); how many were. No pairs, no store (`--no-store`), or a store that
      * failed (the `store:` note says so) is 0, and an empty list never opens the store.
      */
@@ -124,10 +130,9 @@ internal class StoreSession(
         }
     }
 
-    private fun access(): Access = access ?: open().also { access = it }
-
-    private fun open(): Access =
-        if (enabled) Access.Ready(stacks.store(url)) else Access.Without("the store is off (--no-store)")
+    /** The store, opened on first need (or the reason there is none: `--no-store`), and the same one from then on. */
+    private fun access(): Access = access
+        ?: (if (enabled) Access.Ready(stacks.store(url)) else Access.Without("the store is off (--no-store)")).also { access = it }
 
     /** Says [why] once, marks the store unusable for the rest of the run and returns [why]. */
     private fun giveUp(why: String): String {
