@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TOKEN_KEY } from "./api/session";
-import { consumeSignedOut, flagSignedOut, notifyAuthChange, pendingSignedOut, RUNS_PATH, signInDestination, subscribeAuth } from "./authStore";
+import { consumeSignedOut, flagSignedOut, notifyAuthChange, OVERVIEW_PATH, pendingSignedOut, signInDestination, subscribeAuth } from "./authStore";
 
 afterEach(() => {
   consumeSignedOut();
 });
 
 describe("signInDestination", () => {
-  test("is the runs when no deep link was saved", () => {
-    expect(signInDestination(null)).toBe(RUNS_PATH);
-    expect(signInDestination({})).toBe(RUNS_PATH);
-    expect(signInDestination({ from: {} })).toBe(RUNS_PATH);
+  test("is the overview when no deep link was saved", () => {
+    expect(signInDestination(null)).toBe(OVERVIEW_PATH);
+    expect(signInDestination({})).toBe(OVERVIEW_PATH);
+    expect(signInDestination({ from: {} })).toBe(OVERVIEW_PATH);
   });
 
   test("is the saved path with its query AND its fragment", () => {
@@ -19,12 +19,16 @@ describe("signInDestination", () => {
     );
   });
 
+  test("a pair's trend page keeps its query", () => {
+    expect(signInDestination({ from: { pathname: "/trend", search: "?repo=x&pack=y" } })).toBe("/trend?repo=x&pack=y");
+  });
+
   test("a bare path stays bare", () => {
     expect(signInDestination({ from: { pathname: "/runs/abc" } })).toBe("/runs/abc");
   });
 
-  test("the root goes to the runs, keeping what followed it", () => {
-    expect(signInDestination({ from: { pathname: "/", search: "?q=1", hash: "#x" } })).toBe("/runs?q=1#x");
+  test("the root is the overview, keeping what followed it", () => {
+    expect(signInDestination({ from: { pathname: "/", search: "?q=1", hash: "#x" } })).toBe("/?q=1#x");
   });
 });
 

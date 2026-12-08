@@ -4,6 +4,7 @@
   "toggleMobileNav": "Otwórz lub zamknij nawigację",
   "navLabel": "Główna",
   "nav": {
+    "overview": "Zestawienie",
     "runs": "Uruchomienia"
   },
   "signOut": "Wyloguj"

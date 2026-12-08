@@ -5,10 +5,10 @@
 - **Owns** (exclusive state): nothing durable. Sessions live in the app's memory; the one failed sign-in of a scenario is cleared by
   the next success (the lockout is five in a row).
 
-## Scenario: the account signs in with its password and lands on the runs
+## Scenario: the account signs in with its password and lands on the overview
 
 1. The visitor opens `/login` and submits the account's email and password through the form.
-   - *Expected*: the address is `/runs`, the **Runs** heading is shown and the shell's **Sign out** button is visible.
+   - *Expected*: the address is the root (`/`), the **Overview** heading is shown and the shell's **Sign out** button is visible.
 
 ## Scenario: a wrong password is rejected and the form stays
 

@@ -1,10 +1,10 @@
 import { appPassword } from "../stack.ts";
 import { expect, login, loginViaForm, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
-test("the account signs in with its password and lands on the runs", async ({ page }) => {
+test("the account signs in with its password and lands on the overview", async ({ page }) => {
   await loginViaForm(page);
-  await expect(page).toHaveURL(/\/runs$/);
-  await expect(page.getByRole("heading", { name: "Runs", exact: true, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
 });
 
 test("a wrong password is rejected and the form stays", async ({ page }) => {

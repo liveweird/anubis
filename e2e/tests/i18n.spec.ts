@@ -10,8 +10,9 @@ test("the sign-in page switches to Polish and the choice follows the sign-in", a
 
   await submitSignIn(page, appPassword(), { email: "E-mail", password: "Hasło", submit: "Zaloguj się" });
   await expect(page.getByRole("button", { name: "Wyloguj" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Uruchomienia", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Uruchomienia" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Zestawienie", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zestawienie", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Uruchomienia", exact: true })).toBeVisible();
 });
 
 test("a run report switches to Polish and back, and the choice survives a reload", async ({ page }) => {

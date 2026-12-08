@@ -6,15 +6,9 @@ import { getRuns, RUNS_PAGE_SIZE, type RunSummary, type Verdict } from "../api/r
 import ProblemAlert from "../components/ProblemAlert";
 import VerdictBadge from "../components/VerdictBadge";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { formatInstant } from "../utils/report";
+import { formatInstant, pageOf } from "../utils/report";
 
 const VERDICT_ORDER: Verdict[] = ["PASS", "FAIL", "ERROR", "NOT_APPLICABLE"];
-
-/** The page the address asks for (`?page=2`): a positive whole number, else the first. */
-function pageOf(raw: string | null): number {
-  const page = Number(raw);
-  return Number.isInteger(page) && page >= 1 ? page : 1;
-}
 
 function runPath(run: RunSummary): string {
   return `/runs/${encodeURIComponent(run.id)}`;

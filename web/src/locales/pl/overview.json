@@ -1,0 +1,25 @@
+{
+  "title": "Zestawienie",
+  "table": "Najnowsze wyniki według repozytorium i pakietu",
+  "repo": "Repozytorium",
+  "none": "Brak zapisanego wyniku",
+  "open": "{{repo}}, {{pack}}: otwórz wynik",
+  "trendLink": "Trend",
+  "trendLabel": "{{repo}}, {{pack}}: trend",
+  "truncated": "Zapisanych par jest więcej, niż pokazuje zestawienie (limit: {{count}}).",
+  "pair": {
+    "back": "Do zestawienia",
+    "table": "Zapisane wyniki: {{repo}}, {{pack}}",
+    "score": "Wynik",
+    "verdict": "Werdykt",
+    "commit": "Commit",
+    "total_one": "{{count}} wynik",
+    "total_few": "{{count}} wyniki",
+    "total_many": "{{count}} wyników",
+    "total_other": "{{count}} wyniku",
+    "pagination": "Strony wyników",
+    "pastEnd": "Na tej stronie nie ma wyników.",
+    "notFoundTitle": "Brak zapisanych wyników dla tego repozytorium i pakietu",
+    "tooFew": "Wykres wymaga co najmniej dwóch wyników z punktacją."
+  }
+}

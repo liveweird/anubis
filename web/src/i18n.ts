@@ -10,6 +10,7 @@ import LanguageDetector from "i18next-browser-languagedetector";
 import enAppShell from "./locales/en/appShell.json";
 import enAuth from "./locales/en/auth.json";
 import enCommon from "./locales/en/common.json";
+import enOverview from "./locales/en/overview.json";
 import enRuns from "./locales/en/runs.json";
 
 /**
@@ -49,6 +50,7 @@ export const en = {
   appShell: enAppShell,
   auth: enAuth,
   common: enCommon,
+  overview: enOverview,
   runs: enRuns,
 };
 

@@ -22,6 +22,7 @@ function TestRoutes() {
     <Routes>
       <Route path="/login" element={<RedirectIfAuthed><LoginProbe /></RedirectIfAuthed>} />
       <Route element={<RequireAuth />}>
+        <Route path="/" element={<div>overview page</div>} />
         <Route path="/runs" element={<div>runs page</div>} />
         <Route path="/runs/:id" element={<LocationProbe />} />
       </Route>
@@ -54,12 +55,12 @@ describe("route guards", () => {
     expect(screen.getByText("runs page")).toBeInTheDocument();
   });
 
-  test("RedirectIfAuthed bounces a signed-in visitor off /login to the runs", () => {
+  test("RedirectIfAuthed bounces a signed-in visitor off /login to the overview", () => {
     localStorage.setItem(TOKEN_KEY, "token");
 
     renderWithProviders(<TestRoutes />, { route: "/login" });
 
-    expect(screen.getByText("runs page")).toBeInTheDocument();
+    expect(screen.getByText("overview page")).toBeInTheDocument();
   });
 
   test("RedirectIfAuthed sends a signed-in visitor to the saved destination's query string and fragment", () => {
