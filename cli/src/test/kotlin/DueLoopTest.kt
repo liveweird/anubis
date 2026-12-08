@@ -1,0 +1,261 @@
+package ch.nokillswit.anubis.cli
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.exists
+import kotlin.io.path.readLines
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * `ops/schedule/anubis-due`, the loop the runner container runs (M1-2b). Real bash and real processes, offline: the script is
+ * copied next to a stub `bin/anubis`, a stub `timeout` (first on PATH) records its arguments and runs the command, the lock is in
+ * a temporary directory, and the loop looks at the clock every 0.1 s. Waits poll up to a deadline; nothing sleeps for a guess,
+ * except to show that something did not happen yet.
+ */
+class DueLoopTest {
+    private val tmp: Path = Files.createTempDirectory("anubis-due").toRealPath()
+    private val app = Files.createDirectories(tmp.resolve("app"))
+    private val lock = tmp.resolve("due.lock")
+    private val calls = tmp.resolve("calls.txt")
+    private val started = tmp.resolve("started.txt")
+    private val processes = mutableListOf<Process>()
+
+    init {
+        val repo = File(System.getProperty("repo.root"))
+        val script = app.resolve("anubis-due")
+        Files.copy(repo.resolve("ops/schedule/anubis-due").toPath(), script)
+        script.toFile().setExecutable(true)
+        stub(
+            app.resolve("bin/anubis"),
+            """
+            echo "anubis ${'$'}*" >> "${'$'}STUB_CALLS"
+            echo "the run's output"
+            if [ -n "${'$'}{STUB_HOLD:-}" ]; then
+              echo "${'$'}${'$'}" > "${'$'}STUB_STARTED"
+              exec sleep 60
+            fi
+            exit "${'$'}{STUB_EXIT:-0}"
+            """,
+        )
+        stub(
+            tmp.resolve("path/timeout"),
+            """
+            echo "timeout ${'$'}*" >> "${'$'}STUB_CALLS"
+            shift 5
+            exec "${'$'}@"
+            """,
+        )
+    }
+
+    @AfterTest
+    fun `end every process the test started and remove the temporary directory`() {
+        processes.forEach { process ->
+            process.descendants().forEach { it.destroyForcibly() }
+            process.destroyForcibly()
+        }
+        tmp.toFile().deleteRecursively()
+    }
+
+    private fun stub(file: Path, body: String) {
+        Files.createDirectories(file.parent)
+        file.writeText("#!/bin/bash\n" + body.trimIndent() + "\n")
+        file.toFile().setExecutable(true)
+    }
+
+    private class Started(val process: Process, val out: Path, val err: Path) {
+        fun text() = if (out.exists()) out.readText() else ""
+        fun errors() = if (err.exists()) err.readText() else ""
+    }
+
+    private var launched = 0
+
+    private fun start(vararg args: String, env: Map<String, String> = emptyMap()): Started {
+        launched += 1
+        val out = tmp.resolve("out-$launched.txt")
+        val err = tmp.resolve("err-$launched.txt")
+        val process = ProcessBuilder("bash", app.resolve("anubis-due").toString(), *args)
+            .redirectOutput(out.toFile()).redirectError(err.toFile()).apply {
+                environment().apply {
+                    put("PATH", "${tmp.resolve("path")}:${System.getenv("PATH")}")
+                    put("ANUBIS_DUE_LOCK", lock.toString())
+                    put("ANUBIS_DUE_TICK", "0.1")
+                    put("STUB_CALLS", calls.toString())
+                    put("STUB_STARTED", started.toString())
+                    putAll(env)
+                }
+            }.start()
+        processes += process
+        return Started(process, out, err)
+    }
+
+    private fun finish(started: Started): Int {
+        assertTrue(started.process.waitFor(20, TimeUnit.SECONDS), "did not finish: ${started.text()}")
+        return started.process.exitValue()
+    }
+
+    private fun once(vararg args: String, env: Map<String, String> = emptyMap()): Pair<Int, String> {
+        val run = start("once", *args, env = env)
+        return finish(run) to run.text()
+    }
+
+    private fun await(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (!condition()) {
+            assertTrue(System.nanoTime() < deadline, "timed out waiting for $what")
+            Thread.sleep(50)
+        }
+    }
+
+    private fun callLines() = if (calls.exists()) calls.readLines() else emptyList()
+
+    private fun headers(text: String) = text.lines().filter { it.startsWith("=== ") && " anubis run --due" in it }
+
+    private val stamp = "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ"
+
+    @Test
+    fun `once prints the header and the exit code and runs the launcher under the time limit`() {
+        val (code, text) = once()
+        assertEquals(0, code, text)
+        val lines = text.lines()
+        assertTrue(Regex("=== $stamp anubis run --due").matches(lines[0]), text)
+        assertEquals("the run's output", lines[1])
+        assertEquals("=== exit 0", lines[2])
+        assertEquals(
+            listOf("timeout -s TERM -k 30 3000 $app/bin/anubis run --due", "anubis run --due"),
+            callLines(),
+        )
+        assertFalse(lock.exists(), "the lock is given back")
+    }
+
+    @Test
+    fun `the time limit is a setting`() {
+        once(env = mapOf("ANUBIS_DUE_MAX_SECONDS" to "7"))
+        assertEquals("timeout -s TERM -k 30 7 $app/bin/anubis run --due", callLines().first())
+    }
+
+    @Test
+    fun `arguments go to the run and its exit code is the exit code`() {
+        val (code, text) = once("--no-report-to-toadie", "--pack", "docs.v1", env = mapOf("STUB_EXIT" to "3"))
+        assertEquals(3, code, text)
+        assertTrue(Regex("=== $stamp anubis run --due --no-report-to-toadie --pack docs.v1").containsMatchIn(text), text)
+        assertTrue(text.trimEnd().endsWith("=== exit 3"), text)
+        assertEquals("anubis run --due --no-report-to-toadie --pack docs.v1", callLines().last())
+        assertFalse(lock.exists())
+    }
+
+    @Test
+    fun `a run that holds the lock keeps a second one out, with exit 75 and no run`() {
+        Files.createDirectories(lock)
+        val holder = ProcessHandle.current().pid()
+        lock.resolve("pid").writeText("$holder\n")
+        val (code, text) = once()
+        assertEquals(75, code, text)
+        assertTrue(Regex("=== $stamp skipped: run $holder is still going").containsMatchIn(text), text)
+        assertEquals(emptyList(), callLines())
+        assertEquals("$holder", lock.resolve("pid").readText().trim(), "the holder's lock is left alone")
+    }
+
+    @Test
+    fun `a lock whose process is gone is taken over`() {
+        val gone = ProcessBuilder("true").start()
+        gone.waitFor()
+        Files.createDirectories(lock)
+        lock.resolve("pid").writeText("${gone.pid()}\n")
+        val (code, text) = once()
+        assertEquals(0, code, text)
+        assertEquals(2, callLines().size)
+        assertFalse(lock.exists(), "the taken-over lock is given back")
+    }
+
+    @Test
+    fun `a lock with no pid in it is taken over too`() {
+        Files.createDirectories(lock)
+        val (code, text) = once()
+        assertEquals(0, code, text)
+        assertEquals(2, callLines().size)
+    }
+
+    @Test
+    fun `the loop waits for the first delay, runs, and runs again an interval later`() {
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "3", "ANUBIS_DUE_INTERVAL" to "2"))
+        await("the banner") { loop.text().contains("anubis-due started: the first run in 3s, then every 2s") }
+        Thread.sleep(1000)
+        assertEquals(emptyList(), callLines(), "nothing runs before the first delay")
+        await("the second run to end") { loop.text().lines().count { it == "=== exit 0" } >= 2 }
+        assertEquals(2, headers(loop.text()).take(2).size)
+        assertTrue(callLines().count { it.startsWith("timeout ") } >= 2, callLines().toString())
+    }
+
+    @Test
+    fun `a run the ceiling ends is logged and the loop goes on`() {
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1", "STUB_EXIT" to "124"))
+        await("two ended runs") { loop.text().lines().count { it == "=== exit 124" } >= 2 }
+        assertTrue(loop.process.isAlive, "the loop is still going")
+    }
+
+    @Test
+    fun `a stopped loop ends its run, gives the lock back, says so and exits 0`() {
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "STUB_HOLD" to "1"))
+        await("the run to start") { started.exists() && started.readText().isNotBlank() }
+        val runPid = started.readText().trim().toLong()
+        assertTrue(lock.exists())
+        loop.process.destroy()
+        assertEquals(0, finish(loop), loop.text())
+        assertTrue(loop.text().trimEnd().endsWith("stopped"), loop.text())
+        assertFalse(lock.exists(), "the lock is given back")
+        await("the run to end") { ProcessHandle.of(runPid).map { !it.isAlive }.orElse(true) }
+    }
+
+    @Test
+    fun `a stopped loop between runs says so and exits 0`() {
+        val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "100"))
+        await("the banner") { loop.text().contains("anubis-due started") }
+        loop.process.destroy()
+        assertEquals(0, finish(loop), loop.text())
+        assertTrue(loop.text().trimEnd().endsWith("stopped"), loop.text())
+        assertEquals(emptyList(), callLines())
+    }
+
+    @Test
+    fun `a stopped single run ends the run, gives the lock back and exits 143`() {
+        val run = start("once", env = mapOf("STUB_HOLD" to "1"))
+        await("the run to start") { started.exists() && started.readText().isNotBlank() }
+        val runPid = started.readText().trim().toLong()
+        run.process.destroy()
+        assertEquals(143, finish(run), run.text())
+        assertTrue(run.text().trimEnd().endsWith("stopped"), run.text())
+        assertFalse(lock.exists())
+        await("the run to end") { ProcessHandle.of(runPid).map { !it.isAlive }.orElse(true) }
+    }
+
+    @Test
+    fun `a setting that is not a whole number of seconds is refused before anything runs`() {
+        listOf(
+            "ANUBIS_DUE_FIRST_DELAY" to "soon",
+            "ANUBIS_DUE_INTERVAL" to "1h",
+            "ANUBIS_DUE_FIRST_DELAY" to "1234567890",
+        ).forEach { (name, value) ->
+            val loop = start(env = mapOf(name to value))
+            assertEquals(64, finish(loop), "$name=$value")
+            assertEquals("anubis-due: $name must be a whole number of seconds\n", loop.errors())
+            assertEquals("", loop.text())
+        }
+        assertEquals(emptyList(), callLines())
+    }
+
+    @Test
+    fun `an unknown argument is a usage error`() {
+        val run = start("now")
+        assertEquals(64, finish(run))
+        assertEquals("usage: anubis-due [once [ARGS...]]\n", run.errors())
+        assertEquals(emptyList(), callLines())
+    }
+}

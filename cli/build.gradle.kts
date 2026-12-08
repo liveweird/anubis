@@ -50,6 +50,8 @@ tasks.withType<Test> {
     // ScheduleTest runs the schedule's install script and the wrapper launchd runs: an edit to either alone re-runs it.
     inputs.file(rootDir.resolve("scripts/schedule.sh")).withPropertyName("scheduleScript")
     inputs.file(rootDir.resolve("ops/launchd/anubis-due")).withPropertyName("scheduleWrapper")
+    // DueLoopTest runs the runner's loop with a stub launcher and a stub `timeout`: an edit to the script alone re-runs it.
+    inputs.file(rootDir.resolve("ops/schedule/anubis-due")).withPropertyName("dueLoop")
     // StoreScriptTest runs the store's script (with a stub docker) over the compose file it names: an edit to either re-runs it.
     inputs.file(rootDir.resolve("scripts/store.sh")).withPropertyName("storeScript")
     inputs.file(rootDir.resolve("ops/postgres/compose.yaml")).withPropertyName("storeCompose")
