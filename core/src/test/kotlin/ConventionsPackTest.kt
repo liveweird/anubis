@@ -64,9 +64,9 @@ class ConventionsPackTest {
     }
 
     @Test
-    fun `the pack is incubating, holds the suppressions without a reason to zero, and ratchets their count`() {
+    fun `the pack is available, holds the suppressions without a reason to zero, and ratchets their count`() {
         val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("conventions.v1"))!!
-        assertEquals(PackStatus.INCUBATING, pack.status)
+        assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("conventions", pack.dimension)
         assertEquals(listOf(Suppressions.ID), pack.checks)
         assertEquals(listOf("suppressions.unjustified <= 0", "suppressions.count ratchet"), pack.thresholds.map { it.toString() })

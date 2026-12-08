@@ -10,7 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.20.0** = every process of a running environment in a container, nothing of Anubis on the host: the hourly
+**Current release: 0.21.0** = the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
+`available` (an ADR may adopt them; their fixture verdicts pinned in `GoldensTest`); a ratchet's baseline is re-accepted with a reason by
+`anubis baseline accept` (Q15; store V3 `baseline_acceptances`; `scripts/schedule.sh baseline …` runs it in a one-off container); a doc
+names another repo's file as `~/Sources/<repo>/path`; the overview dims a pair kept over 30 days ago.
+0.20.0 was every process of a running environment in a container, nothing of Anubis on the host: the hourly
 `anubis run --due` is the `anubis-runner` container (`scripts/schedule.sh up|status|run-now|down`, on the store's network and
 Toadie's `toadie_default`; the launchd agent is gone); the store, the report role and the app's sign-in are fixed local values like
 the siblings' (`admin@anubis.local` / `changeme`); the keystore is a Docker volume; the CLI reads `ANUBIS_*` places.
@@ -64,6 +68,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
   `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
 - The hourly runner, a container (`anubis run --due` against Toadie's network): `scripts/schedule.sh up [--evidence]|status|run-now|down`
   (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
+  `scripts/schedule.sh baseline list|accept ARGS…` re-accepts a ratchet's baseline in a one-off container on the store's network (Q15).
 - The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|certificate|up|status|down`, after
   `scripts/store.sh up` (`.claude/docs/app.md`; `cert` and `up` make a self-signed anubis.localhost keystore in the Docker volume `<project>_tls` with keytool in the app's own image, no CA,
   and write no file on the host, so a check uses a project of its own).
@@ -93,7 +98,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
-  `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
+  `BaselineCommand.kt` (`anubis baseline list|accept`: re-accepting a ratchet's baseline with a reason, Q15), `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
   `LibraryLogs.kt` the store libraries' loggers turned off).

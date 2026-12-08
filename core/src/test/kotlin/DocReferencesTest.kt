@@ -125,6 +125,14 @@ class DocReferencesTest {
     }
 
     @Test
+    fun `another repo's file written with its repo is never read as this repo's, even under a directory this repo also has`() {
+        val doc = "Hammurabi's `~/Sources/hammurabi/src/Gone.kt`, every repo's `<repo>/src/Gone.kt`, and this one's `src/Gone.kt`"
+        val outcome = run(sources + ("README.md" to doc))
+        assertEquals(listOf("README.md:1: `src/Gone.kt` names no file of the repo"), lines(outcome))
+        assertEquals(1, measured(outcome).getValue("refs"))
+    }
+
+    @Test
     fun `fenced blocks hold no references`() {
         val outcome = run(sources + ("README.md" to "```\n[x](gone.md) `src/Gone.kt`\n```\n~~~\n`src/Gone2.kt`\n"))
         assertEquals(0, measured(outcome).getValue("refs"))

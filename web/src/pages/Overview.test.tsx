@@ -123,6 +123,54 @@ describe("Overview", () => {
     expect(within(unscored).queryByRole("img")).not.toBeInTheDocument();
   });
 
+  test("a result kept more than 30 days ago is dimmed and says how long, never hidden", async () => {
+    serve(overview([
+      // Exactly 30 days before the pinned now: still current.
+      overviewCell({ runId: "run-edge", at: "2026-11-08T12:00:00Z" }, { id: 11, repo: HAMMURABI, name: "hammurabi", pack: "docs.v1", score: 80 }),
+      // 30 days and a second.
+      overviewCell({ runId: "run-over", at: "2026-11-08T11:59:59Z" }, { id: 12, repo: HAMMURABI, name: "hammurabi", pack: "buildtime.v0", score: 70 }),
+      overviewCell({ runId: "run-old", at: "2026-10-27T12:00:00Z" }, { id: 13, repo: TOADIE, name: "toadie", pack: "docs.v1", verdict: "FAIL", score: 40 }),
+      overviewCell({ runId: "run-new", at: "2026-12-07T12:00:00Z" }, { id: 14, repo: TOADIE, name: "toadie", pack: "buildtime.v0", score: 90 }),
+    ]));
+    renderOverview();
+    const table = await screen.findByRole("table", { name: "Latest results by repo and pack" });
+    const [hammurabi, toadie] = within(table).getAllByRole("row").slice(1);
+    const [overCell, edgeCell] = within(hammurabi).getAllByRole("cell");
+    const [newCell, oldCell] = within(toadie).getAllByRole("cell");
+
+    expect(edgeCell).not.toContainElement(within(edgeCell).queryByText(/Last kept/));
+    expect(edgeCell.querySelector("[data-stale]")).toBeNull();
+    expect(newCell.querySelector("[data-stale]")).toBeNull();
+
+    const over = overCell.querySelector("[data-stale]");
+    expect(over).toHaveAttribute("title", "Last kept 30 days ago");
+    expect(over).toHaveStyle({ opacity: "0.8" });
+    expect(within(overCell).getByText("Last kept 30 days ago")).toBeInTheDocument();
+
+    // The verdict, the score and the links stay: dimmed, not hidden.
+    const old = oldCell.querySelector("[data-stale]");
+    expect(old).toHaveAttribute("title", "Last kept 42 days ago");
+    expect(within(oldCell).getByText("Last kept 42 days ago")).toBeInTheDocument();
+    expect(within(oldCell).getByText("Fail")).toBeVisible();
+    expect(within(oldCell).getByRole("link", { name: "Score 40, toadie, docs.v1: open the result" })).toHaveTextContent("Score 40");
+    expect(within(oldCell).getByRole("link", { name: "toadie, docs.v1: trend" })).toBeVisible();
+  });
+
+  test("a stale cell says its age in Polish, with the plural of the number", async () => {
+    await i18n.changeLanguage("pl");
+    serve(overview([
+      overviewCell({ at: "2026-10-27T12:00:00Z" }, { id: 21, repo: TOADIE, name: "toadie", pack: "docs.v1" }),
+      overviewCell({ at: "2026-11-06T12:00:00Z" }, { id: 22, repo: TOADIE, name: "toadie", pack: "buildtime.v0" }),
+      overviewCell({ at: "2026-11-05T12:00:00Z" }, { id: 23, repo: HAMMURABI, name: "hammurabi", pack: "docs.v1" }),
+    ]));
+    renderOverview();
+
+    const table = await screen.findByRole("table", { name: "Najnowsze wyniki według repozytorium i pakietu" });
+    expect(within(table).getByText("Ostatnio zapisany 42 dni temu")).toBeInTheDocument();
+    expect(within(table).getByText("Ostatnio zapisany 32 dni temu")).toBeInTheDocument();
+    expect(within(table).getByText("Ostatnio zapisany 33 dni temu")).toBeInTheDocument();
+  });
+
   test("a pair nobody kept says so in words, not in a dash alone", async () => {
     serve();
     renderOverview();

@@ -1,8 +1,10 @@
 package ch.nokillswit.anubis.store
 
 import ch.nokillswit.anubis.model.BaselineKey
+import ch.nokillswit.anubis.model.MeasurementRef
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.Run
+import java.time.Instant
 
 /**
  * The history store (DESIGN.md §10.2, M3-1): the runs a sweep kept, and the baselines the ratchet thresholds are judged against
@@ -20,6 +22,64 @@ interface Store {
      * anything is inserted.
      */
     fun record(run: Run, kind: RunKind): Recorded
+
+    /**
+     * The baselines the store holds, in the order of (repo, pack, check, measurement), narrowed to [repo] (a `RepoRef.address`) and
+     * to [pack] when given: `anubis baseline list`.
+     */
+    fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline>
+
+    /**
+     * Re-accepts a baseline (DESIGN.md Q15): sets it to [acceptance]'s measurement as the newest kept result of its repo and pack
+     * measured it, provided that value is the one [acceptance] names (the one the user reviewed), and writes the acceptance down,
+     * both in one transaction taken after every earlier keep has committed. A refusal ([AcceptanceOutcome.Refused]) changes nothing.
+     */
+    fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome
+}
+
+/**
+ * A baseline as the store holds it: its value, when it was set, and the run whose value it is. [acceptedBecause] is the reason an
+ * acceptance gave when it was set that way (`anubis baseline accept`), `null` when a kept run advanced it.
+ */
+data class StoredBaseline(
+    val repo: String,
+    val pack: PackId,
+    val measurement: MeasurementRef,
+    val value: Double,
+    val setAt: Instant,
+    val runId: String,
+    val acceptedBecause: String?,
+)
+
+/**
+ * What the user asks `anubis baseline accept` for: the baseline of [measurement] in [pack] for [repo] (a `RepoRef.address`) is to
+ * become [value], the value of the newest kept result as the user reviewed it (a newer kept value is refused), because of
+ * [reason], which must say something and fit [MAX_REASON_LENGTH].
+ */
+data class BaselineAcceptance(
+    val repo: String,
+    val pack: PackId,
+    val measurement: MeasurementRef,
+    val value: Double,
+    val reason: String,
+) {
+    init {
+        require(reason.isNotBlank()) { "the reason must say why the regression is justified" }
+        require(reason.length <= MAX_REASON_LENGTH) { "the reason must be at most $MAX_REASON_LENGTH characters" }
+    }
+
+    companion object {
+        const val MAX_REASON_LENGTH = 500
+    }
+}
+
+/** What an acceptance came to. */
+sealed interface AcceptanceOutcome {
+    /** The baseline is now [newValue] (it was [oldValue], `null` when there was none), taken from result [resultId] of run [runId]. */
+    data class Accepted(val oldValue: Double?, val newValue: Double, val resultId: Long, val runId: String) : AcceptanceOutcome
+
+    /** Nothing was changed, for [why]: one line naming what was looked for. */
+    data class Refused(val why: String) : AcceptanceOutcome
 }
 
 /** What kept a run: `--due` (what Toadie asked for) or a sweep over the targets file (`--all`). */

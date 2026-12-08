@@ -1,12 +1,13 @@
 # buildtime.v1 (DESIGN.md M2-4): every repo declares its CI time budgets (scripts/timings/budgets.json); each CI job's p90 over
 # its newest 20 successful runs stays within the repo's own alarm, and within half of the job's time-out (timeout-minutes), so a
 # slow day does not kill it; a time-out that cannot be read (an expression, a merge key, a reusable workflow from elsewhere) is
-# not passed by omission. The thresholds are PROVISIONAL, taken as defaults while the pack incubates: the user sets them before
-# any ADR adopts the pack (none can while it is incubating). A repo without budgets.json is a FAIL (Q12). A change to the checks
-# or thresholds is material: it ships as buildtime.v2 (DESIGN.md §5.3). buildtime.v0 stays as it is.
+# not passed by omission. The user confirmed the thresholds on 2026-12-08 (time-out use at most 50%, not 75%) and the pack is
+# available: an ADR may adopt it, superseding buildtime.v0 on its scope (never both on one). A repo without budgets.json is a
+# FAIL (Q12). A change to the checks or thresholds is material: it ships as buildtime.v2 (DESIGN.md §5.3). buildtime.v0 stays as
+# it is.
 id: buildtime.v1
 dimension: build-times
-status: incubating
+status: available
 checks:
   - id: ci-job-times
     thresholds:
@@ -16,3 +17,4 @@ checks:
       - { measurement: jobs_timeout_unknown, max: 0 }
 changelog:
   - "v1: per job, the p90 of the newest 20 successful runs against the repo's own alarm and against half its time-out, and no declared time-out that cannot be read; provisional thresholds (material)"
+  - "v1: the user confirmed the thresholds (2026-12-08); available (non-material)"

@@ -44,7 +44,7 @@ Wanted capabilities:
 
 ## 3. What already exists (the foundation this builds on)
 
-The Hammurabi–Toadie conformance contract is `server/src/test/resources/conformance-contract/v1/CONTRACT.md` in
+The Hammurabi–Toadie conformance contract is `<repo>/server/src/test/resources/conformance-contract/v1/CONTRACT.md` in
 `~/Sources/hammurabi` and `~/Sources/toadie`, mirrored byte-for-byte. Read it in full before M1-5; every `§6.x` below refers to it.
 
 | Capability | Where | Contract § |
@@ -781,6 +781,18 @@ Not before M5.
   Toadie 2.52.0 on `:8081`; Anubis sends it from 0.9.0 (the contract file and `results-request-not-applicable.json` copied
   byte for byte). A fresh `NOT_APPLICABLE` is not due in 6.8; after `freshnessDays` it reads `STALE` and is re-assessed.
 
+- **Confirmed by the user (2026-12-08):**
+  - **The pack bars:** `deps.v1` as written; `buildtime.v1` with time-out use at most 50% (not 75%); `docs.v1` with no broken
+    reference and one shared 36,000-byte bar, once the cross-repo false positive is fixed; `conventions.v1` as written, once
+    Q15's command exists. Each becomes `available` in turn (0.21.0).
+  - **The overnight defaults above, as a batch:** M2-9a's, the store and ratchet defaults (a baseline has no tolerance; the store
+    keeps everything, with no retention or backup for now), the report app's, `conventions.v1`'s and the `docs.v1`, `buildtime.v1` and
+    `deps.v1` lists.
+  - **The sign-in** stays the committed `admin@anubis.local` / `changeme` (no own password to persist).
+  - **The overview** dims a (repo, pack) whose newest kept result is more than 30 days old.
+  - **The runner reaches Toadie over https** (R2), not plain http. That needs Toadie to serve TLS on its Docker network, so it is asked of
+    Toadie's session through the user. Until then the runner stays on `http://toadie-app:8081`.
+
 ### Answered by the Hammurabi session (2026-12-06)
 
 - **H1** `runId` is per request (contract 6.9), not per row; one `runId` per run, reused across its POSTs, is safe (§10.1). The
@@ -794,8 +806,14 @@ Not before M5.
 
 ### Open questions (for the user)
 
-- **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
-- **Q8** The LLM provider and budget per run.
+- **Q6** (2026-12-08, answered by the user: **yes**) ADRs may carry check parameters, e.g. the expected coverage percentage, so a
+  team can raise its expectations step by step without a new pack version. A contract change (6.8 carries them, Hammurabi's ADR
+  holds them), drafted as a CR when the first pack with a parameter worth setting lands (`tests.v1`, M2-5). Proposed guard rails:
+  a pack declares which thresholds take a parameter, the default and the allowed range; a result records the parameters it was
+  judged with, so a verdict stays reproducible.
+- **Q8** (2026-12-08, the user: the provider is reached **with an API key**) The LLM provider and budget per run. The key is the
+  user's own file, mounted read-only into the runner like the other two; the model, the per-run budget and the transport (Ktor
+  over HTTP needs no new dependency; an SDK would) are settled at M4-0 from the prototype's measurements.
 - **Q16** (2026-12-08, answered by the user, 0.20.0) Where the schedule runs. **Every process of the running environment runs in a
   container; nothing of Anubis is on the host** (no launchd agent, no log or password or key file of its own: the user's own
   `toadie-report.key` and `github.token` are mounted read-only). Hence: **D2** the runner joins Toadie's `toadie_default` network and calls
@@ -804,12 +822,13 @@ Not before M5.
   `changeme`, the keystore `changeit`), as the siblings'; **U2** a run that needs the store when none answers is an `ERROR` (one
   `anubis: store: <why>` line, exit 3 unless a `FAIL`), `--no-store` is the opt-out. The keystore is a Docker volume made by keytool in
   the app's image, and evidence links are a value (`--report-url`, `ANUBIS_REPORT_URL`), not a file. Supersedes H4 and M1-2a.
-- **Q15** How a ratchet's baseline is re-accepted after a justified regression (a new, explained suppression raises
-  `suppressions.count` for good): a command run by the user, a Hammurabi override, or a PR-reviewed file in the repo. Needed
-  before a ratcheted pack becomes `available`; until then the user deletes or edits the row (`.claude/docs/persistence.md`).
-- **Q10** A single list of every exception: a cross-ADR page in Hammurabi, a contract CR for the assessor's report, or neither
-  for now (§7.3).
-- **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), awaiting the user's confirmation: an isolated
+- **Q15** (2026-12-08, answered by the user: **a command run by the user**) How a ratchet's baseline is re-accepted after a
+  justified regression (a new, explained suppression raises `suppressions.count` for good): a command the user runs, with a
+  required reason, recorded in the store (not a Hammurabi override, not a file in the repo, which Q4 rules out). Needed before a
+  ratcheted pack becomes `available`.
+- **Q10** (2026-12-08, answered by the user: **a page is a must**) A single list of every exception: a cross-ADR page in
+  Hammurabi, which owns the exceptions (§7.3); asked of Hammurabi's session through the user.
+- **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), the user asked for more options first (2026-12-08): an isolated
   **Linux builder reached over SSH**, with its own container engine (every repo's tests use Testcontainers, so a container on
   the stacks' engine, through its socket or Docker-in-Docker, would not isolate them); any runtime can host it (an OrbStack or
   Podman machine, Colima/Lima, a Linux box), OrbStack's first. Rejected: GitHub-hosted CI (couples Anubis to each repo's CI)
@@ -845,7 +864,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
      later changes through `PUT …/{id}/check-ids`). The plaintext key is shown once; the user saves it straight into a
      `chmod 600` file only Anubis reads (for example under `~/.config/anubis/`) and gives Anubis the path. No agent mints, handles
      or relays a key.
-  4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `scripts/db-backup.sh`.
+  4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `~/Sources/hammurabi/scripts/db-backup.sh`.
   - Toadie's per-key result limits: `CONFORMANCE_RESULT_ROWS_PER_MINUTE` 1200, `CONFORMANCE_RESULT_ROWS_PER_DAY` 20000 (defaults).
 - **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a GitHub read-only token on the Mac (§4.2, §11).
   **Replaced in 0.20.0 by M1-2b**: the launchd agent, its installer and its log are gone; what follows is the history of 0.5.0.
@@ -878,7 +897,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   each job in the repo's main workflow on master (`ci.yml`; Lettuce's is `quality.yml`), take the median duration of the recent
   **successful** runs from the GitHub API (cancelled and failed runs are skipped: 10 of Covenant's last 20 were cancelled). Compare
   each median with **the repo's own budget**, `alarm` in `scripts/timings/budgets.json` under `budgets.ci.<job>` (the user,
-  2026-12-06). Port the logic of the repos' `scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
+  2026-12-06). Port the logic of the repos' `<repo>/scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
   recorded as a measurement, so a raised budget shows in the trend. Only Flow, Astrolabe, Adder and Hammurabi have `budgets.json`;
   Lettuce, Toadie, Covenant and Astrid have no budgets file yet: `FAIL`, "no budget declared" (Q12).
   **Built (0.3.0)** as the check `ci-durations`:
@@ -895,7 +914,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   `results-request.json`, `results-response.json`), behind an in-process fake Toadie of Anubis's own: Toadie has no runner-side
   fake. The fake must honour the row statuses and 6.9's request-level `403`-before-`400` order. References to read: Toadie's
   `tools/conformance-report/` (`report.sh`, the reference POSIX runner: headers, batch shape, error handling) and
-  `e2e/tests/conformance-runner.spec.ts` (the whole journey: push rule → due → results → status).
+  `~/Sources/toadie/e2e/tests/conformance-runner.spec.ts` (the whole journey: push rule → due → results → status).
   **Built (0.4.0)** as `anubis run --due` (§11):
   - The fixtures sit verbatim in `core/src/test/resources/conformance-contract/v1/`; the fake (`FakeToadie`) builds its due work
     from rules and entities and judges each row as Toadie does.
@@ -926,9 +945,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   own direction; the evaluator takes the baselines as an input and stays deterministic. The first kept run sets a baseline, and
   only a strictly better value advances it (the database enforces it). `conventions.v1` ratchets `suppressions.count`; on
   2026-12-07 the first sweep set the eight baselines (Lettuce 27, Toadie 40, Covenant 9, Flow 21, Astrolabe 21, Astrid 47,
-  Adder 10, Hammurabi 8). Open: re-accepting a baseline after a justified regression (Q15), a tolerance for noisy measurements.
-- **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating`, so `--due` never polls it and no ADR can adopt
-  it before its thresholds are set:
+  Adder 10, Hammurabi 8). A baseline is re-accepted after a justified regression with `anubis baseline accept` (Q15, 0.21.0). Open: a tolerance for noisy measurements.
+- **M2-3** `deps.v1` (libyears, majors behind). **Built (0.8.0)**, `incubating` until the user confirmed its thresholds; **`available` since 0.21.0**
+  (2026-12-08):
   - **What is used:** the Gradle version catalog's libraries (with a version) and plugins, read by hand (the subset the family
     uses; anything else is refused with its line), plus the catalogs imported in settings (`settings-gradle.lockfile`, where
     Ktor's comes from); npm's direct dependencies (dev ones included) at their `package-lock.json` versions.
@@ -949,7 +968,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
     16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
     thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
-- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`:
+- **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`; **`available` since 0.21.0** (the user's bars, 2026-12-08):
   - `ci-job-times`: per job of `ci.yml`, `e2e.yml`, `quality.yml` (as v0), the median and the nearest-rank p90 of the newest 20
     successful default-branch runs (latest attempt, queue time excluded); the p90 against the repo's own `alarm` and against
     the job's `timeout-minutes`, read from the workflow at the snapshot's sha (a local reusable workflow one level deep as
@@ -966,7 +985,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     suites on an isolated builder (Q11) would time the wrong machine, so it does not wait for Q11.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate).
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts). **M2-6a built (0.11.0)**: `docs.v1`,
-  `incubating`, read from the snapshot only (no build, no network):
+  `incubating` (**`available` since 0.21.0**, the user's bars, 2026-12-08), read from the snapshot only (no build, no network):
   - `doc-references`: in every own `.md`, relative links, path-shaped code spans rooted in the repo and `path:line` must name a
     file (and a line) of the repo; a hand-written line scanner (fenced blocks skipped, `...` stands for any segments). Anchors,
     bare file names, directories and external URLs are not counted. `broken_refs` = broken links + paths + lines.
@@ -981,9 +1000,13 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     scanned (a finding); a path over 64 segments or with more than 4 `...` is not a reference; 2,000 docs, 4 MiB a doc, 64 MiB
     in all. Symlinks inside the repo are followed (at most 4 hops, never out of the repo; a symlinked `CLAUDE.md` counts as its
     target); links in foreign directories (`node_modules`, `build`, …) are not read.
+  - **Another repo's file** (2026-12-08): a bare path is always this repo's, so a doc names a sibling's file with its repo,
+    `~/Sources/<repo>/path` (or `<repo>/path` for a file every repo has), which is not read. The six such paths in Anubis's own
+    DESIGN.md were written bare and read as broken; no scanner can tell a sibling's file from a broken one when the text does not
+    say. Anubis passes its own pack since 0.21.0 (with `scripts/timings/budgets.json` of its own).
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
-  `conventions.v1` (`incubating`; the user chose the pack, §12):
+  `conventions.v1` (`incubating`, **`available` since 0.21.0** with Q15's `anubis baseline accept`; the user chose the pack, §12):
   - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every
     `@Suppress`/`@SuppressWarnings` annotation (Kotlin is lexed, so one in a string or a comment is not code), every
     `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and every `@ts-ignore`, `@ts-expect-error`,
@@ -1086,7 +1109,7 @@ running as of 2026-12-06; the Toadie session helps with M1-2).
 - **Keys travel by file path,** never in a message body; nobody echoes or prints a key file.
 - **The running stacks are the user's data.** Toadie `:8081` and Hammurabi `:8090` are never wiped or used for e2e. Changes to them
   (switching Hammurabi's integration on, creating entities and keys, creating the ADR) are made by the user or with the user's
-  explicit OK, Hammurabi's after `scripts/db-backup.sh`.
+  explicit OK, Hammurabi's after `~/Sources/hammurabi/scripts/db-backup.sh`.
 - **Dependencies:** none added without the user's OK.
 
 ## 16. Risks

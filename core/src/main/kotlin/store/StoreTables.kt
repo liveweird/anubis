@@ -45,6 +45,19 @@ internal object BaselinesTable : Table("baselines") {
     val setAt = long("set_at")
 }
 
+internal object BaselineAcceptancesTable : Table("baseline_acceptances") {
+    val id = long("id")
+    val repo = text("repo")
+    val pack = text("pack")
+    val checkId = text("check_id")
+    val measurement = text("measurement")
+    val oldValue = double("old_value").nullable()
+    val newValue = double("new_value")
+    val reason = text("reason")
+    val acceptedAt = long("accepted_at")
+    val resultId = long("result_id")
+}
+
 internal object ChecksTable : Table("checks") {
     val resultId = long("result_id")
     val checkId = text("check_id")

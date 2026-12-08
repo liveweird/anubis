@@ -9,6 +9,13 @@
 #   scripts/schedule.sh status            the runner's state, the CLI's version, the evidence setting, the end of its log, and whether
 #                                         the two files exist
 #   scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: `anubis run --due ARGS…`; its exit code is this script's
+#   scripts/schedule.sh baseline list|accept ARGS…
+#                                         `anubis baseline list|accept ARGS…` (DESIGN.md Q15: re-accept a ratchet's baseline after a
+#                                         justified regression, with a reason, recorded in the store) in a ONE-OFF container of the
+#                                         runner's image: on the store's network only (no Toadie network, no report key, no GitHub
+#                                         token), a read-only root, no capability, no new privilege, removed when it ends; its output and
+#                                         exit code are this script's. It builds the image first (the layer cache makes that quick), so the
+#                                         CLI is this checkout's; it needs the store running, not the runner
 #   scripts/schedule.sh down              remove the runner, its image and its workspace volume (the store and Toadie are untouched)
 #
 # Needs the store (`scripts/store.sh up`) and Toadie's stack on its Docker network (`toadie_default`); the runner joins both
@@ -21,7 +28,8 @@
 # as their path, so a link to one does not hide it): a project of any other name (a live check's throwaway) is refused all of them,
 # so it can never report to the user's Toadie or write the real history. (2) The real report key file is used only with the real
 # Toadie network, the default Toadie URL and the real store project (any project, the default one too): ANUBIS_SCHEDULE_ALLOW_CUSTOM=1
-# lifts this second rule only, for a deliberate use of the real key somewhere else.
+# lifts this second rule only, for a deliberate use of the real key somewhere else. `baseline` is held to the first rule's store half:
+# a project other than `anubis-schedule` may not write the real store (it would be accepting a baseline in the user's history).
 #
 # Settings (environment): ANUBIS_SCHEDULE_PROJECT (compose project, default anubis-schedule), ANUBIS_SCHEDULE_TOADIE_NETWORK
 # (toadie_default), ANUBIS_SCHEDULE_TOADIE_URL (http://toadie-app:8081), ANUBIS_SCHEDULE_TOADIE_KEY_FILE
@@ -43,6 +51,8 @@ first_delay="${ANUBIS_SCHEDULE_FIRST_DELAY:-300}"
 interval="${ANUBIS_SCHEDULE_INTERVAL:-3600}"
 app_port="${ANUBIS_APP_PORT:-8091}"
 report_url="${ANUBIS_SCHEDULE_REPORT_URL:-https://anubis.localhost:$app_port}"
+# The store as the runner reaches it on the store's network: the alias of `ops/postgres/compose.yaml` (`ops/schedule/compose.yaml` says the same).
+store_url=jdbc:postgresql://anubis-store:5432/anubis
 compose_file="$root/ops/schedule/compose.yaml"
 # What the real user's stack is called, for the fuse.
 default_project=anubis-schedule
@@ -62,7 +72,7 @@ die() {
 }
 
 usage() {
-  echo "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | down" >&2
+  echo "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | baseline list|accept [ARGS...] | down" >&2
   exit 2
 }
 
@@ -133,14 +143,21 @@ same_file() { # <file> <file>
   [ "$(resolved "$1")" = "$(resolved "$2")" ] || [ "$1" -ef "$2" ]
 }
 
+# The store half of the fuse's first rule: a project other than the default one may not take Toadie's network as its store's, nor use the
+# real store.
+check_store_fuse() {
+  [ "$project" = "$default_project" ] && return 0
+  [ "${store_project}_default" != "$real_toadie_network" ] || die "project $project may not take Toadie's network $real_toadie_network as its store's (store project $store_project): only $default_project does"
+  [ "$store_project" != "$real_store_project" ] || die "project $project may not use the real store (project $real_store_project): only $default_project does"
+}
+
 # The fuse (see THE FUSE above): the first rule keeps a throwaway project away from everything real, whichever setting names it; the
 # second keeps the real key where it belongs.
 check_fuse() {
   if [ "$project" != "$default_project" ]; then
     [ "$toadie_network" != "$real_toadie_network" ] || die "project $project may not use Toadie's network $real_toadie_network: only $default_project does"
     [ "$toadie_network" != "$real_anubis_network" ] || die "project $project may not use the real store's network $real_anubis_network as Toadie's: only $default_project does"
-    [ "${store_project}_default" != "$real_toadie_network" ] || die "project $project may not take Toadie's network $real_toadie_network as its store's (store project $store_project): only $default_project does"
-    [ "$store_project" != "$real_store_project" ] || die "project $project may not use the real store (project $real_store_project): only $default_project does"
+    check_store_fuse
     local slot file real
     for slot in "key:$key_file" "token:$token_file"; do
       file="${slot#*:}"
@@ -308,6 +325,35 @@ run_now() {
   return "$code"
 }
 
+# `anubis baseline list|accept ARGS…` in a one-off container of the runner's image (`.claude/docs/schedule.md`). The container joins the
+# store's network and no other, mounts nothing and gets no setting but the store's address (the places a baseline command reads: the
+# store's password is built into the CLI), so it holds no key and no token and cannot reach Toadie. Its stdout and exit code are ours.
+baseline() {
+  case "${1:-}" in
+    list | accept) ;;
+    *) usage ;;
+  esac
+  check_store_fuse
+  need_docker
+  [ -n "$(store_container)" ] || die "the store is not running (project $store_project): scripts/store.sh up"
+  docker network inspect "${store_project}_default" > /dev/null 2>&1 || die "the store's network ${store_project}_default does not exist: scripts/store.sh up"
+  # The image the runner is built from, rebuilt so the CLI is this checkout's (build output to stderr: stdout is the command's).
+  compose build anubis-runner >&2
+  local image code=0
+  image="$(compose config --images | head -n 1)"
+  [ -n "$image" ] || die "could not tell the runner's image (project $project)"
+  docker run --rm \
+    --network "${store_project}_default" \
+    --read-only --tmpfs /tmp:size=128m \
+    --cap-drop ALL --security-opt no-new-privileges:true \
+    --memory 1g --pids-limit 256 \
+    --dns-search . --dns-option ndots:0 \
+    --env "ANUBIS_STORE_URL=$store_url" \
+    --entrypoint /app/bin/anubis \
+    "$image" baseline "$@" || code=$?
+  return "$code"
+}
+
 down() {
   need_docker
   compose down --volumes --rmi local
@@ -318,11 +364,12 @@ down() {
 command="$1"
 shift
 case "$command" in
-  up | status | run-now | down) ;;
+  up | status | run-now | baseline | down) ;;
   *) usage ;;
 esac
 case "$command" in
   status | down) [ "$#" -eq 0 ] || usage ;;
+  baseline) [ "$#" -ge 1 ] || usage ;;
   up) [ "$#" -le 1 ] || usage ;;
 esac
 check_settings
@@ -330,5 +377,6 @@ case "$command" in
   up) up "$@" ;;
   status) status ;;
   run-now) run_now "$@" ;;
+  baseline) baseline "$@" ;;
   down) down ;;
 esac

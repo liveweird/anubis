@@ -1,0 +1,18 @@
+{
+  "_readme": "The ONE place for Anubis's CI time budgets (seconds), by the family's rule (Astrolabe's): target = the median of at least ten green master runs rounded up to 30 s; alarm = the larger of 1.5 x target and 1.2 x the slowest run, rounded up to a minute. Measured 2026-12-08 from the 20 newest green master runs of ci.yml (GitHub API, job started_at to completed_at). web, e2e-static and images had only 9 green master runs and get their rows at ten (BACKLOG). A breach or a rising trend is an investigation entry in .claude/docs/build-times.md, never a reason to raise a number here silently.",
+  "trend": { "window": 5 },
+  "budgets": {
+    "ci": {
+      "build": {
+        "target": 150,
+        "alarm": 300,
+        "why": "measured 2026-12-08: median 138 s, max 250 s over 20 runs (gates: compile, detekt, the store's Testcontainers tests, Kover, installDist)"
+      },
+      "gradle-vulnerability-scan": {
+        "target": 60,
+        "alarm": 120,
+        "why": "measured 2026-12-08: median 56 s, max 80 s over 20 runs"
+      }
+    }
+  }
+}

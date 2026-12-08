@@ -19,21 +19,14 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   fixture repo they could also let `anubis try` run offline.
 - [new] **M2-9b: the catalogue** a generated page per pack version (the page an ADR links) and "adopted" derived from 6.8;
   then the scheduled advisory sweep once the store exists (M3).
-- [new] **docs.v1 thresholds** The user sets the bars (provisional: no broken reference, always-loaded docs <= 36,000 bytes,
-  no missing import; Covenant PASS, the other seven FAIL on 2026-12-07) and confirms the defaults (DESIGN §12).
-- [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; a doc naming another repo's file
-  under a directory this repo also has reads as broken (6 in Anubis's own DESIGN.md, 1 in `.claude/docs/build-times.md`: Anubis
-  fails its own pack); OpenAPI paths == routes (Q11).
-- [new] **conventions.v1 thresholds** The user sets the bars (provisional: no suppression without a comment that says why, and
-  the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
-  and confirms the defaults (DESIGN §12).
+- [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; OpenAPI paths == routes (Q11). A
+  sibling that names another repo's file bare (Astrid's `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes
+  `~/Sources/<repo>/path`.
 - [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
   is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
 - [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
   nothing was due for `buildtime.v0`); the first run with results is the real store's first Flyway migration and the first eight-repo
   run in the container: check `scripts/schedule.sh status` and the memory peak against the 1 GiB limit.
-- [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
-  needed before a ratcheted pack becomes `available` (DESIGN §12).
 - [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
 - [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
   grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses
@@ -42,14 +35,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   package of that name is not read (shared with docs.v1 and the fact detector).
 - [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
   they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
-- [new] **buildtime.v1 thresholds** The user sets the bars (provisional: a budgets file, no job p90 over its alarm, p90 <= 50%
-  of `timeout-minutes`, no unreadable time-out; Hammurabi PASS, the other seven FAIL on 2026-12-07) and confirms the defaults (DESIGN §12).
 - [new] **M2-4b: test times** Ask the sibling sessions (through the user) to upload `**/build/test-results/` (JUnit XML) with
   their CI reports, as Toadie does; then a bounded artifact download (the redirect host only, no token on it, size and digest
   checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
-- [new] **deps.v1 thresholds** The user sets the bars (provisional: libyears 3 Gradle / 6 npm, majors behind 2 / 5, oldest
-  Dependabot bump 30 days; 6 PASS, Covenant and Lettuce FAIL on 2026-12-07) and confirms the overnight defaults (DESIGN §12);
-  then `deps.v1` can become `available` and an ADR can adopt it.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
 - [new] **Not measured by deps.v1 yet** the Gradle wrapper, build-script constraints, GitHub Actions versions, Docker base
@@ -60,19 +48,17 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   anubis.localhost certificate in a Docker volume itself, no CA), optionally trusts that one certificate with the `security
   add-trusted-cert` line it prints, and signs in at `https://anubis.localhost:8091` as `admin@anubis.local` / `changeme`
   (`.claude/docs/app.md`).
-- [new] **A sign-in password of the user's own that survives `up`** The override `ANUBIS_APP_PASSWORD` is read by compose from the
-  environment of each `scripts/app.sh up` and is not remembered (a file would be a file on the host); decide how it should persist.
 - [new] **The runner in the nightly e2e** with a committed stub Toadie, so the loop, the networks and the file-mode handling are proven by CI and not only by a manual throwaway check.
 - [new] **`anubis run --all` from the runner** The weekly known-pairs sweep (M5-2) as a second loop or a second argument of `anubis-due`; today the runner does `--due` only.
 - [new] **A failing run is visible only in `status`** The loop logs the exit code; nothing tells the user when runs keep ending in `ERROR` (a notification, or a check Toadie shows).
-- [new] **Plain http to `toadie-app`** (R2) The runner sends Toadie's report key over plain http to a single-label name on a Docker network; weigh https inside the network or a pinned address (`.claude/docs/schedule.md`, "Things to know").
+- [new] **https to `toadie-app`** (R2, the user's choice 2026-12-08) The runner still sends Toadie's report key over plain http on
+  Toadie's Docker network; asked of Toadie's session (through the user): TLS on that network with a self-signed `toadie-app` leaf
+  that the runner pins (the user's file, mounted read-only). Then `ToadieUrl` takes https there and refuses plain http.
 - [new] **Turn evidence links on** `scripts/schedule.sh up --evidence` (after `scripts/app.sh up`) gives the hourly runner the report app's URL so its rows carry the links; it is given at every `up`.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).
-- [new] **Build-time budgets for the new jobs** `web`, `e2e-static` and `images` get budgets in `scripts/timings/budgets.json` after
-  ten green master runs (`.claude/docs/build-times.md` has the first local numbers).
-- [new] **Stale pairs in the overview** Hide or dim a (repo, pack) nobody kept for N days (a retired pack version stays in the
-  matrix today; its age is the only signal); the user picks N.
+- [new] **Build-time budgets for the new jobs** `scripts/timings/budgets.json` exists since 0.21.0 (`build`,
+  `gradle-vulnerability-scan`); `web`, `e2e-static` and `images` get their rows at ten green master runs (nine on 2026-12-08).
 - [new] **A faster overview read when the store grows** The overview's DISTINCT ON reads the whole `results_repo_pack` index (linear
   in kept results) and probes `lastScore` once per pair: a recursive loose index scan, or a `latest_results` table in a V3.
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
@@ -88,3 +74,16 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   make it delete a directory it did not make.
 - [new] **A takeover of a stale run lock is not atomic** `ops/schedule/anubis-due` takes a fresh lock atomically with its pid, but two runs that
   find the same dead holder in the same instant could both take it over (a duplicate run, microseconds of window); a `flock` would close it.
+- [new] **Q11: where a pack that builds a repo runs** The user asked for more options before deciding (2026-12-08); needed by
+  M2-5 (`tests.v1`), the tool parts of M2-6 and OpenAPI paths == routes.
+- [new] **Q6: ADR check parameters** The user said yes (2026-12-08): draft the CR (6.8 carries them, Hammurabi's ADR holds them, a pack
+  declares which bars take one and their range, a result records them) when `tests.v1` lands with its coverage bar.
+- [new] **Q10: one page for every exception** asked of Hammurabi's session through the user (2026-12-08).
+- [new] **Q8 at M4-0** the provider is reached with an API key (the user's file, mounted read-only); the model, budget and transport
+  from the prototype's measurements.
+- [new] **The baseline acceptances in the report app** `anubis baseline accept` keeps who-what-why in the store (0.21.0); the app
+  could show it beside a ratcheted measurement.
+- [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0` only, so the hourly
+  `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` (one `skipped, the report key is not bound` line each in
+  `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
+  id in Toadie (an ADMIN step on the running stack; M5-4's runbook), and the next hourly run reports it.

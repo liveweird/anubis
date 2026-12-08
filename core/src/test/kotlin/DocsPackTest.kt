@@ -36,9 +36,9 @@ class DocsPackTest {
     }
 
     @Test
-    fun `the pack is incubating and holds references to zero breaks and the always-loaded set to its budget`() {
+    fun `the pack is available and holds references to zero breaks and the always-loaded set to its budget`() {
         val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("docs.v1"))!!
-        assertEquals(PackStatus.INCUBATING, pack.status)
+        assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("docs", pack.dimension)
         assertEquals(listOf(DocReferences.ID, AlwaysLoadedDocs.ID), pack.checks)
         assertEquals(

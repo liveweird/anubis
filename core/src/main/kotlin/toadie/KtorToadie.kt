@@ -95,7 +95,7 @@ class KtorToadie internal constructor(
                 method = if (post) HttpMethod.Post else HttpMethod.Get
                 prepare(configure)
             }.execute { response ->
-                if (!response.status.isSuccess()) throw ToadieException(refusal(path, response))
+                if (!response.status.isSuccess()) throw ToadieException(refusal(path, response), status = response.status.value)
                 response.boundedText(maxAnswerBytes) ?: throw ToadieException(overBound(maxAnswerBytes) + if (post) ACCEPTED else "")
             }
         } catch (e: NotOnPrivateNetworkException) {

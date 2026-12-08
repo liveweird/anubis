@@ -7,6 +7,10 @@
   "trendLink": "Trend",
   "trendLabel": "{{repo}}, {{pack}}: trend",
   "truncated": "Zapisanych par jest więcej, niż pokazuje zestawienie (limit: {{count}}).",
+  "stale_one": "Ostatnio zapisany {{count}} dzień temu",
+  "stale_few": "Ostatnio zapisany {{count}} dni temu",
+  "stale_many": "Ostatnio zapisany {{count}} dni temu",
+  "stale_other": "Ostatnio zapisany {{count}} dnia temu",
   "pair": {
     "back": "Do zestawienia",
     "table": "Zapisane wyniki: {{repo}}, {{pack}}",

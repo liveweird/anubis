@@ -1,9 +1,10 @@
 # conventions.v1 (DESIGN.md M2-7): the family's written conventions. First check: every suppression in a repo's own sources is
-# counted, and each says why, and the count never grows past its accepted baseline (a ratchet, M2-2). The thresholds are
-# PROVISIONAL, taken as defaults while the pack incubates.
+# counted, and each says why, and the count never grows past its accepted baseline (a ratchet, M2-2). The user confirmed the
+# thresholds on 2026-12-08 and the pack is available: an ADR may adopt it. After a justified regression the user re-accepts the
+# baseline with `scripts/schedule.sh baseline accept` (Q15).
 id: conventions.v1
 dimension: conventions
-status: incubating
+status: available
 checks:
   - id: suppressions
     thresholds:
@@ -12,3 +13,4 @@ checks:
 changelog:
   - "v1: suppressions in the repo's own Kotlin, TypeScript and JavaScript are counted; none without a comment that says why; provisional threshold (material)"
   - "v1: the suppression count is ratcheted: no more than the repo's accepted baseline, which only moves down (material)"
+  - "v1: the user confirmed the thresholds (2026-12-08); a baseline is re-accepted with `anubis baseline accept`; available (non-material)"

@@ -19,12 +19,15 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Threshold
+import ch.nokillswit.anubis.store.AcceptanceOutcome
+import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.Recorded
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreUrl
+import ch.nokillswit.anubis.store.StoredBaseline
 import ch.nokillswit.anubis.toadie.DueEntity
 import ch.nokillswit.anubis.toadie.DueItem
 import ch.nokillswit.anubis.toadie.ResultRow
@@ -111,6 +114,10 @@ class StoreRunTest {
             kept += run to kind
             return Recorded(run.results.size, 1, previous)
         }
+
+        override fun storedBaselines(repo: String?, pack: PackId?): List<StoredBaseline> = emptyList()
+
+        override fun accept(acceptance: BaselineAcceptance, at: Instant): AcceptanceOutcome = AcceptanceOutcome.Refused("not here")
     }
 
     private var toadie = StubToadie(events)
