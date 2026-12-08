@@ -53,6 +53,8 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
   `config/detekt/detekt.yml` ONLY; never add an uncommented `@Suppress`.
 - Coverage: `./gradlew koverXmlReport` (actuals), `koverVerify` rides `check` (the floors in `build.gradle.kts`).
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
+- Author a pack: `anubis new pack <name>.v<N> [--packs DIR]` writes the manifest's skeleton (incubating, never overwrites), then
+  `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
 - The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
   loading it starts real reports to the user's Toadie, so only with the user's OK.
 - The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|up|status|down|evidence on|off|status`, after
@@ -75,7 +77,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `GradleUpdateGap`,
   `NpmUpdateGap`, `DependabotBumps`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
-  `PackValidator`: `anubis validate`'s rules; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
+  `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
@@ -84,7 +86,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url-file`), `TryCommand.kt`,
-  `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
+  `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
   `LibraryLogs.kt` the store libraries' loggers turned off).

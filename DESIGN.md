@@ -432,7 +432,10 @@ Three kinds of check, from cheapest to write:
 
 The authoring loop runs locally with the CLI:
 
-- `anubis new check|pack <id>` writes the skeleton (not built yet);
+- `anubis new pack <id> [--packs DIR]` writes a pack's skeleton, always `incubating` and never over an existing file: a new
+  name gets a manifest with no checks yet (its comments list the checks Anubis has and what each measures; `validate` refuses it
+  until it lists one), a name that has versions gets its newest version's checks, thresholds and `appliesTo` as the next version,
+  valid as written (built, 0.19.0). `anubis new check` waits for the `checks/` manifests: until then a check is Kotlin;
 - `anubis try <check|pack> --repo <path|url> [--packs DIR]` runs it against one repo and prints the measurements, findings and
   verdict, without storing or reporting anything; `--packs` reads edited manifests from a directory (built, 0.6.0);
 - `anubis validate [--packs DIR] [--since TAG]` checks every manifest against its schema and place, every check a pack lists

@@ -11,6 +11,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 
 ## Next
 
+- [new] **`anubis new check`** waits for the `checks/` manifests (DESIGN §6.1): today a check is Kotlin in `core`.
 - [new] **The schedule off macOS** A systemd timer around `ops/launchd/anubis-due` for a Linux host (today launchd only).
 - [new] **M2-9b: the catalogue** a generated page per pack version (the page an ADR links) and "adopted" derived from 6.8;
   then the scheduled advisory sweep once the store exists (M3).

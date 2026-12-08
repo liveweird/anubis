@@ -25,6 +25,7 @@ internal class AnubisCommand(environment: Environment, version: String) : CoreCl
         versionOption(version, names = setOf("--version"), message = { "anubis $it" })
         subcommands(
             RunCommand(environment, version),
+            NewCommand(environment),
             TryCommand(environment, version),
             ValidateCommand(environment),
             FactsCommand(environment),

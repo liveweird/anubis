@@ -3,8 +3,6 @@ package ch.nokillswit.anubis.cli
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.LazyRepoSource
 import ch.nokillswit.anubis.engine.Planner
-import ch.nokillswit.anubis.manifest.PackManifests
-import ch.nokillswit.anubis.manifest.PackValidator
 import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckId
@@ -18,7 +16,6 @@ import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
-import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -42,7 +39,7 @@ internal class TryCommand(private val environment: Environment, private val vers
         val builtIn = setUp { environment.catalog }
         environment.notes.forEach { echo("anubis: $it", err = true) }
         val dir = packsDir
-        val catalog = if (dir == null) builtIn else catalogFrom(dir, builtIn.checks)
+        val catalog = if (dir == null) builtIn else Catalog(validPacks(dir, builtIn.checks), builtIn.checks)
         val pack = PackId.parse(id)?.takeIf { catalog.pack(it) != null }
         val check = CheckId.parse(id)?.let { checkId -> catalog.checks.firstOrNull { it.id == checkId } }
         when {
@@ -53,14 +50,6 @@ internal class TryCommand(private val environment: Environment, private val vers
                     "checks: ${catalog.checks.joinToString { it.id.value }}",
             )
         }
-    }
-
-    private fun catalogFrom(dir: Path, checks: List<Check>): Catalog {
-        if (!Files.isDirectory(dir)) throw UsageError("--packs $dir is not a directory")
-        val packs = PackManifests.fromDirectory(dir.toRealPath())
-        val problems = PackValidator.problems(packs, checks)
-        if (problems.isNotEmpty()) throw UsageError("the packs in $dir are not valid:\n${problems.joinToString("\n")}")
-        return Catalog(packs.packs, checks)
     }
 
     private fun tryPack(catalog: Catalog, pack: PackId) {
