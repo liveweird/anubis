@@ -101,8 +101,9 @@ object ToadieReport {
 
     /**
      * The answers that say the pair no longer exists (§7.2): the entity is out of the rule's scope or is no longer an active entity
-     * (an id is stable, so 6.8 lists the pair again once a record of it is due), or the rule is not active or no longer exists. The other row
-     * statuses are about the row, not the pair: a mode mismatch, an ambiguous entity (never answered to an id) and an invalid row.
+     * (an id is stable, so 6.8 lists the pair again once a record of it is due), or the rule is not active or no longer exists. The
+     * other row statuses are about the row, not the pair: a mode mismatch, an ambiguous entity (never answered to an id) and an
+     * invalid row.
      */
     private val PAIR_GONE = setOf(RowStatus.NOT_IN_SCOPE, RowStatus.RULE_NOT_ACTIVE, RowStatus.UNKNOWN_ENTITY, RowStatus.UNKNOWN_RULE)
 

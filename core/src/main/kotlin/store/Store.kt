@@ -42,8 +42,8 @@ interface Store {
      * Remembers [pairs], the records 6.8 listed at [at] (DESIGN.md §7.2, M2-8): a new pair is inserted, one already known has its
      * repository and its last-seen time updated and nothing else changed (its tried and reported times stay), and the repository 6.8
      * showed for an entity becomes that of every known pair of the entity, listed or not (the repository is the entity's). One
-     * transaction, no keep lock (a statement per pair and one per listed entity, and nothing here reads what a keep writes). Answers how many pairs were
-     * remembered; no pairs is an answer that never connects.
+     * transaction, no keep lock (a statement per pair and one per listed entity, and nothing here reads what a keep writes).
+     * Answers how many pairs were remembered; no pairs is an answer that never connects.
      */
     fun rememberPairs(pairs: Collection<KnownPair>, at: Instant): Int
 
