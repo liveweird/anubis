@@ -8,6 +8,8 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
+      # The Dockerfile's last stage; the schedule's runner is another target of the same file.
+      target: runtime
     restart: unless-stopped
     environment:
       # The one store address: the store's service name on the compose network, its own port (not the host port it is published on).

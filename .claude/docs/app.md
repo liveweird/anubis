@@ -73,7 +73,10 @@ command makes or reads a file under HOME, and the one-off's exact flags (`AppCer
 
 The image (`Dockerfile`, ported from Hammurabi's; base images by digest, `ComposeAppTest`) builds the SPA (Node of `mise.toml`) and
 `:server:installDist` (strict dependency verification, behind `scripts/gradle-retry.sh`), and runs the latter on a Temurin JRE with the
-web build at `WEB_STATIC_DIR`. The compose service:
+web build at `WEB_STATIC_DIR`. The Dockerfile has six stages, `web, server, cli, base, runner, runtime`: `base` (the JRE with the security
+floors, `/app`, the user 10001) is shared with the schedule's **runner** (the `:cli` distribution, git and the loop `ops/schedule/anubis-due`;
+`--target runner`), and `runtime`, the app, is the LAST stage, so a plain `docker build .` and this compose file's `target: runtime` build
+it. `.dockerignore` keeps `cli/src/` but not its tests, and `ops/` but not `ops/schedule/anubis-due`. The compose service:
 
 - runs as the **image's user 10001** (no `user:` in the compose file; nothing is mounted from the host and the keystore volume belongs to
   that user); the image is root-owned and read-only to it; `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, 512m memory, `pids_limit: 256`, and a json-file log of at

@@ -7,15 +7,30 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The report app's image and compose file (M3-2b S11): the Dockerfile's base images are pinned by digest and agree with the
- * toolchain pins; the compose file publishes the https connector on the host's loopback and nothing else, gives the passwords as the
- * fixed local values of the family's way (no password file), sets only variables [AppConfig] reads, and what it sets, resolved with
- * its defaults, is a configuration [AppConfig.fromEnv] accepts that the committed sign-in opens.
+ * The report app's image and compose file (M3-2b S11) and the schedule's runner stage (M1-2b): the Dockerfile's external base images
+ * are pinned by digest and agree with the toolchain pins, `runtime` (the app) is its last stage and the compose file's target; the
+ * compose file publishes the https connector on the host's loopback and nothing else, gives the passwords as the fixed local values
+ * of the family's way (no password file), sets only variables [AppConfig] reads, and what it sets, resolved with its defaults, is a
+ * configuration [AppConfig.fromEnv] accepts that the committed sign-in opens.
  */
 class ComposeAppTest {
     private val repo = File(System.getProperty("repo.root"))
     private val dockerfile = repo.resolve("Dockerfile").readLines()
+    private val dockerignore = repo.resolve(".dockerignore").readLines().map { it.trim() }
     private val compose = repo.resolve("ops/app/compose.yaml").readLines().filterNot { it.trimStart().startsWith("#") }
+
+    /** The stage names, in order, and the images the FROM lines name (a stage's own name is not an image). */
+    private val stages = dockerfile.filter { it.startsWith("FROM ") }.map { it.substringAfterLast(" AS ") }
+    private val externalImages = dockerfile.filter { it.startsWith("FROM ") }.map { it.removePrefix("FROM ").substringBefore(" ") }
+        .filter { it.substringBefore("@") !in stages }
+
+    /** The lines of the Dockerfile from the stage's FROM line to the next one, comments left out. */
+    private fun stage(name: String): List<String> {
+        val start = dockerfile.indexOfFirst { it.startsWith("FROM ") && it.endsWith(" AS $name") }
+        assertTrue(start >= 0, "no stage $name")
+        return dockerfile.drop(start).let { rest -> listOf(rest.first()) + rest.drop(1).takeWhile { !it.startsWith("FROM ") } }
+            .filterNot { it.startsWith("#") || it.isBlank() }
+    }
 
     /** The lines of the block under the key [key] at [indent] spaces, up to the next line indented that much or less. */
     private fun block(key: String, indent: Int): List<String> {
@@ -34,29 +49,31 @@ class ComposeAppTest {
         environment().mapValues { (_, value) -> Regex("""\$\{[A-Z_]+:-([^}]*)}""").replace(value) { it.groupValues[1] } }
 
     @Test
-    fun `every base image of the Dockerfile is pinned by digest`() {
-        val from = dockerfile.filter { it.startsWith("FROM ") }
-        assertEquals(listOf("web", "server", "runtime"), from.map { it.substringAfterLast(" AS ") })
-        from.forEach {
+    fun `every external base image of the Dockerfile is pinned by digest, and the stages are the six we know`() {
+        assertEquals(listOf("web", "server", "cli", "base", "runner", "runtime"), stages)
+        assertEquals(listOf("web", "server", "base"), stages.filter { name -> stage(name).first().let { "@sha256:" in it } })
+        dockerfile.filter { it.startsWith("FROM ") && it.substringAfter("FROM ").substringBefore(" ").contains("@") }.forEach {
             assertTrue(Regex("""FROM \S+:\S+@sha256:[0-9a-f]{64} AS \w+""").matches(it), "pin $it by tag and digest")
         }
+        assertEquals(3, externalImages.size, "the node, JDK and JRE images are the only external ones")
+        assertEquals("FROM server AS cli", stage("cli").first())
+        assertEquals("FROM base AS runner", stage("runner").first())
+        assertEquals("FROM base AS runtime", stage("runtime").first())
+        assertEquals("runtime", stages.last(), "the app is the default target")
     }
 
     @Test
     fun `the Dockerfile names no frontend image by tag, and every external image it uses is by digest`() {
         assertTrue(dockerfile.none { Regex("""^\s*#\s*syntax\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(it) }, "a # syntax= line")
         // Every image a Dockerfile can pull: FROM, and COPY/RUN --from=<image>; a stage's own name is not an image.
-        val stages = dockerfile.filter { it.startsWith("FROM ") }.map { it.substringAfterLast(" AS ") }.toSet()
-        val from = dockerfile.filter { it.startsWith("FROM ") }.map { it.removePrefix("FROM ").substringBefore(" ") }
         val reference = Regex("""--(?:from|mount=[^ ]*from)=([^\s,]+)""")
         val flags = dockerfile.flatMap { line -> reference.findAll(line).map { it.groupValues[1] }.toList() }
-        (from + flags.filter { it !in stages }).forEach { assertTrue("@sha256:" in it, "$it is not pinned by digest") }
+        (externalImages + flags.filter { it !in stages }).forEach { assertTrue("@sha256:" in it, "$it is not pinned by digest") }
     }
 
     @Test
     fun `the build context leaves out environment and local files, wherever they sit`() {
-        val ignored = repo.resolve(".dockerignore").readLines().map { it.trim() }
-        listOf("**/.env*", "**/*.local").forEach { assertTrue(it in ignored, "$it is not in .dockerignore") }
+        listOf("**/.env*", "**/*.local").forEach { assertTrue(it in dockerignore, "$it is not in .dockerignore") }
     }
 
     @Test
@@ -65,7 +82,7 @@ class ComposeAppTest {
         val node = Regex("""node = "([^"]+)"""").find(mise)!!.groupValues[1]
         assertEquals(node, repo.resolve(".nvmrc").readText().trim())
         val java = Regex("""java = "temurin-([^"]+)\.0\.LTS"""").find(mise)!!.groupValues[1] // 21.0.13.1+2
-        val images = dockerfile.filter { it.startsWith("FROM ") }.map { it.removePrefix("FROM ").substringBefore("@") }
+        val images = externalImages.map { it.substringBefore("@") }
         val temurin = "eclipse-temurin:${java.replace('+', '_')}"
         assertEquals(listOf("node:$node-alpine", "$temurin-jdk-noble", "$temurin-jre-noble"), images)
         val ci = repo.resolve(".github/workflows/ci.yml").readText()
@@ -75,17 +92,67 @@ class ComposeAppTest {
     }
 
     @Test
-    fun `the image runs a plain user, serves the built web app and checks the plain connector`() {
-        val joined = dockerfile.joinToString("\n")
-        assertTrue(Regex("(?m)^USER 10001$").containsMatchIn(joined), "a fixed non-root uid")
-        assertTrue("ENV WEB_STATIC_DIR=/app/web" in joined)
-        assertTrue("COPY --from=web /web/dist web" in joined)
-        val tls = dockerfile.indexOfFirst { it == "RUN mkdir -p /run/tls && chown 10001:10001 /run/tls && chmod 0700 /run/tls" }
-        assertTrue(tls in 0 until dockerfile.indexOf("USER 10001"), "the keystore volume's mount point is the user's, made before USER")
-        assertTrue("""ENTRYPOINT ["/app/bin/server"]""" in joined)
-        assertTrue("http://127.0.0.1:8080/api/v1/health" in joined, "the health check is the plain connector's")
-        assertTrue("./gradlew --dependency-verification strict :server:installDist --no-daemon" in joined, "strict verification stays on")
-        assertTrue("npm ci --legacy-peer-deps" in joined)
+    fun `the app image runs a plain user, serves the built web app and checks the plain connector`() {
+        val runtime = stage("runtime").joinToString("\n")
+        assertTrue(Regex("(?m)^USER 10001$").containsMatchIn(runtime), "a fixed non-root uid")
+        assertTrue("ENV WEB_STATIC_DIR=/app/web" in runtime)
+        assertTrue("COPY --from=web /web/dist web" in runtime)
+        assertTrue("COPY --from=server /src/server/build/install/server/ ./" in runtime)
+        val tls = stage("runtime").indexOf("RUN mkdir -p /run/tls && chown 10001:10001 /run/tls && chmod 0700 /run/tls")
+        val user = stage("runtime").indexOf("USER 10001")
+        assertTrue(tls in 0 until user, "the keystore volume's mount point is the user's, made before USER")
+        assertTrue("""ENTRYPOINT ["/app/bin/server"]""" in runtime)
+        assertTrue("http://127.0.0.1:8080/api/v1/health" in runtime, "the health check is the plain connector's")
+        val server = stage("server").joinToString("\n")
+        assertTrue("./gradlew --dependency-verification strict :server:installDist --no-daemon" in server, "strict verification stays on")
+        assertTrue("npm ci --legacy-peer-deps" in stage("web").joinToString("\n"))
+    }
+
+    @Test
+    fun `the base stage holds what the app and the runner share, the user included`() {
+        val base = stage("base").joinToString("\n")
+        assertTrue("--only-upgrade" in base && "dpkg --compare-versions" in base, "the security floors")
+        assertTrue("WORKDIR /app" in base)
+        assertTrue("ENV MALLOC_ARENA_MAX=2" in base)
+        assertTrue("groupadd --system --gid 10001 anubis" in base && "useradd --system --uid 10001" in base)
+        assertTrue("USER" !in base && "git" !in base, "the base stage sets no user and installs no extra tool")
+        listOf("runner", "runtime").forEach { assertFalse("groupadd" in stage(it).joinToString("\n"), "$it takes the user from base") }
+    }
+
+    @Test
+    fun `the runner stage is the cli distribution, git and the loop, run by a plain user, with no health check`() {
+        val runner = stage("runner")
+        val text = runner.joinToString("\n")
+        assertTrue(
+            "RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends git && " +
+                "rm -rf /var/lib/apt/lists/*" in runner,
+            "git comes from apt, the index failing loudly",
+        )
+        assertTrue("COPY --from=cli /src/cli/build/install/anubis/ ./" in runner)
+        assertTrue("COPY --chmod=0755 ops/schedule/anubis-due /app/anubis-due" in runner)
+        assertTrue("RUN mkdir -p /var/lib/anubis/workspace && chmod 1777 /var/lib/anubis/workspace" in runner)
+        assertTrue("USER 10001" in runner)
+        assertEquals("""ENTRYPOINT ["/app/anubis-due"]""", runner.last())
+        assertFalse("HEALTHCHECK" in text, "the loop has no port to ask")
+        val cli = stage("cli").joinToString("\n")
+        assertTrue("COPY cli/src/ cli/src/" in cli)
+        assertTrue("./gradlew --dependency-verification strict :cli:installDist --no-daemon" in cli, "strict verification stays on")
+    }
+
+    @Test
+    fun `the build context keeps the runner's loop and leaves the rest of ops and the tests out`() {
+        assertTrue("cli/src/test/" in dockerignore && "cli/src/" !in dockerignore, "the cli sources are a COPY's input, its tests are not")
+        assertTrue("core/src/test/" in dockerignore && "server/src/test/" in dockerignore)
+        val ops = dockerignore.indexOf("ops/")
+        val loop = dockerignore.indexOf("!ops/schedule/anubis-due")
+        assertTrue(ops >= 0 && loop == ops + 2, "ops/ is out except the loop (a comment between)")
+        assertTrue(repo.resolve("ops/schedule/anubis-due").isFile, "the file the runner stage copies")
+    }
+
+    @Test
+    fun `the app's compose file builds the runtime target`() {
+        assertEquals(listOf("context: ../..", "dockerfile: Dockerfile", "target: runtime"), block("build", 4).map { it.trim() })
+        assertTrue("runtime" in stages)
     }
 
     @Test
