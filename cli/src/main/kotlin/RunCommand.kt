@@ -87,17 +87,13 @@ internal class RunCommand(private val environment: Environment, private val vers
         }
         .default(StoreUrl.DEFAULT)
 
-    private val storePasswordFile by option("--store-password-file", metavar = "PATH", help = "the file holding the store's password")
-        .convert { Path.of(it) }
-        .default(Environment.DEFAULT_STORE_PASSWORD_FILE)
-
     private val reportUrlFile by option("--report-url-file", metavar = "PATH", help = "with --due: the file holding the report app's URL")
         .convert { Path.of(it) }
         .default(Environment.DEFAULT_REPORT_URL_FILE)
 
     private val noStore by option("--no-store", help = "read no baselines and keep nothing: the history store is not used").flag()
 
-    private val session by lazy { StoreSession(environment.stacks, storeUrl, storePasswordFile, !noStore, ::note) }
+    private val session by lazy { StoreSession(environment.stacks, storeUrl, !noStore, ::note) }
 
     private val format by option("--format", help = "the report's format").choice("text", "json").default("text")
 

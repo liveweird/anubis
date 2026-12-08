@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis
 
+import ch.nokillswit.anubis.store.PostgresStore
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,8 +8,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The store's compose file (`ops/postgres/compose.yaml`): its password reaches Postgres as a read-only mounted file, never as an
- * environment value, and its log is bounded. The image pin is [StoreImagePinTest]'s.
+ * The store's compose file (`ops/postgres/compose.yaml`): its password is the family's committed literal, the one the CLI is built
+ * with, and the loopback publishing of its port is the whole boundary; its log is bounded. The image pin is [StoreImagePinTest]'s.
  */
 class StoreComposeTest {
     private val compose = File(System.getProperty("repo.root"), "ops/postgres/compose.yaml").readLines()
@@ -21,22 +22,18 @@ class StoreComposeTest {
     }
 
     @Test
-    fun `the password is a read-only mounted file and no environment value`() {
+    fun `the password is the fixed local one of the family's stacks, the one the CLI is built with`() {
         val environment = block("environment", 4).map { it.trim() }
-        assertTrue("POSTGRES_PASSWORD_FILE: /run/secrets/store.password" in environment, environment.toString())
-        assertFalse(environment.any { it.startsWith("POSTGRES_PASSWORD:") }, "no POSTGRES_PASSWORD value")
-        assertFalse(compose.any { "ANUBIS_STORE_PASSWORD}" in it || "ANUBIS_STORE_PASSWORD:" in it }, "no password variable at all")
+        assertTrue("POSTGRES_PASSWORD: ${PostgresStore.LOCAL_PASSWORD}" in environment, environment.toString())
+        assertFalse(compose.any { "PASSWORD_FILE" in it || "/run/secrets" in it }, "no password file")
+        assertFalse(compose.any { "type: bind" in it }, "nothing is mounted from the host")
+        assertFalse(environment.any { "\${" in it }, "no variable in the environment: the literal is the password")
+    }
 
-        val mount = block("volumes", 4).map { it.trim() }.takeWhile { !it.startsWith("- store-data") }
-        assertEquals(
-            listOf(
-                "- type: bind",
-                "source: \${ANUBIS_STORE_PASSWORD_HOST_FILE:?scripts/store.sh sets it}",
-                "target: /run/secrets/store.password",
-                "read_only: true",
-            ),
-            mount,
-        )
+    @Test
+    fun `the store is published on the host's loopback only`() {
+        val ports = block("ports", 4).map { it.trim() }
+        assertEquals(listOf("- \"127.0.0.1:\${ANUBIS_STORE_PORT:-5441}:5432\""), ports)
     }
 
     @Test

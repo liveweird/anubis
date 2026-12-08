@@ -67,9 +67,8 @@ class RunAllTest {
         if (appliesTo == null) emptyMap() else mapOf(CheckId("name-length") to appliesTo),
     )
 
-    /** The one `store:` line of a sweep in an environment without a store: it has results to keep and nowhere to keep them. */
-    private val nothingKept =
-        "anubis: store: nothing is kept: there is no password file at ${Environment.DEFAULT_STORE_PASSWORD_FILE} (scripts/store.sh up)\n"
+    /** The one `store:` line of a sweep that has [results] to keep (every test environment keeps them, with no baseline). */
+    private fun kept(results: Int) = "anubis: store: $results result(s) kept, 0 baseline(s) set or advanced\n"
 
     private val fixtures: Path = Path.of(System.getProperty("repo.root"), "fixtures", "repos")
     private val toadieAsked = mutableListOf<String>()
@@ -80,7 +79,7 @@ class RunAllTest {
         runtime = CheckRuntime(Duration.ofSeconds(5)),
         clock = Clock.fixed(Instant.parse("2026-12-07T18:00:00Z"), ZoneOffset.UTC),
         newRunId = { RunId("sweep-run") },
-        stacks = Stacks(toadie = { url, _ -> toadieAsked += url; error("a sweep never talks to Toadie") }),
+        stacks = Stacks(toadie = { url, _ -> toadieAsked += url; error("a sweep never talks to Toadie") }, store = { KeepingStore() }),
         workspace = { workspace },
     )
 
@@ -115,7 +114,7 @@ class RunAllTest {
     fun `a sweep runs the eight siblings with every pack that is not deprecated, in one run, and reports nothing to Toadie`() {
         val result = anubis("run", "--all")
         assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals("anubis: sweeping 8 repo(s) with draft.v1, names.v1; nothing goes to Toadie\n$nothingKept", result.err)
+        assertEquals("anubis: sweeping 8 repo(s) with draft.v1, names.v1; nothing goes to Toadie\n${kept(16)}", result.err)
         assertEquals(siblings.flatMap { listOf("$it draft.v1", "$it names.v1") }, lines(result.out))
         assertEquals(1, Regex("run sweep-run").findAll(result.out).count(), result.out)
         assertTrue(result.out.endsWith("16 result(s): 16 PASS · 0 FAIL · 0 ERROR\n"), result.out)
@@ -140,12 +139,12 @@ class RunAllTest {
     fun `a deprecated pack is skipped unless it is named, and --pack narrows the sweep, listing the packs by id`() {
         val deprecated = anubis("run", "--all", "--pack", "old.v1")
         assertEquals(ExitCode.FAIL, deprecated.code, deprecated.err)
-        assertEquals("anubis: sweeping 8 repo(s) with old.v1; nothing goes to Toadie\n$nothingKept", deprecated.err)
+        assertEquals("anubis: sweeping 8 repo(s) with old.v1; nothing goes to Toadie\n${kept(8)}", deprecated.err)
         assertTrue(deprecated.out.endsWith("8 result(s): 0 PASS · 8 FAIL · 0 ERROR\n"), deprecated.out)
 
         val narrowed = anubis("run", "--all", "--pack", "names.v1", "--pack", "draft.v1", "--targets", targets("https://github.com/o/b"))
         assertEquals(ExitCode.OK, narrowed.code, narrowed.err)
-        assertEquals("anubis: sweeping 1 repo(s) with draft.v1, names.v1; nothing goes to Toadie\n$nothingKept", narrowed.err)
+        assertEquals("anubis: sweeping 1 repo(s) with draft.v1, names.v1; nothing goes to Toadie\n${kept(2)}", narrowed.err)
         assertEquals(listOf("b draft.v1", "b names.v1"), lines(narrowed.out))
     }
 

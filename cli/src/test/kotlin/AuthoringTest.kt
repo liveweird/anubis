@@ -76,7 +76,7 @@ class AuthoringTest {
         runtime = CheckRuntime(Duration.ofSeconds(5)),
         clock = clock,
         newRunId = { RunId("test-run") },
-        stacks = Stacks(toadie = { _, _ -> error("no Toadie in these tests") }),
+        stacks = Stacks(toadie = { _, _ -> error("no Toadie in these tests") }, store = { error("no store in these tests") }),
         // Only local directories are opened here, so nothing is ever written under this root.
         workspace = { GitWorkspace(tmp.resolve("workspace"), Git.hermetic(), clock) },
     )

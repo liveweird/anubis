@@ -62,7 +62,13 @@ class PostgresStore private constructor(
     companion object {
         private const val USER = "anubis"
 
-        /** The store at [url]; nothing connects until its first call. */
+        /**
+         * The store's password: the committed literal of `ops/postgres/compose.yaml` (`StoreComposeTest` holds the two equal), the
+         * family's way. It is no secret: the boundary is the loopback publishing of the store's port, never widened.
+         */
+        const val LOCAL_PASSWORD = "anubis"
+
+        /** The store at [url], opened with [password] (the CLI passes [LOCAL_PASSWORD]); nothing connects until its first call. */
         fun connect(url: StoreUrl, password: String, timeouts: StoreTimeouts = StoreTimeouts.DEFAULT): PostgresStore =
             PostgresStore(url, password, timeouts)
     }

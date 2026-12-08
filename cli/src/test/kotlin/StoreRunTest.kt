@@ -35,7 +35,6 @@ import ch.nokillswit.anubis.toadie.Toadie
 import ch.nokillswit.anubis.workspace.Workspace
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -116,10 +115,9 @@ class StoreRunTest {
 
     private var toadie = StubToadie(events)
 
-    /** What the store factory answers: a store, null (no password file), or a refusal of the password file. */
-    private var store: Store? = null
-    private var passwordRefusal: String? = null
-    private val factoryCalls = mutableListOf<Pair<StoreUrl, Path>>()
+    /** What the store factory answers: a stub that knows no baseline and keeps what it is given, until a test makes another. */
+    private var store: Store = StubStore(events)
+    private val factoryCalls = mutableListOf<StoreUrl>()
 
     /** The report URL files a run asked about; only one under [tmp] is really read, never the user's own. */
     private val reportUrlAsked = mutableListOf<Path>()
@@ -134,9 +132,8 @@ class StoreRunTest {
         newRunId = { RunId("store-run") },
         stacks = Stacks(
             toadie = { _, _ -> toadie },
-            store = { url, file ->
-                factoryCalls += url to file
-                passwordRefusal?.let { throw IllegalArgumentException(it) }
+            store = { url ->
+                factoryCalls += url
                 store
             },
             reportUrl = { file ->
@@ -163,8 +160,6 @@ class StoreRunTest {
 
     private val abc = "https://github.com/liveweird/abc"
     private val toadieRepo = "https://github.com/liveweird/toadie"
-    private val defaultPasswordFile = Environment.DEFAULT_STORE_PASSWORD_FILE
-    private val noFile = "anubis: store: nothing is kept: there is no password file at $defaultPasswordFile (scripts/store.sh up)\n"
 
     private fun targets(vararg urls: String): String = tmp.resolve("targets.yaml").also {
         it.writeText("repos:\n" + urls.joinToString("") { url -> "  - { url: $url }\n" })
@@ -196,8 +191,7 @@ class StoreRunTest {
         assertEquals(RunId("store-run"), kept.id)
         assertEquals(4, kept.results.size)
         assertEquals(listOf("store.baselines", "store.record"), events)
-        assertEquals(listOf(Environment.DEFAULT_STORE_PASSWORD_FILE), factoryCalls.map { it.second })
-        assertEquals(listOf(StoreUrl.DEFAULT), factoryCalls.map { it.first })
+        assertEquals(listOf(StoreUrl.DEFAULT), factoryCalls)
     }
 
     @Test
@@ -207,15 +201,6 @@ class StoreRunTest {
         assertEquals(ExitCode.FAIL, result.code, result.err)
         assertTrue(result.out.contains("BREAKS      name-length.chars ratchet  value 3, baseline 2, margin -1\n"), result.out)
         assertEquals(1, stub.kept.size)
-    }
-
-    @Test
-    fun `a sweep without a store password file holds its ratchets and says nothing is kept`() {
-        val result = anubis("run", "--all", "--targets", targets(abc, "https://github.com/liveweird/xy"))
-        assertEquals(ExitCode.OK, result.code, result.err)
-        assertEquals(sweepNote + noFile, result.err)
-        assertTrue(result.out.contains("HOLDS       name-length.chars ratchet  value 3, no baseline yet\n"), result.out)
-        assertEquals(1, factoryCalls.size)
     }
 
     @Test
@@ -326,20 +311,13 @@ class StoreRunTest {
     }
 
     @Test
-    fun `without a kept run there are no links, whether the store failed or there is none, and no note about links`() {
+    fun `without a kept run there are no links, whether the store failed or is off, and no note about links`() {
         val file = reportUrlFile("https://anubis.localhost:8091")
         stub(keep = "the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused")
         toadie = dueNames()
         val failed = anubis("run", "--due", "--pack", "names.v1", "--report-url-file", file)
         assertEquals(ExitCode.ERROR, failed.code, failed.err)
         assertTrue("report:" !in failed.err, failed.err)
-        assertEquals(listOf(null, null), links())
-
-        store = null
-        toadie = dueNames()
-        val none = anubis("run", "--due", "--pack", "names.v1", "--report-url-file", file)
-        assertEquals(ExitCode.OK, none.code, none.err)
-        assertEquals("${noFile}anubis: toadie: 2 result(s) stored\n", none.err)
         assertEquals(listOf(null, null), links())
 
         toadie = dueNames()
@@ -438,27 +416,15 @@ class StoreRunTest {
     }
 
     @Test
-    fun `a password file that cannot be used is a note, UNMEASURED ratchets, and an ERROR, whatever the mode`() {
-        val why = "the store password file $defaultPasswordFile may be read by others: chmod 600 it"
-        passwordRefusal = why
-        val repo = anubis("run", "--repo", abc, "--pack", "ratchet.v1")
-        assertEquals(ExitCode.ERROR, repo.code)
-        assertEquals("anubis: store: $why\n", repo.err)
-        assertTrue(repo.out.contains("(no baseline: $why)"), repo.out)
-
-        // No ratchet to read, so the trouble shows only when the run is to be kept: still once, still an ERROR.
-        val sweep = anubis("run", "--all", "--pack", "names.v1", "--targets", targets(abc))
-        assertEquals(ExitCode.ERROR, sweep.code, sweep.err)
-        assertEquals("anubis: sweeping 1 repo(s) with names.v1; nothing goes to Toadie\nanubis: store: $why\n", sweep.err)
-    }
-
-    @Test
-    fun `--due without a store password file judges its ratchets UNMEASURED and says nothing is kept`() {
+    fun `--due --no-store judges its ratchets UNMEASURED and keeps nothing`() {
+        val stub = stub()
         toadie = StubToadie(events, mapOf("ratchet.v1" to listOf(item("ADR-1", 21, abc))))
-        val result = anubis("run", "--due")
+        val result = anubis("run", "--due", "--no-store")
         assertEquals(ExitCode.ERROR, result.code, result.err)
-        assertEquals("${noFile}anubis: toadie: 1 result(s) stored\n", result.err)
-        assertTrue(result.out.contains("(no baseline: there is no password file at $defaultPasswordFile)"), result.out)
+        assertEquals("anubis: toadie: 1 result(s) stored\n", result.err)
+        assertTrue(result.out.contains("(no baseline: the store is off (--no-store))"), result.out)
+        assertEquals(emptyList(), stub.kept)
+        assertEquals(emptyList(), factoryCalls)
     }
 
     @Test
@@ -478,8 +444,8 @@ class StoreRunTest {
     }
 
     @Test
-    fun `--repo without a store holds its ratchets silently`() {
-        val result = anubis("run", "--repo", abc, "--pack", "ratchet.v1")
+    fun `--repo --no-store holds its ratchets silently`() {
+        val result = anubis("run", "--repo", abc, "--pack", "ratchet.v1", "--no-store")
         assertEquals(ExitCode.OK, result.code, result.err)
         assertEquals("", result.err)
         assertTrue(result.out.contains("value 3, no baseline yet"), result.out)
@@ -504,16 +470,13 @@ class StoreRunTest {
     }
 
     @Test
-    fun `the store's URL and password file come from the flags, and a store URL that is not this machine's is a usage error`() {
+    fun `the store's URL comes from the flag, a store URL that is not this machine's is a usage error, and there is no password flag`() {
         stub()
-        anubis(
-            "run", "--repo", abc, "--pack", "ratchet.v1",
-            "--store-url", "jdbc:postgresql://localhost:15441/anubis", "--store-password-file", "/keys/store.password",
-        )
-        assertEquals(
-            listOf(StoreUrl.parse("jdbc:postgresql://localhost:15441/anubis") to Path.of("/keys/store.password")),
-            factoryCalls,
-        )
+        anubis("run", "--repo", abc, "--pack", "ratchet.v1", "--store-url", "jdbc:postgresql://localhost:15441/anubis")
+        assertEquals(listOf(StoreUrl.parse("jdbc:postgresql://localhost:15441/anubis")), factoryCalls)
+        val password = anubis("run", "--repo", abc, "--pack", "ratchet.v1", "--store-password-file", "/keys/store.password")
+        assertEquals(ExitCode.USAGE, password.code)
+        assertTrue(password.err.contains("--store-password-file"), password.err)
         listOf(
             "jdbc:postgresql://db.example.com:5441/anubis",
             "jdbc:postgresql://anubis:secret@localhost:5441/anubis",
@@ -538,15 +501,8 @@ class StoreRunTest {
     }
 
     @Test
-    fun `the production environment has no store without a password file, and a lazy one with it`() {
-        val none = Environment.production().stacks.store(StoreUrl.DEFAULT, tmp.resolve("absent.password"))
-        assertEquals(null, none)
-
-        val file = tmp.resolve("store.password").also {
-            it.writeText("not-a-real-password\n")
-            Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
-        }
+    fun `the production environment builds the store lazily with the built-in password`() {
         // Built, not connected: nothing listens on the port, and nothing may be asked of it here.
-        assertTrue(Environment.production().stacks.store(StoreUrl.DEFAULT, file) is PostgresStore)
+        assertTrue(Environment.production().stacks.store(StoreUrl.DEFAULT) is PostgresStore)
     }
 }

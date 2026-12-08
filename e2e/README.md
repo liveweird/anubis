@@ -19,7 +19,7 @@ JAVA_HOME=$(mise where java) npm --prefix e2e test          # the whole suite; -
 
 Every run starts from nothing and ends with nothing running:
 
-1. `scripts/store.sh up` with `ANUBIS_STORE_PROJECT=anubis-e2e`, port `25441` and a password file under `e2e/.stack/` (git-ignored);
+1. `scripts/store.sh up` with `ANUBIS_STORE_PROJECT=anubis-e2e` and port `25441` (the store's password is the fixed local one: no file);
 2. `./gradlew :core:seedStore` keeps four runs of two repos (the fourth a partial due run: one result) through `PostgresStore.record` (`core/src/test/kotlin/SeedStore.kt`:
    a falling score, a rising one, a result without a score, findings, a ratchet; one repo is called `odd name`);
 3. a PKCS#12 keystore made with the JDK's `keytool` (CN and SAN `anubis.localhost`, plus `127.0.0.1`);

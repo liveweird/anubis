@@ -1,7 +1,9 @@
 # The history store's Postgres (DESIGN.md §10.2, M3-1; `.claude/docs/persistence.md` "Running the store"), shaped like Astrolabe's
-# `docker-compose.yaml` service. Started by `scripts/store.sh up`, which sets ANUBIS_STORE_PASSWORD_HOST_FILE to the 0600 password
-# file: the password reaches Postgres as a read-only mounted FILE (POSTGRES_PASSWORD_FILE), never as an environment value that
-# `docker inspect` would show. Never run it by hand.
+# `docker-compose.yaml` service. Started by `scripts/store.sh up`; never run it by hand.
+#
+# The password is a committed literal, the family's way (every sibling does it): there is no secret here. The boundary is the
+# loopback publishing of the port below, pinned by `StoreComposeTest`: never widen it. The CLI's literal is
+# `PostgresStore.LOCAL_PASSWORD`, which `StoreComposeTest` holds to this file.
 services:
   postgres:
     # The ONE pin: the image the store's tests start through Testcontainers is the same bytes (`StoreImagePinTest`).
@@ -10,19 +12,12 @@ services:
     environment:
       POSTGRES_DB: anubis
       POSTGRES_USER: anubis
-      # The image's entrypoint reads the file once, as root, before it drops to the postgres user, and uses the content as the
-      # password of the first database. The volume's data is keyed to the password's VALUE, not to how it was passed: a store made
-      # with the old environment variable opens with the same password in a file.
-      POSTGRES_PASSWORD_FILE: /run/secrets/store.password
+      POSTGRES_PASSWORD: anubis
     ports:
       # Host port 5441 (the family uses 5432-5440) so the store runs beside the other local stacks. Loopback-bound: the store is
-      # never reachable from the LAN.
+      # never reachable from the LAN, and with a committed password that binding is the whole boundary.
       - "127.0.0.1:${ANUBIS_STORE_PORT:-5441}:5432"
     volumes:
-      - type: bind
-        source: ${ANUBIS_STORE_PASSWORD_HOST_FILE:?scripts/store.sh sets it}
-        target: /run/secrets/store.password
-        read_only: true
       # postgres 18+ images (19 here) keep data in a versioned subdir of /var/lib/postgresql;
       # mounting the pre-18 /var/lib/postgresql/data path makes the container unhealthy.
       - store-data:/var/lib/postgresql

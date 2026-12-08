@@ -104,7 +104,7 @@ links. A link opens only after the app is up and the browser trusts its certific
 `ANUBIS_APP_PROJECT` (the compose project, default `anubis-app`), `ANUBIS_APP_PORT` (8091), `ANUBIS_STORE_PROJECT` (the store's, default
 `anubis`), `ANUBIS_APP_EMAIL`, and the absolute paths `ANUBIS_APP_REPORT_PASSWORD_FILE`, `ANUBIS_APP_PASSWORD_FILE`, `ANUBIS_APP_TLS_DIR`
 and `ANUBIS_APP_REPORT_URL_FILE`. A live check uses a throwaway store (`ANUBIS_STORE_PROJECT=anubis-wt ANUBIS_STORE_PORT=25442
-ANUBIS_STORE_PASSWORD_FILE=<scratch> scripts/store.sh up`), a keystore made with `keytool` (CN and SAN `anubis.localhost`, password
+scripts/store.sh up`), a keystore made with `keytool` (CN and SAN `anubis.localhost`, password
 `changeit`) in a scratch directory, and every override above pointing into a scratch directory and a project of its own; it never
 touches `~/.config/anubis`, the real store or another stack's container. CI's `images` job (master pushes, and pull requests that change the image's inputs) builds the image and scans it
 with Trivy (`ci.md`).

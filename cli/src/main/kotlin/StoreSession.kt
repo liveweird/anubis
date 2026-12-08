@@ -9,7 +9,6 @@ import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreUrl
-import java.nio.file.Path
 
 /**
  * One run's dealings with the history store (DESIGN.md §4.2 component 6, §11): it reads the baselines the plan's ratchets are
@@ -22,18 +21,17 @@ import java.nio.file.Path
 internal class StoreSession(
     private val stacks: Stacks,
     private val url: StoreUrl,
-    private val passwordFile: Path,
     private val enabled: Boolean,
     private val note: (String) -> Unit,
 ) {
     private sealed interface Access {
         data class Ready(val store: Store) : Access
 
-        /** No store to use, by choice or because it was never set up; [announce]: a run that would have kept results says so. */
-        data class Without(val why: String, val announce: Boolean) : Access
-
-        /** The store was tried and failed, for [why] (already said once): it is not tried again. */
-        data class Unusable(val why: String) : Access
+        /**
+         * No store to use, for [why]: by choice (`--no-store`, nothing is said) or because the store was tried and failed (said
+         * once by [giveUp]); it is not tried again.
+         */
+        data class Without(val why: String) : Access
     }
 
     private var access: Access? = null
@@ -57,7 +55,6 @@ internal class StoreSession(
                 Baselines.Unreadable(giveUp("${e.message}"))
             }
             is Access.Without -> if (strict) Baselines.Unreadable(current.why) else Baselines.NONE
-            is Access.Unusable -> Baselines.Unreadable(current.why)
         }
     }
 
@@ -79,31 +76,19 @@ internal class StoreSession(
                 giveUp("${e.message}")
                 null
             }
-            is Access.Without -> {
-                if (current.announce) note("store: nothing is kept: ${current.why} (scripts/store.sh up)")
-                null
-            }
-            is Access.Unusable -> null
+            is Access.Without -> null
         }
     }
 
     private fun access(): Access = access ?: open().also { access = it }
 
-    private fun open(): Access {
-        if (!enabled) return Access.Without("the store is off (--no-store)", announce = false)
-        return try {
-            val store = stacks.store(url, passwordFile)
-            if (store == null) Access.Without("there is no password file at $passwordFile", announce = true) else Access.Ready(store)
-        } catch (e: IllegalArgumentException) {
-            // An unreadable password file (others may read it, no token in it): the message names the file, never its content.
-            Access.Unusable(giveUp("${e.message}"))
-        }
-    }
+    private fun open(): Access =
+        if (enabled) Access.Ready(stacks.store(url)) else Access.Without("the store is off (--no-store)")
 
     /** Says [why] once, marks the store unusable for the rest of the run and returns [why]. */
     private fun giveUp(why: String): String {
         failed = true
-        access = Access.Unusable(why)
+        access = Access.Without(why)
         note("store: $why")
         return why
     }

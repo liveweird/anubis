@@ -23,7 +23,6 @@ export const APP_EMAIL = "e2e@anubis.localhost";
 /** The app, single origin (the SPA and the API), on the host's loopback; the keystore's SAN holds this address. */
 export const BASE_URL = `https://127.0.0.1:${APP_PORT}`;
 
-const STORE_PASSWORD_FILE = join(STACK_DIR, "store.password");
 const REPORT_PASSWORD_FILE = join(STACK_DIR, "report.password");
 const APP_PASSWORD_FILE = join(STACK_DIR, "app.password");
 const TLS_DIR = join(STACK_DIR, "tls");
@@ -59,7 +58,6 @@ function stackEnv(): NodeJS.ProcessEnv {
     ...(home ? { JAVA_HOME: home } : {}),
     ANUBIS_STORE_PROJECT: STORE_PROJECT,
     ANUBIS_STORE_PORT: String(STORE_PORT),
-    ANUBIS_STORE_PASSWORD_FILE: STORE_PASSWORD_FILE,
     ANUBIS_APP_PROJECT: APP_PROJECT,
     ANUBIS_APP_PORT: String(APP_PORT),
     ANUBIS_APP_EMAIL: APP_EMAIL,
@@ -167,10 +165,10 @@ export async function startStack(): Promise<void> {
   stopStack();
   mkdirSync(STACK_DIR, { recursive: true, mode: 0o700 });
   run("scripts/store.sh", ["up"]);
-  // The seed reaches the store over the host port, as the CLI does; `--args` is split by Gradle, which honours the quotes.
+  // The seed reaches the store over the host port, as the CLI does, with the store's fixed local password; `--args` is the URL alone.
   run("./gradlew", [
     "--dependency-verification", "strict", "--console=plain", "--quiet", ":core:seedStore",
-    `--args=jdbc:postgresql://127.0.0.1:${STORE_PORT}/anubis "${STORE_PASSWORD_FILE}"`,
+    `--args=jdbc:postgresql://127.0.0.1:${STORE_PORT}/anubis`,
   ]);
   makeKeystore();
   run("scripts/app.sh", ["up"]);

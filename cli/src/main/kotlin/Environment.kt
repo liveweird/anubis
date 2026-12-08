@@ -27,13 +27,13 @@ import java.time.Instant
 
 /**
  * The two stacks a run talks to, each built by a command only when it needs one: [toadie] at a base URL with the `report` key
- * in a file (`--due`), and [store] at a URL with the password in a file, or null when there is no password file (M3-1). With
+ * in a file (`--due`), and [store] at a URL (M3-1; its password is the family's committed local one). With
  * them goes [reportUrl], how a `--due` run learns where the report app is (M3-2b): the links built from the URL file, null when
  * there is no file (links are off), an [IllegalArgumentException] when the file is wrong.
  */
 class Stacks(
     val toadie: (url: String, keyFile: Path) -> Toadie,
-    val store: (url: StoreUrl, passwordFile: Path) -> Store? = { _, _ -> null },
+    val store: (url: StoreUrl) -> Store,
     val reportUrl: (file: Path) -> EvidenceLinks? = { null },
 )
 
@@ -75,9 +75,6 @@ class Environment(
         /** Where the Toadie `report` key is kept (DESIGN.md M1-2: written there, `0600`, when the key was minted). */
         val DEFAULT_TOADIE_KEY_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "toadie-report.key")
 
-        /** Where the store's password is kept (`scripts/store.sh up` makes it, `0600`); without the file nothing is kept. */
-        val DEFAULT_STORE_PASSWORD_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "store.password")
-
         /** Where the report app's URL is kept, one line (`scripts/app.sh evidence on` makes it); without the file no row has a link. */
         val DEFAULT_REPORT_URL_FILE: Path = Path.of(System.getProperty("user.home"), ".config", "anubis", "report.url")
 
@@ -109,7 +106,7 @@ class Environment(
                         KtorToadie.connect(url, key)
                     },
                     // Lazy: building the store connects to nothing, its first call does.
-                    store = { url, file -> SecretFile.read(file, "store password")?.let { PostgresStore.connect(url, it) } },
+                    store = { url -> PostgresStore.connect(url, PostgresStore.LOCAL_PASSWORD) },
                     reportUrl = ReportUrl::read,
                 ),
                 workspace = { GitWorkspace(DEFAULT_WORKSPACE, Git.hermetic(), clock) },

@@ -164,9 +164,8 @@ assessor run [--due | --repo X --pack P | --all]
 has a ratchet (the baselines go to the Assessor, so the Evaluator stays deterministic), to keep when a `--due` or `--all` run has
 results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it. A run is kept
 after its report and, in `--due`, before Toadie is told (M3-2: the kept run answers each score's predecessor, which the 6.9
-message needs; a store that fails costs Toadie the change, never the row). Without the store (no `~/.config/anubis/store.password`, or
-`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
-told must not rest on a guess). A store that fails (unreachable, a password file others can read, a refused statement) is one
+message needs; a store that fails costs Toadie the change, never the row). Without the store (`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
+told must not rest on a guess). A store that is not there or fails (unreachable, a refused statement; since 0.20.0 there is no "never set up" state: the password is a fixed local one, the family's way) is one
 `anubis: store: <why>` line, ratchets `UNMEASURED`, nothing kept, and the run exits 3 unless a result is a `FAIL`. Persistence:
 `.claude/docs/persistence.md`.
 
@@ -548,7 +547,7 @@ with `security-auditor` until then.
   The change (M3-2, built): after the score, `(−3 since last)` with U+2212 for a drop, `(+3 since last)`, or `(no change since
   last)`, against the newest earlier kept result of the same repo address and pack id that has a score, of either run kind
   (`NOT_APPLICABLE` results have none and are skipped); nothing on a first result, a result without a score, or when there is no
-  store (`--no-store`, no password file, a store that failed). The store reads it in the transaction that keeps the run, so a
+  store (`--no-store`, a store that failed). The store reads it in the transaction that keeps the run, so a
   `--due` run is kept first and reported after. An `ERROR` says which thresholds are not measured and the first check error.
 - `evidenceUrl` (M3-2b, built; **off until `~/.config/anubis/report.url` exists**): `<base>/runs/<runId>#<repo name>/<pack id>`,
   the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
@@ -608,10 +607,9 @@ Not before M5.
 - **The history store (M3-1):** `--due` and `--all` runs with at least one result are kept in the store after the report (`--due`:
   before Toadie is told, M3-2), unless `--no-store`; `--repo` never keeps. Flags: `--store-url` (`jdbc:postgresql://localhost:PORT/DATABASE`,
   default `127.0.0.1:5441/anubis`; nothing else is accepted, so no credentials or foreign host can reach a log line) and
-  `--store-password-file` (default `~/.config/anubis/store.password`). A plan with a ratchet threshold reads its baselines first, in
-  every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: nothing is kept: there
-  is no password file at PATH (scripts/store.sh up)` (not with `--no-store`), or `anubis: store: <why>` when the store fails, which
-  makes the run an `ERROR` (exit 3) unless a result is a `FAIL`. A `--due` run without a store judges its ratchets `UNMEASURED`; `--repo`
+  (the password is the fixed local one, `PostgresStore.LOCAL_PASSWORD`; no flag, no file). A plan with a ratchet threshold reads its baselines first, in
+  every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: <why>` when the store does not
+  answer, which makes the run an `ERROR` (exit 3) unless a result is a `FAIL` (`--no-store` is the opt-out; Toadie still gets its rows). A `--due` run with `--no-store` judges its ratchets `UNMEASURED`; `--repo`
   and `--all` hold them with "no baseline yet".
 - **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
@@ -981,7 +979,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 ### M3 History and report
 
 - **M3-1** The history store (Q3) and the baselines persisted. **Built (0.15.0)**: Postgres 18.7 (19.0 since 2026-12-08, the user's OK: no deployed store yet) in its own container
-  (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, password in `~/.config/anubis/store.password`),
+  (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, the fixed local password of the family's stacks since 0.20.0, no file),
   four tables (§10.2), Exposed on R2DBC with Flyway (the user's choice), every call bounded (connect 5 s, statement 30 s, 60 s a
   call). `anubis run --due` and `--all` keep their runs; store trouble never stops a run (a `store:` note, exit 3 unless a
   FAIL). Verified live on a throwaway instance; the real store is started by the user. Not yet: retention and backup.
