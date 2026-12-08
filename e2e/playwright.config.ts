@@ -21,7 +21,7 @@ export default defineConfig({
   globalSetup: "./global-setup.ts",
   use: {
     baseURL: BASE_URL,
-    // The keystore is a throwaway one the suite made itself (stack.ts).
+    // The certificate is a self-signed one `scripts/app.sh` made in the stack's own volume (stack.ts).
     ignoreHTTPSErrors: true,
     // retain-on-failure, not on-first-retry: retries are 0 locally, so on-first-retry never fires.
     trace: "retain-on-failure",

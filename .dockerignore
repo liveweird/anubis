@@ -26,6 +26,6 @@ server/src/test/
 fixtures/
 cli/src/
 ops/
-# The browser suite, and the password files and keystore its stack keeps under e2e/.stack while it builds this image.
+# The browser suite.
 e2e/
 *.md

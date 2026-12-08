@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { request } from "@playwright/test";
@@ -8,11 +8,10 @@ import { request } from "@playwright/test";
  * The stack the suite runs against, started by global-setup.ts and removed again by its teardown: a store project `anubis-e2e` on
  * 25441 and an app project `anubis-app-e2e` on 28091, both made by the repo's own scripts (`scripts/store.sh`, `scripts/app.sh`)
  * through their override variables, so nothing here touches the real store (`anubis`, 5441), the real app (`anubis-app`, 8091),
- * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. The only files it makes are the throwaway keystore in
- * `.stack/` (until the keystore lives in a volume).
+ * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. It makes no file of its own: the keystore is a volume
+ * of the app's project (`anubis-app-e2e_tls`), removed with the others.
  */
 const ROOT = resolve(import.meta.dirname, "..");
-const STACK_DIR = join(import.meta.dirname, ".stack");
 /** Where a run keeps the logs of the two projects' containers before it removes them (CI uploads it; it holds no secret). */
 const LOGS_DIR = join(import.meta.dirname, "stack-logs");
 const STORE_PROJECT = "anubis-e2e";
@@ -22,13 +21,9 @@ const APP_PORT = 28091;
 /** The one account's sign-in: the committed defaults of `ops/app/compose.yaml` (the family's way), which the app's log warns about at start. */
 export const APP_EMAIL = "admin@anubis.local";
 export const APP_PASSWORD = "changeme";
-/** The app, single origin (the SPA and the API), on the host's loopback; the keystore's SAN holds this address. */
+/** The app, single origin (the SPA and the API), on the host's loopback; the suite browses with `ignoreHTTPSErrors`. */
 export const BASE_URL = `https://127.0.0.1:${APP_PORT}`;
 
-const TLS_DIR = join(STACK_DIR, "tls");
-const KEYSTORE = join(TLS_DIR, "anubis.localhost.p12");
-/** The keystore's fixed PKCS#12 password, which the compose file hands the app; it guards a throwaway file here. */
-const KEYSTORE_PASSWORD = "changeit";
 /** The volumes this suite may remove: the compose volumes of its own two projects, and nothing else. */
 const OWN_VOLUME = new RegExp(`^(${STORE_PROJECT}|${APP_PROJECT})_[A-Za-z0-9_.-]+$`);
 
@@ -38,7 +33,7 @@ function dockerHost(): Record<string, string> {
   return process.env.DOCKER_HOST === undefined && existsSync(orbstack) ? { DOCKER_HOST: `unix://${orbstack}` } : {};
 }
 
-/** The JDK of the Gradle and keytool calls: JAVA_HOME as given, else mise's pin (as `scripts/gates.sh`), else whatever is on the PATH. */
+/** The JDK of the Gradle (seed) calls: JAVA_HOME as given, else mise's pin (as `scripts/gates.sh`), else whatever is on the PATH. */
 function javaHome(): string | undefined {
   if (process.env.JAVA_HOME) return process.env.JAVA_HOME;
   try {
@@ -61,7 +56,6 @@ function stackEnv(): NodeJS.ProcessEnv {
     ANUBIS_APP_PORT: String(APP_PORT),
     ANUBIS_APP_EMAIL: APP_EMAIL,
     ANUBIS_APP_PASSWORD: APP_PASSWORD,
-    ANUBIS_APP_TLS_DIR: TLS_DIR,
   };
 }
 
@@ -77,26 +71,6 @@ function removeOwnVolumes(): void {
   for (const name of names.map((line) => line.trim()).filter((line) => OWN_VOLUME.test(line))) {
     run("docker", ["volume", "rm", name]);
   }
-}
-
-/**
- * A keystore for the app's https connector, made with the JDK's keytool: CN and SAN `anubis.localhost`, plus the loopback address
- * the suite browses to. The password is the fixed one the compose file passes to the app.
- */
-function makeKeystore(): void {
-  mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 });
-  const home = javaHome();
-  const keytool = home ? join(home, "bin", "keytool") : "keytool";
-  execFileSync(
-    keytool,
-    [
-      "-genkeypair", "-alias", "anubis", "-keyalg", "RSA", "-keysize", "2048", "-sigalg", "SHA256withRSA", "-validity", "3",
-      "-storetype", "PKCS12", "-keystore", KEYSTORE, "-storepass", KEYSTORE_PASSWORD, "-keypass", KEYSTORE_PASSWORD,
-      "-dname", "CN=anubis.localhost", "-ext", "SAN=dns:anubis.localhost,ip:127.0.0.1",
-    ],
-    { env: stackEnv(), stdio: ["ignore", "ignore", "inherit"] },
-  );
-  chmodSync(KEYSTORE, 0o600);
 }
 
 /** Waits until the app says it is ready: its store answers and the schema is the one it reads. */
@@ -132,7 +106,7 @@ function saveLogs(): void {
 }
 
 /**
- * Stops the suite's two projects and removes their volumes and files; every step is tried even when an earlier one fails, so a
+ * Stops the suite's two projects and removes their volumes; every step is tried even when an earlier one fails, so a
  * stack a crashed run left behind is cleaned by the next one. The images stay (the next build reuses their layers).
  */
 export function stopStack(): void {
@@ -148,21 +122,18 @@ export function stopStack(): void {
   attempt("app down", () => run("scripts/app.sh", ["down"]));
   attempt("store down", () => run("scripts/store.sh", ["down"]));
   attempt("volumes", removeOwnVolumes);
-  attempt("files", () => rmSync(STACK_DIR, { recursive: true, force: true }));
   if (failures.length > 0) console.error(`[e2e] the stack was not removed completely:\n  ${failures.join("\n  ")}`);
 }
 
-/** Starts the store, seeds it, makes the keystore and starts the app on it; the stack is fresh every time. */
+/** Starts the store, seeds it and starts the app on it (`app.sh up` makes the keystore volume); the stack is fresh every time. */
 export async function startStack(): Promise<void> {
   stopStack();
-  mkdirSync(STACK_DIR, { recursive: true, mode: 0o700 });
   run("scripts/store.sh", ["up"]);
   // The seed reaches the store over the host port, as the CLI does, with the store's fixed local password; `--args` is the URL alone.
   run("./gradlew", [
     "--dependency-verification", "strict", "--console=plain", "--quiet", ":core:seedStore",
     `--args=jdbc:postgresql://127.0.0.1:${STORE_PORT}/anubis`,
   ]);
-  makeKeystore();
   run("scripts/app.sh", ["up"]);
   await waitUntilReady();
 }

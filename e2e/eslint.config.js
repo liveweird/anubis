@@ -7,7 +7,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 // The e2e workspace's quality gate, the sibling of web/eslint.config.js: zero findings, no baseline, one commented override per
 // deliberate idiom, and no inline suppression comment (Anubis's own conventions.v1 counts them).
 export default defineConfig([
-  globalIgnores(['node_modules', 'playwright-report', 'test-results', '.playwright', '.stack', 'stack-logs']),
+  globalIgnores(['node_modules', 'playwright-report', 'test-results', '.playwright', 'stack-logs']),
   {
     files: ['**/*.ts', '**/*.mjs'],
     extends: [js.configs.recommended, tseslint.configs.recommended, sonarjs.configs.recommended],
@@ -21,11 +21,11 @@ export default defineConfig([
       ],
       // The suite drives a stack it starts itself on loopback; its https connector's certificate is a throwaway one.
       'sonarjs/no-clear-text-protocols': 'off',
-      // The suite drives the repo's own toolchain by name (docker, keytool, mise) in its global setup, as the gates script does.
+      // The suite drives the repo's own toolchain by name (docker, mise) in its global setup, as the gates script does.
       'sonarjs/no-os-command-from-path': 'off',
       // Test titles are literal sentences mirrored verbatim by the scenario files (scenarios/README.md).
       'sonarjs/parameterized-tests': 'off',
-      // The one account's password is read from the stack's own throwaway file; a fixture such as 'definitely-wrong' is no secret.
+      // The one account's password is the committed default of the compose file, and a fixture such as 'definitely-wrong' is no secret.
       'sonarjs/no-hardcoded-passwords': 'off',
       // A journey test is one long function by design (numbered user steps); backstops only.
       'sonarjs/cognitive-complexity': ['error', 25],

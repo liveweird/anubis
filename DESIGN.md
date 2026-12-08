@@ -197,7 +197,7 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, as a Postgres role that holds
   `SELECT` and nothing else, through a read API of its own (`server/`, spec-first in `documentation.yaml`). It is **one container,
   one account**: the family's sign-in shape (opaque tokens in memory, refresh rotation, lockout, rate limits; no users table, no
-  database write) and https by the app itself from a self-signed keystore (no CA), at `https://anubis.localhost:8091`
+  database write) and https by the app itself from a self-signed keystore (no CA; in a Docker volume since 0.20.0), at `https://anubis.localhost:8091`
   (`.claude/docs/app.md`). **What it shows today:** the cross-repo overview at `/` (M3-3, 0.18.0: repos × packs, each cell the newest kept result of its
   pair, whichever run kept it, with its verdict, score, age and the arrow since the previous kept score) and a pair's trend page (its
   scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
@@ -692,8 +692,10 @@ Not before M5.
   certificate**: the app serves https itself from a keystore at `https://anubis.localhost:8091` (a name with a dot, as
   Hammurabi's `TOADIE_EVIDENCE_HOSTS` needs; `*.localhost` resolves to loopback by itself), no contract change. Its sign-in is the
   family's, with **one account** (D2 of the 0.17.0 plan). Since 0.18.1 that keystore holds a self-signed certificate for
-  `anubis.localhost` only (`scripts/app.sh cert`, the JDK's keytool), never a certificate authority; the user trusts that one certificate
-  in the login keychain (optional), Anubis never does. (0.17.0 to 0.18.0 used mkcert, whose CA could vouch for any site.)
+  `anubis.localhost` only (`scripts/app.sh cert`, keytool), never a certificate authority; the user trusts that one certificate
+  in the login keychain (optional), Anubis never does. Since 0.20.0 the keystore lives in the Docker volume `<project>_tls`, made by
+  keytool in a one-off container of the app's own image (the host needs no JDK and keeps no file), and `scripts/app.sh certificate`
+  prints the certificate for the trust command. (0.17.0 to 0.18.0 used mkcert, whose CA could vouch for any site.)
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.

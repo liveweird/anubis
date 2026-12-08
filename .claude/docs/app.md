@@ -3,26 +3,28 @@
 The report app (`server/` and `web/`, DESIGN.md §4.3) runs in a container of its own, next to the store, with https on
 `https://anubis.localhost:8091`. Everything is started by `scripts/app.sh`; `ops/app/compose.yaml` is never run by hand.
 
-## One-time setup (the user's, once per machine)
+## Optional setup (the user's, once per machine)
 
-`scripts/app.sh cert` makes the https keystore with the JDK's `keytool` (JAVA_HOME's, else mise's pinned JDK, else one on the PATH):
-nothing is installed and **no certificate authority** is made or trusted anywhere (0.18.1; until then it was mkcert and its CA). It
-writes `~/.config/anubis/tls/anubis.localhost.p12` and its public certificate `anubis.localhost.crt` beside it (umask 077, the
-directory 0700): a self-signed EC P-256 leaf for `anubis.localhost` ONLY (SAN `dns:anubis.localhost`, `CA:false`, key usage digital
-signature, extended key usage server authentication, 825 days, macOS's limit for a TLS certificate). An existing keystore is kept, so
-a trust already given stays valid; to make a new one, remove both files and run `cert` again (and trust the new one). The keystore's
-password is the fixed `changeit` (also in `ops/app/compose.yaml`): it guards a file that stays in that directory, not a secret of the
-app. `*.localhost` resolves to loopback by itself in browsers and curl, so no hosts entry is needed.
+Nothing is needed to run the app: `scripts/app.sh up` makes its https keystore itself. It is a self-signed EC P-256 leaf for
+`anubis.localhost` ONLY (SAN `dns:anubis.localhost`, `CA:false`, key usage digital signature, extended key usage server authentication,
+825 days, macOS's limit for a TLS certificate), made by **keytool in a one-off container of the app's own image** (the pinned JRE has
+it) and kept in the Docker volume `<project>_tls` (`anubis-app_tls`): no JDK on the host, **no file of Anubis's on the host**, and no
+certificate authority anywhere. `scripts/app.sh cert` does the same without starting the app. A keystore the volume already has is
+kept, so a trust already given stays valid. The keystore's password is the fixed `changeit`: it guards a file inside a volume, not a
+secret of the app. `*.localhost` resolves to loopback by itself in browsers and curl, so no hosts entry is needed.
 
-Then, to have the browsers trust it, run once yourself (it asks for your password; `cert` prints it with the real path):
+To have the browsers trust the certificate, run once yourself in **zsh** (it asks for your password; `scripts/app.sh certificate`
+prints the PEM and nothing else, and zsh's `=( )` hands `security` a temporary file it removes itself; `security` cannot read a pipe
+or bash's `<( )`):
 
 ```
-security add-trusted-cert -r trustRoot -p ssl -s anubis.localhost -k ~/Library/Keychains/login.keychain-db ~/.config/anubis/tls/anubis.localhost.crt
+security add-trusted-cert -r trustRoot -p ssl -s anubis.localhost -k ~/Library/Keychains/login.keychain-db =(scripts/app.sh certificate)
 ```
 
-It adds that one certificate to your login keychain, trusted for https to `anubis.localhost` and nothing else. Because the certificate
-is not a CA, its key cannot vouch for any other site even if it leaked; the worst a reader of the key could do is pose as this app on
-this machine. Undo: `security remove-trusted-cert ~/.config/anubis/tls/anubis.localhost.crt && security delete-certificate -c
+(use the script's absolute path; `cert` and `up` print the line with it). In bash: `scripts/app.sh certificate > "$(mktemp)"`, trust that
+file, and remove it. It adds that one certificate to your login keychain, trusted for https to `anubis.localhost` and nothing else.
+Because the certificate is not a CA, its key cannot vouch for any other site even if it leaked; the worst a reader of the key could do is
+pose as this app on this machine. Undo: `security remove-trusted-cert =(scripts/app.sh certificate) && security delete-certificate -c
 anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read the keychain; Firefox does too on macOS by default
 (`security.enterprise_roots.enabled`), else accept its warning once. Without the trust the app still works behind the browser's warning.
 
@@ -30,15 +32,15 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
 
 1. `scripts/store.sh up`, the store (`persistence.md` "Running the store"); the app joins its network `anubis_default` and reaches the
    Postgres by its service name, `postgres`.
-2. `scripts/app.sh up`: refuses to run as root, and unless the store container is running and the keystore exists; gives the store's
-   SELECT-only role `anubis_report` its login and its fixed password (`ops/postgres/report-role.sql`, then `ALTER ROLE anubis_report
-   LOGIN PASSWORD 'anubis_report'`, both over one `docker exec -i … psql -1` fed on stdin; a checkout without that file is refused up
-   front); builds the image and starts the app, waiting until it is healthy. It then prints the URL, the sign-in email and whether the
-   password is the default or the caller's own (never the caller's value). No file is made or read: **no password file exists**.
+2. `scripts/app.sh up`: refuses to run unless the store container is running; gives the store's SELECT-only role `anubis_report` its
+   login and its fixed password (`ops/postgres/report-role.sql`, then `ALTER ROLE anubis_report LOGIN PASSWORD 'anubis_report'`, both
+   over one `docker exec -i … psql -1` fed on stdin; a checkout without that file is refused up front); builds the image; makes the
+   keystore in the volume when it has none; starts the app, waiting until it is healthy. It then prints the URL, the sign-in email and
+   whether the password is the default or the caller's own (never the caller's value). No file is made or read.
 3. Sign in at `https://anubis.localhost:8091` as `admin@anubis.local` with `changeme` (`ANUBIS_APP_EMAIL` and `ANUBIS_APP_PASSWORD`
    change them; see "Overrides"). The app logs one warning at start while the account has the default password.
-4. `scripts/app.sh status` (the container, whether the keystore exists), `scripts/app.sh down` (the container goes; the store, its
-   data and the keystore stay). The app has no state of its own.
+4. `scripts/app.sh status` (the container, whether the keystore volume exists), `scripts/app.sh down` (the container goes; the store,
+   its data and the keystore volume stay). The app has no state of its own.
 
 The first `up` of a store that was never migrated shows the app's `/api/v1/ready` as 503 until a run has been kept
 (`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 2 or newer.
@@ -57,11 +59,15 @@ set a password of your own (below).
 
 ## The files
 
-`scripts/app.sh` makes and reads **no file** of passwords. The one file is the https keystore, `~/.config/anubis/tls/anubis.localhost.p12`
-(`cert`, dir 0700, file 0600), mounted read-only into the container as a directory. The password of the keystore is the fixed
-`changeit`. The report role can change **its own** password (Postgres lets every role); that can only lock the app out, and the next
-`up` sets it back. `AppScriptTest` holds that no password of the caller's is on a command line, in an output or in the SQL, and that
-`up` makes no file.
+**None on the host.** The one thing `scripts/app.sh` keeps is the keystore, in the Docker volume `<project>_tls` (`anubis-app_tls`),
+external to compose so that `down` can never remove a certificate the user trusted. The script makes the volume, and fills it with
+`keytool` in a one-off container of the app's own image (`docker run --rm --network none --read-only --cap-drop ALL --security-opt
+no-new-privileges --tmpfs /tmp`, the volume mounted read-write for `-genkeypair` and read-only for `-list` and `-exportcert`); the
+image's `/run/tls` is owned by its user 10001 and private (0700), the app's user, so a volume made empty takes that owner and mode.
+**A new certificate:** `scripts/app.sh down`, `docker volume rm anubis-app_tls`, `scripts/app.sh up`, then trust the new one again (and
+remove the old trust). The report role can change **its own** password (Postgres lets every role); that can only lock the app out, and
+the next `up` sets it back. `AppScriptTest` holds that no caller's password is on a command line, in an output or in the SQL, that no
+command makes or reads a file under HOME, and the one-off's exact flags (`AppCertScriptTest`).
 
 ## What the container is
 
@@ -69,8 +75,8 @@ The image (`Dockerfile`, ported from Hammurabi's; base images by digest, `Compos
 `:server:installDist` (strict dependency verification, behind `scripts/gradle-retry.sh`), and runs the latter on a Temurin JRE with the
 web build at `WEB_STATIC_DIR`. The compose service:
 
-- runs as the **host user's uid:gid** (`id -u`:`id -g`, passed by `app.sh`), so it can read the 0600 keystore; the image is root-owned and
-  read-only to it; `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, 512m memory, `pids_limit: 256`, and a json-file log of at
+- runs as the **image's user 10001** (no `user:` in the compose file; nothing is mounted from the host and the keystore volume belongs to
+  that user); the image is root-owned and read-only to it; `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, 512m memory, `pids_limit: 256`, and a json-file log of at
   most three files of 10 MB;
 - publishes **only the https connector, on the host's loopback**: `127.0.0.1:${ANUBIS_APP_PORT:-8091}:8443`. The app binds
   `0.0.0.0` inside the container (`ANUBIS_APP_TLS_HOST`) because the published port reaches its own interface; the plain connector (8080)
@@ -98,11 +104,11 @@ a link to each result's page in the app; without it (the default) there are no l
 
 `ANUBIS_APP_PROJECT` (the compose project, default `anubis-app`), `ANUBIS_APP_PORT` (8091), `ANUBIS_STORE_PROJECT` (the store's, default
 `anubis`), `ANUBIS_APP_EMAIL` (default `admin@anubis.local`), `ANUBIS_APP_PASSWORD` (default `changeme`; at least 8 characters, shorter is
-refused before anything runs, and never shown) and the absolute path `ANUBIS_APP_TLS_DIR`. **The email and the password are read by compose from the environment
+refused before anything runs, and never shown) (the keystore's volume and the image's name follow `ANUBIS_APP_PROJECT`). **The email and the password are read by compose from the environment
 of the `up` that starts the container and are not remembered**: give them at every `up`, or the container goes back to the defaults
 (`ANUBIS_APP_PASSWORD=… scripts/app.sh up`; the shell's history and process list then hold the value, so this is for a password you accept
 as local). A live check uses a throwaway store (`ANUBIS_STORE_PROJECT=anubis-wt ANUBIS_STORE_PORT=25442
-scripts/store.sh up`), a keystore made with `keytool` (CN and SAN `anubis.localhost`, password
-`changeit`) in a scratch directory, and the overrides above pointing into a scratch directory and a project of its own; it never
-touches `~/.config/anubis`, the real store or another stack's container. CI's `images` job (master pushes, and pull requests that change the image's inputs) builds the image and scans it
+scripts/store.sh up`) and an app project of its own (`ANUBIS_APP_PROJECT=anubis-wt-app ANUBIS_APP_PORT=28092`: its image, container and
+keystore volume `anubis-wt-app_tls` follow the project); it never touches the real store, the real app or another stack's container, and
+cleans up with `down`, `docker volume rm anubis-wt-app_tls` and `docker image rm anubis-wt-app-app`. CI's `images` job (master pushes, and pull requests that change the image's inputs) builds the image and scans it
 with Trivy (`ci.md`).

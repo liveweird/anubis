@@ -80,6 +80,8 @@ class ComposeAppTest {
         assertTrue(Regex("(?m)^USER 10001$").containsMatchIn(joined), "a fixed non-root uid")
         assertTrue("ENV WEB_STATIC_DIR=/app/web" in joined)
         assertTrue("COPY --from=web /web/dist web" in joined)
+        val tls = dockerfile.indexOfFirst { it == "RUN mkdir -p /run/tls && chown 10001:10001 /run/tls && chmod 0700 /run/tls" }
+        assertTrue(tls in 0 until dockerfile.indexOf("USER 10001"), "the keystore volume's mount point is the user's, made before USER")
         assertTrue("""ENTRYPOINT ["/app/bin/server"]""" in joined)
         assertTrue("http://127.0.0.1:8080/api/v1/health" in joined, "the health check is the plain connector's")
         assertTrue("./gradlew --dependency-verification strict :server:installDist --no-daemon" in joined, "strict verification stays on")
@@ -106,7 +108,7 @@ class ComposeAppTest {
         assertEquals(listOf("- ndots:0"), block("dns_opt", 4).map { it.trim() })
         assertTrue("    mem_limit: 512m" in text)
         assertTrue("    pids_limit: 256" in text)
-        assertTrue("""user: "${'$'}{ANUBIS_APP_USER:?""" in text, "the host user, set by scripts/app.sh")
+        assertFalse(Regex("(?m)^\\s+user:").containsMatchIn(text), "the container runs as the image's user 10001, not a host uid")
         assertTrue(Regex("""test: \["CMD", "curl", "-fsS", "http://127\.0\.0\.1:8080/api/v1/health"]""").containsMatchIn(text))
     }
 
@@ -132,11 +134,16 @@ class ComposeAppTest {
         assertEquals("\${${AppConfig.PASSWORD}:-changeme}", env.getValue(AppConfig.PASSWORD))
         assertEquals("\${${AppConfig.EMAIL}:-admin@anubis.local}", env.getValue(AppConfig.EMAIL))
         assertTrue(env.keys.none { it.endsWith("_FILE") }, "no variable names a file")
-        val mounts = block("volumes", 4)
-        assertEquals(1, mounts.count { it.trim() == "read_only: true" }, mounts.toString())
-        assertEquals(listOf("target: /run/tls"), mounts.map { it.trim() }.filter { it.startsWith("target:") })
-        assertTrue(compose.none { "/run/secrets" in it }, "nothing is mounted under /run/secrets")
         assertEquals("changeit", env.getValue(AppConfig.TLS_KEYSTORE_PASSWORD), "the keystore's fixed PKCS#12 password")
+    }
+
+    @Test
+    fun `the keystore is the one read-only volume, made by the script, and nothing is mounted from the host`() {
+        val mounts = block("volumes", 4).map { it.trim() }
+        assertEquals(listOf("- type: volume", "source: tls", "target: /run/tls", "read_only: true"), mounts, "one read-only volume")
+        assertTrue(compose.none { "/run/secrets" in it || "\${ANUBIS_APP_HOST_" in it }, "nothing comes from the host's files")
+        val tls = block("volumes", 0).map { it.trim() }
+        assertEquals(listOf("tls:", "name: \${ANUBIS_APP_TLS_VOLUME:?scripts/app.sh sets it}", "external: true"), tls, "made by the script")
     }
 
     @Test

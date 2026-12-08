@@ -55,10 +55,12 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   `ERROR`); whether a lockfile still satisfies its `package.json` range (the lockfile's version is measured as installed).
 - [new] **git on the schedule's PATH** `scripts/schedule.sh install` should check for git once a file-reading pack ships.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
-- [new] **Start the app** After `scripts/store.sh up` and a kept run, the user runs `scripts/app.sh cert` (a self-signed certificate
-  for anubis.localhost only, no CA), trusts that one certificate with the `security add-trusted-cert` line it prints (optional), runs
-  `scripts/app.sh up`, and signs in at `https://anubis.localhost:8091`
+- [new] **Start the app** After `scripts/store.sh up` and a kept run, the user runs `scripts/app.sh up` (it makes the self-signed
+  anubis.localhost certificate in a Docker volume itself, no CA), optionally trusts that one certificate with the `security
+  add-trusted-cert` line it prints, and signs in at `https://anubis.localhost:8091` as `admin@anubis.local` / `changeme`
   (`.claude/docs/app.md`).
+- [new] **A sign-in password of the user's own that survives `up`** The override `ANUBIS_APP_PASSWORD` is read by compose from the
+  environment of each `scripts/app.sh up` and is not remembered (a file would be a file on the host); decide how it should persist.
 - [new] **Turn evidence links on** give the hourly `--due` run the report app's URL (`--report-url` or `ANUBIS_REPORT_URL`) so its rows carry the links.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).

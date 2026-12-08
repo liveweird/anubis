@@ -2,7 +2,7 @@ name: e2e
 
 # The browser suite (e2e/, `e2e/README.md`): Playwright against the report app over https, on a store it seeds. Global setup starts the
 # suite's own stack from the repo's scripts (a store project `anubis-e2e` on 25441, the app image built here and run as `anubis-app-e2e`
-# on 28091, a throwaway keystore made with keytool) and removes it again, so the job needs Docker, which an ubuntu runner has.
+# on 28091, its keystore a volume made by keytool in the image) and removes it again, so the job needs Docker, which an ubuntu runner has.
 on:
   # Not on push or pull request: the image build plus the browser take minutes, and ci.yml's `e2e-static` is the push gate. The suite
   # runs NIGHTLY against master, so a regression in the pages is caught within a day, and on demand from the Actions tab.
@@ -28,7 +28,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: e2e/package-lock.json
-      # The seed (`:core:seedStore`) and the keystore (keytool) run on the host, on the JDK the repo was verified on.
+      # The seed (`:core:seedStore`) runs on the host, on the JDK the repo was verified on.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

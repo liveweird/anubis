@@ -1,12 +1,12 @@
 package ch.nokillswit.anubis.cli
 
+import ch.nokillswit.anubis.cli.AppDockerStub.Thing
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,33 +14,27 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * `scripts/app.sh` (M3-2b S11): the report app's container. Offline and never near a real engine: a stub `docker`, first on PATH,
- * records its arguments and only the LENGTH of the app password variable; stdin of `docker exec` goes to a file the test reads. The
- * keystore directory, and HOME, point into a temporary directory. The passwords are fixed local values (no file is made or read);
- * `cert` is `AppCertScriptTest`'s.
+ * `scripts/app.sh` (M3-2b S11): the report app's container. Offline and never near a real engine: a stub `docker` ([AppDockerStub]),
+ * first on PATH, records its calls and only the LENGTH of the app password variable; stdin of `docker exec` goes to a file the test
+ * reads. HOME points into a temporary directory, and the script must make nothing in it: the passwords are fixed local values and
+ * the keystore is a Docker volume. `cert` and `certificate` are `AppCertScriptTest`'s.
  */
 class AppScriptTest {
     private val repo = File(System.getProperty("repo.root"))
     private val tmp: Path = Files.createTempDirectory("anubis-app-script")
-    private val tlsDir = tmp.resolve("config/tls")
-    private val keystore = tlsDir.resolve("anubis.localhost.p12")
-    private val dockerCalls = tmp.resolve("docker.calls")
-    private val dockerStdin = tmp.resolve("docker.stdin")
+    private val docker = AppDockerStub(tmp)
 
     @AfterTest
     fun `remove the temporary directory`() {
         tmp.toFile().deleteRecursively()
     }
 
-
     private data class Result(val code: Int, val out: String, val err: String)
-
-    private fun files(): Map<String, String> = mapOf("ANUBIS_APP_TLS_DIR" to tlsDir.toString())
 
     private fun app(
         vararg args: String,
-        path: String = "${stubs()}:${System.getenv("PATH")}",
-        extra: Map<String, String> = files(),
+        path: String = "${docker.install()}:${System.getenv("PATH")}",
+        extra: Map<String, String> = emptyMap(),
         script: String = "scripts/app.sh",
     ): Result {
         val out = tmp.resolve("out.txt").toFile()
@@ -57,113 +51,93 @@ class AppScriptTest {
         return Result(process.exitValue(), out.readText(), err.readText())
     }
 
-    private fun stubs(): Path {
-        val dir = tmp.resolve("stub-bin")
-        if (!dir.resolve("docker").exists()) {
-            Files.createDirectories(dir)
-            // Builtins only (echo, read, printf): a test with a bare PATH reaches the stub too.
-            val docker = dir.resolve("docker")
-            docker.writeText(
-                """
-                #!/bin/bash
-                echo "${'$'}* | user ${'$'}{ANUBIS_APP_USER} | port ${'$'}{ANUBIS_APP_PORT} | store ${'$'}{ANUBIS_STORE_PROJECT} | tls ${'$'}{ANUBIS_APP_HOST_TLS_DIR} | email ${'$'}{ANUBIS_APP_EMAIL} | app password length ${'$'}{#ANUBIS_APP_PASSWORD}" >> "$dockerCalls"
-                case "${'$'}1" in
-                  ps)
-                    [ -z "${'$'}{STUB_STORE-abc123}" ] || echo "${'$'}{STUB_STORE-abc123}"
-                    exit 0
-                    ;;
-                  exec)
-                    while IFS= read -r line || [ -n "${'$'}line" ]; do printf '%s\n' "${'$'}line"; done > "$dockerStdin"
-                    [ -z "${'$'}{STUB_EXEC_SAYS:-}" ] || echo "${'$'}{STUB_EXEC_SAYS}" >&2
-                    exit "${'$'}{STUB_EXEC_EXIT:-0}"
-                    ;;
-                esac
-                echo "stub docker output"
-                exit "${'$'}{STUB_EXIT:-0}"
-                """.trimIndent() + "\n",
-            )
-            docker.toFile().setExecutable(true)
-        }
-        return dir
-    }
-
     /** A PATH with the stub docker and `dirname` only: nothing else the script might need is there. */
     private fun bare(withDocker: Boolean = true): String {
         val bare = Files.createDirectories(tmp.resolve("bare-bin"))
         if (!bare.resolve("dirname").exists()) Files.createSymbolicLink(bare.resolve("dirname"), Path.of("/usr/bin/dirname"))
         if (!bare.resolve("id").exists()) Files.createSymbolicLink(bare.resolve("id"), Path.of("/usr/bin/id"))
-        if (withDocker && !bare.resolve("docker").exists()) Files.copy(stubs().resolve("docker"), bare.resolve("docker"))
+        if (withDocker && !bare.resolve("docker").exists()) Files.copy(docker.install().resolve("docker"), bare.resolve("docker"))
         bare.resolve("docker").takeIf { it.exists() }?.toFile()?.setExecutable(true)
         return bare.toString()
     }
 
-    private fun calls(): List<String> =
-        if (dockerCalls.exists()) dockerCalls.readText().lines().filter { it.isNotEmpty() } else emptyList()
+    private fun calls(): List<String> = docker.calls().map { it.line() }
 
-    private fun makeKeystore() {
-        Files.createDirectories(tlsDir)
-        keystore.writeText("stub p12")
-    }
-
-    private fun upCompose(email: String = "admin@anubis\\.local", passwordLength: Int = 0): Regex = Regex(
-        """compose -p anubis-app -f \S*/ops/app/compose\.yaml up -d --build --wait \| user \d+:\d+ \| port 8091 \| """ +
-            """store anubis \| tls ${Regex.escape("$tlsDir")} \| email $email \| app password length $passwordLength""",
+    private fun upCompose(project: String = "anubis-app", volume: String = "anubis-app_tls", passwordLength: Int = 0): Regex = Regex(
+        """compose -p ${Regex.escape(project)} -f \S*/ops/app/compose\.yaml up -d --wait \| """ +
+            """port=8091 store=anubis volume=${Regex.escape(volume)} email=\S+ pwlen=$passwordLength""",
     )
 
     @Test
-    fun `up gives the role its fixed password and starts the app, and makes no password file`() {
-        makeKeystore()
+    fun `up gives the role its fixed password, builds the image, makes the keystore in a new volume and starts the app, making no file`() {
         val result = app("up")
         assertEquals(0, result.code, result.err)
         assertEquals("", result.err)
-        val c = calls()
-        assertEquals(3, c.size, c.toString())
+        val c = docker.calls()
+        assertEquals(
+            listOf("ps", "exec", "compose", "volume", "volume", "run", "compose"),
+            c.map { it.args.first() },
+            c.map { it.line() }.toString(),
+        )
         assertTrue(
             Regex(
                 """ps -q --filter label=com\.docker\.compose\.project=anubis """ +
-                    """--filter label=com\.docker\.compose\.service=postgres --filter status=running .*""",
-            ).matches(c[0]),
-            c[0],
+                    """--filter label=com\.docker\.compose\.service=postgres --filter status=running \| .*""",
+            ).matches(c[0].line()),
+            c[0].line(),
         )
-        assertTrue(Regex("""exec -i abc123 psql -X -q -v ON_ERROR_STOP=1 -1 -U anubis -d anubis -f - \|.*""").matches(c[1]), c[1])
-        assertTrue(upCompose().matches(c[2]), c[2])
+        assertEquals(
+            listOf("exec", "-i", "abc123", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-1", "-U", "anubis", "-d", "anubis", "-f", "-"),
+            c[1].args,
+        )
+        assertEquals(listOf("-p", "anubis-app", "-f"), c[2].args.subList(1, 4))
+        assertTrue(c[2].args.first() == "compose" && c[2].args.last() == "build", c[2].line())
+        assertEquals(listOf("volume", "inspect", "anubis-app_tls"), c[3].args)
+        assertEquals(listOf("volume", "create", "anubis-app_tls"), c[4].args)
+        assertEquals("run", c[5].args.first())
+        assertTrue("-genkeypair" in c[5].args)
+        assertTrue(upCompose().matches(c[6].line()), c[6].line())
         // The SQL: the role file, then the login with the fixed password; no log-quieting block, no environment read.
-        val sql = dockerStdin.readText()
         val role = repo.resolve("ops/postgres/report-role.sql").readText()
-        assertEquals(role + "ALTER ROLE anubis_report LOGIN PASSWORD 'anubis_report';\n", sql)
+        assertEquals(role + "ALTER ROLE anubis_report LOGIN PASSWORD 'anubis_report';\n", docker.stdinFile.readText())
         assertTrue(result.out.contains("app: up on https://anubis.localhost:8091 (project anubis-app)"), result.out)
         assertTrue(result.out.contains("app: sign in as admin@anubis.local with the default password, changeme"), result.out)
-        assertTrue(result.out.contains("app: the keystore is $keystore"), result.out)
-        // Nothing is made: the config directory holds the keystore's directory and nothing else.
-        assertEquals(listOf("tls"), tlsDir.parent.toFile().list()!!.sorted())
-        assertEquals(listOf("anubis.localhost.p12"), tlsDir.toFile().list()!!.sorted())
+        assertTrue(result.out.contains("app: the keystore is in the volume anubis-app_tls"), result.out)
+        assertTrue(result.out.contains("app: made the keystore in the volume anubis-app_tls"), result.out)
     }
 
     @Test
-    fun `no command makes or reads a file under HOME but the ones the test names`() {
-        makeKeystore()
-        listOf("up", "status", "down").forEach { assertEquals(0, app(it).code, it) }
-        val expected = setOf("config", "stub-bin", "out.txt", "err.txt", "docker.calls", "docker.stdin")
+    fun `no command makes or reads a file under HOME`() {
+        listOf("up", "cert", "certificate", "status", "down").forEach { assertEquals(0, app(it).code, it) }
+        val expected = setOf("stub-bin", "docker-state", "docker.calls", "docker.stdin", "out.txt", "err.txt")
         assertEquals(expected, tmp.toFile().list()!!.toSet(), "HOME holds only the test's own files")
     }
 
     @Test
-    fun `up with HOME alone keeps its keystore under the config directory`() {
-        Files.createDirectories(tmp.resolve(".config/anubis/tls"))
-        tmp.resolve(".config/anubis/tls/anubis.localhost.p12").writeText("stub p12")
-        val result = app("up", extra = emptyMap())
-        assertEquals(0, result.code, result.err)
-        assertEquals(listOf("tls"), tmp.resolve(".config/anubis").toFile().list()!!.sorted(), "no password file")
-        assertTrue(calls().last().contains("| tls ${tmp.resolve(".config/anubis/tls")} |"), calls().last())
+    fun `up keeps a keystore the volume already has, and makes one when the volume has none`() {
+        docker.make(Thing.VOLUME)
+        docker.make(Thing.KEYSTORE)
+        val kept = app("up")
+        assertEquals(0, kept.code, kept.err)
+        assertTrue(kept.out.contains("app: the keystore in the volume anubis-app_tls exists; kept"), kept.out)
+        assertTrue(docker.calls().none { "-genkeypair" in it.args || it.args.take(2) == listOf("volume", "create") })
+
+        val empty = AppDockerStub(Files.createTempDirectory(tmp, "empty"))
+        empty.make(Thing.VOLUME)
+        val made = app("up", path = "${empty.install()}:${System.getenv("PATH")}")
+        assertEquals(0, made.code, made.err)
+        assertTrue(made.out.contains("app: made the keystore in the volume anubis-app_tls"), made.out)
+        assertTrue(empty.calls().none { it.args.take(2) == listOf("volume", "create") }, "the volume was there: not made again")
+        assertTrue(empty.calls().any { "-genkeypair" in it.args })
+        assertTrue(empty.has(Thing.KEYSTORE))
     }
 
     @Test
-    fun `the project, the port, the store project, the email and the password can be overridden`() {
-        makeKeystore()
+    fun `the project, port, store project, email and password can be overridden, and the volume and the image follow the project`() {
         val own = "my-own-password"
         val result = app(
             "up",
-            extra = files() + mapOf(
+            extra = mapOf(
                 "ANUBIS_APP_PROJECT" to "anubis-app-wt",
                 "ANUBIS_APP_PORT" to "28092",
                 "ANUBIS_STORE_PROJECT" to "anubis-wt",
@@ -175,65 +149,54 @@ class AppScriptTest {
         assertTrue(result.out.contains("app: up on https://anubis.localhost:28092 (project anubis-app-wt)"), result.out)
         assertTrue(result.out.contains("app: sign in as me@example.test with the password you gave in ANUBIS_APP_PASSWORD"), result.out)
         assertFalse(result.out.contains("changeme"), "the default is not claimed when the caller gave their own")
-        val c = calls()
-        assertTrue(c[0].contains("label=com.docker.compose.project=anubis-wt "), c[0])
-        assertTrue(c[2].startsWith("compose -p anubis-app-wt -f "), c[2])
-        assertTrue(c[2].contains("| port 28092 | store anubis-wt |"), c[2])
-        assertTrue(c[2].contains("| email me@example.test | app password length ${own.length}"), c[2])
+        val c = docker.calls()
+        assertTrue(c[0].line().contains("label=com.docker.compose.project=anubis-wt "), c[0].line())
+        val up = c.last().line()
+        assertTrue(up.startsWith("compose -p anubis-app-wt -f "), up)
+        assertTrue(up.endsWith(" | port=28092 store=anubis-wt volume=anubis-app-wt_tls email=me@example.test pwlen=${own.length}"), up)
+        val run = c.single { it.args.first() == "run" }.args
+        assertTrue("type=volume,source=anubis-app-wt_tls,target=/run/tls" in run && "anubis-app-wt-app" in run, run.toString())
         // The value reaches compose through the environment only: never an argument, an output or the SQL.
-        listOf(result.out, result.err, c.joinToString("\n"), dockerStdin.readText()).forEach { assertFalse(own in it) }
+        listOf(result.out, result.err, calls().joinToString("\n"), docker.stdinFile.readText()).forEach { assertFalse(own in it) }
     }
 
     @Test
     fun `an app password under 8 characters is refused before anything runs, without showing it, and 8 is enough`() {
-        makeKeystore()
-        listOf("up", "status", "down").forEach { subcommand ->
-            val result = app(subcommand, extra = files() + ("ANUBIS_APP_PASSWORD" to "short-1"))
+        listOf("up", "cert", "status", "down").forEach { subcommand ->
+            val result = app(subcommand, extra = mapOf("ANUBIS_APP_PASSWORD" to "short-1"))
             assertEquals(1, result.code, subcommand)
             assertEquals("app: ANUBIS_APP_PASSWORD must be at least 8 characters\n", result.err)
             assertFalse("short-1" in result.out + result.err)
         }
         assertTrue(calls().isEmpty())
 
-        val enough = app("up", extra = files() + ("ANUBIS_APP_PASSWORD" to "12345678"))
+        val enough = app("up", extra = mapOf("ANUBIS_APP_PASSWORD" to "12345678"))
         assertEquals(0, enough.code, enough.err)
         assertTrue(upCompose(passwordLength = 8).matches(calls().last()), calls().last())
 
-        val empty = app("up", extra = files() + ("ANUBIS_APP_PASSWORD" to ""))
+        val empty = app("up", extra = mapOf("ANUBIS_APP_PASSWORD" to ""))
         assertEquals(0, empty.code, empty.err)
         assertTrue(empty.out.contains("with the default password"), "an empty override is no override")
     }
 
     @Test
     fun `the role's password is the one the compose file gives the app`() {
-        makeKeystore()
         assertEquals(0, app("up").code)
-        val given = Regex("""ALTER ROLE anubis_report LOGIN PASSWORD '([^']+)';""").find(dockerStdin.readText())!!.groupValues[1]
+        val given = Regex("""ALTER ROLE anubis_report LOGIN PASSWORD '([^']+)';""").find(docker.stdinFile.readText())!!.groupValues[1]
         val compose = repo.resolve("ops/app/compose.yaml").readLines()
         assertTrue(compose.any { it.trim() == "ANUBIS_REPORT_PASSWORD: $given" }, "compose and the script hold the same literal")
     }
 
     @Test
     fun `up refuses when the store is not running, before it runs anything`() {
-        makeKeystore()
-        val result = app("up", extra = files() + mapOf("STUB_STORE" to ""))
+        val result = app("up", extra = mapOf("STUB_STORE" to ""))
         assertEquals(1, result.code)
         assertEquals("app: the store is not running (project anubis): scripts/store.sh up\n", result.err)
         assertEquals(1, calls().size, "only the ps")
     }
 
     @Test
-    fun `up refuses without the keystore and names the command that makes it`() {
-        val result = app("up")
-        assertEquals(1, result.code)
-        assertEquals("app: no keystore at $keystore: run scripts/app.sh cert\n", result.err)
-        assertEquals(1, calls().size)
-        assertFalse(tlsDir.exists())
-    }
-
-    @Test
     fun `up cannot run without the role file, and a role that cannot be set up stops up and shows what psql said`() {
-        makeKeystore()
         // A checkout without the role file: refused up front, before the exec, naming the file.
         val root = tmp.resolve("checkout")
         Files.createDirectories(root.resolve("scripts"))
@@ -243,7 +206,7 @@ class AppScriptTest {
         assertEquals("app: cannot read ${root.resolve("ops/postgres/report-role.sql")}\n", missing.err)
         assertEquals(1, calls().size, "only the ps ran: no exec, no compose")
 
-        val result = app("up", extra = files() + mapOf("STUB_EXEC_EXIT" to "3", "STUB_EXEC_SAYS" to "psql: syntax error near here"))
+        val result = app("up", extra = mapOf("STUB_EXEC_EXIT" to "3", "STUB_EXEC_SAYS" to "psql: syntax error near here"))
         assertEquals(1, result.code)
         assertEquals("app: could not set up the store's report role:\npsql: syntax error near here\n", result.err)
         assertTrue(calls().none { it.startsWith("compose") }, "the app is not started")
@@ -251,66 +214,51 @@ class AppScriptTest {
     }
 
     @Test
-    fun `the script refuses to run as root, before it reads or makes anything`() {
-        makeKeystore()
-        val dir = Files.createDirectories(tmp.resolve("root-bin"))
-        dir.resolve("id").writeText("#!/bin/bash\necho 0\n")
-        dir.resolve("id").toFile().setExecutable(true)
-        for (args in listOf(arrayOf("up"), arrayOf("status"), arrayOf("down"), arrayOf("cert"))) {
-            val result = app(*args, path = "$dir:${stubs()}:${System.getenv("PATH")}")
-            assertEquals(1, result.code, args.toList().toString())
-            assertEquals("app: refusing to run as root: the keystore would be root's and so would the container's user\n", result.err)
-        }
-        assertTrue(calls().isEmpty())
-    }
-
-    @Test
     fun `a failing docker compose fails up with its exit code`() {
-        makeKeystore()
-        val result = app("up", extra = files() + mapOf("STUB_EXIT" to "17"))
+        val result = app("up", extra = mapOf("STUB_EXIT" to "17"))
         assertEquals(17, result.code)
         assertFalse(result.out.contains("app: up on"), result.out)
     }
 
     @Test
-    fun `status shows the container and whether the keystore exists, and makes nothing`() {
+    fun `status shows the container and whether the keystore volume exists, and makes nothing`() {
         val before = app("status")
         assertEquals(0, before.code, before.err)
         assertTrue(before.out.startsWith("stub docker output\n"), before.out)
-        assertTrue(before.out.contains("file: $keystore (missing)"), before.out)
-        assertFalse(tlsDir.exists())
-        assertTrue(calls().single().startsWith("compose -p anubis-app -f "), calls().single())
-        assertTrue(calls().single().contains(" ps | "), calls().single())
+        assertTrue(before.out.contains("volume: anubis-app_tls (missing)"), before.out)
+        assertTrue(docker.calls().none { it.args.take(2) == listOf("volume", "create") })
+        assertTrue(calls().first().startsWith("compose -p anubis-app -f "), calls().first())
+        assertTrue(calls().first().contains(" ps | "), calls().first())
 
-        makeKeystore()
         assertEquals(0, app("up").code)
         val after = app("status")
-        assertTrue(after.out.contains("file: $keystore (present)"), after.out)
+        assertTrue(after.out.contains("volume: anubis-app_tls (present)"), after.out)
     }
 
     @Test
     fun `status says what it can when docker fails, and fails with docker's code`() {
-        val result = app("status", extra = files() + mapOf("STUB_EXIT" to "17"))
+        val result = app("status", extra = mapOf("STUB_EXIT" to "17"))
         assertEquals(17, result.code)
         assertTrue(result.out.contains("stub docker output"), result.out)
     }
 
     @Test
-    fun `down stops the container and removes nothing else`() {
-        makeKeystore()
+    fun `down stops the container and removes nothing else, the keystore volume included`() {
         assertEquals(0, app("up").code)
         val result = app("down")
         assertEquals(0, result.code, result.err)
-        assertTrue(result.out.contains("app: down (project anubis-app); the store and the keystore are kept"), result.out)
+        val said = "app: down (project anubis-app); the store and the keystore volume anubis-app_tls are kept"
+        assertTrue(result.out.contains(said), result.out)
         assertTrue(calls().last().contains(" down | "), calls().last())
-        assertFalse(calls().filter { it.startsWith("compose") }.any { Regex("""(^|\s)(-v|--volumes)(\s|$)""").containsMatchIn(it) })
-        assertTrue(keystore.exists())
+        val removing = Regex("""(^|\s)(-v|--volumes|rm|prune)(\s|$)""")
+        assertFalse(docker.calls().filter { it.args.first() == "compose" }.any { removing.containsMatchIn(it.args.joinToString(" ")) })
+        assertTrue(docker.calls().none { it.args.first() == "volume" && it.args[1] in setOf("rm", "prune") })
+        assertTrue(docker.has(Thing.VOLUME) && docker.has(Thing.KEYSTORE))
     }
 
     @Test
     fun `a missing docker is refused with a message`() {
-        makeKeystore()
-        listOf("up", "status", "down").forEach { subcommand ->
+        listOf("up", "cert", "certificate", "status", "down").forEach { subcommand ->
             val result = app(subcommand, path = bare(withDocker = false))
             assertEquals(1, result.code, subcommand)
             assertEquals("app: docker is not on the PATH\n", result.err)
@@ -326,7 +274,7 @@ class AppScriptTest {
             "65536" to "app: ANUBIS_APP_PORT must be a port from 1 to 65535\n",
         )
         refusals.forEach { (bad, message) ->
-            val result = app("status", extra = files() + mapOf("ANUBIS_APP_PORT" to bad))
+            val result = app("status", extra = mapOf("ANUBIS_APP_PORT" to bad))
             assertEquals(1, result.code, bad)
             assertEquals(message, result.err)
         }
@@ -334,22 +282,15 @@ class AppScriptTest {
     }
 
     @Test
-    fun `a relative keystore directory override is refused`() {
-        val result = app("status", extra = mapOf("ANUBIS_APP_TLS_DIR" to "relative/path"))
-        assertEquals(1, result.code)
-        assertEquals("app: ANUBIS_APP_TLS_DIR must be an absolute path\n", result.err)
-        assertTrue(calls().isEmpty())
-    }
-
-    @Test
     fun `a wrong command line is a usage error`() {
-        val usage = "usage: scripts/app.sh cert | up | status | down\n"
+        val usage = "usage: scripts/app.sh cert | certificate | up | status | down\n"
         listOf(
             arrayOf(),
             arrayOf("bogus"),
             arrayOf("up", "now"),
             arrayOf("down", "-v"),
             arrayOf("cert", "x"),
+            arrayOf("certificate", "x"),
             arrayOf("evidence", "on"),
             arrayOf("-v"),
         ).forEach { args ->
@@ -358,6 +299,5 @@ class AppScriptTest {
             assertEquals(usage, result.err)
         }
         assertTrue(calls().isEmpty())
-        assertFalse(tlsDir.exists())
     }
 }

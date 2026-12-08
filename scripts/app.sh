@@ -2,24 +2,25 @@
 # The report app's container (DESIGN.md §4.3, M3-2b; `.claude/docs/app.md`): the service of `ops/app/compose.yaml`, https on
 # 127.0.0.1:8091, joined to the store's network.
 #
-#   scripts/app.sh cert                make the https keystore: a self-signed certificate for anubis.localhost only, with the JDK's
-#                                      keytool (no certificate authority anywhere; trusting it is the user's one command)
-#   scripts/app.sh up                  give the store's SELECT-only role its fixed password, build the image, start the app and wait
-#                                      until it is healthy
-#   scripts/app.sh status              the container's state and whether the keystore exists
-#   scripts/app.sh down                stop and remove the container (the store, its data and the keystore stay)
+#   scripts/app.sh cert                make the https keystore in the Docker volume <project>_tls: a self-signed certificate for
+#                                      anubis.localhost only, made by keytool in a one-off container of the app's own image (no JDK on
+#                                      the host, no certificate authority anywhere; trusting it is the user's optional command)
+#   scripts/app.sh certificate         print the public certificate (PEM) on stdout and nothing else, for the trust command
+#   scripts/app.sh up                  give the store's SELECT-only role its fixed password, build the image, make the keystore when
+#                                      the volume has none, start the app and wait until it is healthy
+#   scripts/app.sh status              the container's state and whether the keystore volume exists
+#   scripts/app.sh down                stop and remove the container (the store, its data and the keystore volume stay)
 #
 # The store must be running (`scripts/store.sh up`). The passwords are fixed local values, the family's way (Toadie, Flow, Lettuce,
 # Hammurabi): the report role's is `anubis_report` (the same literal as ops/app/compose.yaml's), the sign-in is admin@anubis.local
-# with `changeme`. No password file is made or read. The boundary is that the app and the store are published on this machine's
-# loopback only (.claude/docs/app.md, "The boundary"). ANUBIS_APP_PASSWORD (at least 8 characters) sets a password of your own:
-# compose reads it from the environment, so it is NOT remembered: give it at every `up` (the script never prints its value).
-# The database sees a password only on the stdin of `docker exec -i`. File: ~/.config/anubis/tls/anubis.localhost.p12 (the keystore).
-# It refuses to run as root (the keystore would be root's, and so would the container's user).
-# Overrides: ANUBIS_APP_PROJECT (the compose project, default anubis-app), ANUBIS_APP_PORT (8091), ANUBIS_STORE_PROJECT (the
-# store's project, default anubis), ANUBIS_APP_EMAIL (the sign-in email, default admin@anubis.local), ANUBIS_APP_PASSWORD, and the
-# absolute path ANUBIS_APP_TLS_DIR (a throwaway of a live check uses its own project, port, store project and keystore directory, and
-# never touches ~/.config/anubis).
+# with `changeme`. No password file is made or read, and NO FILE of Anubis's is made on the host: the keystore lives in the volume.
+# The boundary is that the app and the store are published on this machine's loopback only (.claude/docs/app.md, "The boundary").
+# ANUBIS_APP_PASSWORD (at least 8 characters) sets a password of your own: compose reads it from the environment, so it is NOT
+# remembered: give it at every `up` (the script never prints its value). The database sees a password only on the stdin of
+# `docker exec -i`. The keystore's password is the fixed `changeit`: it guards a file inside a volume, no secret of the app.
+# Overrides: ANUBIS_APP_PROJECT (the compose project, default anubis-app; the volume and the image follow it), ANUBIS_APP_PORT (8091),
+# ANUBIS_STORE_PROJECT (the store's project, default anubis), ANUBIS_APP_EMAIL (the sign-in email, default admin@anubis.local) and
+# ANUBIS_APP_PASSWORD (a throwaway of a live check uses its own project, port and store project).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,10 +28,12 @@ project="${ANUBIS_APP_PROJECT:-anubis-app}"
 store_project="${ANUBIS_STORE_PROJECT:-anubis}"
 port="${ANUBIS_APP_PORT:-8091}"
 email="${ANUBIS_APP_EMAIL:-admin@anubis.local}"
-tls_dir="${ANUBIS_APP_TLS_DIR:-$HOME/.config/anubis/tls}"
-keystore="$tls_dir/anubis.localhost.p12"
-certificate="$tls_dir/anubis.localhost.crt"
-# The keystore's fixed password (also in ops/app/compose.yaml): it guards a file that never leaves its 0700 directory, no secret of the app.
+# Compose's name for the service's image (<project>-<service>), and the keystore's volume: external to compose, so `down` can never
+# remove a certificate the user trusted.
+image="$project-app"
+tls_volume="${project}_tls"
+keystore=/run/tls/anubis.localhost.p12
+# The keystore's fixed password (also in ops/app/compose.yaml): it guards a file inside a volume, no secret of the app.
 keystore_password=changeit
 compose_file="$root/ops/app/compose.yaml"
 role_sql="$root/ops/postgres/report-role.sql"
@@ -45,7 +48,7 @@ die() {
 }
 
 usage() {
-  echo "usage: scripts/app.sh cert | up | status | down" >&2
+  echo "usage: scripts/app.sh cert | certificate | up | status | down" >&2
   exit 2
 }
 
@@ -53,9 +56,8 @@ need_docker() {
   command -v docker > /dev/null 2>&1 || die "docker is not on the PATH"
 }
 
-# The values that reach compose are checked once, before anything is made: the keystore's bind mount needs an absolute path (a
-# relative one would be read against the compose file's directory), a port is digits, and a password of your own is long enough
-# (its value is never shown).
+# The values that reach compose are checked once, before anything is made: a port is digits, and a password of your own is long
+# enough (its value is never shown).
 check_settings() {
   case "$port" in
     '' | *[!0-9]*) die "ANUBIS_APP_PORT must be a port number" ;;
@@ -65,82 +67,72 @@ check_settings() {
   local own_password="${ANUBIS_APP_PASSWORD:-}"
   [ "${#own_password}" -eq 0 ] || [ "${#own_password}" -ge "$min_app_password_chars" ] \
     || die "ANUBIS_APP_PASSWORD must be at least $min_app_password_chars characters"
-  case "$tls_dir" in
-    /*) ;;
-    *) die "ANUBIS_APP_TLS_DIR must be an absolute path" ;;
-  esac
 }
 
-# Runs compose for the project. Every variable the compose file interpolates without a default is set here (a uid:gid, a path, a
-# port and an email, no secret), so `status` and `down` need no files to exist. ANUBIS_APP_PASSWORD, when the caller exported one,
+# Runs compose for the project. Every variable the compose file interpolates without a default is set here (a port, an email and the
+# keystore volume's name, no secret), so `status` and `down` need nothing to exist. ANUBIS_APP_PASSWORD, when the caller exported one,
 # reaches compose through the environment as it is and is never named here.
 compose() {
-  ANUBIS_APP_USER="$(id -u):$(id -g)" \
-    ANUBIS_APP_PORT="$port" \
+  ANUBIS_APP_PORT="$port" \
     ANUBIS_APP_EMAIL="$email" \
     ANUBIS_STORE_PROJECT="$store_project" \
-    ANUBIS_APP_HOST_TLS_DIR="$tls_dir" \
+    ANUBIS_APP_TLS_VOLUME="$tls_volume" \
     docker compose -p "$project" -f "$compose_file" "$@"
 }
 
-# Makes <dir> (and its parents) when it is absent, for its owner alone: created under umask 077, then the new directory itself is
-# chmod 700. A directory that exists is never touched (it may be one the user shares).
-private_dir() { # <dir>
-  local dir="$1"
-  if [ ! -d "$dir" ]; then
-    (
-      umask 077
-      mkdir -p "$dir"
-    ) || die "could not make $dir"
-    chmod 700 "$dir"
-  fi
+# Runs keytool in a one-off container of the app's own image (the pinned JRE has keytool), on the keystore volume: no network, a
+# read-only root, no capability, the image's user 10001 (who owns the volume's root). <ro> mounts the volume read-only.
+keytool_in() { # <rw|ro> <keytool arguments…>
+  local access=""
+  [ "$1" = rw ] || access=",readonly"
+  shift
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:size=16m \
+    --mount "type=volume,source=$tls_volume,target=/run/tls$access" --entrypoint keytool "$image" "$@"
 }
 
-# The JDK's keytool: JAVA_HOME's, else mise's pinned JDK, else one on the PATH; nothing is installed.
-keytool_bin() {
-  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then
-    echo "$JAVA_HOME/bin/keytool"
-  elif command -v mise > /dev/null 2>&1 && [ -x "$(mise where java 2> /dev/null)/bin/keytool" ]; then
-    echo "$(mise where java)/bin/keytool"
-  elif command -v keytool > /dev/null 2>&1; then
-    command -v keytool
-  fi
-}
+# The path of this script as the user would type it, for the trust lines.
+self="$root/scripts/app.sh"
 
 # A self-signed leaf certificate for anubis.localhost ONLY (CA:false, server authentication, 825 days: macOS's limit for a TLS
-# certificate), its key in the keystore, and its public half beside it for the user to trust. No certificate authority is made
-# or trusted: a trusted leaf vouches for this one name and nothing else, whoever reads its key. An existing keystore is kept, so
-# a trust the user already gave stays valid; remove both files to make a new one.
-cert() {
-  if [ -e "$keystore" ]; then
-    echo "app: the keystore $keystore exists; kept (remove it and $certificate to make a new one)"
+# certificate), its key in the keystore of the volume. No certificate authority is made or trusted: a trusted leaf vouches for this
+# one name and nothing else, whoever reads its key. A keystore the volume already has is kept, so a trust the user already gave stays
+# valid; a new one is made by removing the volume (`docker volume rm $tls_volume`, after `down`) and running `up` again.
+ensure_keystore() {
+  if ! docker volume inspect "$tls_volume" > /dev/null 2>&1; then
+    docker volume create "$tls_volume" > /dev/null
+  elif keytool_in ro -list -alias anubis -keystore "$keystore" -storepass "$keystore_password" > /dev/null 2>&1; then
+    echo "app: the keystore in the volume $tls_volume exists; kept"
     return 0
   fi
-  local keytool
-  keytool="$(keytool_bin)"
-  [ -n "$keytool" ] || die "cert needs a JDK's keytool: set JAVA_HOME, or run 'mise install' in the repo"
-  private_dir "$tls_dir"
   local said
   # keytool's chatter is shown only when it fails.
   said="$(
-    umask 077
-    {
-      "$keytool" -genkeypair -alias anubis -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA -validity 825 \
-        -storetype PKCS12 -keystore "$keystore" -storepass "$keystore_password" -keypass "$keystore_password" \
-        -dname "CN=anubis.localhost, O=Anubis report app (this machine only)" \
-        -ext "SAN=dns:anubis.localhost" -ext "BC:c=ca:false" -ext "KU:c=digitalSignature" -ext "EKU=serverAuth" \
-        && "$keytool" -exportcert -rfc -alias anubis -keystore "$keystore" -storepass "$keystore_password" -file "$certificate"
-    } 2>&1
+    keytool_in rw -genkeypair -alias anubis -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA -validity 825 \
+      -storetype PKCS12 -keystore "$keystore" -storepass "$keystore_password" -keypass "$keystore_password" \
+      -dname "CN=anubis.localhost, O=Anubis report app (this machine only)" \
+      -ext "SAN=dns:anubis.localhost" -ext "BC:c=ca:false" -ext "KU:c=digitalSignature" -ext "EKU=serverAuth" 2>&1
   )" || {
-    rm -f "$keystore" "$certificate"
     [ -z "$said" ] || echo "$said" >&2
-    die "keytool could not make $keystore"
+    die "keytool could not make the keystore in the volume $tls_volume"
   }
-  chmod 600 "$keystore" "$certificate"
-  echo "app: made the keystore $keystore and its certificate $certificate (anubis.localhost only, self-signed, no CA)"
-  echo "app: to have this Mac's browsers trust it, run once yourself (it asks for your password; trusts it for https to anubis.localhost only):"
-  echo "  security add-trusted-cert -r trustRoot -p ssl -s anubis.localhost -k ~/Library/Keychains/login.keychain-db $certificate"
-  echo "app: to undo: security remove-trusted-cert $certificate && security delete-certificate -c anubis.localhost ~/Library/Keychains/login.keychain-db"
+  echo "app: made the keystore in the volume $tls_volume (anubis.localhost only, self-signed, no CA)"
+  echo "app: to have this Mac's browsers trust it, run once yourself in zsh (it asks for your password; trusts it for https to anubis.localhost only):"
+  echo "  security add-trusted-cert -r trustRoot -p ssl -s anubis.localhost -k ~/Library/Keychains/login.keychain-db =($self certificate)"
+  echo "app: to undo: security remove-trusted-cert =($self certificate) && security delete-certificate -c anubis.localhost ~/Library/Keychains/login.keychain-db"
+}
+
+cert() {
+  need_docker
+  compose build
+  ensure_keystore
+}
+
+# The public certificate, PEM, on stdout and nothing else (`=(…)` is zsh's temporary file; `security` cannot read a pipe).
+certificate() {
+  need_docker
+  docker image inspect "$image" > /dev/null 2>&1 || die "the image $image does not exist: run scripts/app.sh up"
+  docker volume inspect "$tls_volume" > /dev/null 2>&1 || die "the keystore volume $tls_volume does not exist: run scripts/app.sh up"
+  keytool_in ro -exportcert -rfc -alias anubis -keystore "$keystore" -storepass "$keystore_password"
 }
 
 # The id of the running store container (the Postgres service of the store's compose project), or nothing.
@@ -176,26 +168,27 @@ up() {
   local container
   container="$(store_container)"
   [ -n "$container" ] || die "the store is not running (project $store_project): scripts/store.sh up"
-  [ -f "$keystore" ] || die "no keystore at $keystore: run scripts/app.sh cert"
   apply_role "$container"
-  compose up -d --build --wait
+  compose build
+  ensure_keystore
+  compose up -d --wait
   echo "app: up on https://anubis.localhost:$port (project $project)"
   if [ -n "${ANUBIS_APP_PASSWORD:-}" ]; then
     echo "app: sign in as $email with the password you gave in ANUBIS_APP_PASSWORD (not remembered: give it at every up)"
   else
     echo "app: sign in as $email with the default password, changeme (a password of your own: ANUBIS_APP_PASSWORD, given at every up)"
   fi
-  echo "app: the keystore is $keystore"
+  echo "app: the keystore is in the volume $tls_volume"
 }
 
 status() {
   need_docker
   local state=0
   compose ps || state=$?
-  if [ -f "$keystore" ]; then
-    echo "file: $keystore (present)"
+  if docker volume inspect "$tls_volume" > /dev/null 2>&1; then
+    echo "volume: $tls_volume (present)"
   else
-    echo "file: $keystore (missing)"
+    echo "volume: $tls_volume (missing)"
   fi
   return "$state"
 }
@@ -203,14 +196,13 @@ status() {
 down() {
   need_docker
   compose down
-  echo "app: down (project $project); the store and the keystore are kept"
+  echo "app: down (project $project); the store and the keystore volume $tls_volume are kept"
 }
 
 [ "$#" -ge 1 ] || usage
-[ "$(id -u)" -ne 0 ] || die "refusing to run as root: the keystore would be root's and so would the container's user"
 check_settings
 case "$1" in
-  cert | up | status | down)
+  cert | certificate | up | status | down)
     [ "$#" -eq 1 ] || usage
     "$1"
     ;;

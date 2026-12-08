@@ -56,8 +56,7 @@ RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-ins
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge 1.1.0-2ubuntu0.1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-# Root-owned and world-readable: the compose file runs the container as the host user's uid (so it can read the 0600 files mounted
-# read-only), and nothing under /app is ever written.
+# Root-owned and world-readable: the container runs as the image's user 10001, and nothing under /app is ever written.
 COPY --from=server /src/server/build/install/server/ ./
 COPY --from=web /web/dist web
 ENV WEB_STATIC_DIR=/app/web
@@ -65,9 +64,12 @@ ENV WEB_STATIC_DIR=/app/web
 ENV MALLOC_ARENA_MAX=2
 # A small heap inside the compose file's memory limit (512m): the JVM sizes it from the container's limit.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC"
-# An unprivileged fixed uid by default; `docker run` and the compose file may pick another.
+# An unprivileged fixed uid.
 RUN groupadd --system --gid 10001 anubis \
     && useradd --system --uid 10001 --gid anubis --home-dir /app --shell /usr/sbin/nologin anubis
+# /run/tls is the keystore volume's mount point, owned by that user and private: a volume that is empty takes this directory's owner and
+# mode at its first mount, so `scripts/app.sh` can fill it with keytool as the image's user.
+RUN mkdir -p /run/tls && chown 10001:10001 /run/tls && chmod 0700 /run/tls
 USER 10001
 # The TLS connector's port (published on the host's loopback only, by the compose file) and the plain connector, which binds the
 # container's loopback and serves the health check alone.
