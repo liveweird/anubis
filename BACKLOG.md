@@ -90,3 +90,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` (one `skipped, the report key is not bound` line each in
   `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
   id in Toadie (an ADMIN step on the running stack; M5-4's runbook), and the next hourly run reports it.
+- [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
+  sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
+  before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).

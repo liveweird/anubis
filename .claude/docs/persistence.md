@@ -136,8 +136,8 @@ The rules (the CLI's side is `RunCommand`, the store's `Store` and `PairStatemen
   whose row it stored (`ACCEPTED`, `DUPLICATE`) get `last_reported_at` too. A request that failed as a whole (403, 400, the network; the batches before it
   were answered and count) or a run that was not reported (`--no-report-to-toadie`, no result) marks nothing, so those pairs are stale again at the next run.
 - **Forget**: a pair whose row came back **`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY` or `UNKNOWN_RULE`** (6.9's row statuses that say the pair no
-  longer exists: out of scope, the rule off or deleted, the entity retired) is deleted, due or known, and is not marked; 6.8 lists it again if it comes back (an
-  entity id is stable). Without that a retired entity would keep its pair for ever and every hourly run would end in `ERROR`. The statuses about the row, not the
+  longer exists: out of scope, the rule off or deleted, the entity retired) is deleted, due or known, and is not marked; 6.8 lists it again once a record of it is due (an
+  entity id is stable; until then a waived record that came back is not re-assessed). Without that a retired entity would keep its pair for ever and every hourly run would end in `ERROR`. The statuses about the row, not the
   pair (`MODE_MISMATCH`, `INVALID`, `AMBIGUOUS_ENTITY`) forget nothing. A known pair of a pack the run did not poll, or Toadie did not answer for (unbound,
   incubating, a failed poll, not in the catalog), is left alone: not assessed, not marked, not forgotten.
 - **The stale pairs** (`Store.stalePairs`) come in the order `last_tried_at` NULLS FIRST (never tried, then the longest-waiting), `repo`, `pack`, `rule`,
@@ -145,7 +145,8 @@ The rules (the CLI's side is `RunCommand`, the store's `Store` and `PairStatemen
   distinct repos** (`DueWork.MAX_KNOWN_REPOS`, a named constant, no flag: every repo is a snapshot and a run of its packs, and the hourly run is stopped after
   3000 s): the first 16 met in that order, any further pair of a repo already taken as well; the rest are held back for the next hour (they stay the
   longest-waiting). A pair whose repository cannot be assessed is a note and takes no slot.
-- **Transactions and locks**: each store method is one transaction of independent single-row statements, and **none takes the keep lock**: the lock exists so
+- **Transactions and locks**: each store method is one transaction (single-row statements, plus one `UPDATE … WHERE entity_id = ?` per listed entity in
+  `rememberPairs`, a scan of the small table), and **none takes the keep lock**: the lock exists so
   that a keep reads its previous scores after every earlier keep committed and so that an acceptance's read and write are one step, and no known-pair statement
   reads what a keep writes or the other way round. Concurrent runs are kept apart by the runner's lock file, and each statement is atomic besides; a `--due` run that
   fails to mark or forget costs only a repeated report next time. A `--no-store` run touches none of it (`--known-older-than` with `--no-store` is a usage error).
