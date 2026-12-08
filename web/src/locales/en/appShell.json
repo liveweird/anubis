@@ -1,0 +1,10 @@
+{
+  "brand": "Anubis",
+  "skipToContent": "Skip to content",
+  "toggleMobileNav": "Open or close the navigation",
+  "navLabel": "Main",
+  "nav": {
+    "runs": "Runs"
+  },
+  "signOut": "Sign out"
+}

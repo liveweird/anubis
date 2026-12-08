@@ -1,0 +1,38 @@
+import { appPassword } from "../stack.ts";
+import { expect, login, NEWEST_RUN, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
+
+test("the sign-in page switches to Polish and the choice follows the sign-in", async ({ page }) => {
+  await page.goto("/login");
+  await expect(signInButton(page)).toBeVisible();
+  await page.getByText("Polski", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Zaloguj się", exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "pl");
+
+  await submitSignIn(page, appPassword(), { email: "E-mail", password: "Hasło", submit: "Zaloguj się" });
+  await expect(page.getByRole("button", { name: "Wyloguj" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Uruchomienia", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Uruchomienia" })).toBeVisible();
+});
+
+test("a run report switches to Polish and back, and the choice survives a reload", async ({ page }) => {
+  await login(page, `/runs/${NEWEST_RUN}`);
+  await expect(page.getByRole("article", { name: "widgets/docs.v1" })).toContainText("−25 since last");
+
+  await page.getByText("Polski", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: `Uruchomienie ${NEWEST_RUN}`, level: 1 })).toBeVisible();
+  const docs = page.getByRole("article", { name: "widgets/docs.v1" });
+  await expect(docs).toContainText("Niezaliczone");
+  await expect(docs).toContainText("Wynik 50");
+  await expect(docs).toContainText("−25 od ostatniego");
+  await expect(page.getByRole("article", { name: "widgets/api.v1" })).toContainText("Bez wyniku");
+
+  // The device keeps the choice.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: `Uruchomienie ${NEWEST_RUN}`, level: 1 })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "pl");
+
+  await page.getByText("English", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: `Run ${NEWEST_RUN}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("article", { name: "widgets/docs.v1" })).toContainText("−25 since last");
+  await expect(signOutButton(page)).toBeVisible();
+});

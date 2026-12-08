@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { Link, useLocation } from "react-router-dom";
+import { renderWithProviders, screen, waitFor } from "./test/render";
+import { runPage } from "./test/fixtures";
+import { jsonResponse } from "./test/http";
+import { persistSession } from "./api/session";
+import { consumeSignedOut } from "./authStore";
+import i18n from "./i18n";
+import App from "./App";
+
+const SESSION = { token: "access-1", expiresAt: 1, refreshToken: "refresh-1", refreshExpiresAt: 2 };
+
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <p data-testid="where">{`${pathname}${search}${hash}`}</p>;
+}
+
+describe("App", () => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    // The runs list is empty; every other call answers with nothing.
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url.startsWith("/api/v1/runs?") ? jsonResponse(200, runPage([])) : new Response(null, { status: 204 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    consumeSignedOut();
+    await i18n.changeLanguage("en");
+  });
+
+  test("an anonymous visitor to a deep link meets the sign-in page, and signing in lands on that deep link with its fragment", async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url === "/api/v1/login" ? jsonResponse(200, SESSION) : new Response(null, { status: 204 })),
+    );
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/runs/abc?page=2#anubis/docs.v1" });
+
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    // The deep link's own page answers, at the deep link's address (the run is not there: 204 is no answer).
+    await screen.findByRole("heading", { name: "Run abc" });
+    expect(screen.getByTestId("where")).toHaveTextContent("/runs/abc?page=2#anubis/docs.v1");
+  });
+
+  test("a signed-in visitor sees the shell and the runs page", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/runs" });
+
+    expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No kept run yet" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
+  });
+
+  test("the skip link moves focus to the main area and leaves the address, and so a deep link's card, alone", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/runs?page=1#anubis/docs.v1" });
+    await screen.findByRole("heading", { name: "Runs" });
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "Skip to content" }));
+
+    expect(document.getElementById("main-content")).toHaveFocus();
+    expect(screen.getByTestId("where")).toHaveTextContent("/runs?page=1#anubis/docs.v1");
+  });
+
+  test("every page has exactly one h1, its title: the sign-in page, the runs, a run and the not-found page", async () => {
+    const h1 = () => screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent);
+    const login = renderWithProviders(<App />, { route: "/login" });
+    await screen.findByLabelText("Email");
+    expect(h1()).toEqual(["Anubis"]);
+    login.unmount();
+
+    persistSession(SESSION);
+    for (const [route, title] of [["/runs", "Runs"], ["/runs/abc", "Run abc"], ["/nothing/here", "Page not found"]]) {
+      const page = renderWithProviders(<App />, { route });
+      await screen.findByRole("heading", { level: 1, name: title });
+      expect(h1()).toEqual([title]);
+      page.unmount();
+    }
+  });
+
+  test("the root goes to the runs, keeping a query and fragment", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/?a=1#b" });
+
+    await screen.findByRole("heading", { name: "Runs" });
+    expect(screen.getByTestId("where")).toHaveTextContent("/runs?a=1#b");
+  });
+
+  test("a signed-in visit to /login goes on to the runs", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/login" });
+
+    expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
+  });
+
+  test("an unknown address is the not-found page, with the way back to the runs", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/nothing/here" });
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to the runs" })).toHaveAttribute("href", "/runs");
+    expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
+  });
+
+  test("a page below the runs keeps the nav item active, and the nav closes on a click (mobile)", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/runs/abc" });
+    await screen.findByRole("heading", { name: "Run abc" });
+    expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "page");
+
+    const user = userEvent.setup();
+    const burger = screen.getByLabelText("Open or close the navigation");
+    await user.click(burger);
+    expect(burger).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("link", { name: "Runs" }));
+    await waitFor(() => expect(burger).toHaveAttribute("aria-expanded", "false"));
+  });
+
+  test("signing out ends the session, revokes it at the server, and shows the sign-in page with its notice", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/runs" });
+    await screen.findByRole("heading", { name: "Runs" });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByText("You've been signed out.")).toBeInTheDocument();
+    expect(localStorage.getItem("anubis.auth.token")).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/v1/logout"));
+  });
+
+  test("a refresh the server rejects signs the user out where they stand", async () => {
+    persistSession(SESSION);
+    function Caller() {
+      return <Link to="/runs" onClick={() => void import("./api/http").then((m) => m.authedFetch("/api/v1/runs"))}>load</Link>;
+    }
+    renderWithProviders(<><App /><Caller /></>, { route: "/runs" });
+    await screen.findByRole("heading", { name: "Runs" });
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(401, {})));
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "load" }));
+
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByText("You've been signed out.")).toBeInTheDocument();
+  });
+
+  test("the language switch changes the page's words and is kept", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/runs" });
+    await screen.findByRole("heading", { name: "Runs" });
+
+    await userEvent.setup().click(screen.getByLabelText("Polski"));
+
+    expect(await screen.findByRole("heading", { name: "Uruchomienia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wyloguj" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("pl");
+    expect(localStorage.getItem("anubis.lang")).toBe("pl");
+  });
+
+  test("the sign-in page is in the visitor's language too, and the tab title follows", async () => {
+    await i18n.changeLanguage("pl");
+    renderWithProviders(<App />, { route: "/login" });
+
+    expect(await screen.findByLabelText("E-mail")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zaloguj się" })).toBeInTheDocument();
+    expect(document.title).toBe("Zaloguj się · Anubis");
+  });
+});

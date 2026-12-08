@@ -30,7 +30,7 @@ allprojects {
 
 // The ONE version of Anubis: the CLI prints it (`anubis --version`) and a pack report carries it as provenance.
 // Declared before `subprojects`, which copies it (CliTest pins the printed value to this line).
-version = "0.16.0"
+version = "0.17.0"
 
 subprojects {
     group = "ch.nokillswit"
@@ -46,9 +46,10 @@ val settingsPluginAudit = configurations.create("settingsPluginAudit") {
 }
 
 dependencies {
-    // Coverage is measured over both modules together: the floors below are the repo's, not one module's.
+    // Coverage is measured over all modules together: the floors below are the repo's, not one module's.
     kover(project(":core"))
     kover(project(":cli"))
+    kover(project(":server"))
     add(
         settingsPluginAudit.name,
         "org.gradle.toolchains.foojay-resolver-convention:org.gradle.toolchains.foojay-resolver-convention.gradle.plugin:${providers.gradleProperty("foojayResolverVersion").get()}",
@@ -62,6 +63,10 @@ kover {
                 // The process entry point only hands `run`'s exit code to `exitProcess`, which no in-JVM test can call;
                 // everything it delegates to is measured (`cli/src/main/kotlin/Main.kt`).
                 classes("ch.nokillswit.anubis.cli.MainKt")
+                // The report app's entry point reads the real environment, exits on a refused configuration and blocks until the
+                // process is stopped, which no in-JVM test can do; the configuration it reads, the server it starts and the history
+                // it opens are all measured (`server/src/main/kotlin/Main.kt`).
+                classes("ch.nokillswit.anubis.server.MainKt")
                 // @Serializable classes are wire shapes: the serialization plugin synthesizes one branch per optional property
                 // that no test can meaningfully exercise. Behaviour never lives in them (Hammurabi's exclusion, ported).
                 annotatedBy("kotlinx.serialization.Serializable")
@@ -69,7 +74,7 @@ kover {
         }
         verify {
             rule {
-                // Line- and branch-coverage floors over core + cli. Floors only go up: re-measure with `./gradlew koverXmlReport`
+                // Line- and branch-coverage floors over core + cli + server. Floors only go up: re-measure with `./gradlew koverXmlReport`
                 // and RAISE, never lower (`.claude/docs/testing.md` "Coverage").
                 minBound(100)
                 minBound(100, coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH)

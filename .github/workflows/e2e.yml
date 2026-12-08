@@ -1,0 +1,92 @@
+name: e2e
+
+# The browser suite (e2e/, `e2e/README.md`): Playwright against the report app over https, on a store it seeds. Global setup starts the
+# suite's own stack from the repo's scripts (a store project `anubis-e2e` on 25441, the app image built here and run as `anubis-app-e2e`
+# on 28091, a throwaway keystore made with keytool) and removes it again, so the job needs Docker, which an ubuntu runner has.
+on:
+  # Not on push or pull request: the image build plus the browser take minutes, and ci.yml's `e2e-static` is the push gate. The suite
+  # runs NIGHTLY against master, so a regression in the pages is caught within a day, and on demand from the Actions tab.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The Docker build context is the checkout: no checkout token may be stored in its git config.
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # .nvmrc mirrors mise.toml's node pin (and the Dockerfile's node tag); bump them together.
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      # The seed (`:core:seedStore`) and the keystore (keytool) run on the host, on the JDK the repo was verified on.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21.0.13
+          cache: gradle
+
+      - name: Install e2e deps
+        working-directory: e2e
+        run: npm ci
+
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: e2e
+        run: echo "version=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # The browser download is what the cache skips; the OS libraries live outside the cache, so `install-deps` runs either way.
+      - name: Install Playwright browser
+        working-directory: e2e
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      # Red when a test fails and when a test passed only on a retry (`failOnFlakyTests` in playwright.config.ts: a flake must not
+      # hide behind the CI retries). Global setup builds the app image, starts the stack and seeds it; teardown removes it.
+      - name: Run E2E
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          # The stack-logs are the containers' last log lines, kept by the teardown before it removes them (no secret in them).
+          path: |
+            e2e/playwright-report/
+            e2e/stack-logs/
+          retention-days: 7
+
+  # A red nightly opens (or comments on) the one "Nightly e2e is failing" issue; an on-demand run (workflow_dispatch) stays quiet because
+  # its author is watching. `ci-alert.yml` holds the logic; closing the issue is manual (`.claude/docs/ci.md`).
+  alert:
+    needs: e2e
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/ci-alert.yml
+    with:
+      title: Nightly e2e is failing

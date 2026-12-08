@@ -16,6 +16,7 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.store.KEEP_LOCK_KEY
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.Recorded
 import ch.nokillswit.anubis.store.RunKind
@@ -29,6 +30,7 @@ import java.io.PrintStream
 import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -544,6 +546,53 @@ class PostgresStoreTest {
             assertTrue("statement timeout" in error.message.orEmpty(), error.message)
             locker.rollback()
         }
+    }
+
+    @Test
+    fun `a keep waits for a held keep lock, and the next keep's previous scores see what the one before kept`() {
+        store.baselines(setOf(key()))
+        val keys = Pair(repo.address, PackId("conv.v1"))
+        val first = result(5.0)
+        val second = result(8.0)
+        val answers = ConcurrentHashMap<String, Recorded>()
+        val keepers = PostgresTestSupport.connect(database).use { locker ->
+            locker.autoCommit = false
+            locker.createStatement().use { it.execute("SELECT pg_advisory_xact_lock($KEEP_LOCK_KEY)") }
+            val threads = listOf("a" to first, "b" to second).map { (name, kept) ->
+                Thread { answers[name] = store.record(run(kept, id = "run-$name"), RunKind.DUE) }.apply { start() }
+            }
+            // Both keeps are waiting on the lock: nothing is kept while it is held.
+            val deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos()
+            while (query("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").single().single() != "2") {
+                assertTrue(System.nanoTime() < deadline, "the keeps never waited on the lock")
+                Thread.sleep(50)
+            }
+            assertEquals(emptyList(), query("SELECT run_id FROM runs"))
+            locker.rollback()
+            threads
+        }
+        keepers.forEach { it.join(Duration.ofSeconds(60).toMillis()) }
+        assertEquals(setOf("a", "b"), answers.keys)
+        // Serialised: whichever keep ran second read the score of the one that ran first, and the first read none.
+        val later = answers.entries.single { keys in it.value.previous }
+        val earlier = answers.entries.single { keys !in it.value.previous }
+        assertEquals(if (earlier.key == "a") first.score else second.score, later.value.previous.getValue(keys))
+        assertEquals(listOf(earlier.key, later.key).map { "run-$it" }, query("SELECT run_id FROM results ORDER BY id").map { it.single() })
+    }
+
+    @Test
+    fun `a keep that waits on a held keep lock longer than the statement time-out is a StoreException and keeps nothing`() {
+        store.baselines(setOf(key()))
+        val strict = PostgresStore.connect(url, PostgresTestSupport.PASSWORD, timeouts(statement = Duration.ofSeconds(1)))
+        PostgresTestSupport.connect(database).use { locker ->
+            locker.autoCommit = false
+            locker.createStatement().use { it.execute("SELECT pg_advisory_xact_lock($KEEP_LOCK_KEY)") }
+            val error = assertFailsWith<StoreException> { strict.record(run(result(1.0)), RunKind.DUE) }
+            assertTrue("statement timeout" in error.message.orEmpty(), error.message)
+            locker.rollback()
+        }
+        assertEquals(emptyList(), query("SELECT run_id FROM runs"))
+        assertEquals(1, strict.record(run(result(1.0)), RunKind.DUE).results)
     }
 
     @Test

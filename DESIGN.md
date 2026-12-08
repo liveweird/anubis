@@ -140,8 +140,9 @@ Consequences to plan for:
 ### 4.2 Components and how they run
 
 **Shape: a batch job, not a service.** One short-lived process per run, started by a schedule (a launchd agent on the user's
-Mac, see "Where it runs"), by hand (a local CLI call), or by a frequent cheap poll. There is **no inbound API** in M1–M5: the contract is
-pull-only (Toadie never calls out), and the results surface in Hammurabi and Toadie. The core is a library and the CLI is a thin
+Mac, see "Where it runs"), by hand (a local CLI call), or by a frequent cheap poll. The job has **no inbound API**: the contract is
+pull-only (Toadie never calls out), and the results surface in Hammurabi and Toadie. The one inbound surface is the separate, read-only
+report app over the kept history (§4.3, from 0.17.0); the job never talks to it. The core is a library and the CLI is a thin
 shell over it, so a service can wrap the same core later (§4.3) without a rewrite.
 
 ```
@@ -156,7 +157,7 @@ assessor run [--due | --repo X --pack P | --all]
   │     └─ LLM runtime ─── single-shot judges and bounded agents (§9, §4.4)
   ├─ 5 Evaluator ───────── thresholds and ratchets against the baselines → verdict + score per (pack, repo); deterministic
   ├─ 6 Store ───────────── reads the baselines before 5; keeps the run and advances the baselines after (Q3, M3-1: Postgres)
-  └─ 7 Reporters ───────── Toadie client (6.9) · HTML report + overview, then publish (Q5) · console/JSON for local runs
+  └─ 7 Reporters ───────── Toadie client (6.9) · the report app reads what 6 kept (§4.3, M3-2b) · console/JSON for local runs
 ```
 
 **Component 6 as built (M3-1).** The CLI's `StoreSession` opens the store only when it has something to do: to read when the plan
@@ -192,15 +193,21 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
 
 ### 4.3 When a service with an API would be justified
 
-- **A UI of its own (from M3, Q5 answered):** a read-only app over the store, ported from the family's foundation (Ktor server,
-  Exposed, Flyway, Postgres 18; React 19, Mantine 9 with its charts, TanStack Query, react-router, i18n, Vite, Vitest, OpenAPI
-  types, Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, through a read-only
-  API. It shows the reports, the trends, search, statistics and the distribution across repos, and the catalogue pages.
+- **A UI of its own (Q5 answered; built in M3-2b, 0.17.0):** a read-only app over the store, ported from the family's foundation
+  (Ktor on Netty, React 19, Mantine 9 with its charts, TanStack Query, react-router, i18next, Vite, Vitest, OpenAPI types,
+  Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, as a Postgres role that holds
+  `SELECT` and nothing else, through a read API of its own (`server/`, spec-first in `documentation.yaml`). It is **one container,
+  one account**: the family's sign-in shape (opaque tokens in memory, refresh rotation, lockout, rate limits; no users table, no
+  database write) and https by the app itself from a mkcert keystore, at `https://anubis.localhost:8091`
+  (`.claude/docs/app.md`). **What it shows today:** the runs list (newest first, paged) and one run's report, a card per result with
+  the verdict, score, the change since the last result, commit, each threshold with its margin, each measurement with a sparkline
+  over the repo's earlier results, the checks and their first findings; EN and PL. **Later (M3-3 and on, none built):** the
+  cross-repo overview with trend arrows, trends beyond a sparkline, search, statistics and the distribution across repos, and the
+  catalogue pages (§10.2).
 - Push triggers (a webhook on merge to re-assess one repo right away) when an hourly poll is too slow.
 - Many concurrent runs that need a queue.
 
-For the app: the same core behind a small Ktor service built from the family template, with the CLI kept for local runs and
-the batch job.
+The app is the same `core` behind a small Ktor service (`server/`), with the CLI kept for local runs and the batch job.
 
 ### 4.4 Agentic? Only at the leaves
 
@@ -537,7 +544,17 @@ with `security-auditor` until then.
   (`NOT_APPLICABLE` results have none and are skipped); nothing on a first result, a result without a score, or when there is no
   store (`--no-store`, no password file, a store that failed). The store reads it in the transaction that keeps the run, so a
   `--due` run is kept first and reported after. An `ERROR` says which thresholds are not measured and the first check error.
-- `evidenceUrl`: the run report's anchor for that repo and pack (https).
+- `evidenceUrl` (M3-2b, built; **off until `~/.config/anubis/report.url` exists**): `<base>/runs/<runId>#<repo name>/<pack id>`,
+  the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
+  segment, the repo name as a URI component. The file holds one line, the app's https URL: a DNS host with a dot, an optional
+  port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows), whose last label starts with a
+  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). `--report-url-file` names
+  another. Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
+  mislead), never on a `NOT_APPLICABLE` row. No file: no links, silently. A file that is wrong: one `report:` note, an `ERROR`
+  (a `FAIL` outranks it), the rows go without links. `--all` reports nothing and `--repo` keeps nothing, so neither has one.
+  **Limitation:** the fragment names a repo and pack, not a result, so two results of one run with the same repo name and pack (a
+  `targets.yaml` with two repos of one name; names are unique today) share it: the card of the first one opens (the app keys each
+  card's state by result id, so they still open and shut apart).
 - `entity`: `{ "id": <from 6.8> }` (6.2); the repository form only for a pair that never came from 6.8.
 - `runId`: one per request, not per row: the run's id, `anubis-<UTC stamp>-<6 hex>`. `DUPLICATE` is keyed on (reporting key, `runId`, the entity's current
   record for the rule), so a retried POST is safe, and reusing one `runId` across all the POSTs of a run is safe too (each record
@@ -551,13 +568,14 @@ with `security-auditor` until then.
   (`core/src/main/resources/db/migration`): `runs`, `results` (verdict, score and commit per repo and pack), `measurements` (each
   value, with the baseline a ratchet judged it against) and `baselines` (C9), then, from V2, `checks`, `thresholds` (each outcome
   with its margin) and `findings` (the first 200 per check); all but `baselines` are append-only. `--due` and `--all` runs are kept;
-  results kept by 0.15.0 have no detail. The report app that reads them is future work (M3-2b, 0.17.0). How the store is run and
-  changed: `.claude/docs/persistence.md`.
-- **Report per run:** static HTML, published where `evidenceUrl` can reach it over https (Q5). It contains, per repo and pack: the
-  verdict, the score, each threshold with its margin, findings, a sparkline per measurement over the last N runs, the exceptions
-  in effect (tiers 0–3), and the provenance.
-- **A cross-repo overview page:** a matrix of repos × packs with the score and the trend arrow. This is the "is quality
-  improving" view.
+  results kept by 0.15.0 have no detail. The report app reads them (M3-2b, 0.17.0; the read side `History`, over a SELECT-only role,
+  `ops/postgres/report-role.sql`). How the store is run and changed: `.claude/docs/persistence.md`.
+- **The report is the app** (**built, M3-2b, 0.17.0**; not static HTML, which Q5 settled against): the run's page at
+  `<base>/runs/<runId>` is what `evidenceUrl` links to (§10.1). It contains, per repo and pack: the verdict, the score and its change
+  since the last result, each threshold with its margin, the checks and their findings (the first 200 kept, with "N of M kept"), a
+  sparkline per measurement over the repo's earlier results, and the provenance (pack, Anubis version, commit). A result kept before
+  0.16.0 shows as kept without detail. Not yet built: the exceptions in effect (tiers 0–3), the **cross-repo overview** (a matrix of
+  repos × packs with the score and the trend arrow, "is quality improving": M3-3) and the catalogue pages (M2-9b).
 
 ### 10.3 Later: trends inside the apps (contract change, through the user)
 
@@ -589,7 +607,7 @@ Not before M5.
   and `--all` hold them with "no baseline yet".
 - **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
-  runs, reports (6.9), and publishes the report.
+  runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
 - **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
   known pairs; a full sweep of the targets file is `--all`.
 - **Secrets:** the Toadie `report` key, a GitHub token (read-only; the GitHub API checks such as `buildtime.v0`), and from M4 the LLM
@@ -659,9 +677,11 @@ Not before M5.
 - **Q3** (2026-12-06): a store, not the repo: **Postgres 18** in its own container, loopback only, the family's persistence
   stack (Exposed, Flyway; ported from Hammurabi, its dependencies OK'd when M2-2 starts). **Built (0.15.0)**; the user chose
   (2026-12-07) Hammurabi's full stack, Exposed on R2DBC with Flyway over pgjdbc, at Astrolabe's pins.
-- **Q5** (2026-12-06): a **dedicated read-only Anubis app** (§4.3), ported from the family's foundation, linkable from Toadie
-  and Hammurabi. Still open: how its evidence links meet 6.9's https rule (recommended: https on loopback with a local
-  certificate, mkcert; or a contract change), and its sign-in (default: the family's).
+- **Q5** (2026-12-06; answered as built, M3-2b, 2026-12-08): a **dedicated read-only Anubis app** (§4.3), ported from the family's
+  foundation, linkable from Toadie and Hammurabi. Its evidence links meet 6.9's https rule with **https on loopback and a local
+  certificate**: the app serves https itself from a mkcert keystore at `https://anubis.localhost:8091` (a name with a dot, as
+  Hammurabi's `TOADIE_EVIDENCE_HOSTS` needs; `*.localhost` resolves to loopback by itself), no contract change. Its sign-in is the
+  family's, with **one account** (D2 of the 0.17.0 plan). The user installs mkcert and its CA; Anubis never does.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
@@ -686,6 +706,22 @@ Not before M5.
   (9) the store's tests run inside `check` on a Testcontainers Postgres pinned by digest; opening the store migrates it; no
   retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run; (11) V2 keeps
   every check, every threshold outcome and the first 200 findings per check; older results show as kept without detail.
+- **Report app defaults, taken for the user to confirm** (2026-12-08, M3-2b, 0.17.0): (1) the app reads the store as its own
+  Postgres role `anubis_report`, `SELECT` only (it never holds the store superuser's password, so a flaw in it cannot write or
+  alter history); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from a
+  `0600` file (at least 24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
+  3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
+  bypass; (3) https is the app's own, from a mkcert PKCS#12 keystore, on `anubis.localhost:8091` (container 8443, published on the
+  host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until
+  `~/.config/anubis/report.url` exists** (`scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
+  pages are in English and Polish; (6) the app has its own compose project (`anubis-app`) on the store's network, started by
+  `scripts/app.sh`, never from the store's compose file; (7) the Kover floors stay 100% lines and 100% branches over `core`, `cli`
+  and `server`, and the web floors are the measured ones; (8) the browser suite (`e2e/`) runs nightly and on demand against a
+  throwaway stack, only its statics on push; (9) the rate limits are **per bucket, not per client**: behind the container's published
+  port every request arrives from one address, so the login, refresh and ready buckets are shared by every caller (a local process
+  can exhaust them: accepted for a loopback app); (10) a session ends 12 h after its sign-in however often it is refreshed;
+  (11) a **cross-site guard**: an `/api/` request whose `Sec-Fetch-Site` is neither `same-origin` nor `none` is a 403 (no CORS, no
+  CSRF token).
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
   `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
   confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or
@@ -818,7 +854,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - Rows name entities by the `id` from 6.8, carry `checkedAt` = the run's start (so a re-check flagged while the run was going
     is not cleared by an older measurement, 6.10), and go in batches of 200 under the run's id; the first refused request stops
     the reporting.
-  - `evidenceUrl` is left out until the report is published (Q5).
+  - `evidenceUrl` was left out until the report is published (Q5); from M3-2b it is sent when `report.url` exists (§10.1).
   - The client follows Toadie's `report.sh`: https, or http on localhost/127.0.0.1 only; no redirects, no retries; the key file
     must be `0600`, and no message carries the key.
   - Explicit `--repo` runs stay local (§11); the weekly known-pairs sweep needs the store (M2-8).
@@ -937,11 +973,16 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M3-2a** The store keeps the detail. **Built (0.16.0)**: schema V2 (`checks`, `thresholds`, `findings`: every check, every
   threshold outcome with its margin, the first 200 findings per check; results kept by 0.15.0 show as kept without detail), `--due`
   keeps the run first and then reports, and Toadie's 6.9 message carries the score's change since the last kept result.
-- **M3-2b** The report app over the store (§10.2) and its publication (Q5); `evidenceUrl` deep anchors. 0.17.0.
-- **M3-3** The cross-repo overview with trend arrows.
+- **M3-2b** The report app over the store (§10.2) and its publication (Q5); `evidenceUrl` deep anchors. **Built (0.17.0)**: the
+  `:server` module (a SELECT-only read API, the one-account sign-in, https from a mkcert keystore), `web/` (the runs list and a run's
+  report, EN and PL), the image, `ops/app/compose.yaml` and `scripts/app.sh`, `e2e/` (Playwright, nightly), and evidence links in the
+  6.9 rows, off until `~/.config/anubis/report.url` exists. **M3-2 is done.** The real store and app are started by the user (BACKLOG).
+- **M3-3** The cross-repo overview with trend arrows. (The app's trends, search and statistics views belong here and after.)
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
 - **Accept:** after three runs, the report shows sparklines and the deltas since the last run, and Toadie's `message` carries
-  the delta.
+  the delta. **Built and tested** (0.16.0, 0.17.0; the e2e seed keeps three runs); what remains is the user's: start the store and
+  the app, install mkcert, turn the links on and see the report once on the real data (actions on the running stacks are the user's, not Anubis's),
+  and M3-4 (Hammurabi's `TOADIE_EVIDENCE_HOSTS`, through its session and the user's OK).
 
 ### M4 LLM checks
 

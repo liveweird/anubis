@@ -1,0 +1,29 @@
+{
+  "name": "anubis-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Browser blackbox E2E tests (Playwright) against a throwaway store and report app the suite starts itself (global-setup.ts)",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "install:browsers": "playwright install chromium",
+    "typecheck": "tsc --noEmit",
+    "check:scenarios": "node scripts/check-scenarios.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "knip": "knip"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
+    "eslint": "^10.16.0",
+    "eslint-plugin-sonarjs": "^4.2.2",
+    "globals": "^17.15.0",
+    "knip": "^6.50.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

@@ -29,3 +29,4 @@ plugins {
 }
 include(":core")
 include(":cli")
+include(":server")

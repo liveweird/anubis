@@ -6,8 +6,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 ## M1 Walking skeleton
 
 - [new] **M1 accept** Hammurabi's ADR-0017 Conformance panel shows the eight verdicts with their `message` (2 COMPLIANT,
-  6 NON_COMPLIANT after the first report, 2026-12-06), checked by the user. The evidence link waits for the published report
-  (Q5, M3-2b).
+  6 NON_COMPLIANT after the first report, 2026-12-06), checked by the user. The evidence link is the item
+  "Turn evidence links on" below.
 
 ## Next
 
@@ -23,7 +23,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
   and confirms the defaults (DESIGN §12).
 - [new] **Start the store** The user runs `scripts/store.sh up` (creates `~/.config/anubis/store.password`, starts Postgres on
-  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.16.0 (`scripts/schedule.sh install`), so hourly runs are kept.
+  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.17.0 (`scripts/schedule.sh install`), so hourly runs are kept.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
 - [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
@@ -49,3 +49,13 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   `ERROR`); whether a lockfile still satisfies its `package.json` range (the lockfile's version is measured as installed).
 - [new] **git on the schedule's PATH** `scripts/schedule.sh install` should check for git once a file-reading pack ships.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
+- [new] **Start the app** The user installs mkcert (`brew install mkcert`, `mkcert -install`), then, after `scripts/store.sh up` and a
+  kept run, runs `scripts/app.sh cert` and `scripts/app.sh up`, and signs in at `https://anubis.localhost:8091`
+  (`.claude/docs/app.md`).
+- [new] **Turn evidence links on** `scripts/app.sh evidence on` (writes `~/.config/anubis/report.url`), then reinstall the launchd
+  agent (`scripts/schedule.sh install`) so the hourly `--due` rows carry the links.
+- [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
+  the links are clickable there (until then Hammurabi shows only the host as text).
+- [new] **Build-time budgets for the new jobs** `web`, `e2e-static` and `images` get budgets in `scripts/timings/budgets.json` after
+  ten green master runs (`.claude/docs/build-times.md` has the first local numbers).
+- [new] **Bump the Temurin image digests with the family** The Dockerfile's JDK/JRE pins follow Hammurabi's and Astrolabe's.

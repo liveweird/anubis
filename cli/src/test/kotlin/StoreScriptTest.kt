@@ -16,7 +16,8 @@ import kotlin.test.assertTrue
 
 /**
  * `scripts/store.sh` (M3-1): the store's container. Offline and never near a real engine: a stub `docker`, first on PATH, records
- * its arguments and only the LENGTH of the password variable; the password file, HOME and the compose project all point into a
+ * its arguments, the path of the password file compose is told to mount and the LENGTH of a password variable (which must be 0: the
+ * password reaches the container as a mounted file, never as a variable); the password file, HOME and the compose project all point into a
  * temporary directory.
  */
 class StoreScriptTest {
@@ -63,7 +64,7 @@ class StoreScriptTest {
             script.writeText(
                 """
                 #!/bin/bash
-                echo "${'$'}* | password length ${'$'}{#ANUBIS_STORE_PASSWORD} | port ${'$'}{ANUBIS_STORE_PORT}" >> "$dockerCalls"
+                echo "${'$'}* | password file ${'$'}{ANUBIS_STORE_PASSWORD_HOST_FILE} | password variable length ${'$'}{#ANUBIS_STORE_PASSWORD} | port ${'$'}{ANUBIS_STORE_PORT}" >> "$dockerCalls"
                 echo "stub docker output"
                 exit "${'$'}{STUB_EXIT:-0}"
                 """.trimIndent() + "\n",
@@ -76,8 +77,11 @@ class StoreScriptTest {
     private fun calls(): List<String> =
         if (dockerCalls.exists()) dockerCalls.readText().lines().filter { it.isNotEmpty() } else emptyList()
 
-    private fun compose(call: String, project: String = "anubis", length: Int = 48, port: String = "5441"): Regex =
-        Regex("""compose -p $project -f \S*/ops/postgres/compose\.yaml $call \| password length $length \| port $port""")
+    private fun compose(call: String, project: String = "anubis", file: Path = passwordFile, port: String = "5441"): Regex =
+        Regex(
+            """compose -p $project -f \S*/ops/postgres/compose\.yaml $call \| password file ${Regex.escape(file.toString())} \| """ +
+                """password variable length 0 \| port $port""",
+        )
 
     @Test
     fun `up makes the password file, 48 hex characters in a 0600 file, starts the container and keeps the file on a second up`() {
@@ -117,7 +121,7 @@ class StoreScriptTest {
         assertTrue(missing.out.startsWith("stub docker output\n"), missing.out)
         assertTrue(missing.out.contains("password file: $passwordFile (missing: scripts/store.sh up)"), missing.out)
         assertFalse(passwordFile.exists())
-        assertTrue(compose("ps", length = "unused".length).matches(calls().single()), calls().single())
+        assertTrue(compose("ps").matches(calls().single()), calls().single())
 
         assertEquals(0, store("up").code)
         val present = store("status")
@@ -150,7 +154,8 @@ class StoreScriptTest {
         )
         assertEquals(0, result.code, result.err)
         assertTrue(result.out.contains("store: up on 127.0.0.1:15441 (project anubis-verify)"), result.out)
-        assertTrue(compose("up -d --wait", project = "anubis-verify", port = "15441").matches(calls().single()), calls().single())
+        val expected = compose("up -d --wait", project = "anubis-verify", file = other, port = "15441")
+        assertTrue(expected.matches(calls().single()), calls().single())
         assertTrue(other.exists())
         assertFalse(passwordFile.exists())
     }
@@ -170,6 +175,32 @@ class StoreScriptTest {
     }
 
     @Test
+    fun `the password file's directory is made for its owner alone, and a relative path is refused`() {
+        val nested = tmp.resolve("fresh/dir/store.password")
+        val result = store("up", extra = mapOf("ANUBIS_STORE_PASSWORD_FILE" to nested.toString()))
+        assertEquals(0, result.code, result.err)
+        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(nested.parent)))
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(nested)))
+
+        val relative = store("up", extra = mapOf("ANUBIS_STORE_PASSWORD_FILE" to "relative/store.password"))
+        assertEquals(1, relative.code)
+        assertEquals("store: ANUBIS_STORE_PASSWORD_FILE must be an absolute path\n", relative.err)
+        assertEquals(1, calls().size, "the relative path never reached docker")
+    }
+
+    @Test
+    fun `the password reaches compose as a file to mount and in no variable or argument`() {
+        assertEquals(0, store("up").code)
+        val password = passwordFile.readText().trim()
+        listOf("status", "down").forEach { assertEquals(0, store(it).code) }
+        assertEquals(3, calls().size)
+        calls().forEach {
+            assertTrue(it.contains(" | password file $passwordFile | password variable length 0 | "), it)
+            assertFalse(it.contains(password), it)
+        }
+    }
+
+    @Test
     fun `a password file that is not a regular file is refused before docker runs`() {
         Files.createDirectories(passwordFile)
         val result = store("up")
@@ -185,6 +216,10 @@ class StoreScriptTest {
         val result = store("up")
         assertEquals(1, result.code)
         assertEquals("store: $passwordFile is empty: put the store's password back (no volume yet: remove it, then up)\n", result.err)
+        assertTrue(calls().isEmpty())
+
+        passwordFile.writeText("\n\n")
+        assertEquals(1, store("up").code, "newlines alone are an empty password, as the container would read it")
         assertTrue(calls().isEmpty())
     }
 

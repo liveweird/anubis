@@ -1,0 +1,31 @@
+# The Docker build context of the report app's image (`Dockerfile`): only what a COPY reads is needed, so the rest stays out.
+# Build outputs: rebuilt inside the image.
+**/build/
+.gradle/
+**/.kotlin/
+web/dist/
+web/coverage/
+
+# Installed dependencies: the web stage runs its own `npm ci` (a host-built node_modules would leak native binaries into a COPY).
+**/node_modules/
+
+# Version control and agent/tooling state (in a primary checkout, every git worktree under .claude/worktrees/ lives here).
+.git/
+.claude/
+.anubis/
+
+# Local environment and secrets files: never part of an image, whatever directory they sit in.
+**/.env*
+**/*.local
+
+# Not read by any stage.
+**/.idea/
+**/*.iml
+core/src/test/
+server/src/test/
+fixtures/
+cli/src/
+ops/
+# The browser suite, and the password files and keystore its stack keeps under e2e/.stack while it builds this image.
+e2e/
+*.md

@@ -38,10 +38,10 @@ object PostgresTestSupport {
      * Every test-side raw JDBC connection comes from here, never from a bare `DriverManager.getConnection`: pgjdbc's defaults are
      * "wait forever" to connect, to log in and on every read, and a call blocked in a socket read cannot be cancelled.
      */
-    fun connect(database: String? = null, password: String = PASSWORD): Connection = DriverManager.getConnection(
+    fun connect(database: String? = null, password: String = PASSWORD, user: String = USER): Connection = DriverManager.getConnection(
         "jdbc:postgresql://${container.host}:${container.firstMappedPort}/${database ?: container.databaseName}",
         Properties().apply {
-            setProperty("user", USER)
+            setProperty("user", user)
             setProperty("password", password)
             setProperty("connectTimeout", JDBC_CONNECT_TIMEOUT_S.toString())
             setProperty("loginTimeout", JDBC_CONNECT_TIMEOUT_S.toString())

@@ -39,20 +39,20 @@ jobs:
         run: (docker pull --quiet "$(grep -o 'postgres:[^"]*' core/src/test/kotlin/PostgresTestSupport.kt)" >/dev/null 2>&1 &)
       - name: Check lockfiles and verification metadata are present
         run: |
-          for state in gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile; do
+          for state in gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile server/gradle.lockfile server/buildscript-gradle.lockfile; do
             test -s "$state"
           done
       # Resolve every configuration first, behind the bounded retry (only a transient Maven Central / plugin-portal miss is
       # retried; strict verification stays on).
       - name: Resolve Gradle dependencies (bounded retry)
         run: scripts/gradle-retry.sh ./gradlew --dependency-verification strict --no-daemon --console=plain resolveAllDependencies
-      - run: ./gradlew --dependency-verification strict check :cli:installDist --no-daemon --stacktrace
+      - run: ./gradlew --dependency-verification strict check :cli:installDist :server:installDist --no-daemon --stacktrace
       # The pack manifests (DESIGN.md §6.1): schema, checks, declared measurements, and the material-change rule against the
       # nearest release tag (§5.3).
       - name: Validate the pack manifests against the last release
         run: cli/build/install/anubis/bin/anubis validate --since "$(git describe --tags --abbrev=0 --match 'v*')"
       - name: Confirm lockfiles and verification metadata match the committed graph
-        run: git diff --exit-code -- gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile
+        run: git diff --exit-code -- gradle/verification-metadata.xml gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile core/gradle.lockfile core/buildscript-gradle.lockfile cli/gradle.lockfile cli/buildscript-gradle.lockfile server/gradle.lockfile server/buildscript-gradle.lockfile
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -61,6 +61,7 @@ jobs:
             build/reports/
             core/build/reports/
             cli/build/reports/
+            server/build/reports/
           retention-days: 7
 
   gradle-vulnerability-scan:
@@ -77,10 +78,11 @@ jobs:
       - run: scripts/gradle-retry.sh ./gradlew :verifySettingsPluginAudit --no-daemon
       - name: Scan Gradle lockfiles
         run: |
-          mkdir -p "$RUNNER_TEMP/gradle-locks/core" "$RUNNER_TEMP/gradle-locks/cli" "$RUNNER_TEMP/trivy-cache"
+          mkdir -p "$RUNNER_TEMP/gradle-locks/core" "$RUNNER_TEMP/gradle-locks/cli" "$RUNNER_TEMP/gradle-locks/server" "$RUNNER_TEMP/trivy-cache"
           cp gradle.lockfile settings-gradle.lockfile buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/"
           cp core/gradle.lockfile core/buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/core/"
           cp cli/gradle.lockfile cli/buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/cli/"
+          cp server/gradle.lockfile server/buildscript-gradle.lockfile "$RUNNER_TEMP/gradle-locks/server/"
           docker run --rm \
             -v "$RUNNER_TEMP/gradle-locks:/scan:ro" \
             -v "$RUNNER_TEMP/trivy-cache:/cache" \
@@ -111,10 +113,131 @@ jobs:
           path: ${{ runner.temp }}/gradle-vulnerabilities.json
           retention-days: 7
 
+  web:
+    # The report app's SPA (web/): the API contract, lint, dead code, the shuffled test run with its coverage floors, the production
+    # build and the audit of the runtime dependencies. Hammurabi's job, trimmed (no Spectral, no ESLint cache step: the suite is small).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # .nvmrc mirrors mise.toml's node pin (and the Dockerfile's node tag, which ComposeAppTest holds to it); bump them together.
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # --legacy-peer-deps per web/README.md (openapi-typescript declares TS ^5, the repo uses TS 6).
+      - run: npm ci --legacy-peer-deps
+      # The same-commit rule made mechanical: a spec change must land with its regenerated src/api/schema.ts, or the SPA type-checks
+      # against a stale client surface. `check:api` regenerates it in memory and diffs it against the committed file without ever
+      # overwriting it (web/scripts/check-api.mjs).
+      - name: Check API contract and generated types
+        run: npm run check:api
+      - run: npm run lint
+      - run: npm run knip
+      # The suite runs with isolate:false (web/vite.config.ts), so a test that only passes in file order is a latent bug; shuffling the
+      # order proves independence. The seed is chosen here and printed to the job summary BEFORE the run (so it survives a failure).
+      - name: Test with coverage (shuffled order)
+        run: |
+          seed=$RANDOM$RANDOM
+          {
+            echo "### Vitest shuffle seed: \`$seed\`"
+            echo "Replay: \`cd web && npm run test:coverage -- --sequence.shuffle --sequence.seed=$seed\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "vitest shuffle seed: $seed"
+          npm run test:coverage -- --sequence.shuffle --sequence.seed="$seed"
+      - run: npm run build
+      # Last on purpose: an advisory published overnight must not hide a PR's real gate results. Runtime dependencies only: a dev-tool
+      # advisory (eslint, vitest, ...) never ships in the bundle. `--audit-level=high` ignores low/moderate. A red step here is a real
+      # advisory in the shipped SPA: fix it or document a justified exception in .claude/docs/dependencies.md.
+      - name: Audit runtime dependencies (high+)
+        run: npm audit --omit=dev --audit-level=high
+
+  e2e-static:
+    # The Docker-free gates of the browser suite (e2e/): eslint + sonarjs and knip (the web job's siblings), the type check (Playwright
+    # only transpiles TypeScript) and the spec-to-scenario parity, the same-commit rule made mechanical (e2e/README.md). The suite
+    # itself runs nightly and on demand (e2e.yml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # .nvmrc mirrors mise.toml's node pin (and the Dockerfile's node tag, which ComposeAppTest holds to it); bump them together.
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run knip
+      - run: npm run typecheck
+      - run: npm run check:scenarios
+      # Last on purpose (see the web job): an overnight advisory must not hide the real gates. Everything in e2e/ is a dev tool
+      # (Playwright and its lint stack), so the full tree is audited.
+      - name: Audit dependencies (high+)
+        run: npm audit --audit-level=high
+
+  images:
+    # Dockerfile drift guard: the report app's image must still build and, built, must carry no fixable HIGH/CRITICAL vulnerability
+    # (the base images are pinned by digest, so this is where a stale digest or an unpatched OS package surfaces). Every master push
+    # builds it; a pull request builds it only when something the image is made of changed (the first step: the Dockerfile, its
+    # ignore file, a lockfile or a build file of the web app, Gradle or the server, the toolchain pins, `ops/`), so a docs or
+    # source-only PR does not pay minutes of runner time. Hammurabi's job, trimmed (no AppCDS archive here). A plain `docker build`,
+    # deliberately without a layer cache: the expensive layer is the Gradle `installDist` and it depends on the sources, so it is
+    # rebuilt on every commit anyway.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The Docker build context must not carry a checkout token. Two commits: a pull request's merge commit and its base.
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Did anything the image is made of change?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The checkout of a pull request is its merge commit: the first parent is the base, so this is the PR's own change.
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          if printf '%s\n' "$changed" | grep -Eq '^(Dockerfile|\.dockerignore|\.nvmrc|mise\.toml|web/package(-lock)?\.json|gradle/|gradlew|gradle\.properties|settings\.gradle\.kts|build\.gradle\.kts|[a-z-]*gradle\.lockfile|(core|cli|server)/(build\.gradle\.kts|(buildscript-)?gradle\.lockfile)|ops/|scripts/gradle-retry\.sh)'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing the app image is made of changed: no image build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build the app image
+        if: ${{ steps.scope.outputs.build == 'true' }}
+        run: docker build --tag anubis-app:ci .
+      # The image goes to the scanner as a tarball (`docker save`), so the scanner container never gets the Docker socket, which is
+      # root on the runner. HIGH/CRITICAL with a published fix fail the job; unfixed ones are reported nowhere on purpose (nothing to
+      # act on). The digest-pinned scanner is the one the Gradle lockfile scan uses.
+      - name: Scan the app image for vulnerabilities (HIGH/CRITICAL, fixable)
+        if: ${{ steps.scope.outputs.build == 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-cache" "$RUNNER_TEMP/image"
+          docker save --output "$RUNNER_TEMP/image/anubis-app.tar" anubis-app:ci
+          docker run --rm \
+            -v "$RUNNER_TEMP/image:/image:ro" \
+            -v "$RUNNER_TEMP/trivy-cache:/cache" \
+            ghcr.io/aquasecurity/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --cache-dir /cache --no-progress --input /image/anubis-app.tar
+
   # Any red job on a master push opens (or comments on) the one "master CI is failing" issue (`ci-alert.yml`; closing it is
   # manual). Keep the `needs` list complete when a job is added.
   alert:
-    needs: [build, gradle-vulnerability-scan]
+    needs: [build, gradle-vulnerability-scan, web, e2e-static, images]
     if: ${{ failure() && github.ref == 'refs/heads/master' }}
     permissions:
       issues: write

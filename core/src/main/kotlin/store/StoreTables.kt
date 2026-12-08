@@ -78,3 +78,17 @@ internal object FindingsTable : Table("findings") {
     val severity = text("severity")
     val message = text("message")
 }
+
+// What the history read side needs besides the store's own tables: Flyway's record of the applied migrations, and the catalog
+// (visible to a role only for the tables it may read), to tell "never migrated" from "migrated".
+
+internal object FlywayHistoryTable : Table("flyway_schema_history") {
+    // NULL only for a repeatable migration, which the store has none of; the reader asks for the versioned rows.
+    val version = text("version")
+    val success = bool("success")
+}
+
+internal object InformationSchemaTables : Table("information_schema.tables") {
+    val schema = text("table_schema")
+    val name = text("table_name")
+}

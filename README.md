@@ -5,15 +5,15 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.16.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
+Status: **0.17.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
 manifests under [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
 repos with given traits (`appliesTo`), which `anubis facts` shows. `--due` and `--all` runs are kept in a Postgres history store
 (`scripts/store.sh up`), which holds the baselines a `ratchet: true` threshold is judged against and, from 0.16.0, the detail of each result (checks,
-threshold outcomes, the first findings); Toadie's message carries the score's change since the last kept result. The design and the plan are in
-[`DESIGN.md`](DESIGN.md).
+threshold outcomes, the first findings); Toadie's message carries the score's change since the last kept result. From 0.17.0 the kept history has a report app (below).
+The design and the plan are in [`DESIGN.md`](DESIGN.md).
 
 ## Use
 
@@ -50,12 +50,20 @@ The store's container is `scripts/store.sh up` (needs Docker: it makes `~/.confi
 Postgres 18 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
 subcommand removes it.
 
+## The report app
+
+The kept history is read in a report app (`server/` and `web/`): the runs list, and a run's report with each result's thresholds and
+margins, measurements with sparklines, findings and the change since the last run, in English and Polish. It is read-only (a
+SELECT-only database role), signs in one account, and serves https from a mkcert keystore at `https://anubis.localhost:8091`:
+`scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `scripts/app.sh evidence on` makes `--due` reports carry a link to
+a result in it (`~/.config/anubis/report.url`; off by default). Setup, files and checks: [`.claude/docs/app.md`](.claude/docs/app.md).
+
 ## Build
 
 Requires JDK 21 (`mise install` uses the pinned one).
 
 ```bash
-scripts/gates.sh                                   # the gates CI's build job runs
+scripts/gates.sh                                   # the gates CI's jobs run: jvm, web, e2e statics (`scripts/gates.sh jvm|web|e2e`)
 ./gradlew :cli:installDist                         # the launcher
 cli/build/install/anubis/bin/anubis --help
 ```

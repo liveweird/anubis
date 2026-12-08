@@ -21,13 +21,16 @@ object ToadieReport {
 
     /**
      * Reports [run] to the records [targets] names. [previous] holds, per (repo address, pack id), the score the result had
-     * last time (the store's `Recorded.previous`); each message tells the change from it. It is empty without a store.
+     * last time (the store's `Recorded.previous`); each message tells the change from it. It is empty without a store. With
+     * [links] (given only for a run the store kept, and only when a report URL is configured) each row but a `NOT_APPLICABLE` one
+     * carries the link of its result in the report app as `evidenceUrl`.
      */
     fun report(
         toadie: Toadie,
         run: Run,
         targets: Map<Pair<String, PackId>, List<Target>>,
         previous: Map<Pair<String, PackId>, Int> = emptyMap(),
+        links: EvidenceLinks? = null,
     ): ReportSummary {
         val rows = run.results.flatMap { result ->
             targets[result.repo.address to result.pack].orEmpty().map { target ->
@@ -38,6 +41,7 @@ object ToadieReport {
                     verdict = result.verdict,
                     // The run's start, not its end: a re-check flagged after a repo was measured must not be cleared (6.10).
                     checkedAt = run.startedAt,
+                    evidenceUrl = links?.of(run.id, result),
                     message = message(result, previous[result.repo.address to result.pack]),
                 )
             }

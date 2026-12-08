@@ -103,6 +103,8 @@ tasks.withType<Test> {
     // one: an edit to either alone must re-run the tests.
     inputs.dir(projectDir.resolve("src/main/resources/db/migration")).withPropertyName("migrations")
     inputs.file(rootDir.resolve("ops/postgres/compose.yaml")).withPropertyName("storeCompose")
+    // ReportRoleTest applies the report role's SQL to a throwaway database: an edit to it alone must re-run the test.
+    inputs.file(rootDir.resolve("ops/postgres/report-role.sql")).withPropertyName("reportRole")
 }
 
 // Fails the build when a dependency FAMILY that must move as one resolves to several versions on the runtime classpath: the Netty
@@ -163,3 +165,14 @@ val checkDependencyAlignment = tasks.register("checkDependencyAlignment") {
     }
 }
 tasks.named("check") { dependsOn(checkDependencyAlignment) }
+
+// Seeds a THROWAWAY store for the browser suite (`e2e/`, `core/src/test/kotlin/SeedStore.kt`):
+// `./gradlew :core:seedStore --args="<store URL> <password file>"`. The suite's global setup runs it against its own store project
+// (`anubis-e2e`, port 25441), never the real store. It reuses the test runtime classpath, so it adds no dependency.
+tasks.register<JavaExec>("seedStore") {
+    group = "verification"
+    description = "Keeps three seeded runs in a throwaway store (args: store URL, password file); for e2e/ only."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("ch.nokillswit.anubis.SeedStoreKt")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}

@@ -1,0 +1,110 @@
+package ch.nokillswit.anubis.store
+
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.ThresholdOutcome
+import ch.nokillswit.anubis.model.Verdict
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.count
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
+import org.jetbrains.exposed.v1.r2dbc.select
+import org.jetbrains.exposed.v1.r2dbc.selectAll
+import java.time.Instant
+
+// The read side's listings (`History`): runs, a run and its results. A result's detail and trend are in `DetailStatements.kt`.
+
+private const val SCHEMA = "public"
+
+/**
+ * The newest successfully applied migration's version, or `null` when the schema history is absent (never migrated) or empty;
+ * a row without a version (a repeatable migration) is no version.
+ */
+internal suspend fun R2dbcTransaction.readSchemaVersion(): Int? {
+    val migrated = InformationSchemaTables.selectAll()
+        .where { (InformationSchemaTables.schema eq SCHEMA) and (InformationSchemaTables.name eq FlywayHistoryTable.tableName) }
+        .count() > 0
+    if (!migrated) return null
+    return FlywayHistoryTable.select(FlywayHistoryTable.version)
+        .where { (FlywayHistoryTable.success eq true) and FlywayHistoryTable.version.isNotNull() }
+        .map { it[FlywayHistoryTable.version].substringBefore('.').toInt() }
+        .toList()
+        .maxOrNull()
+}
+
+/** One page of runs, newest first (by start, the run id breaking a tie), with how many results of each verdict they kept. */
+internal suspend fun R2dbcTransaction.readRuns(offset: Long, limit: Int): KeptRuns {
+    val total = RunsTable.selectAll().count()
+    val headers = RunsTable.selectAll()
+        .orderBy(RunsTable.startedAt to SortOrder.DESC, RunsTable.runId to SortOrder.DESC)
+        .limit(limit)
+        .offset(offset)
+        .map(::header)
+        .toList()
+    val verdicts = verdictCounts(headers.map { it.id.value })
+    return KeptRuns(headers.map { KeptRunItem(it, verdicts.getOrDefault(it.id.value, emptyMap())) }, total)
+}
+
+/** The run [id] with its results in the order they were kept, or `null`. */
+internal suspend fun R2dbcTransaction.readRun(id: RunId): KeptRun? {
+    val header = RunsTable.selectAll().where { RunsTable.runId eq id.value }.map(::header).firstOrNull() ?: return null
+    val rows = ResultsTable.selectAll().where { ResultsTable.runId eq id.value }.orderBy(ResultsTable.id).toList()
+    return KeptRun(header, summaries(rows))
+}
+
+private fun header(row: ResultRow) = KeptRunHeader(
+    id = RunId(row[RunsTable.runId]),
+    kind = RunKind.valueOf(row[RunsTable.kind]),
+    anubisVersion = row[RunsTable.anubisVersion],
+    startedAt = Instant.ofEpochMilli(row[RunsTable.startedAt]),
+    finishedAt = Instant.ofEpochMilli(row[RunsTable.finishedAt]),
+)
+
+/** Per run id of [runIds], how many results of each verdict it kept. */
+private suspend fun R2dbcTransaction.verdictCounts(runIds: List<String>): Map<String, Map<Verdict, Int>> {
+    val results = ResultsTable.id.count()
+    return ResultsTable.select(ResultsTable.runId, ResultsTable.verdict, results)
+        .where { ResultsTable.runId inList runIds }
+        .groupBy(ResultsTable.runId, ResultsTable.verdict)
+        .toList()
+        .groupBy({ it[ResultsTable.runId] }, { Verdict.valueOf(it[ResultsTable.verdict]) to it[results].toInt() })
+        .mapValues { it.value.toMap() }
+}
+
+/**
+ * The summaries of [rows] (rows of `results`): each with its threshold counts and the last time's score, which is [lastScore]
+ * over the results kept before it, the rule the 6.9 message's delta uses.
+ */
+internal suspend fun R2dbcTransaction.summaries(rows: List<ResultRow>): List<KeptResultSummary> {
+    val ids = rows.map { it[ResultsTable.id].value }
+    val perOutcome = ThresholdsTable.ordinal.count()
+    val outcomes = ThresholdsTable.select(ThresholdsTable.resultId, ThresholdsTable.outcome, perOutcome)
+        .where { ThresholdsTable.resultId inList ids }
+        .groupBy(ThresholdsTable.resultId, ThresholdsTable.outcome)
+        .toList()
+        .groupBy { it[ThresholdsTable.resultId] }
+    return rows.map { row ->
+        val id = row[ResultsTable.id].value
+        val counts = outcomes.getOrDefault(id, emptyList()).associate { it[ThresholdsTable.outcome] to it[perOutcome].toInt() }
+        KeptResultSummary(
+            id = id,
+            repo = row[ResultsTable.repo],
+            name = RepoRef.of(row[ResultsTable.repo]).name,
+            pack = PackId(row[ResultsTable.pack]),
+            verdict = Verdict.valueOf(row[ResultsTable.verdict]),
+            score = row[ResultsTable.score],
+            previousScore = lastScore(row[ResultsTable.repo], row[ResultsTable.pack], before = id),
+            commit = row[ResultsTable.commitSha],
+            thresholds = counts.values.sum(),
+            breaking = counts.getOrDefault(ThresholdOutcome.BREAKS.name, 0),
+        )
+    }
+}

@@ -1,0 +1,19 @@
+<configuration>
+    <!-- Everything to stdout: the container's log is `docker logs`. -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+    <logger name="io.netty" level="INFO"/>
+    <!-- Log hygiene (Hammurabi's): these log a failure's message or a request's URI below INFO, and a database failure's message can
+         carry bound values. StatusPages traces the request URI (query string included) and `cause.toString()` at TRACE; Exposed's retry
+         logger prints "Transaction attempt #N failed: ${cause.message}" at DEBUG; the R2DBC driver's QUERY and PARAM loggers print every
+         statement with its bound values at DEBUG. Pinned to INFO so a root-level change cannot switch them on. -->
+    <logger name="io.ktor.server.plugins.statuspages" level="INFO"/>
+    <logger name="Exposed" level="INFO"/>
+    <logger name="io.r2dbc.postgresql" level="INFO"/>
+</configuration>

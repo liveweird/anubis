@@ -15,6 +15,28 @@
   pgjdbc `postgresql` 42.7.15 (Flyway's driver only), `kotlin("reflect")` (the plugin's 2.5.0), the scram-client/-common 3.4
   floor (a constraint), and testcontainers-postgresql 2.0.5 (tests). `:core:checkDependencyAlignment` (rides `check`) fails when
   the Netty modules, kotlin stdlib/reflect, or a Reactor module against its BOM resolve to more than one version.
+  Approved for M3-2b (the report app, 2026-12-07: the donors' pins, "NOT taken": the Ktor Gradle plugin, a settings catalog,
+  config-yaml, Swagger UI, CORS, CSRF, HSTS, forwarded headers, metrics, mail, bcrypt, auth-jwt) and added with `:server` (S5), at
+  Astrolabe's pins: Ktor 3.6.2 server modules `ktor-server-core`, `-netty`, `-content-negotiation`, `-status-pages`,
+  `-default-headers`, `-caching-headers`, `-body-limit` and `ktor-serialization-kotlinx-json` (`-auth` and `-rate-limit` arrived with
+  the sign-in step, S7, at the same 3.6.2), logback-classic 1.6.8, the Guava 33.8.0-jre floor (a constraint) and, for tests only,
+  `ktor-server-test-host`, `ktor-client-content-negotiation`, swagger-parser-v3 2.1.49, openapi-request-validator-core 3.0.0 and the
+  Jackson 2.23.0 BOM. `:server:checkDependencyAlignment` is `:core`'s (Netty, Reactor, kotlin stdlib/reflect) plus the Jackson family on
+  the test classpath. kotlinx-datetime needs no constraint here: `:server` resolves the same `-jvm` build as `:core`
+  (0.7.1-0.6.x-compat; Ktor's `ktor-openapi-schema` asks for the root module 0.6.2, which only redirects), so Astrolabe's skew does
+  not arise.
+- **The web app's npm dependencies** (`web/package.json`; approved 2026-12-07 for M3-2b at the donors' pins, Astrolabe's
+  newest line, Hammurabi's shape; added with the scaffold, S9): runtime `react` and `react-dom` 19, `react-router-dom` 7,
+  `@mantine/core` and `@mantine/hooks` 9, `@tanstack/react-query` 5, `i18next`, `react-i18next` and
+  `i18next-browser-languagedetector`, `@fontsource-variable/inter`, `@tabler/icons-react`; dev `vite` 8, `@vitejs/plugin-react`,
+  `typescript` ~6.0, `vitest` and `@vitest/coverage-v8`, `happy-dom`, `@testing-library/*`, `eslint` 10 with `@eslint/js`,
+  `globals`, `typescript-eslint`, `eslint-plugin-react-hooks`, `-react-refresh` and `-sonarjs`, `knip`, `openapi-typescript`,
+  `postcss` with `postcss-preset-mantine` and `postcss-simple-vars` (the preset's partner), `@types/*`. Not taken: `@mantine/form`,
+  `-notifications`, `-spotlight`, `-dates`, markdown and editor packages, Spectral, `ajv`, `eslint-plugin-jsx-a11y`. `@mantine/charts`
+  and `recharts` (approved) enter with the run report (S10), `@playwright/test` with the e2e stage (S12, 2026-12-08: `e2e/package.json`, Astrolabe's newest line `^1.65.2`, with the dev tooling `web/` already has: eslint 10, `@eslint/js`, `globals`, sonarjs, typescript-eslint, knip, typescript ~6.0, `@types/node`; Dependabot covers `/e2e`; no `@axe-core/playwright`). `npm ci` needs
+  `--legacy-peer-deps`: `openapi-typescript` declares a TypeScript `^5` peer and the repo uses 6 (Dependabot holds TypeScript
+  majors back for the same reason). `web/package-lock.json` is committed; the `web` job audits the runtime dependencies (high).
+  Node is pinned in `mise.toml` and `.nvmrc` (24.22.3, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum
@@ -24,11 +46,28 @@
   2.20, `commons-lang3` 3.18.0, `okio` 3.12.0, `reactor-core` 3.5.20, `reactor-pool` 1.0.8, `reactive-streams` 1.0.3 and the SLF4J
   2.0.9 `slf4j-api`/`slf4j-bom`/`slf4j-parent`. Each one's SHA-256 equals the file Maven Central serves and its SHA-1 equals the
   `.sha1` it publishes (the same repository, not independent proof, as above).
+  The `:server` module (M3-2b S5, 2026-12-08) added 288 checksum entries: 271 equal the entry Astrolabe or Hammurabi already records
+  for the same file, and 17 are files no sibling verified: the POM/module files of `jackson-base` 2.21.3,
+  `jackson-datatype-jdk8` 2.21.3, `jackson-modules-java8` 2.21.3, `error_prone_annotations` 2.49.0, `error_prone_parent` 2.49.0,
+  `com.sun.activation:all` 1.2.2, `jakarta.activation-api` 1.2.2 (jar too), `jna` 5.9.0 (jar too), `kotlinx-datetime` 0.6.2,
+  `kotlinx-io-bytestring`, `kotlinx-io-core` and `kotlinx-io-core-jvm` 0.6.0, `jspecify` 1.0.0 and `junit-bom` 5.14.1. Each one's
+  SHA-256 equals the file Maven Central serves and its SHA-1 equals the `.sha1` it publishes (and, where it publishes one, its
+  `.sha256`); the same repository, not independent proof, as above.
+  `ktor-server-rate-limit` (M3-2b S7, 2026-12-08) added 3 checksum entries (`ktor-server-rate-limit` 3.6.2's module file and
+  `ktor-server-rate-limit-jvm` 3.6.2's jar and module file), and every one equals the entry Astrolabe already records for the same
+  file: nothing new to the family. `ktor-server-auth` was already resolved and verified (a transitive of the other Ktor server modules); making it a
+  declared dependency changed the lockfile's compile classpath lines only.
 - **One place for versions:** `gradle/libs.versions.toml`, and every pin carries its reason in a comment above it (why this
   version, what it pairs with, what to check before bumping). Prefer the family's versions (`~/Sources/astrolabe` and
   `~/Sources/hammurabi` carry the newest line) so the siblings move together.
 - **Toolchains:** the JDK is pinned in three places that move together: `mise.toml`, `.github/workflows/ci.yml`
-  (`java-version`), and the `jvmToolchain(21)` of each module (the LTS major only).
+  (`java-version`), and the `jvmToolchain(21)` of each module (the LTS major only). The Dockerfile's `eclipse-temurin` JDK and JRE tags
+  (`21.0.13_9`) and its `node` tag are the same pins, each also by digest (the digests are Hammurabi's and Astrolabe's); `ComposeAppTest`
+  fails when a tag drifts from `mise.toml`, `.nvmrc` or `ci.yml`. Dependabot's `docker` ecosystem bumps the Dockerfile (and, as
+  `docker-compose`, the store's Postgres in `ops/postgres/compose.yaml`: `StoreImagePinTest` then fails until `PostgresTestSupport.IMAGE` moves
+  with it). **The Temurin tags have newer builds** than the digests pinned here (a tag is mutable, a digest is not; audit 2026-12-08). The
+  digests are left equal to Hammurabi's on purpose: bump them together with the family (one digest, one set of `apt` floors in the
+  Dockerfile's runtime stage, every sibling), never alone, so the siblings' images stay the same bytes.
 - **Every dependency change regenerates the locks and the verification metadata** in the same commit
   (`dependency-reproducibility.md`).
 
@@ -36,8 +75,8 @@
 
 ```bash
 export JAVA_HOME=$(mise where java)
-./gradlew --write-locks :verifySettingsPluginAudit :buildEnvironment :core:buildEnvironment :cli:buildEnvironment \
-  :dependencies :core:dependencies :cli:dependencies build :cli:installDist
+./gradlew --write-locks :verifySettingsPluginAudit :buildEnvironment :core:buildEnvironment :cli:buildEnvironment :server:buildEnvironment \
+  :dependencies :core:dependencies :cli:dependencies :server:dependencies build :cli:installDist :server:installDist
 ```
 
 Then regenerate `gradle/verification-metadata.xml` from an empty `GRADLE_USER_HOME` and validate it from a second one

@@ -1,5 +1,6 @@
 # Weekly dependency bumps, grouped so one PR per ecosystem per week carries the minor/patch set and majors arrive alone
-# (Hammurabi's file, trimmed to this repo's ecosystems).
+# (Hammurabi's file, trimmed to this repo's ecosystems: Gradle, npm for web/ and e2e/, GitHub Actions, the Dockerfile's base images, the
+# store's Postgres image).
 version: 2
 updates:
   # Gradle: Dependabot regenerates the module lockfiles but has no story for `gradle/verification-metadata.xml`. EVERY Gradle
@@ -14,5 +15,52 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: weekly
+  # npm: the report app's SPA (web/), Hammurabi's grouping. The vitest family moves together; TypeScript majors are held back because
+  # `openapi-typescript` (peer `typescript ^5.x`, tolerated on 6.0 via `--legacy-peer-deps`) drives the compiler-factory API that
+  # TypeScript 7.0 removed: lift the ignore once it declares TypeScript 7 support.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+        exclude-patterns: ["vitest", "@vitest/*"]
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # @types/node tracks the Node major actually running (mise.toml / .nvmrc); a newer major can expose APIs missing at runtime.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  # npm: the browser suite (e2e/), Hammurabi's grouping. The same TypeScript and @types/node holds as web/: the compiler moves in step
+  # with web's tooling, and @types/node tracks the Node major in mise.toml / .nvmrc.
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+    groups:
+      e2e-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  # docker: the report app's Dockerfile (Node, Temurin JDK and JRE, each pinned by tag AND digest). A bump moves the tags together with
+  # mise.toml, .nvmrc and ci.yml (ComposeAppTest fails until it does). The Trivy image in ci.yml is no Dockerfile base: bumped by hand
+  # (`.claude/docs/ci.md`).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  # docker-compose: the store's Postgres image (`ops/postgres/compose.yaml`, tag AND digest). Dependabot's `docker` ecosystem reads
+  # Dockerfiles only, so a compose file is the `docker-compose` one. A bump must move `PostgresTestSupport.IMAGE` with it
+  # (`StoreImagePinTest` fails until it does).
+  - package-ecosystem: docker-compose
+    directory: /ops/postgres
     schedule:
       interval: weekly

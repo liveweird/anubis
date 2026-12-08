@@ -23,6 +23,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.insert
@@ -65,10 +66,23 @@ private fun baselineKey(row: ResultRow) = BaselineKey(
 )
 
 /**
+ * The key of the transaction-scoped advisory lock every [keepRun] takes first: "anubis" in ASCII (0x616E75626973). Keeps are
+ * serialised on it, so a keep reads its previous scores only after every earlier keep has committed, and the result ids, which a
+ * sequence hands out at insert, are in the order the keeps' previous scores were read: what the read side derives for a result
+ * (`lastScore` over the ids below it) equals the 6.9 delta. The lock is released at commit or rollback; a keep that waits on one
+ * held for too long is bounded by the statement and call time-outs like any statement. No other code takes this key.
+ */
+internal const val KEEP_LOCK_KEY = 0x616E75626973L
+
+/**
  * Keeps [run] row for row: the run, each result with its detail and measurements, and the baselines the ratchets advance. The
- * previous scores are read first, in the same transaction, so every row found is an earlier result.
+ * keeps are serialised first ([KEEP_LOCK_KEY]); the previous scores are read next, in the same transaction, so every row found is
+ * an earlier result and no overlapping keep can slip one in between.
  */
 internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded {
+    // `exec` answers a nullable flow of the returned rows; listOfNotNull counts them (collecting the flow runs the statement).
+    listOfNotNull(exec("SELECT pg_advisory_xact_lock($KEEP_LOCK_KEY)", explicitStatementType = StatementType.SELECT) { 1 })
+        .forEach { it.count() }
     val previous = readPreviousScores(run.results)
     RunsTable.insert {
         it[runId] = run.id.value
@@ -81,19 +95,28 @@ internal suspend fun R2dbcTransaction.keepRun(run: Run, kind: RunKind): Recorded
 }
 
 /**
- * The score of the newest kept result with one, for each (repo address, pack id) of [results] that has any (the index
- * `results (repo, pack, id DESC)` serves each read). A result without a score (`NOT_APPLICABLE`) is skipped, not a gap.
+ * The score of the newest kept result with one, for each (repo address, pack id) of [results] that has any ([lastScore]). A result
+ * without a score (`NOT_APPLICABLE`) is skipped, not a gap.
  */
 private suspend fun R2dbcTransaction.readPreviousScores(results: List<PackResult>): Map<Pair<String, PackId>, Int> =
     results.mapTo(mutableSetOf()) { it.repo.address to it.pack }.mapNotNull { (repo, pack) ->
-        val score = ResultsTable.select(ResultsTable.score)
-            .where { (ResultsTable.repo eq repo) and (ResultsTable.pack eq pack.value) and ResultsTable.score.isNotNull() }
-            .orderBy(ResultsTable.id, SortOrder.DESC)
-            .limit(1)
-            .mapNotNull { it[ResultsTable.score] }
-            .firstOrNull()
-        score?.let { (repo to pack) to it }
+        lastScore(repo, pack.value)?.let { (repo to pack) to it }
     }.toMap()
+
+/**
+ * The score of the newest kept result with one of ([repo] address, [pack] id) whose id is below [before] (the index `results (repo,
+ * pack, id DESC)` serves the read), or `null` when there is none. THE rule of "the last time": the 6.9 message's delta reads it
+ * before a run is inserted (nothing is above it), and the report app reads it for each kept result (`before` = that result's id).
+ */
+internal suspend fun R2dbcTransaction.lastScore(repo: String, pack: String, before: Long = Long.MAX_VALUE): Int? =
+    ResultsTable.select(ResultsTable.score)
+        .where {
+            (ResultsTable.repo eq repo) and (ResultsTable.pack eq pack) and ResultsTable.score.isNotNull() and (ResultsTable.id less before)
+        }
+        .orderBy(ResultsTable.id, SortOrder.DESC)
+        .limit(1)
+        .mapNotNull { it[ResultsTable.score] }
+        .firstOrNull()
 
 /**
  * Keeps one result with what it was made of: its thresholds, its checks (those that ran and those that do not apply) with their

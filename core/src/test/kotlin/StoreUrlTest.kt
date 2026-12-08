@@ -46,4 +46,29 @@ class StoreUrlTest {
         assertFailsWith<IllegalArgumentException> { StoreUrl.parse("jdbc:postgresql://localhost:65536/anubis") }
         assertEquals("jdbc:postgresql://localhost:65535/anubis", StoreUrl.parse("jdbc:postgresql://localhost:65535/anubis").jdbc)
     }
+
+    @Test
+    fun `on the compose network one single-label host is admitted as well, and parse stays loopback-only`() {
+        assertEquals("jdbc:postgresql://postgres:5432/anubis", StoreUrl.onComposeNetwork(" jdbc:postgresql://Postgres:5432/anubis ").jdbc)
+        val named = StoreUrl.onComposeNetwork("jdbc:postgresql://anubis-store:5432/anubis")
+        assertEquals("r2dbc:postgresql://anubis-store:5432/anubis", named.r2dbc)
+        assertEquals(StoreUrl.DEFAULT, StoreUrl.onComposeNetwork("jdbc:postgresql://127.0.0.1:5441/anubis"))
+        assertEquals("jdbc:postgresql://localhost:5441/anubis", StoreUrl.onComposeNetwork("jdbc:postgresql://localhost:5441/anubis").jdbc)
+        assertFailsWith<IllegalArgumentException> { StoreUrl.parse("jdbc:postgresql://postgres:5432/anubis") }
+        listOf(
+            "jdbc:postgresql://db.example.org:5432/anubis",
+            "jdbc:postgresql://10.0.0.5:5432/anubis",
+            "jdbc:postgresql://-postgres:5432/anubis",
+            "jdbc:postgresql://postgres_1:5432/anubis",
+            "jdbc:postgresql://postgres/anubis",
+            "jdbc:postgresql://user:secret@postgres:5432/anubis",
+            "jdbc:postgresql://postgres:5432/anubis?user=a",
+            "jdbc:postgresql://${"a".repeat(64)}:5432/anubis",
+        ).forEach { raw ->
+            val refused = assertFailsWith<IllegalArgumentException>(raw) { StoreUrl.onComposeNetwork(raw) }
+            assertEquals(false, "secret" in refused.message.orEmpty())
+        }
+        assertFailsWith<IllegalArgumentException> { StoreUrl.onComposeNetwork("jdbc:postgresql://postgres:0/anubis") }
+        assertFailsWith<IllegalArgumentException> { StoreUrl.onComposeNetwork("jdbc:postgresql://postgres:65536/anubis") }
+    }
 }

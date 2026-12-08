@@ -1,0 +1,121 @@
+{
+  "title": "Runs",
+  "list": {
+    "label": "Kept runs",
+    "started": "Started",
+    "kind": "Kind",
+    "version": "Version",
+    "results": "Results",
+    "verdicts": "Verdicts",
+    "pastEnd": "There are no runs on this page.",
+    "pagination": "Pages of runs",
+    "control": {
+      "first": "First page",
+      "previous": "Previous page",
+      "next": "Next page",
+      "last": "Last page"
+    },
+    "total_one": "{{count}} run",
+    "total_other": "{{count}} runs"
+  },
+  "empty": {
+    "title": "No kept run yet",
+    "hint": "Run <code>anubis run --all</code>, or wait for the hourly agent (<code>anubis run --due</code>)."
+  },
+  "kind": {
+    "DUE": "Due",
+    "SWEEP": "Sweep"
+  },
+  "verdict": {
+    "PASS": "Pass",
+    "FAIL": "Fail",
+    "ERROR": "Error",
+    "NOT_APPLICABLE": "Not applicable"
+  },
+  "problem": {
+    "unavailableTitle": "The store cannot answer",
+    "unavailable": "The history store is not reachable or not ready yet. Try again in a moment.",
+    "olderTitle": "The store is older than this app",
+    "older": "The history store was written by an older Anubis than this app reads. Run the newer anubis once (anubis run --all) to bring it up to date, then try again.",
+    "failedTitle": "The report could not be loaded",
+    "failed": "Something went wrong while loading. Try again.",
+    "retry": "Try again"
+  },
+  "report": {
+    "back": "All runs",
+    "title": "Run {{id}}",
+    "kind": "Kind",
+    "started": "Started",
+    "finished": "Finished",
+    "version": "Version",
+    "results": "Results",
+    "notFoundTitle": "Run not found",
+    "notFound": "The store keeps no run with this id.",
+    "noResults": "This run kept no results.",
+    "cards": "Results of this run"
+  },
+  "card": {
+    "score": "Score {{score}}",
+    "noScore": "No score",
+    "deltaDown": "−{{amount}} since last",
+    "deltaUp": "+{{amount}} since last",
+    "deltaNone": "no change since last",
+    "commit": "Commit {{commit}}",
+    "detailLabel": "Detail of {{name}}"
+  },
+  "detail": {
+    "notFound": "The store keeps no such result.",
+    "keptWithoutDetail": "Kept without detail: a run before 0.16.0 kept only the verdict, the score and the measurements.",
+    "thresholds": "Thresholds",
+    "thresholdsTable": "Thresholds of {{name}}",
+    "measurements": "Measurements",
+    "measurementsTable": "Measurements of {{name}}",
+    "checks": "Checks",
+    "noThresholds": "No thresholds.",
+    "noMeasurements": "No measurements.",
+    "noChecks": "No checks.",
+    "trendFailed": "The trend could not be loaded.",
+    "colCheck": "Check",
+    "colBound": "Bound",
+    "colLimit": "Limit",
+    "colValue": "Value",
+    "colMargin": "Margin",
+    "colOutcome": "Outcome",
+    "colReason": "Reason",
+    "colMeasurement": "Measurement",
+    "colBaseline": "Baseline",
+    "colChange": "Since previous",
+    "colTrend": "Trend",
+    "bound": {
+      "AT_LEAST": "at least",
+      "AT_MOST": "at most",
+      "RATCHET": "ratchet"
+    },
+    "outcome": {
+      "HOLDS": "Holds",
+      "BREAKS": "Breaks",
+      "UNMEASURED": "Not measured",
+      "NOT_APPLICABLE": "Not applicable"
+    },
+    "severity": {
+      "LOW": "Low",
+      "MEDIUM": "Medium",
+      "HIGH": "High"
+    },
+    "change": {
+      "none": "no change",
+      "first": "no earlier point",
+      "better": "{{amount}} (better)",
+      "worse": "{{amount}} (worse)"
+    },
+    "trend": "Trend of {{count}} values: first {{first}}, last {{last}}, lowest {{min}}, highest {{max}}",
+    "duration": "{{ms}} ms",
+    "noDuration": "did not run",
+    "error": "Error: {{message}}",
+    "notApplicable": "Not applicable: {{reason}}",
+    "provenance": "Source: {{source}} {{version}}",
+    "findings": "{{kept}} of {{total}} kept",
+    "findingsList": "Findings of {{check}}",
+    "line": "{{path}}:{{line}}"
+  }
+}

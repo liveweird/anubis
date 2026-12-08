@@ -1,0 +1,86 @@
+# The report app (M3-2b, `.claude/docs/app.md`): one service, the image of the repo's Dockerfile, https on 127.0.0.1:8091. Started by
+# `scripts/app.sh up`, which sets every ${...} below (the user's uid:gid, the host paths of the three mounted secrets, the port, the
+# sign-in email) and never puts a password in it; never run it by hand. The compose PROJECT (`anubis-app`) is given with -p.
+#
+# It joins the STORE's network and never loads the store's compose file: the app reaches the Postgres by its service name, `postgres`.
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # The host user, so the container can read the 0600 files mounted below (and the image, root-owned and world-readable, is never
+    # written). A uid:gid is no secret; scripts/app.sh passes `id -u`:`id -g`.
+    user: "${ANUBIS_APP_USER:?scripts/app.sh sets it}"
+    environment:
+      # The one store address: the store's service name on the compose network, its own port (not the host port it is published on).
+      ANUBIS_STORE_URL: jdbc:postgresql://postgres:5432/anubis
+      # Passwords come by FILE, never as a value (`docker inspect` and /proc show an environment). The files are the mounts below.
+      ANUBIS_REPORT_PASSWORD_FILE: /run/secrets/report.password
+      ANUBIS_APP_PASSWORD_FILE: /run/secrets/app.password
+      ANUBIS_APP_EMAIL: ${ANUBIS_APP_EMAIL:?scripts/app.sh sets it}
+      # The plain connector binds the container's loopback and serves GET /api/v1/health alone (every other request on it is a 404);
+      # it is not published.
+      ANUBIS_APP_HTTP_PORT: "8080"
+      # The https connector binds every interface of the CONTAINER (the published port reaches the container's own address) and is
+      # published on the host's loopback only, below. Publishing nothing else is what stops a DNS-rebinding page from reaching the app.
+      ANUBIS_APP_TLS_PORT: "8443"
+      ANUBIS_APP_TLS_HOST: 0.0.0.0
+      ANUBIS_APP_TLS_KEYSTORE: /run/tls/anubis.localhost.p12
+      # mkcert's fixed PKCS#12 password. It guards a file that never leaves the 0700 directory it is made in, not a secret of the app.
+      ANUBIS_APP_TLS_KEYSTORE_PASSWORD: changeit
+      WEB_STATIC_DIR: /app/web
+    ports:
+      # The ONLY published port: https, on the host's loopback. The plain connector is never published; the store is not either.
+      - "127.0.0.1:${ANUBIS_APP_PORT:-8091}:8443"
+    volumes:
+      - type: bind
+        source: ${ANUBIS_APP_HOST_REPORT_PASSWORD:?scripts/app.sh sets it}
+        target: /run/secrets/report.password
+        read_only: true
+      - type: bind
+        source: ${ANUBIS_APP_HOST_PASSWORD:?scripts/app.sh sets it}
+        target: /run/secrets/app.password
+        read_only: true
+      - type: bind
+        source: ${ANUBIS_APP_HOST_TLS_DIR:?scripts/app.sh sets it}
+        target: /run/tls
+        read_only: true
+    # The plain connector, from inside: the same probe as the image's HEALTHCHECK, stated here so `up --wait` waits on it.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    # Bounded: the image's heap is half of it, and the rest is the JVM's own memory, Netty and the connection pool's buffers.
+    mem_limit: 512m
+    pids_limit: 256
+    # No search domain: a single-label name (`postgres`) is then asked of Docker's own DNS as it is, and never retried as
+    # `postgres.<some domain of the host's network>`, which a resolver outside could answer with an address of its own.
+    dns_search:
+      - .
+    # And `ndots:0`: the resolver's default (1) treats a name with no dot as a relative one and tries the search list first; with 0 a
+    # name is tried as typed before any suffix, so a resolver option or a search list that sneaks in still cannot shadow `postgres`.
+    dns_opt:
+      - ndots:0
+    # The container's log lives in the Docker engine's own file: bounded, three files of 10 MB at most (the engine's default keeps all).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Hardened: the image runs as a plain user, writes only /tmp (logs go to stdout), needs no capability and may not gain any.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  default:
+    # The store's network, made by the store's compose project (`scripts/store.sh up`; project `anubis`, so `anubis_default`).
+    name: ${ANUBIS_STORE_PROJECT:-anubis}_default
+    external: true
