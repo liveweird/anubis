@@ -60,9 +60,9 @@ class BuildTimeV1PackTest {
     private fun v1(run: Run): PackResult = run.results.single { it.pack == PackId("buildtime.v1") }
 
     @Test
-    fun `the pack is incubating and holds ci-job-times to its alarms and to half its time-outs`() {
+    fun `the pack is available and holds ci-job-times to its alarms and to half its time-outs`() {
         val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("buildtime.v1"))!!
-        assertEquals(PackStatus.INCUBATING, pack.status)
+        assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("build-times", pack.dimension)
         assertEquals(listOf("ci-job-times"), pack.checks.map { it.value })
         assertEquals(

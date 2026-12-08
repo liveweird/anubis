@@ -55,6 +55,69 @@ class GoldensTest {
         "buildtime.v0 suppressed" to listOf(
             "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
+        "buildtime.v1 docs-drift" to listOf(
+            "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
+            "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
+        ),
+        "buildtime.v1 docs-only" to listOf(
+            "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
+            "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
+        ),
+        "buildtime.v1 kotlin-cli" to listOf(
+            "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
+            "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
+        ),
+        "buildtime.v1 kotlin-service" to listOf(
+            "PASS", "ci-job-times.budget_declared >= 1: HOLDS at 1", "ci-job-times.jobs_p90_over_alarm <= 0: HOLDS at 0",
+            "ci-job-times.timeout_use_pct <= 50: HOLDS at 1.3888888888888888", "ci-job-times.jobs_timeout_unknown <= 0: HOLDS at 0",
+        ),
+        "buildtime.v1 neglected" to listOf(
+            "FAIL", "ci-job-times.budget_declared >= 1: BREAKS at 0", "ci-job-times.jobs_p90_over_alarm <= 0: HOLDS at 0",
+            "ci-job-times.timeout_use_pct <= 50: HOLDS at 0.5555555555555556", "ci-job-times.jobs_timeout_unknown <= 0: HOLDS at 0",
+        ),
+        "buildtime.v1 slow-ci" to listOf(
+            "FAIL", "ci-job-times.budget_declared >= 1: HOLDS at 1", "ci-job-times.jobs_p90_over_alarm <= 0: BREAKS at 1",
+            "ci-job-times.timeout_use_pct <= 50: BREAKS at 60", "ci-job-times.jobs_timeout_unknown <= 0: BREAKS at 1",
+        ),
+        "buildtime.v1 suppressed" to listOf(
+            "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
+            "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
+        ),
+        "deps.v1 docs-drift" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "deps.v1 docs-only" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "deps.v1 kotlin-cli" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: HOLDS at 0", "gradle-update-gap.majors_behind <= 2: HOLDS at 0",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "deps.v1 kotlin-service" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: HOLDS at 3", "gradle-update-gap.majors_behind <= 2: HOLDS at 0",
+            "npm-update-gap.libyears <= 6: HOLDS at 2", "npm-update-gap.majors_behind <= 5: HOLDS at 1",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 12",
+        ),
+        "deps.v1 neglected" to listOf(
+            "FAIL", "gradle-update-gap.libyears <= 3: BREAKS at 8", "gradle-update-gap.majors_behind <= 2: BREAKS at 3",
+            "npm-update-gap.libyears <= 6: BREAKS at 9", "npm-update-gap.majors_behind <= 5: HOLDS at 2",
+            "dependabot-bumps.oldest_bump_days <= 30: BREAKS at 45",
+        ),
+        "deps.v1 slow-ci" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "deps.v1 suppressed" to listOf(
+            "ERROR", "gradle-update-gap.libyears <= 3: UNMEASURED", "gradle-update-gap.majors_behind <= 2: UNMEASURED",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
     )
 
     private fun ref(repo: String) = RepoRef.of("https://github.com/liveweird/$repo")

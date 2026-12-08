@@ -39,9 +39,9 @@ class DepsPackTest {
     }
 
     @Test
-    fun `the pack is incubating, so no rule can adopt it yet, and lists the three checks`() {
+    fun `the pack is available, so a rule may adopt it, and lists the three checks`() {
         val pack = Catalog.builtIn(FakeGitHub(), maven, npm, clock).pack(PackId("deps.v1"))!!
-        assertEquals(PackStatus.INCUBATING, pack.status)
+        assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("dependencies", pack.dimension)
         assertEquals(listOf("gradle-update-gap", "npm-update-gap", "dependabot-bumps"), pack.checks.map { it.value })
         assertEquals(

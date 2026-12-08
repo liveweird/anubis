@@ -1,10 +1,9 @@
 # deps.v1 (DESIGN.md M2-3): how far behind the newest releases a repo's dependencies are, per ecosystem, and how long its oldest
-# Dependabot bump has waited. The thresholds are PROVISIONAL, taken as defaults while the pack incubates: the user sets them
-# before any ADR adopts the pack (none can while it is incubating). A change to the checks or thresholds is material: it ships
-# as deps.v2 (DESIGN.md §5.3).
+# Dependabot bump has waited. The user confirmed the thresholds as written on 2026-12-08 and the pack is available: an ADR may
+# adopt it. A change to the checks or thresholds is material: it ships as deps.v2 (DESIGN.md §5.3).
 id: deps.v1
 dimension: dependencies
-status: incubating
+status: available
 checks:
   - id: gradle-update-gap
     appliesTo: [gradle]
@@ -21,3 +20,4 @@ checks:
       - { measurement: oldest_bump_days, max: 30 }
 changelog:
   - "v1: libyears and majors behind per ecosystem, the oldest open Dependabot bump; provisional thresholds (material)"
+  - "v1: the user confirmed the thresholds (2026-12-08); available (non-material)"
