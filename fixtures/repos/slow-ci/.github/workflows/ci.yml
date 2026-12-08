@@ -1,0 +1,15 @@
+name: ci
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./gradlew check
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ vars.E2E_TIMEOUT }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm test
