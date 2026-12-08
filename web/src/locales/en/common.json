@@ -13,7 +13,7 @@
   "notFound": {
     "title": "Page not found",
     "message": "There is nothing at this address.",
-    "toRuns": "Go to the runs"
+    "toOverview": "Go to the overview"
   },
   "loading": "Loading"
 }

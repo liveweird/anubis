@@ -1,8 +1,12 @@
 package ch.nokillswit.anubis.server
 
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.store.History
 import ch.nokillswit.anubis.store.KeptDetail
+import ch.nokillswit.anubis.store.KeptOverview
+import ch.nokillswit.anubis.store.KeptPairTrend
 import ch.nokillswit.anubis.store.KeptRun
 import ch.nokillswit.anubis.store.KeptRuns
 import ch.nokillswit.anubis.store.TrendPoint
@@ -18,6 +22,10 @@ object UnreadHistory : History {
     override fun result(id: Long): KeptDetail? = unread()
 
     override fun trend(id: Long, limit: Int): List<TrendPoint> = unread()
+
+    override fun overview(limit: Int): KeptOverview = unread()
+
+    override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend = unread()
 
     private fun unread(): Nothing = throw AssertionError("the history was read")
 }

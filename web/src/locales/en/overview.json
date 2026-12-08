@@ -1,0 +1,23 @@
+{
+  "title": "Overview",
+  "table": "Latest results by repo and pack",
+  "repo": "Repo",
+  "none": "No kept result",
+  "open": "{{score}}, {{repo}}, {{pack}}: open the result",
+  "trendLink": "Trend",
+  "trendLabel": "{{repo}}, {{pack}}: trend",
+  "truncated": "More pairs are kept than the overview shows (its limit is {{count}}).",
+  "pair": {
+    "back": "To the overview",
+    "table": "Kept results of {{repo}}, {{pack}}",
+    "score": "Score",
+    "verdict": "Verdict",
+    "commit": "Commit",
+    "total_one": "{{count}} result",
+    "total_other": "{{count}} results",
+    "pagination": "Pages of results",
+    "pastEnd": "There are no results on this page.",
+    "notFoundTitle": "No kept result for this repo and pack",
+    "tooFew": "A chart needs at least two results with a score."
+  }
+}

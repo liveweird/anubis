@@ -26,17 +26,19 @@ import kotlin.system.exitProcess
 
 /**
  * Seeds a THROWAWAY store for the browser suite (`e2e/`, `.claude/docs/testing.md`): `./gradlew :core:seedStore --args="<store URL>
- * <password file>"`, run by the suite's global setup against its own store project, never against the real one. Three runs of two
+ * <password file>"`, run by the suite's global setup against its own store project, never against the real one. Four runs of two
  * repos, kept through [PostgresStore.record] as the CLI keeps them (baselines read first, so the ratchet is judged and advanced):
  *
- * - `widgets` `docs.v1`: a FALLING score, 100, 75, 50 (a coverage measurement 92, 85, 70 with it);
+ * - `widgets` `docs.v1`: a FALLING score, 100, 75, 50, 25 (a coverage measurement 92, 85, 70, 65 with it);
  * - `widgets` `api.v1`: no score at all (the pack applies to nothing), in every run;
  * - `odd name` `tests.v1` (the name has a space: a deep link carries it percent-encoded): a RISING score, 50, 75, 100;
  * - `odd name` `conv.v1`: a ratchet on the suppression count (9, 8, 10: the baseline moves to 8, then the last run breaks it), a
  *   score that stays 50, and findings (3, 1, 2).
  *
- * The run ids are `e2e-run-1` to `e2e-run-3`, started a day apart, so the newest is the last. It lives in `src/test` and is
- * not measured: it is a script that happens to be Kotlin.
+ * The run ids are `e2e-run-1` to `e2e-run-4`, started a day apart, so the newest is the last. The fourth is a PARTIAL due run, as
+ * `--due` keeps one: it keeps only `widgets` `docs.v1` (score 25, down from 50), so the other three pairs' latest results stay in
+ * run 3 and the overview shows every arrow state (down, up, no change, none) with the newest run not holding them all. It lives in
+ * `src/test` and is not measured: it is a script that happens to be Kotlin.
  */
 fun main(args: Array<String>) {
     if (args.size != 2) {
@@ -54,7 +56,10 @@ fun main(args: Array<String>) {
     println("seeded $SEED_RUNS runs")
 }
 
-private const val SEED_RUNS = 3
+private const val SEED_RUNS = 4
+
+/** The 0-based index of the partial due run: it keeps one result. */
+private const val PARTIAL_RUN = 3
 private const val SECONDS_PER_DAY = 86_400L
 private const val RUN_MILLIS = 9_250L
 
@@ -94,17 +99,26 @@ private const val CHECK_MILLIS = 12L
 
 private fun finding(path: String, line: Int, severity: Severity, message: String) = Finding(path, line, severity, message)
 
-/** The four results of run number [index] (0-based), the ratchet judged against what [baselines] reads for it. */
-private fun seedResults(index: Int, baselines: (Set<BaselineKey>) -> Map<BaselineKey, Double>): List<PackResult> {
-    val docsOutcome = CheckOutcome(
+/**
+ * `widgets` `docs.v1` of run number [index] (0-based). Thresholds: coverage at least 80, links at least 90, no broken link, at most 5
+ * stale: the score is the share that holds (100, 75, 50, and 25 in the partial run: coverage 65, links 88 and 3 broken break).
+ */
+private fun docsResult(index: Int): PackResult {
+    val outcome = CheckOutcome(
         listOf(
-            percent("coverage_pct", listOf(92.0, 85.0, 70.0)[index]),
-            percent("link_pct", listOf(97.0, 93.0, 93.0)[index]),
-            lower("broken_links", listOf(0.0, 2.0, 3.0)[index]),
-            lower("stale_docs", listOf(2.0, 4.0, 4.0)[index]),
+            percent("coverage_pct", listOf(92.0, 85.0, 70.0, 65.0)[index]),
+            percent("link_pct", listOf(97.0, 93.0, 93.0, 88.0)[index]),
+            lower("broken_links", listOf(0.0, 2.0, 3.0, 3.0)[index]),
+            lower("stale_docs", listOf(2.0, 4.0, 4.0, 4.0)[index]),
         ),
         provenance = Provenance("docs-scan", "1.0"),
     )
+    return Evaluator.evaluate(widgets, docs, listOf(checked("docs", outcome))).copy(commit = COMMITS[0])
+}
+
+/** The results run number [index] (0-based) keeps, the ratchet judged against what [baselines] reads for it. */
+private fun seedResults(index: Int, baselines: (Set<BaselineKey>) -> Map<BaselineKey, Double>): List<PackResult> {
+    if (index == PARTIAL_RUN) return listOf(docsResult(index))
     val testsOutcome = CheckOutcome(
         listOf(
             percent("line_pct", listOf(70.0, 82.0, 88.0)[index]),
@@ -132,7 +146,7 @@ private fun seedResults(index: Int, baselines: (Set<BaselineKey>) -> Map<Baselin
     )
     val ratchet = BaselineKey(oddName.address, conventions.id, MeasurementRef(id("suppressions"), "count"))
     return listOf(
-        Evaluator.evaluate(widgets, docs, listOf(checked("docs", docsOutcome))).copy(commit = COMMITS[0]),
+        docsResult(index),
         Evaluator.evaluate(widgets, api, emptyList(), notApplicable = mapOf(id("openapi") to "no OpenAPI file")),
         Evaluator.evaluate(oddName, tests, listOf(checked("tests", testsOutcome))).copy(commit = COMMITS[1]),
         Evaluator.evaluate(

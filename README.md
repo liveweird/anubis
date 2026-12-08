@@ -5,14 +5,14 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.17.1**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
+Status: **0.18.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
 manifests under [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
 repos with given traits (`appliesTo`), which `anubis facts` shows. `--due` and `--all` runs are kept in a Postgres history store
 (`scripts/store.sh up`), which holds the baselines a `ratchet: true` threshold is judged against and, from 0.16.0, the detail of each result (checks,
-threshold outcomes, the first findings); Toadie's message carries the score's change since the last kept result. From 0.17.0 the kept history has a report app (below).
+threshold outcomes, the first findings); Toadie's message carries the score's change since the last kept result. From 0.17.0 the kept history has a report app (below); from 0.18.0 its home is the cross-repo overview.
 The design and the plan are in [`DESIGN.md`](DESIGN.md).
 
 ## Use
@@ -52,7 +52,8 @@ subcommand removes it.
 
 ## The report app
 
-The kept history is read in a report app (`server/` and `web/`): the runs list, and a run's report with each result's thresholds and
+The kept history is read in a report app (`server/` and `web/`): the overview (every repo × pack, the newest kept result of each
+with its trend arrow, and a trend page per pair), the runs list, and a run's report with each result's thresholds and
 margins, measurements with sparklines, findings and the change since the last run, in English and Polish. It is read-only (a
 SELECT-only database role), signs in one account, and serves https from a mkcert keystore at `https://anubis.localhost:8091`:
 `scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `scripts/app.sh evidence on` makes `--due` reports carry a link to

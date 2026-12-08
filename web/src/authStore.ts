@@ -3,7 +3,13 @@
 
 import { TOKEN_KEY } from "./api/session";
 
-/** Where a sign-in lands when no deep link was saved. */
+/** The cross-repo overview, the root: where a sign-in lands when no deep link was saved. */
+export const OVERVIEW_PATH = "/";
+
+/** A repo and pack pair's trend page (the pair travels in the query). */
+export const TREND_PATH = "/trend";
+
+/** The kept runs. */
 export const RUNS_PATH = "/runs";
 
 const listeners = new Set<() => void>();
@@ -45,10 +51,9 @@ export function consumeSignedOut(): boolean {
 
 export type SignInLocationState = { from?: { pathname?: string; search?: string; hash?: string } } | null;
 
-/** Where a sign-in goes: the saved deep link with its query AND fragment (a run report's card is addressed by the fragment), else the runs. */
+/** Where a sign-in goes: the saved deep link with its query AND fragment (a run report's card is addressed by the fragment), else the overview. */
 export function signInDestination(state: SignInLocationState): string {
   const from = state?.from;
-  if (!from?.pathname) return RUNS_PATH;
-  const pathname = from.pathname === "/" ? RUNS_PATH : from.pathname;
-  return `${pathname}${from.search ?? ""}${from.hash ?? ""}`;
+  if (!from?.pathname) return OVERVIEW_PATH;
+  return `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`;
 }

@@ -1,33 +1,31 @@
 import { lazy, Suspense } from "react";
 import { AppShell, Burger, Button, Group, NavLink, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconListDetails, IconLogout } from "@tabler/icons-react";
+import { IconListDetails, IconLogout, IconTable } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link as RouterLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "./api/auth";
 import { RedirectIfAuthed, RequireAuth } from "./auth";
-import { flagSignedOut, RUNS_PATH } from "./authStore";
+import { flagSignedOut, OVERVIEW_PATH, RUNS_PATH, TREND_PATH } from "./authStore";
 import BrandLogo from "./components/BrandLogo";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import LoadingBlock from "./components/LoadingBlock";
 
 const Login = lazy(() => import("./pages/Login"));
+const Overview = lazy(() => import("./pages/Overview"));
+const Trend = lazy(() => import("./pages/Trend"));
 const Runs = lazy(() => import("./pages/Runs"));
 const RunReport = lazy(() => import("./pages/RunReport"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-
-/** `/` is the runs, keeping a query or fragment the link carried. */
-function RunsRedirect() {
-  const { search, hash } = useLocation();
-  return <Navigate to={{ pathname: RUNS_PATH, search, hash }} replace />;
-}
 
 function Shell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [opened, { toggle, close }] = useDisclosure();
+  // Exactly the root and the pair pages: every path starts with `/`, so a prefix match would light the overview everywhere.
+  const overviewActive = pathname === OVERVIEW_PATH || pathname === TREND_PATH;
   const runsActive = pathname === RUNS_PATH || pathname.startsWith(`${RUNS_PATH}/`);
 
   async function handleSignOut() {
@@ -90,6 +88,15 @@ function Shell() {
       <AppShell.Navbar p="xs" aria-label={t("appShell.navLabel")}>
         <NavLink
           component={RouterLink}
+          to={OVERVIEW_PATH}
+          label={t("appShell.nav.overview")}
+          leftSection={<IconTable size={18} stroke={1.5} />}
+          active={overviewActive}
+          aria-current={overviewActive ? "page" : undefined}
+          onClick={close}
+        />
+        <NavLink
+          component={RouterLink}
           to={RUNS_PATH}
           label={t("appShell.nav.runs")}
           leftSection={<IconListDetails size={18} stroke={1.5} />}
@@ -126,7 +133,8 @@ export default function App() {
         />
         <Route element={<RequireAuth />}>
           <Route element={<Shell />}>
-            <Route index element={<RunsRedirect />} />
+            <Route index element={<Overview />} />
+            <Route path="trend" element={<Trend />} />
             <Route path="runs" element={<Runs />} />
             <Route path="runs/:runId" element={<RunReport />} />
             {/* The authenticated catch-all is the LAST child. */}

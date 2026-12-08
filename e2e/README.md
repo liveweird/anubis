@@ -1,6 +1,6 @@
 # End-to-end tests (Playwright)
 
-A real browser against the report app (`server/` and `web/`, DESIGN.md §4.3) over https, on a store seeded with three runs. Ported
+A real browser against the report app (`server/` and `web/`, DESIGN.md §4.3) over https, on a store seeded with four runs. Ported
 from Hammurabi's `e2e/` and trimmed: no Mailpit, no SSO, no accessibility sweep. The suite starts its own stack and removes it again,
 so it needs **Docker** and takes minutes (the image is built); it is not part of `scripts/gates.sh all`.
 
@@ -20,7 +20,7 @@ JAVA_HOME=$(mise where java) npm --prefix e2e test          # the whole suite; -
 Every run starts from nothing and ends with nothing running:
 
 1. `scripts/store.sh up` with `ANUBIS_STORE_PROJECT=anubis-e2e`, port `25441` and a password file under `e2e/.stack/` (git-ignored);
-2. `./gradlew :core:seedStore` keeps three runs of two repos through `PostgresStore.record` (`core/src/test/kotlin/SeedStore.kt`:
+2. `./gradlew :core:seedStore` keeps four runs of two repos (the fourth a partial due run: one result) through `PostgresStore.record` (`core/src/test/kotlin/SeedStore.kt`:
    a falling score, a rising one, a result without a score, findings, a ratchet; one repo is called `odd name`);
 3. a PKCS#12 keystore made with the JDK's `keytool` (CN and SAN `anubis.localhost`, plus `127.0.0.1`);
 4. `scripts/app.sh up` with `ANUBIS_APP_PROJECT=anubis-app-e2e`, port `28091` and **every** file override pointing into `e2e/.stack/`;
@@ -40,6 +40,7 @@ One markdown file per spec in `scenarios/` (`scenarios/README.md`); `npm run che
 | Behaviour | Spec / scenario |
 |---|---|
 | Sign in, a wrong password, sign out, a missing or expired session | `auth` |
+| The overview (latest result of every repo and pack, the arrows, the links to a card and to a pair's trend), a pair's trend page, the navigation | `overview` |
 | The runs list (newest first), a run's cards, thresholds and margins, sparkline, ratchet and findings, a deep link from a signed-out visitor | `run-report` |
 | The language switch (sign-in page, report page), kept over a reload | `i18n` |
 

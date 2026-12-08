@@ -4,6 +4,7 @@
   "toggleMobileNav": "Open or close the navigation",
   "navLabel": "Main",
   "nav": {
+    "overview": "Overview",
     "runs": "Runs"
   },
   "signOut": "Sign out"

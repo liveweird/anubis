@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { BASE_URL } from "./stack.ts";
 
 // Blackbox E2E: drives a real browser against the report app over https, on a store it seeded (global-setup.ts starts that stack from
-// the repo's own scripts, on ports and project names of its own, and removes it again). The store's three seeded runs are fixed
+// the repo's own scripts, on ports and project names of its own, and removes it again). The store's four seeded runs are fixed
 // (core/src/test/kotlin/SeedStore.kt), so the specs read exact values and need no cleanup.
 export default defineConfig({
   testDir: "./tests",

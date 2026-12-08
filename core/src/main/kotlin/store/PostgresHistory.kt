@@ -1,5 +1,7 @@
 package ch.nokillswit.anubis.store
 
+import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 
 /**
@@ -30,6 +32,16 @@ class PostgresHistory private constructor(
     override fun trend(id: Long, limit: Int): List<TrendPoint> {
         require(limit >= 1) { "a trend holds at least one point" }
         return calls.call("read the trend", "", readOnly = true) { readTrend(id, limit) }
+    }
+
+    override fun overview(limit: Int): KeptOverview {
+        require(limit >= 1) { "an overview holds at least one pair" }
+        return calls.call("read the overview", "", readOnly = true) { readOverview(limit) }
+    }
+
+    override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend {
+        require(offset >= 0 && limit >= 1) { "a page starts at 0 or later and holds at least one result" }
+        return calls.call("read the pair's trend", "", readOnly = true) { readPairTrend(repo.address, pack.value, offset, limit) }
     }
 
     companion object {

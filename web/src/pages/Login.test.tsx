@@ -35,12 +35,11 @@ describe("Login", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
   }
 
-  function renderRoutes(route: string, state?: unknown, landing = "/runs") {
+  function renderRoutes(route: string, state?: unknown) {
     return renderWithProviders(
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<DestinationProbe />} />
-        <Route path={landing} element={<DestinationProbe />} />
       </Routes>,
       { route, state },
     );
@@ -56,13 +55,13 @@ describe("Login", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test("a successful sign-in keeps the session and lands on the runs", async () => {
+  test("a successful sign-in keeps the session and lands on the overview", async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, SESSION));
     renderRoutes("/login");
 
     await submit();
 
-    expect(await screen.findByText("/runs")).toBeInTheDocument();
+    expect(await screen.findByText("/")).toBeInTheDocument();
     expect(localStorage.getItem("anubis.auth.token")).toBe("access-1");
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ email: "me@anubis.test", password: "correct-horse" });
   });

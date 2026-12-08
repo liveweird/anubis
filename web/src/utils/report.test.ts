@@ -3,13 +3,17 @@ import { history } from "../test/fixtures";
 import {
   cardId,
   cardIdFromHash,
+  cardPath,
+  formatAge,
   formatInstant,
   formatNumber,
   formatSigned,
   isImprovement,
   lastChange,
+  pageOf,
   scoreDelta,
   shortCommit,
+  trendPath,
   trendValues,
   withUnit,
 } from "./report";
@@ -92,5 +96,47 @@ describe("report rules", () => {
     expect(cardIdFromHash("plain")).toBe("plain");
     expect(cardIdFromHash("#")).toBeNull();
     expect(cardIdFromHash("")).toBeNull();
+  });
+
+  test("the shared vector: a card's path is the evidence link's, run, repo name and pack encoded", () => {
+    // The string ReportUrlTest pins for run `a/b`, repo name `my repo#?ü&=+`, pack buildtime.v0.
+    expect(cardPath("a/b", { name: "my repo#?ü&=+", pack: "buildtime.v0" })).toBe("/runs/a%2Fb#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0");
+    expect(cardIdFromHash(cardPath("a/b", { name: "my repo#?ü&=+", pack: "buildtime.v0" }).split("#")[1])).toBe("my repo#?ü&=+/buildtime.v0");
+  });
+
+  test("a pair's trend path carries the address and the pack in its query", () => {
+    expect(trendPath("https://github.com/acme/widgets", "docs.v1")).toBe("/trend?repo=https%3A%2F%2Fgithub.com%2Facme%2Fwidgets&pack=docs.v1");
+  });
+
+  test("the page an address asks for is a positive whole number, else the first", () => {
+    expect(pageOf("3")).toBe(3);
+    expect(pageOf(null)).toBe(1);
+    expect(pageOf("abc")).toBe(1);
+    expect(pageOf("0")).toBe(1);
+    expect(pageOf("1.5")).toBe(1);
+  });
+});
+
+describe("formatAge", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+
+  test("is the largest unit with a whole value, in the reader's language", () => {
+    expect(formatAge("2026-12-08T11:59:30Z", "en", now)).toBe("this minute");
+    expect(formatAge("2026-12-08T11:58:00Z", "en", now)).toBe("2 minutes ago");
+    expect(formatAge("2026-12-08T09:00:00Z", "en", now)).toBe("3 hours ago");
+    expect(formatAge("2026-12-07T12:00:00Z", "en", now)).toBe("yesterday");
+    expect(formatAge("2026-12-04T10:00:00Z", "en", now)).toBe("4 days ago");
+    expect(formatAge("2026-11-24T12:00:00Z", "en", now)).toBe("2 weeks ago");
+    expect(formatAge("2026-09-08T12:00:00Z", "en", now)).toBe("3 months ago");
+    expect(formatAge("2024-12-08T12:00:00Z", "en", now)).toBe("2 years ago");
+  });
+
+  test("speaks Polish when asked", () => {
+    expect(formatAge("2026-12-08T09:00:00Z", "pl", now)).toBe("3 godziny temu");
+    expect(formatAge("2026-12-07T12:00:00Z", "pl", now)).toBe("wczoraj");
+  });
+
+  test("an instant after now (a clock apart) reads as ahead, not as an error", () => {
+    expect(formatAge("2026-12-08T14:00:00Z", "en", now)).toBe("in 2 hours");
   });
 });

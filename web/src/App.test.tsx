@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { Link, useLocation } from "react-router-dom";
 import { renderWithProviders, screen, waitFor } from "./test/render";
-import { runPage } from "./test/fixtures";
+import { overview, pairTrend, runPage, scorePoint } from "./test/fixtures";
 import { jsonResponse } from "./test/http";
 import { persistSession } from "./api/session";
 import { consumeSignedOut } from "./authStore";
@@ -21,10 +21,13 @@ describe("App", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
-    // The runs list is empty; every other call answers with nothing.
-    fetchMock.mockImplementation((url) =>
-      Promise.resolve(url.startsWith("/api/v1/runs?") ? jsonResponse(200, runPage([])) : new Response(null, { status: 204 })),
-    );
+    // The runs list and the overview are empty and a pair has one result; every other call answers with nothing.
+    fetchMock.mockImplementation((url) => {
+      if (url.startsWith("/api/v1/runs?")) return Promise.resolve(jsonResponse(200, runPage([])));
+      if (url === "/api/v1/overview") return Promise.resolve(jsonResponse(200, overview([])));
+      if (url.startsWith("/api/v1/trend?")) return Promise.resolve(jsonResponse(200, pairTrend([scorePoint()])));
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
     vi.stubGlobal("fetch", fetchMock);
   });
 
@@ -50,6 +53,37 @@ describe("App", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/runs/abc?page=2#anubis/docs.v1");
   });
 
+  test("an anonymous visitor to an evidence link signs in and lands on that card's run, at its fragment", async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url === "/api/v1/login" ? jsonResponse(200, SESSION) : new Response(null, { status: 204 })),
+    );
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/runs/e2e-run-3#widgets/docs.v1" });
+
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await screen.findByRole("heading", { name: "Run e2e-run-3" });
+    expect(screen.getByTestId("where")).toHaveTextContent("/runs/e2e-run-3#widgets/docs.v1");
+  });
+
+  test("an anonymous visitor to the root signs in and lands on the overview", async () => {
+    fetchMock.mockImplementation((url) => {
+      if (url === "/api/v1/login") return Promise.resolve(jsonResponse(200, SESSION));
+      return Promise.resolve(url === "/api/v1/overview" ? jsonResponse(200, overview([])) : new Response(null, { status: 204 }));
+    });
+    renderWithProviders(<><App /><LocationProbe /></>, { route: "/" });
+
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
   test("a signed-in visitor sees the shell and the runs page", async () => {
     persistSession(SESSION);
     renderWithProviders(<App />, { route: "/runs" });
@@ -57,6 +91,7 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "No kept run yet" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
   });
 
@@ -71,7 +106,7 @@ describe("App", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/runs?page=1#anubis/docs.v1");
   });
 
-  test("every page has exactly one h1, its title: the sign-in page, the runs, a run and the not-found page", async () => {
+  test("every page has exactly one h1, its title: the sign-in page, the overview, a pair's trend, the runs, a run and the not-found page", async () => {
     const h1 = () => screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent);
     const login = renderWithProviders(<App />, { route: "/login" });
     await screen.findByLabelText("Email");
@@ -79,7 +114,14 @@ describe("App", () => {
     login.unmount();
 
     persistSession(SESSION);
-    for (const [route, title] of [["/runs", "Runs"], ["/runs/abc", "Run abc"], ["/nothing/here", "Page not found"]]) {
+    for (const [route, title] of [
+      ["/", "Overview"],
+      ["/trend?repo=https%3A%2F%2Fgithub.com%2Fexample%2Fhammurabi&pack=buildtime.v0", "hammurabi · buildtime.v0"],
+      ["/trend", "No kept result for this repo and pack"],
+      ["/runs", "Runs"],
+      ["/runs/abc", "Run abc"],
+      ["/nothing/here", "Page not found"],
+    ]) {
       const page = renderWithProviders(<App />, { route });
       await screen.findByRole("heading", { level: 1, name: title });
       expect(h1()).toEqual([title]);
@@ -87,28 +129,40 @@ describe("App", () => {
     }
   });
 
-  test("the root goes to the runs, keeping a query and fragment", async () => {
+  test("the root is the overview, in place: its query and fragment stay, and its nav item is the current one", async () => {
     persistSession(SESSION);
     renderWithProviders(<><App /><LocationProbe /></>, { route: "/?a=1#b" });
 
-    await screen.findByRole("heading", { name: "Runs" });
-    expect(screen.getByTestId("where")).toHaveTextContent("/runs?a=1#b");
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    expect(screen.getByTestId("where")).toHaveTextContent("/?a=1#b");
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
   });
 
-  test("a signed-in visit to /login goes on to the runs", async () => {
+  test("a pair's trend page keeps the overview's nav item current", async () => {
+    persistSession(SESSION);
+    renderWithProviders(<App />, { route: "/trend?repo=https%3A%2F%2Fgithub.com%2Fexample%2Fhammurabi&pack=buildtime.v0" });
+
+    await screen.findByRole("heading", { name: "hammurabi · buildtime.v0", level: 1 });
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
+  });
+
+  test("a signed-in visit to /login goes on to the overview", async () => {
     persistSession(SESSION);
     renderWithProviders(<App />, { route: "/login" });
 
-    expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Overview", level: 1 })).toBeInTheDocument();
   });
 
-  test("an unknown address is the not-found page, with the way back to the runs", async () => {
+  test("an unknown address is the not-found page, with the way back to the overview, and no nav item is current", async () => {
     persistSession(SESSION);
     renderWithProviders(<App />, { route: "/nothing/here" });
 
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to the runs" })).toHaveAttribute("href", "/runs");
+    expect(screen.getByRole("link", { name: "Go to the overview" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
   });
 
   test("a page below the runs keeps the nav item active, and the nav closes on a click (mobile)", async () => {
@@ -161,6 +215,7 @@ describe("App", () => {
     await userEvent.setup().click(screen.getByLabelText("Polski"));
 
     expect(await screen.findByRole("heading", { name: "Uruchomienia" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Zestawienie" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Wyloguj" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("pl");
     expect(localStorage.getItem("anubis.lang")).toBe("pl");

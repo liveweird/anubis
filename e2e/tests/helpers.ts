@@ -3,9 +3,11 @@ import { appPassword, APP_EMAIL } from "../stack.ts";
 
 export { expect };
 
-/** The three seeded runs (core/src/test/kotlin/SeedStore.kt), oldest first; the newest is the last. */
-const RUN_IDS = ["e2e-run-1", "e2e-run-2", "e2e-run-3"] as const;
-export const NEWEST_RUN = RUN_IDS[2];
+/** The four seeded runs (core/src/test/kotlin/SeedStore.kt), oldest first; the newest is the last, a partial due run. */
+const RUN_IDS = ["e2e-run-1", "e2e-run-2", "e2e-run-3", "e2e-run-4"] as const;
+/** The newest run keeps ONE result (`widgets/docs.v1`); the newest run that keeps all four is the one before it. */
+export const NEWEST_RUN = RUN_IDS[3];
+export const FULL_RUN = RUN_IDS[2];
 
 /**
  * Console messages a test may leave behind: the ALLOWLIST of the console-error guard below. Anything else the page logs at `error`

@@ -1,6 +1,7 @@
 // The report's pure rules: how an instant, a number, a score change and a trend are spelled. No React here, so each is tested alone.
 
 import type { History, Measurement } from "../api/runs";
+import { TREND_PATH } from "../authStore";
 
 /** `2026-12-07T10:00:00Z` as `2026-12-07 10:00 UTC`: the store's instants are UTC, and one spelling reads the same in every locale. */
 export function formatInstant(iso: string): string {
@@ -73,4 +74,45 @@ export function cardIdFromHash(hash: string): string | null {
   } catch {
     return fragment;
   }
+}
+
+/**
+ * Where a result's card is: its run's report, at the fragment `<repo name>/<pack>` (each part percent-encoded, the slash between them
+ * not): the shape of the evidence links Toadie shows (`EvidenceLinks` in core), so the report opens the card exactly as such a link does.
+ */
+export function cardPath(runId: string, result: { name: string; pack: string }): string {
+  return `/runs/${encodeURIComponent(runId)}#${encodeURIComponent(result.name)}/${encodeURIComponent(result.pack)}`;
+}
+
+/** A pair's trend page: the repo's address and the pack travel in the query (an address has slashes, and a repo name is not unique). */
+export function trendPath(repo: string, pack: string): string {
+  return `${TREND_PATH}?${new URLSearchParams({ repo, pack }).toString()}`;
+}
+
+/** The page the address asks for (`?page=2`): a positive whole number, else the first. */
+export function pageOf(raw: string | null): number {
+  const page = Number(raw);
+  return Number.isInteger(page) && page >= 1 ? page : 1;
+}
+
+/** The units of a relative age, the largest first, in seconds (a month is 30 days and a year 365: an age, not a calendar). */
+const AGE_UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
+  ["year", 365 * 24 * 3600],
+  ["month", 30 * 24 * 3600],
+  ["week", 7 * 24 * 3600],
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/**
+ * How long before `now` (epoch millis) an instant was, in the reader's language and the largest unit that has a whole value
+ * ("2 days ago"); under a minute it is the locale's phrase for the current minute. The caller supplies `now`, so a render never
+ * reads the clock.
+ */
+export function formatAge(iso: string, locale: string, now: number): string {
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const seconds = Math.round((Date.parse(iso) - now) / 1000);
+  const unit = AGE_UNITS.find(([, size]) => Math.abs(seconds) >= size);
+  return unit ? formatter.format(Math.trunc(seconds / unit[1]), unit[0]) : formatter.format(0, "minute");
 }

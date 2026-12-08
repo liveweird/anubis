@@ -20,6 +20,8 @@ import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.store.KeptMeasurement
+import ch.nokillswit.anubis.store.KeptOverview
+import ch.nokillswit.anubis.store.KeptPairTrend
 import ch.nokillswit.anubis.store.PostgresHistory
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.RunKind
@@ -91,6 +93,8 @@ class PostgresHistoryTest {
         assertFailsWith<StoreException> { history.run(RunId("run-1")) }
         assertFailsWith<StoreException> { history.result(1) }
         assertFailsWith<StoreException> { history.trend(1, 5) }
+        assertFailsWith<StoreException> { history.overview(10) }
+        assertFailsWith<StoreException> { history.pairTrend(widgets, conv, 0, 10) }
     }
 
     @Test
@@ -117,6 +121,8 @@ class PostgresHistoryTest {
         assertEquals(0, history.runs(0, 10).total)
         assertEquals(emptyList(), history.runs(0, 10).items)
         assertNull(history.run(RunId("run-1")))
+        assertEquals(KeptOverview(emptyList(), false), history.overview(10))
+        assertEquals(KeptPairTrend(emptyList(), 0), history.pairTrend(widgets, conv, 0, 10))
     }
 
     @Test
@@ -157,6 +163,9 @@ class PostgresHistoryTest {
         assertFailsWith<IllegalArgumentException> { nowhere.runs(-1, 10) }
         assertFailsWith<IllegalArgumentException> { nowhere.runs(0, 0) }
         assertFailsWith<IllegalArgumentException> { nowhere.trend(1, 0) }
+        assertFailsWith<IllegalArgumentException> { nowhere.overview(0) }
+        assertFailsWith<IllegalArgumentException> { nowhere.pairTrend(widgets, conv, -1, 10) }
+        assertFailsWith<IllegalArgumentException> { nowhere.pairTrend(widgets, conv, 0, 0) }
     }
 
     @Test
@@ -353,6 +362,106 @@ class PostgresHistoryTest {
         assertEquals(listOf(2, 0), gadgetsTrend.map { it.measurements.size })
     }
 
+    private fun finished(hoursAfter: Long) = t0.plus(Duration.ofHours(hoursAfter)).plusMillis(9_250)
+
+    @Test
+    fun `the overview is the newest result of every pair by address, from whichever run kept it, with its last score`() {
+        keepFourRuns()
+        val overview = history.overview(10)
+
+        assertEquals(false, overview.truncated)
+        assertEquals(listOf(gadgets.address, widgets.address), overview.items.map { it.result.repo })
+        assertEquals(listOf("gadgets", "widgets"), overview.items.map { it.result.name })
+        assertEquals(listOf("run-4", "run-3"), overview.items.map { it.runId.value })
+        assertEquals(listOf(finished(3), finished(2)), overview.items.map { it.at })
+        assertEquals(listOf(conv, conv), overview.items.map { it.result.pack })
+        // Each is the very summary the run's own page gives for that result, so its previousScore is lastScore: the score-less
+        // run-3 of gadgets is skipped (run-1's 100), and widgets' is run-2's lower one.
+        val gadgetsLatest = assertNotNull(history.run(RunId("run-4"))).results.single()
+        val widgetsLatest = assertNotNull(history.run(RunId("run-3"))).results.first { it.name == "widgets" }
+        assertEquals(listOf(gadgetsLatest, widgetsLatest), overview.items.map { it.result })
+        assertEquals(100, overview.items[0].result.previousScore)
+        val lower = assertNotNull(history.run(RunId("run-2"))).results.single().score
+        assertEquals(lower, overview.items[1].result.previousScore)
+        assertEquals(2, overview.items[0].result.thresholds)
+    }
+
+    @Test
+    fun `the overview holds at most the limit and says when more pairs are kept`() {
+        keepFourRuns()
+        val one = history.overview(1)
+        assertEquals(listOf(gadgets.address), one.items.map { it.result.repo })
+        assertEquals(true, one.truncated)
+        val two = history.overview(2)
+        assertEquals(2, two.items.size)
+        assertEquals(false, two.truncated)
+        assertEquals(false, history.overview(3).truncated)
+    }
+
+    @Test
+    fun `a pair's newest result without a score is the overview's, with the score it had last time, and every pack is a pair`() {
+        store.record(run("run-1", 0, result(gadgets)), RunKind.DUE)
+        store.record(run("run-2", 1, notApplicable(gadgets), result(widgets)), RunKind.DUE)
+        val other = pack("other.v1", atMost("suppressions", "count", 9.0))
+        val otherResult = Evaluator.evaluate(
+            gadgets,
+            other,
+            listOf(CheckResult(CheckId("suppressions"), CheckOutcome(listOf(measurement("count", 5.0))), 3)),
+        )
+        store.record(run("run-3", 2, otherResult), RunKind.SWEEP)
+
+        val items = history.overview(10).items
+        assertEquals(
+            listOf(gadgets.address to "conv.v1", gadgets.address to "other.v1", widgets.address to "conv.v1"),
+            items.map { it.result.repo to it.result.pack.value },
+        )
+        val latest = items[0]
+        assertEquals("run-2", latest.runId.value)
+        assertEquals(Verdict.NOT_APPLICABLE, latest.result.verdict)
+        assertNull(latest.result.score)
+        assertEquals(100, latest.result.previousScore)
+        assertEquals("run-3", items[1].runId.value)
+        assertNull(items[1].result.previousScore)
+    }
+
+    @Test
+    fun `a pair's trend is its results newest first, paged, with the total`() {
+        keepFourRuns()
+        val widgetsIds = listOf("run-1", "run-2", "run-3").map { run ->
+            assertNotNull(history.run(RunId(run))).results.first { it.name == "widgets" }.id
+        }
+        val whole = history.pairTrend(widgets, conv, 0, 10)
+        assertEquals(3L, whole.total)
+        assertEquals(widgetsIds.reversed(), whole.items.map { it.resultId })
+        assertEquals(listOf("run-3", "run-2", "run-1"), whole.items.map { it.runId.value })
+        assertEquals(listOf(finished(2), finished(1), finished(0)), whole.items.map { it.at })
+        assertEquals(listOf(Verdict.PASS, Verdict.FAIL, Verdict.PASS), whole.items.map { it.verdict })
+        assertEquals(listOf(100, 50, 100), whole.items.map { it.score })
+        assertEquals(listOf(null, null, null), whole.items.map { it.commit })
+
+        val middle = history.pairTrend(widgets, conv, 1, 1)
+        assertEquals(listOf("run-2"), middle.items.map { it.runId.value })
+        assertEquals(3L, middle.total)
+        val past = history.pairTrend(widgets, conv, 5, 10)
+        assertEquals(emptyList(), past.items)
+        assertEquals(3L, past.total)
+
+        // Gadgets keeps its score-less point, and a commit is carried.
+        val gadgetsTrend = history.pairTrend(gadgets, conv, 0, 10)
+        assertEquals(listOf(100, null, 100), gadgetsTrend.items.map { it.score })
+        assertEquals(listOf("run-4", "run-3", "run-1"), gadgetsTrend.items.map { it.runId.value })
+        assertEquals(Verdict.NOT_APPLICABLE, gadgetsTrend.items[1].verdict)
+
+        assertEquals(KeptPairTrend(emptyList(), 0), history.pairTrend(RepoRef.of("https://github.com/acme/none"), conv, 0, 10))
+        assertEquals(KeptPairTrend(emptyList(), 0), history.pairTrend(widgets, PackId("other.v1"), 0, 10))
+    }
+
+    @Test
+    fun `a pair's trend carries the commit its result was measured at`() {
+        store.record(run("run-1", 0, result(widgets).copy(commit = "0123abcd")), RunKind.DUE)
+        assertEquals(listOf("0123abcd"), history.pairTrend(widgets, conv, 0, 10).items.map { it.commit })
+    }
+
     @Test
     fun `a store that cannot be reached is a StoreException that names the store and not the password`() {
         val dead = PostgresHistory.connect(StoreUrl.parse("jdbc:postgresql://localhost:1/anubis"), "hunter2")
@@ -364,6 +473,8 @@ class PostgresHistoryTest {
         assertFailsWith<StoreException> { dead.run(RunId("run-1")) }
         assertFailsWith<StoreException> { dead.result(1) }
         assertFailsWith<StoreException> { dead.trend(1, 1) }
+        assertFailsWith<StoreException> { dead.overview(1) }
+        assertFailsWith<StoreException> { dead.pairTrend(widgets, conv, 0, 1) }
         val wrong = PostgresHistory.connect(url, "not-the-password-1", user = PostgresTestSupport.USER)
         val refused = assertFailsWith<StoreException> { wrong.runs(0, 10) }
         assertTrue("not-the-password-1" !in refused.message.orEmpty() && PostgresTestSupport.PASSWORD !in refused.message.orEmpty())

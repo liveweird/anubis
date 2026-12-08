@@ -1,5 +1,6 @@
 // Read-API bodies the page tests answer with (the shapes of server/src/main/resources/openapi/documentation.yaml).
 
+import type { Overview, OverviewCell, PairTrend, ScorePoint } from "../api/overview";
 import type { History, ResultDetail, ResultSummary, Run, RunPage, RunSummary } from "../api/runs";
 
 export function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
@@ -81,6 +82,41 @@ export function history(values: number[]): History {
       commit: null,
       measurements: [{ check: "ci-times", name: "p90", value, unit: "s", direction: "LOWER_IS_BETTER", baseline: null, provenance: null }],
     })),
+  };
+}
+
+/** One pair's latest kept result with the run that kept it (the overview's cell). */
+export function overviewCell(overrides: Partial<OverviewCell> = {}, result: Partial<ResultSummary> = {}): OverviewCell {
+  return { runId: "anubis-20261207T100000Z-ab12cd", at: "2026-12-07T10:04:30Z", result: resultSummary(result), ...overrides };
+}
+
+export function overview(items: OverviewCell[], overrides: Partial<Overview> = {}): Overview {
+  return { items, truncated: false, ...overrides };
+}
+
+export function scorePoint(overrides: Partial<ScorePoint> = {}): ScorePoint {
+  return {
+    resultId: 11,
+    runId: "anubis-20261207T100000Z-ab12cd",
+    at: "2026-12-07T10:04:30Z",
+    verdict: "PASS",
+    score: 82,
+    commit: "0123456789abcdef0123456789abcdef01234567",
+    ...overrides,
+  };
+}
+
+/** One page of a pair's trend, newest first. */
+export function pairTrend(items: ScorePoint[], overrides: Partial<PairTrend> = {}): PairTrend {
+  return {
+    repo: "https://github.com/example/hammurabi",
+    name: "hammurabi",
+    pack: "buildtime.v0",
+    items,
+    page: 1,
+    pageSize: 100,
+    total: items.length,
+    ...overrides,
   };
 }
 

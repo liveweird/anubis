@@ -3,18 +3,20 @@
 - **Spec**: [tests/run-report.spec.ts](../tests/run-report.spec.ts)
 - **Actors**: the one account, signed in through the API (`login`), and in the last scenario an anonymous visitor who signs in through
   the form
-- **Owns** (exclusive state): nothing, read-only. The store holds three runs, `e2e-run-1` to `e2e-run-3`, a day apart from
-  2026-12-01 10:00 UTC (`core/src/test/kotlin/SeedStore.kt`), each with four results: `widgets/docs.v1` (score 100, 75, 50),
-  `widgets/api.v1` (no score), `odd name/tests.v1` (50, 75, 100) and `odd name/conv.v1` (a ratchet on the suppression count 9, 8, 10;
-  score 50 three times; 3, 1 and 2 findings).
+- **Owns** (exclusive state): nothing, read-only. The store holds four runs, `e2e-run-1` to `e2e-run-4`, a day apart from
+  2026-12-01 10:00 UTC (`core/src/test/kotlin/SeedStore.kt`). The first three keep four results each: `widgets/docs.v1` (score 100,
+  75, 50), `widgets/api.v1` (no score), `odd name/tests.v1` (50, 75, 100) and `odd name/conv.v1` (a ratchet on the suppression count
+  9, 8, 10; score 50 three times; 3, 1 and 2 findings). The fourth is a partial due run: it keeps only `widgets/docs.v1` (score 25,
+  Fail). The report scenarios read `e2e-run-3`, the newest run that holds all four.
 
 ## Scenario: the runs list shows the seeded runs, newest first
 
 1. The account opens the runs.
-   - *Expected*: three rows, started 2026-12-03, 2026-12-02 and 2026-12-01 (10:00 UTC), in that order; the kinds Due and Sweep; the
-     newest row says "1 Pass", "2 Fail" and "1 Not applicable"; the total reads "3 runs".
+   - *Expected*: four rows, started 2026-12-04, 2026-12-03, 2026-12-02 and 2026-12-01 (10:00 UTC), in that order; the kinds Due and
+     Sweep (the third row); the newest row, the partial run, says "1 Fail" and no Pass; the second row says "1 Pass", "2 Fail" and
+     "1 Not applicable"; the total reads "4 runs".
 2. They follow the newest row's link.
-   - *Expected*: the address is `/runs/e2e-run-3` and the heading reads "Run e2e-run-3".
+   - *Expected*: the address is `/runs/e2e-run-4` and the heading reads "Run e2e-run-4".
 
 ## Scenario: a run's report has a card per result with its verdict, score and delta
 
@@ -51,5 +53,5 @@
 ## Not covered here (and why)
 
 - **Paging past 20 runs, empty and schema-older states, the store being down**: pinned by `Runs.test.tsx`, `RunReport.test.tsx` and the
-  server's route tests; the seed is three runs.
+  server's route tests; the seed is four runs.
 - **Results kept without detail (0.15.0 shape)**: pinned by `PostgresHistoryTest` and the web page tests.

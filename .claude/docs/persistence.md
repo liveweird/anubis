@@ -15,7 +15,8 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only.
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
   objects in `StoreTables.kt` are query-only: they describe the schema, never create it. The write side's statements live in
-  `StoreStatements.kt`, the read side's in `HistoryStatements.kt` (runs, a run) and `DetailStatements.kt` (a result, a trend);
+  `StoreStatements.kt`, the read side's in `HistoryStatements.kt` (runs, a run), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
+  trend);
   `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
   `PostgresHistory.kt` the read side's.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,

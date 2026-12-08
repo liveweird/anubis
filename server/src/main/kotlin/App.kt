@@ -119,6 +119,7 @@ fun Application.app(
         protectedRoutes {
             signOutRoute(signIn)
             runRoutes(reads)
+            overviewRoutes(reads)
         }
         // Last: the declared routes out-rank the web app's catch-all.
         webStaticDir?.let { Spa.mount(this, it) }

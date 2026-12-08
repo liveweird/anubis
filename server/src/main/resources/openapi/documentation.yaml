@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: anubis-api
-  version: 0.17.1
+  version: 0.18.0
   description: |
     The read API of the Anubis report app: the runs Anubis kept in its history store and what each result was made of. It serves
     the report web app, is read-only, and is versioned by its `/api/v1` path prefix.
@@ -34,7 +34,7 @@ tags:
   - name: runs
     description: The runs Anubis kept, newest first, and what each result of a run was.
   - name: results
-    description: One kept result with what it was made of, and its history (the same repo and pack over time).
+    description: One kept result with what it was made of, its history (the same repo and pack over time), the overview of every pair and a pair's trend.
 
 paths:
   /api/v1/health:
@@ -267,6 +267,62 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
+  /api/v1/overview:
+    get:
+      tags: [results]
+      operationId: getOverview
+      summary: The newest kept result of every repo and pack
+      description: |
+        The newest kept result of every repo and pack that ever had one, whichever run kept it, ordered by the repo's address and
+        then the pack's id. A cell's `result.previousScore` is the score of the newest earlier kept result of the same pair that has
+        one, the "last time" of a run's report. At most 500 pairs: `truncated` is true when more are kept. Empty when nothing was kept.
+      responses:
+        '200':
+          description: The overview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Overview' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/trend:
+    get:
+      tags: [results]
+      operationId: getTrend
+      summary: The kept results of one repo and pack, newest first
+      description: |
+        One page of the kept results of the repo at `repo` and the pack `pack`, newest first, with how many there are in all. The
+        pair travels as query parameters because a repo's address contains slashes. A page past the last one is empty. `404` when
+        no result of the pair was ever kept. A `repo` that is not an `https://` address, or holds a control character, whitespace other
+        than a space, `@`, `?` or `#`, is a `400`.
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          description: The repo's address exactly as a result's `repo` gives it (an `https://` address of at most 512 characters), compared as written.
+          schema: { type: string, minLength: 1, maxLength: 512 }
+        - name: pack
+          in: query
+          required: true
+          description: The pack's id with its version.
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of the pair's results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairTrend' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -284,7 +340,7 @@ components:
       name: pageSize
       in: query
       required: false
-      description: How many runs a page holds.
+      description: How many items a page holds.
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
     RunId:
       name: runId
@@ -341,7 +397,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
     NotFound:
-      description: No such run or result
+      description: No such run, result or pair
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -603,6 +659,50 @@ components:
         measurements:
           type: array
           items: { $ref: '#/components/schemas/Measurement' }
+    Overview:
+      type: object
+      required: [items, truncated]
+      properties:
+        items:
+          type: array
+          description: Ordered by the repo's address, then the pack's id.
+          items: { $ref: '#/components/schemas/OverviewCell' }
+        truncated:
+          type: boolean
+          description: True when more pairs are kept than `items` holds (at most 500).
+    OverviewCell:
+      type: object
+      required: [runId, at, result]
+      properties:
+        runId: { type: string, description: The run that kept the result. }
+        at: { type: string, format: date-time, description: "When that run finished. RFC 3339, UTC." }
+        result: { $ref: '#/components/schemas/ResultSummary' }
+    PairTrend:
+      type: object
+      required: [repo, name, pack, items, page, pageSize, total]
+      properties:
+        repo: { type: string, description: The repo's address. }
+        name: { type: string, description: What the reports call the repo. }
+        pack: { type: string, description: The pack's id with its version. }
+        items:
+          type: array
+          description: Newest first.
+          items: { $ref: '#/components/schemas/ScorePoint' }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, format: int64, description: How many results of the pair were kept in all. }
+    ScorePoint:
+      type: object
+      required: [resultId, runId, at, verdict, score, commit]
+      properties:
+        resultId: { type: integer, format: int64 }
+        runId: { type: string }
+        at: { type: string, format: date-time, description: "When the result's run finished. RFC 3339, UTC." }
+        verdict:
+          type: string
+          enum: [PASS, FAIL, ERROR, NOT_APPLICABLE]
+        score: { type: integer, nullable: true }
+        commit: { type: string, nullable: true }
     ProblemDetail:
       type: object
       description: RFC 9457 problem detail. Served as `application/problem+json`; `instance` is the request path without its query.

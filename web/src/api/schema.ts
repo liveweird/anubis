@@ -213,6 +213,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest kept result of every repo and pack
+         * @description The newest kept result of every repo and pack that ever had one, whichever run kept it, ordered by the repo's address and
+         *     then the pack's id. A cell's `result.previousScore` is the score of the newest earlier kept result of the same pair that has
+         *     one, the "last time" of a run's report. At most 500 pairs: `truncated` is true when more are kept. Empty when nothing was kept.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The kept results of one repo and pack, newest first
+         * @description One page of the kept results of the repo at `repo` and the pack `pack`, newest first, with how many there are in all. The
+         *     pair travels as query parameters because a repo's address contains slashes. A page past the last one is empty. `404` when
+         *     no result of the pair was ever kept. A `repo` that is not an `https://` address, or holds a control character, whitespace other
+         *     than a space, `@`, `?` or `#`, is a `400`.
+         */
+        get: operations["getTrend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -435,6 +480,53 @@ export interface components {
             commit: string | null;
             measurements: components["schemas"]["Measurement"][];
         };
+        Overview: {
+            /** @description Ordered by the repo's address, then the pack's id. */
+            items: components["schemas"]["OverviewCell"][];
+            /** @description True when more pairs are kept than `items` holds (at most 500). */
+            truncated: boolean;
+        };
+        OverviewCell: {
+            /** @description The run that kept the result. */
+            runId: string;
+            /**
+             * Format: date-time
+             * @description When that run finished. RFC 3339, UTC.
+             */
+            at: string;
+            result: components["schemas"]["ResultSummary"];
+        };
+        PairTrend: {
+            /** @description The repo's address. */
+            repo: string;
+            /** @description What the reports call the repo. */
+            name: string;
+            /** @description The pack's id with its version. */
+            pack: string;
+            /** @description Newest first. */
+            items: components["schemas"]["ScorePoint"][];
+            page: number;
+            pageSize: number;
+            /**
+             * Format: int64
+             * @description How many results of the pair were kept in all.
+             */
+            total: number;
+        };
+        ScorePoint: {
+            /** Format: int64 */
+            resultId: number;
+            runId: string;
+            /**
+             * Format: date-time
+             * @description When the result's run finished. RFC 3339, UTC.
+             */
+            at: string;
+            /** @enum {string} */
+            verdict: "PASS" | "FAIL" | "ERROR" | "NOT_APPLICABLE";
+            score: number | null;
+            commit: string | null;
+        };
         /** @description RFC 9457 problem detail. Served as `application/problem+json`; `instance` is the request path without its query. */
         ProblemDetail: {
             /**
@@ -509,7 +601,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description No such run or result */
+        /** @description No such run, result or pair */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -544,7 +636,7 @@ export interface components {
     parameters: {
         /** @description The page, counted from 1. */
         Page: number;
-        /** @description How many runs a page holds. */
+        /** @description How many items a page holds. */
         PageSize: number;
         /** @description The run's id (1 to 128 printable ASCII characters, no space). */
         RunId: string;
@@ -696,7 +788,7 @@ export interface operations {
             query?: {
                 /** @description The page, counted from 1. */
                 page?: components["parameters"]["Page"];
-                /** @description How many runs a page holds. */
+                /** @description How many items a page holds. */
                 pageSize?: components["parameters"]["PageSize"];
             };
             header?: never;
@@ -801,6 +893,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["History"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTrend: {
+        parameters: {
+            query: {
+                /** @description The repo's address exactly as a result's `repo` gives it (an `https://` address of at most 512 characters), compared as written. */
+                repo: string;
+                /** @description The pack's id with its version. */
+                pack: string;
+                /** @description The page, counted from 1. */
+                page?: components["parameters"]["Page"];
+                /** @description How many items a page holds. */
+                pageSize?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the pair's results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairTrend"];
                 };
             };
             400: components["responses"]["BadRequest"];
