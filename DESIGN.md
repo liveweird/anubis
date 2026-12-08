@@ -44,7 +44,7 @@ Wanted capabilities:
 
 ## 3. What already exists (the foundation this builds on)
 
-The Hammurabi–Toadie conformance contract is `server/src/test/resources/conformance-contract/v1/CONTRACT.md` in
+The Hammurabi–Toadie conformance contract is `<repo>/server/src/test/resources/conformance-contract/v1/CONTRACT.md` in
 `~/Sources/hammurabi` and `~/Sources/toadie`, mirrored byte-for-byte. Read it in full before M1-5; every `§6.x` below refers to it.
 
 | Capability | Where | Contract § |
@@ -864,7 +864,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
      later changes through `PUT …/{id}/check-ids`). The plaintext key is shown once; the user saves it straight into a
      `chmod 600` file only Anubis reads (for example under `~/.config/anubis/`) and gives Anubis the path. No agent mints, handles
      or relays a key.
-  4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `scripts/db-backup.sh`.
+  4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `~/Sources/hammurabi/scripts/db-backup.sh`.
   - Toadie's per-key result limits: `CONFORMANCE_RESULT_ROWS_PER_MINUTE` 1200, `CONFORMANCE_RESULT_ROWS_PER_DAY` 20000 (defaults).
 - **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a GitHub read-only token on the Mac (§4.2, §11).
   **Replaced in 0.20.0 by M1-2b**: the launchd agent, its installer and its log are gone; what follows is the history of 0.5.0.
@@ -897,7 +897,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   each job in the repo's main workflow on master (`ci.yml`; Lettuce's is `quality.yml`), take the median duration of the recent
   **successful** runs from the GitHub API (cancelled and failed runs are skipped: 10 of Covenant's last 20 were cancelled). Compare
   each median with **the repo's own budget**, `alarm` in `scripts/timings/budgets.json` under `budgets.ci.<job>` (the user,
-  2026-12-06). Port the logic of the repos' `scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
+  2026-12-06). Port the logic of the repos' `<repo>/scripts/timings/ci-times.mjs` rather than reinventing it. Each budget value is also
   recorded as a measurement, so a raised budget shows in the trend. Only Flow, Astrolabe, Adder and Hammurabi have `budgets.json`;
   Lettuce, Toadie, Covenant and Astrid have no budgets file yet: `FAIL`, "no budget declared" (Q12).
   **Built (0.3.0)** as the check `ci-durations`:
@@ -914,7 +914,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   `results-request.json`, `results-response.json`), behind an in-process fake Toadie of Anubis's own: Toadie has no runner-side
   fake. The fake must honour the row statuses and 6.9's request-level `403`-before-`400` order. References to read: Toadie's
   `tools/conformance-report/` (`report.sh`, the reference POSIX runner: headers, batch shape, error handling) and
-  `e2e/tests/conformance-runner.spec.ts` (the whole journey: push rule → due → results → status).
+  `~/Sources/toadie/e2e/tests/conformance-runner.spec.ts` (the whole journey: push rule → due → results → status).
   **Built (0.4.0)** as `anubis run --due` (§11):
   - The fixtures sit verbatim in `core/src/test/resources/conformance-contract/v1/`; the fake (`FakeToadie`) builds its due work
     from rules and entities and judges each row as Toadie does.
@@ -1000,6 +1000,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     scanned (a finding); a path over 64 segments or with more than 4 `...` is not a reference; 2,000 docs, 4 MiB a doc, 64 MiB
     in all. Symlinks inside the repo are followed (at most 4 hops, never out of the repo; a symlinked `CLAUDE.md` counts as its
     target); links in foreign directories (`node_modules`, `build`, …) are not read.
+  - **Another repo's file** (2026-12-08): a bare path is always this repo's, so a doc names a sibling's file with its repo,
+    `~/Sources/<repo>/path` (or `<repo>/path` for a file every repo has), which is not read. The six such paths in Anubis's own
+    DESIGN.md were written bare and read as broken; no scanner can tell a sibling's file from a broken one when the text does not
+    say. Anubis passes its own pack since 0.21.0 (with `scripts/timings/budgets.json` of its own).
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
   `conventions.v1` (`incubating`; the user chose the pack, §12):
@@ -1105,7 +1109,7 @@ running as of 2026-12-06; the Toadie session helps with M1-2).
 - **Keys travel by file path,** never in a message body; nobody echoes or prints a key file.
 - **The running stacks are the user's data.** Toadie `:8081` and Hammurabi `:8090` are never wiped or used for e2e. Changes to them
   (switching Hammurabi's integration on, creating entities and keys, creating the ADR) are made by the user or with the user's
-  explicit OK, Hammurabi's after `scripts/db-backup.sh`.
+  explicit OK, Hammurabi's after `~/Sources/hammurabi/scripts/db-backup.sh`.
 - **Dependencies:** none added without the user's OK.
 
 ## 16. Risks

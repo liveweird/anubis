@@ -83,6 +83,34 @@ class GoldensTest {
             "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
             "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
         ),
+        "docs.v1 docs-drift" to listOf(
+            "FAIL", "doc-references.broken_refs <= 0: BREAKS at 4", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 484",
+            "always-loaded-docs.missing_imports <= 0: BREAKS at 1",
+        ),
+        "docs.v1 docs-only" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
+        "docs.v1 kotlin-cli" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 118",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
+        "docs.v1 kotlin-service" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 107",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
+        "docs.v1 neglected" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
+        "docs.v1 slow-ci" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
+        "docs.v1 suppressed" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
         "deps.v1 docs-drift" to listOf(
             "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
             "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",

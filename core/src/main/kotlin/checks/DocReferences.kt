@@ -31,7 +31,9 @@ internal object DocFindings {
  * Whether the repo's own Markdown documents refer to files that are there (DESIGN.md M2-6a). Three kinds of reference
  * resolve exactly: a relative link, a code span shaped like a path of the repo (`src/main/Foo.kt`, `core/.../Foo.kt`), and
  * `path:line` (the line must be in the file). Anchors, bare file names and external URLs are not read. A span can only break
- * when it names a file (`stem.ext`); a path through `node_modules`, `build` or `.gradle` is never counted.
+ * when it names a file (`stem.ext`); a path through `node_modules`, `build` or `.gradle` is never counted. A bare path is always
+ * this repo's: a doc names another repo's file with its repo (`~/Sources/<repo>/path`, or `<repo>/path` for every repo's), which
+ * is not read, since no scanner can tell a sibling's file from a broken one when the text does not say.
  *
  * A pure function of the tree, so a commit and its directory measure the same. A bound is never a partial count: more than
  * [maxDocs] documents, a document (or a file a `path:line` points into) over [maxBytes], or more than [maxTotalBytes] read in
