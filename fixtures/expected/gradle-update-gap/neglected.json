@@ -1,0 +1,61 @@
+{
+    "check": "gradle-update-gap",
+    "repo": "neglected",
+    "error": null,
+    "provenance": {
+        "source": "maven-central",
+        "version": "maven2"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 8.0,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "gradle/libs.versions.toml",
+            "line": 6,
+            "severity": "MEDIUM",
+            "message": "io.ktor:ktor-server-core 2.3.0 -> 3.6.2: 3.0 year(s) behind, a new major version"
+        },
+        {
+            "path": "gradle/libs.versions.toml",
+            "line": 7,
+            "severity": "MEDIUM",
+            "message": "io.ktor:ktor-server-netty 2.3.0 -> 3.6.2: 3.0 year(s) behind, a new major version"
+        },
+        {
+            "path": "gradle/libs.versions.toml",
+            "line": 10,
+            "severity": "MEDIUM",
+            "message": "org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin 1.9.0 -> 2.5.0: 2.0 year(s) behind, a new major version"
+        }
+    ]
+}

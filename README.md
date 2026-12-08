@@ -5,11 +5,11 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.18.1**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
+Status: **0.19.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
-manifests under [`packs/`](packs), checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
+manifests under [`packs/`](packs), started with `anubis new pack`, checked by `anubis validate` and tried with `anubis try`; a check in a pack can apply only to
 repos with given traits (`appliesTo`), which `anubis facts` shows. `--due` and `--all` runs are kept in a Postgres history store
 (`scripts/store.sh up`), which holds the baselines a `ratchet: true` threshold is judged against and, from 0.16.0, the detail of each result (checks,
 threshold outcomes, the first findings); Toadie's message carries the score's change since the last kept result. From 0.17.0 the kept history has a report app (below); from 0.18.0 its home is the cross-repo overview.
@@ -22,6 +22,7 @@ anubis run --repo https://github.com/liveweird/hammurabi --pack buildtime.v0   #
 anubis run --due                                    # what Toadie (localhost:8081) says is due, reported back
 anubis run --due --no-report-to-toadie              # the same, without reporting
 
+anubis new pack docs.v2                             # a pack's next version (or a new pack): an incubating skeleton under packs/
 anubis validate --since v0.6.0                      # the pack manifests, and no material change since that tag
 anubis try buildtime.v0 --repo ../hammurabi         # one pack (or one check, e.g. ci-durations) on one repo
 anubis try buildtime.v0 --repo ../hammurabi --packs packs   # with edited manifests, before they are built in

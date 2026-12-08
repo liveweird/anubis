@@ -1,0 +1,61 @@
+{
+    "check": "gradle-update-gap",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "maven-central",
+        "version": "maven2"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 3.0,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "gradle/libs.versions.toml",
+            "line": 6,
+            "severity": "LOW",
+            "message": "io.ktor:ktor-server-core 3.5.0 -> 3.6.2: 1.0 year(s) behind"
+        },
+        {
+            "path": "gradle/libs.versions.toml",
+            "line": 7,
+            "severity": "LOW",
+            "message": "io.ktor:ktor-server-netty 3.5.0 -> 3.6.2: 1.0 year(s) behind"
+        },
+        {
+            "path": "settings-gradle.lockfile",
+            "line": 4,
+            "severity": "LOW",
+            "message": "io.ktor:ktor-version-catalog 3.5.0 -> 3.6.2: 1.0 year(s) behind"
+        }
+    ]
+}

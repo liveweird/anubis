@@ -125,7 +125,7 @@ class CliTest {
         val result = anubis("--help")
         assertEquals(ExitCode.OK, result.code)
         assertTrue(result.out.startsWith("Usage: anubis [<options>] <command> [<args>]..."), result.out)
-        listOf("run", "try", "validate", "facts").forEach { command ->
+        listOf("run", "new", "try", "validate", "facts").forEach { command ->
             assertTrue(Regex("""\n  $command +[A-Z]""").containsMatchIn(result.out), "$command: ${result.out}")
         }
         assertEquals("", result.err)

@@ -1,0 +1,73 @@
+{
+    "check": "doc-references",
+    "repo": "docs-drift",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "markdown-references-1"
+    },
+    "measurements": [
+        {
+            "name": "refs",
+            "value": 13.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "docs",
+            "value": 5.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_links",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_paths",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_lines",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_refs",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".claude/docs/layout.md",
+            "line": 5,
+            "severity": "MEDIUM",
+            "message": "`src/main/kotlin/Gone.kt` names no file of the repo"
+        },
+        {
+            "path": ".claude/docs/testing.md",
+            "line": 4,
+            "severity": "MEDIUM",
+            "message": "`src/main/kotlin/Main.kt:99`: the file has 3 lines"
+        },
+        {
+            "path": "README.md",
+            "line": 4,
+            "severity": "MEDIUM",
+            "message": "the link docs/guide.md names no file of the repo"
+        },
+        {
+            "path": "web/CLAUDE.md",
+            "line": 3,
+            "severity": "MEDIUM",
+            "message": "`src/Missing.tsx` names no file of the repo"
+        }
+    ]
+}

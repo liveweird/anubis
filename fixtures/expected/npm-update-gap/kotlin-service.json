@@ -1,0 +1,49 @@
+{
+    "check": "npm-update-gap",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "npm-registry",
+        "version": "packument"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 2.0,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 5.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "web/package.json",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "react 19.2.0 -> 20.0.0: 2.0 year(s) behind, a new major version"
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "neglected-web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "react": "^17.0.2"
+  },
+  "devDependencies": {
+    "typescript": "^4.9.5"
+  }
+}

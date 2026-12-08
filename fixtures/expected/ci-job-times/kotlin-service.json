@@ -1,0 +1,85 @@
+{
+    "check": "ci-job-times",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [
+        {
+            "name": "build_median_s",
+            "value": 250.0,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "build_p90_s",
+            "value": 300.0,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "build_timeout_s",
+            "value": 21600.0,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "build_alarm_s",
+            "value": 600.0,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "budget_declared",
+            "value": 1.0,
+            "unit": "flag",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "jobs_p90_over_alarm",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "timeout_use_pct",
+            "value": 1.3888888888888888,
+            "unit": "pct",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "jobs_over_target",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "jobs_without_timeout",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "jobs_timeout_unknown",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "budgets_unmeasured",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".github/workflows/ci.yml",
+            "line": 4,
+            "severity": "LOW",
+            "message": "job build has no timeout-minutes: GitHub's 360 minutes apply"
+        }
+    ]
+}

@@ -432,15 +432,20 @@ Three kinds of check, from cheapest to write:
 
 The authoring loop runs locally with the CLI:
 
-- `anubis new check|pack <id>` writes the skeleton (not built yet);
+- `anubis new pack <id> [--packs DIR]` writes a pack's skeleton, always `incubating` and never over an existing file: a new
+  name gets a manifest with no checks yet (its comments list the checks Anubis has and what each measures; `validate` refuses it
+  until it lists one), a name that has versions gets its newest version's checks, thresholds and `appliesTo` as the next version,
+  valid as written (built, 0.19.0). `anubis new check` waits for the `checks/` manifests: until then a check is Kotlin;
 - `anubis try <check|pack> --repo <path|url> [--packs DIR]` runs it against one repo and prints the measurements, findings and
   verdict, without storing or reporting anything; `--packs` reads edited manifests from a directory (built, 0.6.0);
 - `anubis validate [--packs DIR] [--since TAG]` checks every manifest against its schema and place, every check a pack lists
   against the checks Anubis has, every threshold against a measurement the check declares, and with `--since` the
   material-change rule against that release, read from git: a released pack may not be removed (deprecate it) and its checks
   and thresholds may not change, unless it was still `incubating` (built, 0.6.0; CI runs it against the nearest `v*` tag);
-- the assessor's CI runs every check against `fixtures/` and diffs the result against the golden measurements; an LLM check is
-  compared within its tolerance;
+- the assessor's CI runs every check against `fixtures/` and diffs the result against the golden measurements (built, 0.19.0:
+  `GoldensTest` rides `check`, byte for byte, with canned API answers; `./gradlew :core:updateGoldens` rewrites them after a
+  change that is meant; what the released packs decide about the fixture repos is pinned by hand beside them, so a check change
+  that moves one is seen as the material change it is, §5.3); an LLM check is compared within its tolerance (M4);
 - on merge, the catalogue pages are regenerated and published (Q5).
 
 **In practice the conversation is the GUI.** You describe the rule in a Claude Code session in the assessor repo ("flag any
@@ -962,6 +967,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   Hammurabi; `deps.v1` PASS: Toadie, Flow, Astrolabe, Astrid, Adder, Hammurabi; `docs.v1` PASS: Covenant. Not yet (M2-9b):
   the catalogue page per pack version and "adopted" from 6.8; the scheduled sweep waits for the store (M3).
 - **M2-10** `anubis new`, the fixture repos with known flaws, and the golden-measurement test in the assessor's CI (§6.1).
+  **Built (0.19.0)**: `anubis new pack <id>`; seven fixture repos (new: `slow-ci`, `neglected`); 24 goldens over the eight checks,
+  each check a pack puts a bar on with a repo that keeps its bars and one that breaks one; the API answers canned in the tests;
+  `buildtime.v0` pinned over all seven repos (1 PASS, 2 FAIL, 4 ERROR). Not yet: `anubis new check` (waits for the `checks/`
+  manifests); a fixture that breaks `npm-update-gap.majors_behind` or `always_loaded_bytes`; the canned answers as files beside
+  the fixtures (BACKLOG).
 - **M2-8** The known (rule, repo) pairs: remembered from 6.8, re-assessed in the weekly sweep even when waived, pruned on
   `NOT_IN_SCOPE`/`RULE_NOT_ACTIVE` (§7.2).
 - **Accept:** all tool-based packs run against Hammurabi and one sibling; the verdicts are reproducible (for a pack that reads a

@@ -1,0 +1,153 @@
+package ch.nokillswit.anubis
+
+import ch.nokillswit.anubis.engine.Assessor
+import ch.nokillswit.anubis.engine.CheckRuntime
+import ch.nokillswit.anubis.engine.Evaluator
+import ch.nokillswit.anubis.engine.Planner
+import ch.nokillswit.anubis.manifest.PackManifests
+import ch.nokillswit.anubis.model.CheckResult
+import ch.nokillswit.anubis.model.Pack
+import ch.nokillswit.anubis.model.PackStatus
+import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.model.ThresholdOutcome
+import ch.nokillswit.anubis.model.plain
+import ch.nokillswit.anubis.workspace.DirectoryTree
+import ch.nokillswit.anubis.workspace.Workspace
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * The golden measurements (M2-10, `fixtures/README.md`): every check over the fixture repos, compared byte for byte with
+ * `fixtures/expected/` under the canned answers of [GoldenAnswers]; and what the released packs decide about those repos, pinned by hand.
+ */
+class GoldensTest {
+    /**
+     * What each released (not incubating) pack decides about a fixture repo, pinned BY HAND and never written by the updater (D2): a
+     * line changes only when its fixture repo or the canned answers change in the same commit, or when the user accepts, in the pull
+     * request, that a check's bug fix moved it. Otherwise the change is a material one (DESIGN.md §5.3) and the pack gets its next
+     * version (`anubis new pack`).
+     */
+    private val releasedVerdicts = mapOf(
+        "buildtime.v0 docs-drift" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
+        "buildtime.v0 docs-only" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
+        "buildtime.v0 kotlin-cli" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
+        "buildtime.v0 kotlin-service" to listOf(
+            "PASS", "ci-durations.budget_declared >= 1: HOLDS at 1", "ci-durations.jobs_over_alarm <= 0: HOLDS at 0",
+        ),
+        "buildtime.v0 neglected" to listOf(
+            "FAIL", "ci-durations.budget_declared >= 1: BREAKS at 0", "ci-durations.jobs_over_alarm <= 0: HOLDS at 0",
+        ),
+        "buildtime.v0 slow-ci" to listOf(
+            "FAIL", "ci-durations.budget_declared >= 1: HOLDS at 1", "ci-durations.jobs_over_alarm <= 0: BREAKS at 1",
+        ),
+        "buildtime.v0 suppressed" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
+    )
+
+    private fun ref(repo: String) = RepoRef.of("https://github.com/liveweird/$repo")
+
+    private fun decided(pack: Pack, repo: String): List<String> {
+        val workspace = Workspace { DirectoryTree(TestGit.fixture(repo)) }
+        val plan = Planner(Goldens.catalog(repo)).plan(listOf(ref(repo)), listOf(pack.id))
+        val assessor = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", GoldenAnswers.clock, workspace) { RunId("golden") }
+        val result = assessor.run(plan).results.single()
+        return listOf(result.verdict.name) +
+            result.thresholds.map { "${it.threshold}: ${it.outcome}" + (it.value?.let { value -> " at ${value.plain()}" } ?: "") }
+    }
+
+    @Test
+    fun `every golden is what its check measures on its fixture repo`() {
+        val drifted = Goldens.pairs().filter { Files.readString(Goldens.root.resolve(it.path)) != Goldens.render(it, Goldens.measure(it)) }
+        if (drifted.isEmpty()) return
+        val first = drifted.first()
+        assertEquals(
+            Files.readString(Goldens.root.resolve(first.path)),
+            Goldens.render(first, Goldens.measure(first)),
+            "these goldens are not what their check measures now: ${drifted.joinToString { it.path }}. After a change that is meant, " +
+                "run ./gradlew :core:updateGoldens and review the diff; a released pack that now decides differently is a material " +
+                "change (DESIGN.md §5.3). The first, expected then actual:",
+        )
+    }
+
+    @Test
+    fun `every check has a golden, every fixture repo is used, and nothing else is kept with the goldens`() {
+        val pairs = Goldens.pairs()
+        assertEquals(Goldens.checkIds(), pairs.map { it.check }.distinct(), "every check has a golden, and no golden is of another check")
+        assertEquals(Goldens.repos(), pairs.map { it.repo }.distinct().sorted(), "every golden is of a fixture repo; every repo has one")
+        assertEquals(emptyList(), Goldens.strays(), "only <check>/<repo>.json files belong in fixtures/expected")
+    }
+
+    @Test
+    fun `every check a pack holds to a bar has a fixture repo that keeps its bars and one that breaks one`() {
+        val pairs = Goldens.pairs()
+        for ((pack, check) in PackManifests.builtIn().flatMap { pack -> pack.checks.map { pack to it } }) {
+            val bars = pack.thresholds.filter { it.measurement.check == check }
+            if (bars.isEmpty()) continue
+            val view = Pack(pack.id, pack.dimension, pack.status, listOf(check), bars)
+            val outcomes = pairs.filter { it.check == check.value }.associate { pair ->
+                val result = CheckResult(check, Goldens.measure(pair), 0)
+                pair.repo to Evaluator.evaluate(ref(pair.repo), view, listOf(result)).thresholds.map { it.outcome }
+            }
+            val keeps = outcomes.values.any { held -> held.all { it == ThresholdOutcome.HOLDS } }
+            assertTrue(keeps, "${pack.id} $check: no fixture repo keeps its bars: $outcomes")
+            assertTrue(outcomes.values.any { ThresholdOutcome.BREAKS in it }, "${pack.id} $check: no fixture repo breaks one: $outcomes")
+        }
+    }
+
+    @Test
+    fun `what the released packs decide about the fixture repos is pinned`() {
+        val actual = PackManifests.builtIn().filter { it.status != PackStatus.INCUBATING }.flatMap { pack ->
+            Goldens.repos().map { repo -> "${pack.id} $repo" to decided(pack, repo) }
+        }.toMap()
+        assertEquals(releasedVerdicts, actual, "a released pack decides differently: a material change, never a fixup of this table (D2)")
+    }
+
+    @Test
+    fun `the updater writes what the test compares, adds a pair it is given and refuses a name it does not know`() {
+        val root = Files.createTempDirectory("anubis-goldens")
+        try {
+            updates(root)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private fun updates(root: Path) {
+        val name = "doc-references/docs-only"
+        val written = root.resolve("$name.json")
+        val committed = Goldens.root.resolve("$name.json")
+
+        val added = Goldens.update(root, listOf(name))
+        assertEquals(listOf("added $name.json", "1 golden(s) in $root: 0 unchanged, 0 updated, 1 added"), added)
+        assertEquals(Files.readString(committed), Files.readString(written))
+        assertEquals(listOf(GoldenPair("doc-references", "docs-only")), Goldens.pairs(root))
+        assertEquals(emptyList(), Goldens.strays(root))
+
+        Files.writeString(written, "edited by hand\n")
+        val rewritten = Goldens.update(root, emptyList())
+        assertEquals(listOf("updated $name.json", "1 golden(s) in $root: 0 unchanged, 1 updated, 0 added"), rewritten)
+        assertEquals(Files.readString(committed), Files.readString(written))
+        val again = Goldens.update(root, listOf(name))
+        assertEquals(listOf("unchanged $name.json", "1 golden(s) in $root: 1 unchanged, 0 updated, 0 added"), again)
+
+        for (unknown in listOf("nothing/docs-only", "doc-references/nothing", "doc-references", "doc-references/docs-only/more")) {
+            val refused = assertFailsWith<IllegalArgumentException> { Goldens.update(root, listOf(unknown)) }
+            assertTrue(refused.message.orEmpty().startsWith("'$unknown' is not <check>/<repo>; checks: "), refused.message)
+            assertTrue("doc-references" in refused.message.orEmpty() && "docs-only" in refused.message.orEmpty(), refused.message)
+        }
+        assertEquals(listOf(GoldenPair("doc-references", "docs-only")), Goldens.pairs(root))
+    }
+}

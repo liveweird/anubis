@@ -1,0 +1,49 @@
+{
+    "check": "gradle-update-gap",
+    "repo": "kotlin-cli",
+    "error": null,
+    "provenance": {
+        "source": "maven-central",
+        "version": "maven2"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 0.0,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "gradle/libs.versions.toml",
+            "line": 6,
+            "severity": "LOW",
+            "message": "com.github.ajalt.clikt:clikt 5.1.0: Maven Central has no com.github.ajalt.clikt:clikt"
+        }
+    ]
+}
