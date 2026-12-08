@@ -10,7 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.17.0** = M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
+**Current release: 0.17.1** = dependency updates over 0.17.0: the store on Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104,
+kotlinx-serialization 1.13, Exposed 1.6.1. 0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
 family's sign-in with one account and in-memory sessions, and https from a mkcert keystore (`https://anubis.localhost:8091`);
 `web/` (React, Mantine) shows the runs list and a run's report with margins, sparklines and the change since last, in EN and PL;
 the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
