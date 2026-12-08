@@ -70,7 +70,7 @@ class RouteInventoryTest {
     }
 
     private companion object {
-        /** Health, ready, login, refresh, logout and the four reads. */
-        const val MIN_ROUTES = 9
+        /** Health, ready, login, refresh, logout and the six reads. */
+        const val MIN_ROUTES = 11
     }
 }

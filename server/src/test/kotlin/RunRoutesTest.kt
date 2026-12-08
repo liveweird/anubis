@@ -22,6 +22,16 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class RunRoutesTest {
+    /** Every read route; the pair's trend names a repo and pack because a 400 would answer before the store is asked. */
+    private val readPaths = listOf(
+        "/api/v1/runs",
+        "/api/v1/runs/run-46",
+        "/api/v1/results/7",
+        "/api/v1/results/7/history",
+        "/api/v1/overview",
+        "/api/v1/trend?repo=https%3A%2F%2Fgithub.com%2Facme%2Fwidgets&pack=docs.v1",
+    )
+
     private val runs = (1..45).map { Samples.runItem("run-%02d".format(46 - it)) }
     private val kept = mapOf(
         RunId("run-46") to KeptRun(Samples.header("run-46", RunKind.SWEEP), listOf(Samples.summary(7), Samples.summary(8, null, 0))),
@@ -308,7 +318,7 @@ class RunRoutesTest {
         history.failure = "the store at $FAKE_STORE_ADDRESS could not read the runs: password authentication failed"
         val http = client()
 
-        for (path in listOf("/api/v1/runs", "/api/v1/runs/run-46", "/api/v1/results/7", "/api/v1/results/7/history")) {
+        for (path in readPaths) {
             val response = http.get(path)
             assertEquals(HttpStatusCode.ServiceUnavailable, response.status, path)
             assertEquals("The store cannot answer", problem(response).detail, path)
@@ -323,7 +333,7 @@ class RunRoutesTest {
         history.schema = 1
         val http = client()
 
-        for (path in listOf("/api/v1/runs", "/api/v1/runs/run-46", "/api/v1/results/7", "/api/v1/results/7/history")) {
+        for (path in readPaths) {
             val response = http.get(path)
             assertEquals(HttpStatusCode.ServiceUnavailable, response.status, path)
             assertEquals("The store's schema is older than this app needs", problem(response).detail, path)

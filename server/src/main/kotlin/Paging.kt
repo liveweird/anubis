@@ -48,7 +48,7 @@ fun ApplicationCall.parseLimit(default: Int): Int =
     } ?: default
 
 /** The single value of [name], or null when absent; a repeated key is a [BadInput] (silently using the first would hide the other). */
-private fun Parameters.singleValue(name: String): String? {
+internal fun Parameters.singleValue(name: String): String? {
     val all = getAll(name) ?: return null
     if (all.size > 1) throw BadInput("$name must not be repeated")
     return all.single()

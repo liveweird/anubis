@@ -67,7 +67,14 @@ class AnonymousAccessTest {
         appOver()
         val client = jsonClient()
 
-        val paths = listOf("/api/v1/runs?page=0", "/api/v1/runs/unknown-run", "/api/v1/results/abc", "/api/v1/results/1/history?limit=0")
+        val paths = listOf(
+            "/api/v1/runs?page=0",
+            "/api/v1/runs/unknown-run",
+            "/api/v1/results/abc",
+            "/api/v1/results/1/history?limit=0",
+            "/api/v1/overview",
+            "/api/v1/trend?pack=BAD",
+        )
 
         for (path in paths) {
             val response = client.get(path)
@@ -101,7 +108,7 @@ class AnonymousAccessTest {
         /** `{id}`-style template segments; every id becomes `1`: authentication runs before any lookup. */
         val PATH_PARAMETER = Regex("\\{[^}]+}")
 
-        /** The secured surface today: the four runs and results reads, and the logout. A shrink is worth a look; raise it with growth. */
-        const val MIN_SECURED_OPERATIONS = 5
+        /** The secured surface today: the six reads (runs, results, overview, trend) and the logout. Raise it with growth. */
+        const val MIN_SECURED_OPERATIONS = 7
     }
 }
