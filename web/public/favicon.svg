@@ -1,11 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-labelledby="t d">
-  <title id="t">Anubis</title>
-  <desc id="d">A balance scale on a teal tile: the quality assessor weighing a project.</desc>
-  <rect width="16" height="16" rx="3" fill="#087f5b"/>
-  <rect x="7.25" y="3" width="1.5" height="9" fill="#e6fcf5"/>
-  <rect x="4" y="12" width="8" height="1.5" rx="0.5" fill="#e6fcf5"/>
-  <rect x="2.5" y="4.25" width="11" height="1.25" rx="0.5" fill="#e6fcf5"/>
-  <polygon points="2.5,5.5 1.25,9 3.75,9" fill="#96f2d7"/>
-  <polygon points="13.5,5.5 12.25,9 14.75,9" fill="#96f2d7"/>
-  <path d="M1 9h3.5a1.75 1.75 0 0 1-3.5 0zM11.5 9H15a1.75 1.75 0 0 1-3.5 0z" fill="#e6fcf5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-labelledby="title description">
+  <title id="title">Anubis</title>
+  <desc id="description">Jackal-headed Anubis wearing a banded headdress in a jade medallion.</desc>
+  <defs><clipPath id="disc"><circle cx="8" cy="8" r="7.5"/></clipPath></defs>
+  <circle cx="8" cy="8" r="7.5" fill="#63e6be"/>
+  <g clip-path="url(#disc)">
+    <path d="M1 16c.5-2.5 2.1-3.8 4.3-4.5l1.2-.8h3l1.2.8c2.6.7 4 2.5 4.4 4.5Z" fill="#087f5b"/>
+    <path d="M2.6 11.5c.6-2.9 1.6-5.1 3.7-6.3 1.1-.6 2.3-.5 3.2.1l-.7 6.2Z" fill="#0ca678"/>
+    <path d="M4 7.5h3.8v1H3.5Zm-.9 2h4.5v1H2.8Z" fill="#e6fcf5"/>
+    <path d="M6 6c-.6-1.3.2-3.1.8-4.4l1.1 3.6 1.7-3.3.5 3.8c1 .4 1.4.8 1.9 1.3l2.4.8-.7 1.2h-2.8c-1.5 0-1.7.8-1.5 2l.2.7c-.8 1-2.4 1.1-3.2 0V9.5C5.7 8.7 5.5 7.4 6 6Z" fill="#087f5b"/>
+    <path d="m7.8 6.8 1.3-.3 1.2.7-1.7.2ZM4 12.3l1.3-.6c1.5 2.1 3.9 2.3 5.6-.1l1.4.6c-2.5 3.4-5.9 3.3-8.3.1Z" fill="#e6fcf5"/>
+  </g>
+  <circle cx="8" cy="8" r="7.1" fill="none" stroke="#087f5b" stroke-width="0.8"/>
 </svg>

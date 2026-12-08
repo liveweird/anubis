@@ -32,3 +32,12 @@ html {
   color-scheme: light dark;
   background-color: light-dark(#f8f9fa, #1f1f1f);
 }
+
+.brand-logo {
+  display: block;
+  background: url("/anubis-logo-light.svg") center / contain no-repeat;
+}
+
+[data-mantine-color-scheme="dark"] .brand-logo {
+  background-image: url("/anubis-logo-dark.svg");
+}
