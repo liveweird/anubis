@@ -1,8 +1,10 @@
 # The report app's image (M3-2b, `.claude/docs/app.md`): the web build and the :server distribution on a JRE, ported from Hammurabi's
-# Dockerfile (a CDS archive, build identity and mail settings left out: this app is small and has none of them). Every base image is
-# pinned by digest (`ComposeAppTest`); a bump moves the digest, the tag and the toolchain pins (mise.toml, .nvmrc, ci.yml) together.
-# Built by `scripts/app.sh up` (ops/app/compose.yaml) and by CI's `images` job. No `# syntax=` line: it would pull a frontend image
-# by tag at every build, outside the digest pins (`ComposeAppTest`).
+# Dockerfile (a CDS archive, build identity and mail settings left out: this app is small and has none of them), and the schedule's
+# runner (`--target runner`, `.claude/docs/schedule.md`): the :cli distribution and git on the same JRE. The last stage, `runtime`, is the
+# default target: a plain `docker build .` is the app. Every base image is pinned by digest (`ComposeAppTest`); a bump moves the
+# digest, the tag and the toolchain pins (mise.toml, .nvmrc, ci.yml) together.
+# Built by `scripts/app.sh up` (ops/app/compose.yaml, `target: runtime`), by `scripts/schedule.sh up` (`target: runner`) and by CI's
+# `images` job. No `# syntax=` line: it would pull a frontend image by tag at every build, outside the digest pins (`ComposeAppTest`).
 
 # ── Stage 1: build the SPA ────────────────────────────────────────────────────
 # The Node of mise.toml and .nvmrc (26.14.0, LTS; 24.22.3, Astrolabe's, until 2026-12-08).
@@ -39,9 +41,16 @@ COPY server/src/ server/src/
 # `:server:run` (a fat JAR collapses the duplicate META-INF/services descriptors and breaks Flyway at startup).
 RUN gradle-retry ./gradlew --dependency-verification strict :server:installDist --no-daemon
 
-# ── Stage 3: runtime ──────────────────────────────────────────────────────────
+# ── Stage 3: the :cli distribution ────────────────────────────────────────────
+# The server stage's layers (the Gradle distribution, every dependency of the lockfiles) plus :cli's own sources.
+FROM server AS cli
+COPY cli/src/ cli/src/
+RUN gradle-retry ./gradlew --dependency-verification strict :cli:installDist --no-daemon
+
+# ── Stage 4: base ─────────────────────────────────────────────────────────────
+# What the app and the runner share: the JRE with the security floors, the work directory and the unprivileged user.
 # Same major as the toolchain (jvmToolchain(21)) and the test JVM: what is tested is what runs.
-FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443 AS runtime
+FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443 AS base
 # The reviewed Temurin index still ships older Noble revisions of these packages (Hammurabi's step: upgrade them from Ubuntu's signed
 # repositories and enforce the security floors; exact revision pins would stop clean rebuilds when Ubuntu supersedes them).
 # Error-Mode=any: an index that cannot be fetched fails HERE with the real cause.
@@ -56,18 +65,36 @@ RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-ins
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge 1.1.0-2ubuntu0.1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-# Root-owned and world-readable: the compose file runs the container as the host user's uid (so it can read the 0600 files mounted
-# read-only), and nothing under /app is ever written.
+# glibc gives every thread a malloc arena (up to 8 x cores); two are plenty for a process that is I/O- and heap-bound.
+ENV MALLOC_ARENA_MAX=2
+# An unprivileged fixed uid.
+RUN groupadd --system --gid 10001 anubis \
+    && useradd --system --uid 10001 --gid anubis --home-dir /app --shell /usr/sbin/nologin anubis
+
+# ── Stage 5: the schedule's runner ────────────────────────────────────────────
+# `anubis run --due` in a loop (ops/schedule/anubis-due, PID 1), with git for the workspace's shallow snapshots. Root-owned and
+# read-only to its user; the only writable places are /tmp (a tmpfs) and the workspace directory, which compose mounts a volume on.
+FROM base AS runner
+RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+COPY --from=cli /src/cli/build/install/anubis/ ./
+COPY --chmod=0755 ops/schedule/anubis-due /app/anubis-due
+# World-writable with the sticky bit: a new volume takes this owner and mode, so the runner's user (the host uid of the files it reads) can write it.
+RUN mkdir -p /var/lib/anubis/workspace && chmod 1777 /var/lib/anubis/workspace
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC"
+USER 10001
+ENTRYPOINT ["/app/anubis-due"]
+
+# ── Stage 6: runtime (the report app; LAST, so the default target) ────────────
+FROM base AS runtime
+# Root-owned and world-readable: the container runs as the image's user 10001, and nothing under /app is ever written.
 COPY --from=server /src/server/build/install/server/ ./
 COPY --from=web /web/dist web
 ENV WEB_STATIC_DIR=/app/web
-# glibc gives every thread a malloc arena (up to 8 x cores); two are plenty for a process that is I/O- and heap-bound.
-ENV MALLOC_ARENA_MAX=2
 # A small heap inside the compose file's memory limit (512m): the JVM sizes it from the container's limit.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC"
-# An unprivileged fixed uid by default; `docker run` and the compose file may pick another.
-RUN groupadd --system --gid 10001 anubis \
-    && useradd --system --uid 10001 --gid anubis --home-dir /app --shell /usr/sbin/nologin anubis
+# /run/tls is the keystore volume's mount point, owned by that user and private: a volume that is empty takes this directory's owner and
+# mode at its first mount, so `scripts/app.sh` can fill it with keytool as the image's user.
+RUN mkdir -p /run/tls && chown 10001:10001 /run/tls && chmod 0700 /run/tls
 USER 10001
 # The TLS connector's port (published on the host's loopback only, by the compose file) and the plain connector, which binds the
 # container's loopback and serves the health check alone.

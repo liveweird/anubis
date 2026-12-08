@@ -17,7 +17,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   check, not per bar.
 - [new] **The goldens' canned answers as files** They are Kotlin (`core/src/test/kotlin/GoldenAnswers.kt`); as data beside each
   fixture repo they could also let `anubis try` run offline.
-- [new] **The schedule off macOS** A systemd timer around `ops/launchd/anubis-due` for a Linux host (today launchd only).
 - [new] **M2-9b: the catalogue** a generated page per pack version (the page an ADR links) and "adopted" derived from 6.8;
   then the scheduled advisory sweep once the store exists (M3).
 - [new] **docs.v1 thresholds** The user sets the bars (provisional: no broken reference, always-loaded docs <= 36,000 bytes,
@@ -28,8 +27,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **conventions.v1 thresholds** The user sets the bars (provisional: no suppression without a comment that says why, and
   the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
   and confirms the defaults (DESIGN §12).
-- [new] **Start the store** The user runs `scripts/store.sh up` (creates `~/.config/anubis/store.password`, starts Postgres on
-  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.19.0 (`scripts/schedule.sh install`), so hourly runs are kept.
+- [new] **Start the store and the runner** The user runs `scripts/store.sh up` (starts Postgres on `127.0.0.1:5441`; it writes no file),
+  then `scripts/schedule.sh up` (the hourly runner container, `.claude/docs/schedule.md`), a dry `scripts/schedule.sh run-now --no-store
+  --no-report-to-toadie`, and one real `run-now`: the first run of the real store (Flyway from empty) and of the 0.20.0 CLI.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
 - [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
@@ -53,14 +53,18 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Not measured by deps.v1 yet** the Gradle wrapper, build-script constraints, GitHub Actions versions, Docker base
   images; yarn, pnpm and bun lockfiles (their packages count as `unresolved`, and a repo with no `package-lock.json` at all is
   `ERROR`); whether a lockfile still satisfies its `package.json` range (the lockfile's version is measured as installed).
-- [new] **git on the schedule's PATH** `scripts/schedule.sh install` should check for git once a file-reading pack ships.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
-- [new] **Start the app** After `scripts/store.sh up` and a kept run, the user runs `scripts/app.sh cert` (a self-signed certificate
-  for anubis.localhost only, no CA), trusts that one certificate with the `security add-trusted-cert` line it prints (optional), runs
-  `scripts/app.sh up`, and signs in at `https://anubis.localhost:8091`
+- [new] **Start the app** After `scripts/store.sh up` and a kept run, the user runs `scripts/app.sh up` (it makes the self-signed
+  anubis.localhost certificate in a Docker volume itself, no CA), optionally trusts that one certificate with the `security
+  add-trusted-cert` line it prints, and signs in at `https://anubis.localhost:8091` as `admin@anubis.local` / `changeme`
   (`.claude/docs/app.md`).
-- [new] **Turn evidence links on** `scripts/app.sh evidence on` (writes `~/.config/anubis/report.url`), then reinstall the launchd
-  agent (`scripts/schedule.sh install`) so the hourly `--due` rows carry the links.
+- [new] **A sign-in password of the user's own that survives `up`** The override `ANUBIS_APP_PASSWORD` is read by compose from the
+  environment of each `scripts/app.sh up` and is not remembered (a file would be a file on the host); decide how it should persist.
+- [new] **The runner in the nightly e2e** with a committed stub Toadie, so the loop, the networks and the file-mode handling are proven by CI and not only by a manual throwaway check.
+- [new] **`anubis run --all` from the runner** The weekly known-pairs sweep (M5-2) as a second loop or a second argument of `anubis-due`; today the runner does `--due` only.
+- [new] **A failing run is visible only in `status`** The loop logs the exit code; nothing tells the user when runs keep ending in `ERROR` (a notification, or a check Toadie shows).
+- [new] **Plain http to `toadie-app`** (R2) The runner sends Toadie's report key over plain http to a single-label name on a Docker network; weigh https inside the network or a pinned address (`.claude/docs/schedule.md`, "Things to know").
+- [new] **Turn evidence links on** `scripts/schedule.sh up --evidence` (after `scripts/app.sh up`) gives the hourly runner the report app's URL so its rows carry the links; it is given at every `up`.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).
 - [new] **Build-time budgets for the new jobs** `web`, `e2e-static` and `images` get budgets in `scripts/timings/budgets.json` after
@@ -72,3 +76,13 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
   Node 26.14.0 LTS (`mise.toml`, `.nvmrc`, the image, `@types/node` 26) on 2026-12-08, ahead of Hammurabi and Astrolabe; through the
   user, so the siblings can move too.
+- [new] **A Toadie-side network for the runner alone** `toadie_default` holds Toadie's app, its Postgres and its mailpit, and the runner joins
+  all of it to reach `toadie-app:8081` (audit L4). A network that holds only Toadie's app and the runner closes what the runner's DNS
+  and `up` checks leave open (a LAN host answering the bare name while Toadie is down). Through the user and Toadie's session.
+- [new] **A git floor and a label on the runner image** The runner's git is whatever apt gives (audit L5): refuse a git older than a floor at
+  start (`anubis --version` or `status` prints it), and label the image with the commit and whether the tree was dirty, which `status` prints.
+- [new] **Bound what a fetch can write, and sweep the workspace safely** An `fsize` ulimit on the runner (a fetch cannot fill the volume
+  with one file) and a workspace sweep that only cleans a directory it marked as its own (audit L6), so a wrong `ANUBIS_WORKSPACE` cannot
+  make it delete a directory it did not make.
+- [new] **A takeover of a stale run lock is not atomic** `ops/schedule/anubis-due` takes a fresh lock atomically with its pid, but two runs that
+  find the same dead holder in the same instant could both take it over (a duplicate run, microseconds of window); a `flock` would close it.

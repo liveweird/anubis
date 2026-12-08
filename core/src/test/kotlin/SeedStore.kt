@@ -19,14 +19,13 @@ import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.StoreUrl
-import java.nio.file.Files
-import java.nio.file.Path
 import java.time.Instant
 import kotlin.system.exitProcess
 
 /**
- * Seeds a THROWAWAY store for the browser suite (`e2e/`, `.claude/docs/testing.md`): `./gradlew :core:seedStore --args="<store URL>
- * <password file>"`, run by the suite's global setup against its own store project, never against the real one. Four runs of two
+ * Seeds a THROWAWAY store for the browser suite (`e2e/`, `.claude/docs/testing.md`): `./gradlew :core:seedStore --args="<store URL>"`,
+ * run by the suite's global setup against its own store project, never against the real one (a URL on port 5441, the real store's,
+ * is refused: with the store's fixed local password one mistyped URL would seed demo runs into the real history). Four runs of two
  * repos, kept through [PostgresStore.record] as the CLI keeps them (baselines read first, so the ratchet is judged and advanced):
  *
  * - `widgets` `docs.v1`: a FALLING score, 100, 75, 50, 25 (a coverage measurement 92, 85, 70, 65 with it);
@@ -41,11 +40,16 @@ import kotlin.system.exitProcess
  * `src/test` and is not measured: it is a script that happens to be Kotlin.
  */
 fun main(args: Array<String>) {
-    if (args.size != 2) {
-        System.err.println("usage: seedStore <store URL> <password file>")
+    if (args.size != 1) {
+        System.err.println("usage: seedStore <store URL>")
         exitProcess(2)
     }
-    val store = PostgresStore.connect(StoreUrl.parse(args[0]), Files.readString(Path.of(args[1])).trim())
+    val url = StoreUrl.parse(args[0])
+    if (url.jdbc.substringAfterLast(':').substringBefore('/') == REAL_STORE_PORT) {
+        System.err.println("seedStore: the seed is for a throwaway store, never the real one on port $REAL_STORE_PORT")
+        exitProcess(2)
+    }
+    val store = PostgresStore.connect(url, PostgresStore.LOCAL_PASSWORD)
     val first = Instant.parse("2026-12-01T10:00:00Z")
     for (index in 0 until SEED_RUNS) {
         val started = first.plusSeconds(index * SECONDS_PER_DAY)
@@ -57,6 +61,7 @@ fun main(args: Array<String>) {
 }
 
 private const val SEED_RUNS = 4
+private const val REAL_STORE_PORT = "5441"
 
 /** The 0-based index of the partial due run: it keeps one result. */
 private const val PARTIAL_RUN = 3

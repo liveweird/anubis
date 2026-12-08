@@ -73,8 +73,10 @@ tasks.withType<Test> {
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
     // SpaTest pins that the web app's page has no inline script (its CSP allows only same-origin ones): an edit alone must re-run it.
     inputs.file(rootDir.resolve("web/index.html")).withPropertyName("webIndexHtml")
-    // ComposeAppTest reads the image and its compose file, and the toolchain pins they must agree with: an edit alone re-runs it.
+    // ComposeAppTest reads the images' Dockerfile and context file (the runner's loop too) and the app's compose file, and the toolchain pins they must agree with: an edit alone re-runs it.
     inputs.file(rootDir.resolve("Dockerfile")).withPropertyName("dockerfile")
+    inputs.file(rootDir.resolve(".dockerignore")).withPropertyName("dockerignore")
+    inputs.file(rootDir.resolve("ops/schedule/anubis-due")).withPropertyName("dueLoop")
     inputs.file(rootDir.resolve("ops/app/compose.yaml")).withPropertyName("appCompose")
     inputs.file(rootDir.resolve("mise.toml")).withPropertyName("miseToml")
     inputs.file(rootDir.resolve(".nvmrc")).withPropertyName("nvmrc")

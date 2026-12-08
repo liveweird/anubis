@@ -50,8 +50,9 @@ class PostgresStore private constructor(
         Flyway.configure()
             .dataSource(jdbc, USER, password)
             .locations("classpath:db/migration")
-            // An older release (the hourly agent may still run one) must keep working on a store a newer release migrated: it
-            // ignores the migrations it does not know. Flyway's default, pinned so a version bump cannot change it silently.
+            // An older release (a runner image built before the migration may still be running) must keep working on a store a newer
+            // release migrated: it ignores the migrations it does not know. Flyway's default, pinned so a version bump cannot change
+            // it silently.
             .ignoreMigrationPatterns("*:future")
             .connectRetries(0)
             .cleanDisabled(true)
@@ -62,7 +63,13 @@ class PostgresStore private constructor(
     companion object {
         private const val USER = "anubis"
 
-        /** The store at [url]; nothing connects until its first call. */
+        /**
+         * The store's password: the committed literal of `ops/postgres/compose.yaml` (`StoreComposeTest` holds the two equal), the
+         * family's way. It is no secret: the boundary is the loopback publishing of the store's port, never widened.
+         */
+        const val LOCAL_PASSWORD = "anubis"
+
+        /** The store at [url], opened with [password] (the CLI passes [LOCAL_PASSWORD]); nothing connects until its first call. */
         fun connect(url: StoreUrl, password: String, timeouts: StoreTimeouts = StoreTimeouts.DEFAULT): PostgresStore =
             PostgresStore(url, password, timeouts)
     }

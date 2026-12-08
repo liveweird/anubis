@@ -1,0 +1,98 @@
+# The schedule's runner (DESIGN.md §4.2, M1-2b; `.claude/docs/schedule.md`): ONE container that runs `anubis run --due` every hour
+# (the loop `ops/schedule/anubis-due`, PID 1) against Toadie's stack and Anubis's store. It publishes nothing: no port, no healthcheck.
+# Started by `scripts/schedule.sh up`, which sets every ${...} below that has no default; never run it by hand. The compose PROJECT
+# (`anubis-schedule`) is given with -p.
+#
+# It joins two EXTERNAL networks and has none of its own: the store's (the store's `anubis-store` alias, so Toadie's `postgres` on the
+# other network can never answer for it) and Toadie's (`toadie-app:8081`, plain http inside the host's Docker network, the sibling
+# Hammurabi's route). The only things from the host are the user's two 0600 files, mounted read-only: the Toadie report key and the
+# GitHub token. The store's password is the family's fixed literal, built into the CLI (`PostgresStore.LOCAL_PASSWORD`): no secret here.
+services:
+  anubis-runner:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      # The Dockerfile's `runner` stage: the :cli distribution, git and the loop.
+      target: runner
+    restart: unless-stopped
+    # The loop's TERM stops a run in progress cleanly (releases the lock, exit 0); Docker's default 10 s is shorter than `timeout -k`.
+    stop_grace_period: 30s
+    # The host user's uid:gid (`scripts/schedule.sh` sets it): the two files are 0600 and the CLI refuses a secret others can read, so
+    # the container must be their owner. The image's own user (10001) is the default of an unprivileged container, not of this one.
+    user: "${ANUBIS_SCHEDULE_USER:?scripts/schedule.sh sets it}"
+    environment:
+      # Where a run finds what it talks to (`Places`, DESIGN.md §11): Toadie by its service name on its network, the files at the
+      # mounts below, the store by its alias, the report URL for the evidence links (set and empty: off), the workspace's volume.
+      ANUBIS_TOADIE_URL: ${ANUBIS_SCHEDULE_TOADIE_URL:?scripts/schedule.sh sets it}
+      ANUBIS_TOADIE_KEY_FILE: /run/secrets/toadie-report.key
+      ANUBIS_GITHUB_TOKEN_FILE: /run/secrets/github.token
+      ANUBIS_STORE_URL: jdbc:postgresql://anubis-store:5432/anubis
+      ANUBIS_REPORT_URL: ${ANUBIS_SCHEDULE_EVIDENCE_URL?scripts/schedule.sh sets it}
+      ANUBIS_WORKSPACE: /var/lib/anubis/workspace
+      # The loop's timing (ops/schedule/anubis-due).
+      ANUBIS_DUE_FIRST_DELAY: ${ANUBIS_SCHEDULE_FIRST_DELAY:?scripts/schedule.sh sets it}
+      ANUBIS_DUE_INTERVAL: ${ANUBIS_SCHEDULE_INTERVAL:?scripts/schedule.sh sets it}
+    volumes:
+      # The user's two files, read-only, nothing else of the host. A bind of a FILE: a replaced file (a new key) is seen only after
+      # the next `scripts/schedule.sh up`.
+      - type: bind
+        source: ${ANUBIS_SCHEDULE_HOST_TOADIE_KEY:?scripts/schedule.sh sets it}
+        target: /run/secrets/toadie-report.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN:?scripts/schedule.sh sets it}
+        target: /run/secrets/github.token
+        read_only: true
+        bind:
+          create_host_path: false
+      # The fetched repos' shallow snapshots, kept between runs (the Dockerfile makes the directory 1777, so a new volume is
+      # writable by any uid). `scripts/schedule.sh down` removes it.
+      - type: volume
+        source: workspace
+        target: /var/lib/anubis/workspace
+    networks:
+      - store
+      - toadie
+    # Bounded: a run is a JVM (half of this is its heap) and a git process or two.
+    mem_limit: 1g
+    pids_limit: 256
+    # What bounds the path of a name to Toadie (`.claude/docs/schedule.md`, "What bounds the path to Toadie"): `dns_search: .` leaves
+    # the container NO search list, so `toadie-app` is never retried as `toadie-app.<a domain of the host's network>`, which a resolver
+    # outside could answer (measured 2026-12-08: with `search box` a lookup of `fritz` was answered as `fritz.box`, `ndots:0` or not).
+    dns_search:
+      - .
+    # `ndots:0` does NOT stop that retry (the same measurement: it only puts the name as typed FIRST, the suffixes still follow).
+    # It stays for that order: should a search list ever be there, Docker's own answer for a container on the network comes first.
+    # `ComposeScheduleTest` pins both. The rest of the bound is in the client (the answer's address must be a
+    # private one, `PrivateNetworkDns`) and in `scripts/schedule.sh up` (a running container must answer to the host).
+    dns_opt:
+      - ndots:0
+    # The container's log lives in the Docker engine's own file: bounded, three files of 10 MB at most. It is the only log there is.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Hardened: no capability, no new privilege, a read-only root, and writes only /tmp and the workspace volume.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  store:
+    # The store's network, made by the store's compose project (`scripts/store.sh up`; project `anubis`, so `anubis_default`).
+    name: ${ANUBIS_STORE_PROJECT:-anubis}_default
+    external: true
+  toadie:
+    # Toadie's network (`toadie_default` on the user's machine), made by Toadie's own stack: never by this one.
+    name: ${ANUBIS_SCHEDULE_TOADIE_NETWORK:?scripts/schedule.sh sets it}
+    external: true
+
+volumes:
+  workspace:

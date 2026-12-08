@@ -52,7 +52,7 @@ private class Snapshot(val dir: Path, val commit: String)
  * [remoteOf] says where to fetch a remote repo from (its address; tests point it at a `file://` repository).
  */
 class GitWorkspace(
-    private val root: Path,
+    val root: Path,
     private val git: Git,
     private val clock: Clock,
     private val limits: Limits = Limits(),

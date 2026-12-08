@@ -13,12 +13,7 @@ import ch.nokillswit.anubis.toadie.EvidenceLinks
 import ch.nokillswit.anubis.toadie.ReportUrl
 import ch.nokillswit.anubis.toadie.ResultRow
 import ch.nokillswit.anubis.toadie.RowStatus
-import java.nio.file.Files
-import java.nio.file.Path
 import java.time.Instant
-import kotlin.io.path.writeBytes
-import kotlin.io.path.writeText
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,13 +22,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ReportUrlTest {
-    private val tmp: Path = Files.createTempDirectory("anubis-report-url")
-
-    @AfterTest
-    fun `remove the temporary directory`() {
-        tmp.toFile().deleteRecursively()
-    }
-
     private val hint =
         "the report URL must be https://host.name[:port], a DNS name with a dot, without credentials, path, query or fragment"
 
@@ -185,32 +173,5 @@ class ReportUrlTest {
     @Test
     fun `a base that is not valid is no EvidenceLinks`() {
         assertFailsWith<IllegalArgumentException> { EvidenceLinks("http://anubis.localhost:8091") }
-    }
-
-    @Test
-    fun `no file means links are off, a good file gives the links`() {
-        assertNull(ReportUrl.read(tmp.resolve("absent.url")))
-        val file = tmp.resolve("report.url").also { it.writeText("https://anubis.localhost:8091\n") }
-        val links = assertNotNull(ReportUrl.read(file))
-        assertEquals("https://anubis.localhost:8091/runs/r#hammurabi/buildtime.v0", links.of(RunId("r"), result))
-    }
-
-    @Test
-    fun `a wrong file is refused naming the file, and never quoting what it holds`() {
-        val file = tmp.resolve("report.url")
-        file.writeText("https://user:hunter2@anubis.localhost\n")
-        val wrong = assertFailsWith<IllegalArgumentException> { ReportUrl.read(file) }
-        assertEquals("the report URL file $file: $hint", wrong.message)
-
-        file.writeText("x".repeat(2000))
-        val large = assertFailsWith<IllegalArgumentException> { ReportUrl.read(file) }
-        assertEquals("the report URL file $file is larger than 1024 bytes: it is not one URL", large.message)
-
-        file.writeBytes(byteArrayOf(0x68, 0x74, 0xC3.toByte(), 0x28))
-        val binary = assertFailsWith<IllegalArgumentException> { ReportUrl.read(file) }
-        assertEquals("the report URL file $file cannot be read (MalformedInputException)", binary.message)
-
-        file.writeText("")
-        assertEquals(hint, assertFailsWith<IllegalArgumentException> { ReportUrl.read(file) }.message?.substringAfter("$file: "))
     }
 }

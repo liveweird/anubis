@@ -139,8 +139,8 @@ Consequences to plan for:
 
 ### 4.2 Components and how they run
 
-**Shape: a batch job, not a service.** One short-lived process per run, started by a schedule (a launchd agent on the user's
-Mac, see "Where it runs"), by hand (a local CLI call), or by a frequent cheap poll. The job has **no inbound API**: the contract is
+**Shape: a batch job, not a service.** One short-lived process per run, started by a schedule (a container on the user's
+machine, see "Where it runs"), by hand (a local CLI call), or by a frequent cheap poll. The job has **no inbound API**: the contract is
 pull-only (Toadie never calls out), and the results surface in Hammurabi and Toadie. The one inbound surface is the separate, read-only
 report app over the kept history (§4.3, from 0.17.0); the job never talks to it. The core is a library and the CLI is a thin
 shell over it, so a service can wrap the same core later (§4.3) without a rewrite.
@@ -164,25 +164,28 @@ assessor run [--due | --repo X --pack P | --all]
 has a ratchet (the baselines go to the Assessor, so the Evaluator stays deterministic), to keep when a `--due` or `--all` run has
 results. `--repo` reads and never keeps, `try` never opens it, and an hourly `--due` with nothing due never opens it. A run is kept
 after its report and, in `--due`, before Toadie is told (M3-2: the kept run answers each score's predecessor, which the 6.9
-message needs; a store that fails costs Toadie the change, never the row). Without the store (no `~/.config/anubis/store.password`, or
-`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
-told must not rest on a guess). A store that fails (unreachable, a password file others can read, a refused statement) is one
+message needs; a store that fails costs Toadie the change, never the row). Without the store (`--no-store`): `--repo` and `--all` show a ratchet as "no baseline yet" (it holds), `--due` judges it `UNMEASURED` (what Toadie is
+told must not rest on a guess). A store that is not there or fails (unreachable, a refused statement; since 0.20.0 there is no "never set up" state: the password is a fixed local one, the family's way) is one
 `anubis: store: <why>` line, ratchets `UNMEASURED`, nothing kept, and the run exits 3 unless a result is a `FAIL`. Persistence:
 `.claude/docs/persistence.md`.
 
 Every arrow is in-process. Components 1–3 and 5–7 are plain deterministic code. Only the LLM part of 4 is non-deterministic, and
 it is fenced (§4.4).
 
-**Where it runs:** on the user's Mac. Toadie (`127.0.0.1:8081`) and Hammurabi (`127.0.0.1:8090`) listen on loopback only, so a
-GitHub-hosted runner cannot reach them. The schedule is a **launchd agent** running the CLI; a self-hosted GitHub runner was
-rejected (registering one is a repo setting the user must approve, and riskier with public repos). Caveats: the Mac must be awake
-(launchd coalesces the intervals missed during sleep into one run on wake), and the GitHub API checks read a GitHub token on the Mac (`~/.config/anubis/github.token`, §12).
+**Where it runs:** on the user's machine, **in a container**: every process of the family's running environment is one, and nothing of
+Anubis runs on the host (since 0.20.0, M1-2b; a launchd agent ran the CLI on the Mac until then). Toadie (`127.0.0.1:8081`) and Hammurabi
+(`127.0.0.1:8090`) listen on loopback only, so a GitHub-hosted runner cannot reach them; the schedule's **runner container**
+(`ops/schedule/compose.yaml`, `scripts/schedule.sh`, `.claude/docs/schedule.md`) joins Toadie's Docker network and reaches it as
+`toadie-app:8081`, and the store's network. A self-hosted GitHub runner was rejected (registering one is a repo setting the user must
+approve, and riskier with public repos). Caveats: the machine must be awake (a run missed during sleep is just the next one: `--due` is
+idempotent), and the GitHub API checks read a GitHub token (`~/.config/anubis/github.token`, §12), one of the two files of the user's the
+runner mounts read-only.
 GitHub-hosted CI may still run the **advisory sweep** (§5.5), which only produces a report and never talks to Toadie.
 
 | Trigger | Runs | Typical scope |
 |---|---|---|
-| Weekly schedule (launchd) | the **known pairs** (§7.2) for every pack, plus whatever 6.8 returns | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
-| Frequent poll (launchd, for example hourly) | `--due` only; exits in seconds when 6.8 returns nothing | new and unknown records, and **on-demand from the UI**: a person flags a record for re-check in Toadie (6.10), and the next poll picks it up as `RECHECK` |
+| Weekly schedule (the runner container) | the **known pairs** (§7.2) for every pack, plus whatever 6.8 returns | every (rule, repo) pair ever seen, waived or not, and anything new, stale or unknown |
+| Frequent poll (the runner's loop, hourly) | `--due` only; exits in seconds when 6.8 returns nothing | new and unknown records, and **on-demand from the UI**: a person flags a record for re-check in Toadie (6.10), and the next poll picks it up as `RECHECK` |
 | Local CLI | `--repo X [--pack P]`, report to Toadie optional | a developer checking before a release; also callable from a Claude Code session the way `gate-runner` is |
 
 Why the weekly run is not `--due` only: 6.8 returns only `UNKNOWN`, `STALE`, `ADOPTING` without a fresh result, and `RECHECK`. With
@@ -198,7 +201,7 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, as a Postgres role that holds
   `SELECT` and nothing else, through a read API of its own (`server/`, spec-first in `documentation.yaml`). It is **one container,
   one account**: the family's sign-in shape (opaque tokens in memory, refresh rotation, lockout, rate limits; no users table, no
-  database write) and https by the app itself from a self-signed keystore (no CA), at `https://anubis.localhost:8091`
+  database write) and https by the app itself from a self-signed keystore (no CA; in a Docker volume since 0.20.0), at `https://anubis.localhost:8091`
   (`.claude/docs/app.md`). **What it shows today:** the cross-repo overview at `/` (M3-3, 0.18.0: repos × packs, each cell the newest kept result of its
   pair, whichever run kept it, with its verdict, score, age and the arrow since the previous kept score) and a pair's trend page (its
   scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
@@ -418,7 +421,7 @@ language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor
 is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
 
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
-the jar with an index, since the launchd agent runs outside the repo. A pack ratchets a measurement at most once; adding a
+the jar with an index, since the schedule's runner container has no checkout of the repo. A pack ratchets a measurement at most once; adding a
 ratchet to a released `available` pack is a material change (§5.3). Still to come, with the checks that need them: the `checks/`
 manifests (M2, with the tool adapters). Until then every check is Kotlin and declares the measurements it reports (`Check.measures`).
 
@@ -548,15 +551,14 @@ with `security-auditor` until then.
   The change (M3-2, built): after the score, `(−3 since last)` with U+2212 for a drop, `(+3 since last)`, or `(no change since
   last)`, against the newest earlier kept result of the same repo address and pack id that has a score, of either run kind
   (`NOT_APPLICABLE` results have none and are skipped); nothing on a first result, a result without a score, or when there is no
-  store (`--no-store`, no password file, a store that failed). The store reads it in the transaction that keeps the run, so a
+  store (`--no-store`, a store that failed). The store reads it in the transaction that keeps the run, so a
   `--due` run is kept first and reported after. An `ERROR` says which thresholds are not measured and the first check error.
-- `evidenceUrl` (M3-2b, built; **off until `~/.config/anubis/report.url` exists**): `<base>/runs/<runId>#<repo name>/<pack id>`,
+- `evidenceUrl` (M3-2b, built; **off until `--report-url` or `ANUBIS_REPORT_URL` names the app**, since 0.20.0): `<base>/runs/<runId>#<repo name>/<pack id>`,
   the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
-  segment, the repo name as a URI component. The file holds one line, the app's https URL: a DNS host with a dot, an optional
+  segment, the repo name as a URI component. The value is the app's https URL: a DNS host with a dot, an optional
   port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows), whose last label starts with a
-  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). `--report-url-file` names
-  another. Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
-  mislead), never on a `NOT_APPLICABLE` row. No file: no links, silently. A file that is wrong: one `report:` note, an `ERROR`
+  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
+  mislead), never on a `NOT_APPLICABLE` row. No URL: no links, silently. A URL that is wrong: one `report:` note (it never repeats the value), an `ERROR`
   (a `FAIL` outranks it), the rows go without links. `--all` reports nothing and `--repo` keeps nothing, so neither has one.
   **Limitation:** the fragment names a repo and pack, not a result, so two results of one run with the same repo name and pack (a
   `targets.yaml` with two repos of one name; names are unique today) share it: the card of the first one opens (the app keys each
@@ -608,16 +610,20 @@ Not before M5.
 - **The history store (M3-1):** `--due` and `--all` runs with at least one result are kept in the store after the report (`--due`:
   before Toadie is told, M3-2), unless `--no-store`; `--repo` never keeps. Flags: `--store-url` (`jdbc:postgresql://localhost:PORT/DATABASE`,
   default `127.0.0.1:5441/anubis`; nothing else is accepted, so no credentials or foreign host can reach a log line) and
-  `--store-password-file` (default `~/.config/anubis/store.password`). A plan with a ratchet threshold reads its baselines first, in
-  every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: nothing is kept: there
-  is no password file at PATH (scripts/store.sh up)` (not with `--no-store`), or `anubis: store: <why>` when the store fails, which
-  makes the run an `ERROR` (exit 3) unless a result is a `FAIL`. A `--due` run without a store judges its ratchets `UNMEASURED`; `--repo`
+  (the password is the fixed local one, `PostgresStore.LOCAL_PASSWORD`; no flag, no file). A plan with a ratchet threshold reads its baselines first, in
+  every mode. Stderr says `anubis: store: N result(s) kept, K baseline(s) set or advanced`, or `anubis: store: <why>` when the store does not
+  answer, which makes the run an `ERROR` (exit 3) unless a result is a `FAIL` (`--no-store` is the opt-out; Toadie still gets its rows). A `--due` run with `--no-store` judges its ratchets `UNMEASURED`; `--repo`
   and `--all` hold them with "no baseline yet".
-- **Regular:** a launchd agent on the user's Mac (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
+- **Regular:** the runner container on the user's machine (§4.2). Weekly, it re-assesses every known pair (§7.2) plus whatever 6.8 returns
   per pack; hourly, it runs `--due` only (which is what picks up `RECHECK` flags). It checks out each repo at its default branch,
   runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
 - **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
   known pairs; a full sweep of the targets file is `--all`.
+- **Places (0.20.0):** where a run finds Toadie, its key, the store, the report app, the GitHub token and the workspace comes from the flag
+  (`--toadie-url`, `--toadie-key-file`, `--store-url`, `--report-url`), else the environment (`ANUBIS_TOADIE_URL`, `ANUBIS_TOADIE_KEY_FILE`,
+  `ANUBIS_STORE_URL`, `ANUBIS_REPORT_URL`, `ANUBIS_GITHUB_TOKEN_FILE`, `ANUBIS_WORKSPACE`; `Places.kt`), else the built-in place. Only the
+  environment may name one single-label http host on a compose network (`http://toadie-app:8081`, `anubis-store`); a wrong variable is exit 3
+  naming it, never its value. `--help` and `--version` read none of it.
 - **Secrets:** the Toadie `report` key, a GitHub token (read-only; the GitHub API checks such as `buildtime.v0`), and from M4 the LLM
   key. Each scoped and revocable, read from a file path or the environment, never printed.
 - **Sandboxing:** running a repo's build means running its code, and on the Mac nothing isolates it. The M1 check needs no build.
@@ -690,8 +696,10 @@ Not before M5.
   certificate**: the app serves https itself from a keystore at `https://anubis.localhost:8091` (a name with a dot, as
   Hammurabi's `TOADIE_EVIDENCE_HOSTS` needs; `*.localhost` resolves to loopback by itself), no contract change. Its sign-in is the
   family's, with **one account** (D2 of the 0.17.0 plan). Since 0.18.1 that keystore holds a self-signed certificate for
-  `anubis.localhost` only (`scripts/app.sh cert`, the JDK's keytool), never a certificate authority; the user trusts that one certificate
-  in the login keychain (optional), Anubis never does. (0.17.0 to 0.18.0 used mkcert, whose CA could vouch for any site.)
+  `anubis.localhost` only (`scripts/app.sh cert`, keytool), never a certificate authority; the user trusts that one certificate
+  in the login keychain (optional), Anubis never does. Since 0.20.0 the keystore lives in the Docker volume `<project>_tls`, made by
+  keytool in a one-off container of the app's own image (the host needs no JDK and keeps no file), and `scripts/app.sh certificate`
+  prints the certificate for the trust command. (0.17.0 to 0.18.0 used mkcert, whose CA could vouch for any site.)
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
@@ -717,13 +725,15 @@ Not before M5.
   retention yet; (10) the libraries under the store (Flyway, Netty, Reactor, R2DBC) do not log; their failures reach the run; (11) V2 keeps
   every check, every threshold outcome and the first 200 findings per check; older results show as kept without detail.
 - **Report app defaults, taken for the user to confirm** (2026-12-08, M3-2b, 0.17.0): (1) the app reads the store as its own
-  Postgres role `anubis_report`, `SELECT` only (it never holds the store superuser's password, so a flaw in it cannot write or
-  alter history); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from a
-  `0600` file (at least 24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
+  Postgres role `anubis_report`, `SELECT` only (the app is given that role's credentials and never the store owner's, so a flaw in
+  the app's own code cannot write or alter history over its connection; since 0.20.0 both passwords are committed literals, so this
+  does not stop a process that can reach the store's port and tries the owner's, which is why the boundary below matters); (2) the sign-in is the family's shape for ONE account: its email from `ANUBIS_APP_EMAIL`, its password from
+  `ANUBIS_APP_PASSWORD` (at least 8 characters; since 0.20.0 a fixed local value, see the note below; until then a `0600` file of at least
+  24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
   3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
   bypass; (3) https is the app's own, from a PKCS#12 keystore (a self-signed `anubis.localhost` leaf since 0.18.1), on `anubis.localhost:8091` (container 8443, published on the
-  host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until
-  `~/.config/anubis/report.url` exists** (`scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
+  host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until a run is given the app's URL** (`--report-url` or `ANUBIS_REPORT_URL`; until 0.20.0 the file
+  `~/.config/anubis/report.url`, made by `scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
   pages are in English and Polish; (6) the app has its own compose project (`anubis-app`) on the store's network, started by
   `scripts/app.sh`, never from the store's compose file; (7) the Kover floors stay 100% lines and 100% branches over `core`, `cli`
   and `server`, and the web floors are the measured ones; (8) the browser suite (`e2e/`) runs nightly and on demand against a
@@ -732,6 +742,14 @@ Not before M5.
   can exhaust them: accepted for a loopback app); (10) a session ends 12 h after its sign-in however often it is refreshed;
   (11) a **cross-site guard**: an `/api/` request whose `Sec-Fetch-Site` is neither `same-origin` nor `none` is a 403 (no CORS, no
   CSRF token).
+- **Fixed local credentials, like the siblings'** (2026-12-08, the user's decision, 0.20.0): the report role's password
+  (`anubis_report`) and the sign-in (`admin@anubis.local` / `changeme`) are committed values in `ops/app/compose.yaml`, as Toadie, Flow,
+  Lettuce and Hammurabi commit theirs; no password file is made or read, `scripts/app.sh` writes nothing on the host. The boundary is
+  the loopback publishing of `:8091` and `:5441`, which is **this Mac and every container on its engine** (a container reaches the Mac's
+  loopback through `host.docker.internal`), not only the user's own processes. Unchanged: the lockout, the rate limits, the cross-site guard, the sessions and https.
+  Changed: the app reads `ANUBIS_APP_PASSWORD` and `ANUBIS_REPORT_PASSWORD` as values (the `_FILE` names are not read), the minimum is 8
+  characters instead of 24, and the app warns once at start while the account has the default password. An own password is exported
+  as `ANUBIS_APP_PASSWORD` at every `scripts/app.sh up` (it is not remembered).
 - **`conventions.v1`** (2026-12-07, M2-7): the user chose the pack: the suppression count is the first check of a
   `conventions` dimension pack, not a pack of its own and not a check inside the other packs. **Defaults, taken for the user to
   confirm:** (1) only the inline form of tier 1 is counted, not per-file overrides in `detekt.yml`, `eslint.config.js` or
@@ -770,13 +788,22 @@ Not before M5.
 - **H2** Results name the entity by the `id` from 6.8; the repository form is a fallback for pairs that never came from 6.8
   (§4.0, §7.2, §10.1).
 - **H3** The weekly run assesses every known pair (§7.2) plus whatever 6.8 returns; the hourly poll stays `--due` only (§4.2, §11).
-- **H4** The scheduler runs on the user's Mac as a launchd agent, because both stacks are loopback-only; not a self-hosted GitHub
-  runner. GitHub-hosted CI may run the report-only advisory sweep (§4.2).
+- **H4** The scheduler runs on the user's machine, because both stacks are loopback-only; not a self-hosted GitHub runner.
+  GitHub-hosted CI may run the report-only advisory sweep (§4.2). **Superseded in 0.20.0** (Q16): a container on Toadie's Docker
+  network, not a launchd agent on the Mac.
 
 ### Open questions (for the user)
 
 - **Q6** Whether ADRs should ever carry check parameters (a contract change); default no.
 - **Q8** The LLM provider and budget per run.
+- **Q16** (2026-12-08, answered by the user, 0.20.0) Where the schedule runs. **Every process of the running environment runs in a
+  container; nothing of Anubis is on the host** (no launchd agent, no log or password or key file of its own: the user's own
+  `toadie-report.key` and `github.token` are mounted read-only). Hence: **D2** the runner joins Toadie's `toadie_default` network and calls
+  `http://toadie-app:8081` (plain http, single-label host, only from the environment); **D3** git is installed in the runner image by apt;
+  **U1** the fixed local credentials (the store `anubis`/`anubis`, the report role `anubis_report`, the sign-in `admin@anubis.local` /
+  `changeme`, the keystore `changeit`), as the siblings'; **U2** a run that needs the store when none answers is an `ERROR` (one
+  `anubis: store: <why>` line, exit 3 unless a `FAIL`), `--no-store` is the opt-out. The keystore is a Docker volume made by keytool in
+  the app's image, and evidence links are a value (`--report-url`, `ANUBIS_REPORT_URL`), not a file. Supersedes H4 and M1-2a.
 - **Q15** How a ratchet's baseline is re-accepted after a justified regression (a new, explained suppression raises
   `suppressions.count` for good): a command run by the user, a Hammurabi override, or a PR-reviewed file in the repo. Needed
   before a ratcheted pack becomes `available`; until then the user deletes or edits the row (`.claude/docs/persistence.md`).
@@ -821,6 +848,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   4. Switch on Hammurabi's `TOADIE_ENABLED` with the `rules` key, after `scripts/db-backup.sh`.
   - Toadie's per-key result limits: `CONFORMANCE_RESULT_ROWS_PER_MINUTE` 1200, `CONFORMANCE_RESULT_ROWS_PER_DAY` 20000 (defaults).
 - **M1-2a** The launchd agents (weekly sweep, hourly `--due` poll) and a GitHub read-only token on the Mac (§4.2, §11).
+  **Replaced in 0.20.0 by M1-2b**: the launchd agent, its installer and its log are gone; what follows is the history of 0.5.0.
   **Built (0.5.0)**, the hourly poll: `scripts/schedule.sh install` copies the built launcher to
   `~/.local/share/anubis/releases/<version>` (the schedule never runs the repo's working tree; nothing else under
   `~/.local/share/anubis` is touched), writes the agent `ch.nokillswit.anubis.due` (every 3600 s, background priority, the JDK
@@ -831,6 +859,16 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   then, freshness 8 days and the hourly `--due` bring `STALE` records back. The token is the user's to create.
   **Running since 2026-12-06:** the user's read-only token is in place and the agent is loaded (0.6.0); its first run stored
   all eight results in Toadie (2 PASS, 6 FAIL).
+- **M1-2b** The hourly run in a container, and nothing of Anubis on the host (0.20.0; Q16). `scripts/schedule.sh up [--evidence] | status |
+  run-now | down` over `ops/schedule/compose.yaml`: one service, the Dockerfile's `runner` stage (the `:cli` distribution, git, and the
+  loop `ops/schedule/anubis-due` as PID 1: the first run after 300 s, then every 3600 s, one at a time under a lock, each stopped after
+  3000 s; a header and the exit code to stdout, Docker's log the only log). It joins the store's network (`anubis-store`) and Toadie's
+  (`toadie-app:8081`), publishes nothing, is read-only, capability-free and bounded, mounts only the user's two `0600` files read-only,
+  and runs as the host uid:gid. Its places come from `ANUBIS_*` variables (`Places`, §11). A fuse keeps any project but `anubis-schedule` away
+  from Toadie's real network, the store's, the real store project and the real key and token files (by path and by inode), and keeps
+  the real key to Toadie's real network, URL and store unless told otherwise; `up` also needs a running container on Toadie's network
+  that answers to the URL's host, and a plain-http Toadie name is held to private-network addresses by the client (`PrivateNetworkDns`).
+  `.claude/docs/schedule.md`. **Built (0.20.0).**
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
 - **M1-3a** The manifest schemas and `anubis validate`, `anubis try` (§6.1).
   **Built (0.6.0)**: `buildtime.v0` moved from Kotlin to `packs/buildtime/v0/pack.yaml` (same checks and thresholds, so no
@@ -864,7 +902,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - Rows name entities by the `id` from 6.8, carry `checkedAt` = the run's start (so a re-check flagged while the run was going
     is not cleared by an older measurement, 6.10), and go in batches of 200 under the run's id; the first refused request stops
     the reporting.
-  - `evidenceUrl` was left out until the report is published (Q5); from M3-2b it is sent when `report.url` exists (§10.1).
+  - `evidenceUrl` was left out until the report is published (Q5); from M3-2b it is sent when the report URL is given (§10.1; a file `report.url` until 0.20.0).
   - The client follows Toadie's `report.sh`: https, or http on localhost/127.0.0.1 only; no redirects, no retries; the key file
     must be `0600`, and no message carries the key.
   - Explicit `--repo` runs stay local (§11); the weekly known-pairs sweep needs the store (M2-8).
@@ -981,7 +1019,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 ### M3 History and report
 
 - **M3-1** The history store (Q3) and the baselines persisted. **Built (0.15.0)**: Postgres 18.7 (19.0 since 2026-12-08, the user's OK: no deployed store yet) in its own container
-  (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, password in `~/.config/anubis/store.password`),
+  (`scripts/store.sh up|status|down`, compose project `anubis`, `127.0.0.1:5441`, the fixed local password of the family's stacks since 0.20.0, no file),
   four tables (§10.2), Exposed on R2DBC with Flyway (the user's choice), every call bounded (connect 5 s, statement 30 s, 60 s a
   call). `anubis run --due` and `--all` keep their runs; store trouble never stops a run (a `store:` note, exit 3 unless a
   FAIL). Verified live on a throwaway instance; the real store is started by the user. Not yet: retention and backup.
@@ -991,7 +1029,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M3-2b** The report app over the store (§10.2) and its publication (Q5); `evidenceUrl` deep anchors. **Built (0.17.0)**: the
   `:server` module (a SELECT-only read API, the one-account sign-in, https from a keystore: mkcert's until 0.18.1, a self-signed one since), `web/` (the runs list and a run's
   report, EN and PL), the image, `ops/app/compose.yaml` and `scripts/app.sh`, `e2e/` (Playwright, nightly), and evidence links in the
-  6.9 rows, off until `~/.config/anubis/report.url` exists. **M3-2 is done.** The real store and app are started by the user (BACKLOG).
+  6.9 rows, off until the report URL is given (a file `~/.config/anubis/report.url` until 0.20.0). **M3-2 is done.** The real store and app are started by the user (BACKLOG).
 - **M3-3** The cross-repo overview with trend arrows. (The app's trends, search and statistics views belong here and after.)
   **Built (0.18.0)**: `/` is the overview (repos × packs, the newest kept result of each pair, the arrow since the previous kept
   score, the age), `/trend?repo=&pack=` a pair's scores charted and listed, paged (`GET /api/v1/overview`, `GET /api/v1/trend`, no
@@ -1016,7 +1054,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 ### M5 Rollout
 
 - **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4.
-- **M5-2** The weekly schedule (launchd, known pairs plus due work) across all siblings ← Q9.
+- **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9.
 - **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
 - **M5-4** A runbook for a pack version bump: the superseding ADR, rebinding the `report` key's check ids in Toadie, retiring the old id.
 - **Accept:** the Hammurabi weekly report and the Toadie entity pages reflect the assessor's verdicts for every sibling.

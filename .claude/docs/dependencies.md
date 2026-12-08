@@ -67,6 +67,9 @@
   `docker-compose`, the store's Postgres in `ops/postgres/compose.yaml`: `StoreImagePinTest` then fails until `PostgresTestSupport.IMAGE` moves
   with it). The Temurin digests were Hammurabi's and Astrolabe's until 2026-12-08, when the user took Dependabot's 21.0.13.1 respin (#27)
   ahead of the family: the siblings' images now differ from this one until they take it too (a tag is mutable, a digest is not).
+- **`git` in the runner image** (the schedule's `runner` stage of the Dockerfile): installed by `apt-get` from Ubuntu's signed Noble
+  repositories, unpinned like the security floors of the `base` stage (an exact revision would stop clean rebuilds when Ubuntu supersedes it);
+  the user approved it on 2026-12-08. The workspace's shallow snapshots need it (`Git`, DESIGN.md §4.2); the app image has none.
 - **Every dependency change regenerates the locks and the verification metadata** in the same commit
   (`dependency-reproducibility.md`).
 

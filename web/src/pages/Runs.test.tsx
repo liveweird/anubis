@@ -166,7 +166,7 @@ describe("Runs", () => {
 
     expect(await screen.findByRole("heading", { name: "No kept run yet" })).toBeInTheDocument();
     expect(screen.getByText("anubis run --all").tagName).toBe("CODE");
-    expect(screen.getByText(/hourly agent/)).toBeInTheDocument();
+    expect(screen.getByText(/hourly run/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 

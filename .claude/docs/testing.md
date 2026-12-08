@@ -16,8 +16,8 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   a probe of what the spec rightly does not declare (a 404, a 413) uses the plain `client`.
 - **The browser suite** (`e2e/`, from M3-2b): Playwright against the report app over https, on a store seeded by `./gradlew :core:seedStore`
   (`core/src/test/kotlin/SeedStore.kt`: four runs, two repos; the fourth a partial due run). Its global setup starts a throwaway stack of its own through
-  `scripts/store.sh` and `scripts/app.sh` (projects `anubis-e2e` and `anubis-app-e2e`, ports 25441 and 28091, every file under
-  `e2e/.stack/`) and removes it again; it needs Docker, so `npm --prefix e2e test` is run by hand and by the nightly `e2e.yml`, and
+  `scripts/store.sh` and `scripts/app.sh` (projects `anubis-e2e` and `anubis-app-e2e`, ports 25441 and 28091, no file of its
+  own: the keystore is the volume `anubis-app-e2e_tls`) and removes it again; it needs Docker, so `npm --prefix e2e test` is run by hand and by the nightly `e2e.yml`, and
   `scripts/gates.sh e2e` runs only its statics. A spec lands with its `e2e/scenarios/<name>.md` (`check:scenarios`); never against
   the real store or app (`.claude/docs/ci.md`, `e2e/README.md`).
 - **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the

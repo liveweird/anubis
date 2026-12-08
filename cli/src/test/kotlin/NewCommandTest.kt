@@ -49,7 +49,7 @@ class NewCommandTest {
         runtime = CheckRuntime(Duration.ofSeconds(5)),
         clock = clock,
         newRunId = { RunId("test-run") },
-        stacks = Stacks(toadie = { _, _ -> error("no Toadie in these tests") }),
+        stacks = Stacks(toadie = { _, _ -> error("no Toadie in these tests") }, store = { error("no store in these tests") }),
         workspace = { GitWorkspace(tmp.resolve("workspace"), Git.hermetic(), clock) },
     )
 
@@ -223,7 +223,7 @@ class NewCommandTest {
             Files.writeString(it, "")
             Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
         }
-        val result = anubis("new", "pack", "tests.v1", "--packs", "$packs", env = Environment.production(token))
+        val result = anubis("new", "pack", "tests.v1", "--packs", "$packs", env = productionWithToken(token))
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals("anubis: the GitHub token file $token does not hold one token\n", result.err)
         assertEquals(emptyList(), filesUnder(packs))

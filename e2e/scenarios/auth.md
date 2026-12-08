@@ -1,7 +1,7 @@
 # Sign-in and sign-out
 
 - **Spec**: [tests/auth.spec.ts](../tests/auth.spec.ts)
-- **Actors**: the one account (`e2e@anubis.localhost`, its password from the stack's own file), an anonymous visitor
+- **Actors**: the one account (the default `admin@anubis.local` with `changeme`, as the compose file gives it), an anonymous visitor
 - **Owns** (exclusive state): nothing durable. Sessions live in the app's memory; the one failed sign-in of a scenario is cleared by
   the next success (the lockout is five in a row).
 

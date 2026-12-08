@@ -1,12 +1,9 @@
 package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.store.StoreUrl
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
-/** A refused configuration. Its message names the variables (or, for the keystore, its file) at fault, never a secret. */
+/** A refused configuration. Its message names the variables (or, for the keystore, its file) at fault, never a value. */
 class ConfigException(message: String) : IllegalArgumentException(message)
 
 /**
@@ -22,12 +19,12 @@ data class TlsConfig(val port: Int, val keystore: Path, val keystorePassword: St
  * What the report app runs with, typed and read once from the environment ([fromEnv]); nothing else reads the environment.
  *
  * - `ANUBIS_STORE_URL`: the store's address on the compose network (`jdbc:postgresql://HOST:PORT/DATABASE`).
- * - `ANUBIS_REPORT_PASSWORD_FILE`: the path of a file holding the password of the SELECT-only store role.
- * - `ANUBIS_APP_EMAIL`: the one account that may sign in; `ANUBIS_APP_PASSWORD_FILE`: the path of the file holding its password, at
- *   least [MIN_APP_PASSWORD_CHARS] characters. Both passwords come by FILE (a 0600 file mounted read-only), never as an environment
- *   value (`docker inspect` and `/proc` show an environment). A file is read once, here; its trailing newlines and carriage returns
- *   (the whole run, as `scripts/app.sh` strips it before it gives the role the same password) are not part of the password. A file
- *   that is missing, unreadable or empty is refused, naming the variable only.
+ * - `ANUBIS_REPORT_PASSWORD`: the password of the SELECT-only store role, a plain value.
+ * - `ANUBIS_APP_EMAIL`: the one account that may sign in; `ANUBIS_APP_PASSWORD`: its password, a plain value of at least
+ *   [MIN_APP_PASSWORD_CHARS] characters. Both passwords are the committed local values of `ops/app/compose.yaml` unless the
+ *   deployment says otherwise, as in the family's other apps (`.claude/docs/app.md`, "The boundary"): the app is published on this
+ *   machine's loopback only, which is what protects it, and the lockout and the rate limits still bound guessing. The password is
+ *   taken as given (not trimmed); a missing or blank one is refused, naming the variable only.
  * - `ANUBIS_APP_HTTP_PORT` (default 8080): the plain connector, bound to 127.0.0.1 only.
  * - `ANUBIS_APP_TLS_KEYSTORE`, `ANUBIS_APP_TLS_KEYSTORE_PASSWORD`, `ANUBIS_APP_TLS_PORT` (default 8443): the https connector; no
  *   keystore, no https.
@@ -52,9 +49,9 @@ data class AppConfig(
 
     companion object {
         const val STORE_URL = "ANUBIS_STORE_URL"
-        const val REPORT_PASSWORD_FILE = "ANUBIS_REPORT_PASSWORD_FILE"
+        const val REPORT_PASSWORD = "ANUBIS_REPORT_PASSWORD"
         const val EMAIL = "ANUBIS_APP_EMAIL"
-        const val PASSWORD_FILE = "ANUBIS_APP_PASSWORD_FILE"
+        const val PASSWORD = "ANUBIS_APP_PASSWORD"
         const val HTTP_PORT = "ANUBIS_APP_HTTP_PORT"
         const val TLS_PORT = "ANUBIS_APP_TLS_PORT"
         const val TLS_HOST = "ANUBIS_APP_TLS_HOST"
@@ -62,24 +59,27 @@ data class AppConfig(
         const val TLS_KEYSTORE_PASSWORD = "ANUBIS_APP_TLS_KEYSTORE_PASSWORD"
         const val WEB_STATIC_DIR = "WEB_STATIC_DIR"
 
-        /** The shortest app password accepted: only a lockout and rate limits guard the account, so it must be a long random one. */
-        const val MIN_APP_PASSWORD_CHARS = 24
+        /** The password `ops/app/compose.yaml` gives the account unless `ANUBIS_APP_PASSWORD` says otherwise: public. */
+        const val DEFAULT_APP_PASSWORD = "changeme"
+
+        /** The shortest app password accepted: the default's length, so an override is never weaker than the default. */
+        const val MIN_APP_PASSWORD_CHARS = 8
 
         private const val DEFAULT_HTTP_PORT = 8080
         private const val DEFAULT_TLS_PORT = 8443
 
         /**
          * The configuration [env] describes. Every problem is collected before the refusal, so one run names every missing or invalid
-         * variable; a value (or a password file's path or content) is never part of the message. (The keystore's own refusals, from
+         * variable; a value (a password included) is never part of the message. (The keystore's own refusals, from
          * [Tls.load] when the server is built, do name the keystore's file: a path is no secret, the password is never named.) The
          * app password is digested into the [Account]; only the digest is kept.
          */
         fun fromEnv(env: Map<String, String>): AppConfig {
             val reader = EnvReader(env)
             val storeUrl = reader.storeUrl()
-            val reportPassword = reader.secretFile(REPORT_PASSWORD_FILE)
+            val reportPassword = reader.required(REPORT_PASSWORD)
             val email = reader.required(EMAIL)
-            val password = reader.secretFile(PASSWORD_FILE, MIN_APP_PASSWORD_CHARS)
+            val password = reader.password(PASSWORD, MIN_APP_PASSWORD_CHARS)
             val httpPort = reader.port(HTTP_PORT, DEFAULT_HTTP_PORT)
             val tlsPort = reader.port(TLS_PORT, DEFAULT_TLS_PORT)
             val tlsHost = reader.address(TLS_HOST, Server.LOOPBACK)
@@ -113,32 +113,16 @@ private class EnvReader(private val env: Map<String, String>) {
     fun required(name: String): String = text(name) ?: "".also { problems += "missing $name" }
 
     /**
-     * The content of the file [name] points at, without its trailing newlines and carriage returns; "" (with the problem recorded)
-     * when the variable is unset, or the file is unreadable or empty, or shorter than [minChars]. Neither the path nor the content
-     * reaches a problem.
+     * The value of [name] as given (a password is not trimmed), at least [minChars] characters; "" (with the problem recorded) when it
+     * is unset or blank or shorter. The value never reaches a problem.
      */
-    fun secretFile(name: String, minChars: Int = 1): String {
-        val path = text(name)
-        val content = path?.let(::readTrimmed)
+    fun password(name: String, minChars: Int): String {
+        val value = env[name].orEmpty()
         when {
-            path == null -> problems += "missing $name"
-            content == null -> problems += "unreadable $name"
-            content.isEmpty() -> problems += "empty $name"
-            content.codePointCount(0, content.length) < minChars -> problems += "invalid $name (at least $minChars characters)"
+            value.isBlank() -> problems += "missing $name"
+            value.codePointCount(0, value.length) < minChars -> problems += "invalid $name (at least $minChars characters)"
         }
-        return content ?: ""
-    }
-
-    /**
-     * The file's text without ANY trailing newline or carriage return, or null when it cannot be read as text. `scripts/app.sh`
-     * (`read_secret`) strips the same run from the same file, so the store role and the app hold the same password.
-     */
-    private fun readTrimmed(path: String): String? = try {
-        Files.readString(Path.of(path)).trimEnd('\n', '\r')
-    } catch (_: IOException) {
-        null
-    } catch (_: InvalidPathException) {
-        null
+        return value
     }
 
     fun port(name: String, default: Int): Int {

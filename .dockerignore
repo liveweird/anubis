@@ -1,4 +1,5 @@
-# The Docker build context of the report app's image (`Dockerfile`): only what a COPY reads is needed, so the rest stays out.
+# The Docker build context of the Dockerfile's images (the report app's and the schedule's runner): only what a COPY reads is needed,
+# so the rest stays out.
 # Build outputs: rebuilt inside the image.
 **/build/
 .gradle/
@@ -24,8 +25,10 @@ web/coverage/
 core/src/test/
 server/src/test/
 fixtures/
-cli/src/
+cli/src/test/
 ops/
-# The browser suite, and the password files and keystore its stack keeps under e2e/.stack while it builds this image.
+# The one file of ops/ an image reads: the runner's loop.
+!ops/schedule/anubis-due
+# The browser suite.
 e2e/
 *.md

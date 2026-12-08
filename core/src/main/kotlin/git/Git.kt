@@ -117,8 +117,9 @@ class Git(
 
     companion object {
         /**
-         * A git that reads no user or system configuration, never prompts and speaks only [protocols] (production: https;
-         * a test with a `file://` remote adds `file`).
+         * A git that reads no user or system configuration, never prompts (no terminal prompt, an empty `GIT_ASKPASS` and
+         * `SSH_ASKPASS`), checks every object it fetches (`fetch.fsckObjects`) and speaks only [protocols] (production: https; a test
+         * with a `file://` remote adds `file`).
          */
         fun hermetic(
             timeout: Duration = Duration.ofSeconds(TIMEOUT_SECONDS),
@@ -135,6 +136,13 @@ class Git(
                 "GIT_TERMINAL_PROMPT" to "0",
                 "GIT_ALLOW_PROTOCOL" to protocols,
                 "GIT_NO_LAZY_FETCH" to "1", // a local partial clone must not fetch blobs from its remote behind our back
+                // No credential helper by program: an empty askpass is no askpass (the caller's own are stripped or overridden).
+                "GIT_ASKPASS" to "",
+                "SSH_ASKPASS" to "", // not a GIT_ variable, so the inherited one would reach git: it is overridden here
+                // A fetched object that is malformed is refused when it arrives, not found later by a command that reads it.
+                "GIT_CONFIG_COUNT" to "1",
+                "GIT_CONFIG_KEY_0" to "fetch.fsckObjects",
+                "GIT_CONFIG_VALUE_0" to "true",
             ),
         )
     }

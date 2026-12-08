@@ -10,7 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.19.0** = M2-10: `anubis new pack <name>.v<N>` writes a pack's skeleton (incubating, from the newest version
+**Current release: 0.20.0** = every process of a running environment in a container, nothing of Anubis on the host: the hourly
+`anubis run --due` is the `anubis-runner` container (`scripts/schedule.sh up|status|run-now|down`, on the store's network and
+Toadie's `toadie_default`; the launchd agent is gone); the store, the report role and the app's sign-in are fixed local values like
+the siblings' (`admin@anubis.local` / `changeme`); the keystore is a Docker volume; the CLI reads `ANUBIS_*` places.
+0.19.0 was M2-10: `anubis new pack <name>.v<N>` writes a pack's skeleton (incubating, from the newest version
 when the name has one, never overwrites), the fixture repos `slow-ci` and `neglected`, and the goldens: `fixtures/expected/<check>/<repo>.json`
 for all eight checks, compared in `check` (`GoldensTest`), with what the released packs decide about the fixtures pinned by hand.
 0.18.1 was `scripts/app.sh cert`: a self-signed certificate for anubis.localhost only, made with the JDK's keytool; no mkcert, no
@@ -18,7 +22,7 @@ certificate authority. 0.18.0 was M3-3: the report app's home `/` is the cross-r
 result of its pair whichever run kept it, with the arrow since last), and `/trend` charts and lists one pair's kept results.
 0.17.1 was dependency updates (Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104, kotlinx-serialization 1.13, Exposed 1.6.1).
 0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
-family's sign-in with one account and in-memory sessions, and https from its own keystore (`https://anubis.localhost:8091`; a self-signed certificate, no CA, since 0.18.1);
+family's sign-in with one account and in-memory sessions, and https from its own keystore (`https://anubis.localhost:8091`; a self-signed certificate, no CA, since 0.18.1; kept in a Docker volume since 0.20.0);
 `web/` (React, Mantine) shows the runs list and a run's report with margins, sparklines and the change since last, in EN and PL;
 the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
 `~/.config/anubis/report.url` exists. 0.16.0 was M3-2a: schema V2 keeps every check, threshold outcome and the first 200 findings
@@ -30,7 +34,7 @@ run --all`, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating). 
 0.9.0 was A-CR-1: a pack that applies to none of a repo's checks is `NOT_APPLICABLE`. 0.8.0 was M2-3: `deps.v1` (incubating),
 the dependency update gap; `--due` skips incubating packs. 0.7.0 was M2-1: `RepoFacts` and `appliesTo`, repos read from a cached
 shallow git snapshot (`~/.local/share/anubis/workspace`). 0.6.0 was M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml`,
-`anubis validate`, `anubis try`. 0.5.0 was M1-2a, the hourly launchd agent (`scripts/schedule.sh`). 0.4.0 was M1-5, the Toadie
+`anubis validate`, `anubis try`. 0.5.0 was M1-2a, the hourly launchd agent (a Mac-side agent, replaced in 0.20.0 by the runner container, M1-2b). 0.4.0 was M1-5, the Toadie
 client: `anubis run --due` (the key in `~/.config/anubis/toadie-report.key`, Toadie `http://localhost:8081` unless `--toadie-url`);
 `--repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3
 (the engine), 0.1.0 the M1-1 scaffold.
@@ -58,11 +62,11 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
 - Author a pack: `anubis new pack <name>.v<N> [--packs DIR]` writes the manifest's skeleton (incubating, never overwrites), then
   `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
-- The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
-  loading it starts real reports to the user's Toadie, so only with the user's OK.
-- The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|up|status|down|evidence on|off|status`, after
-  `scripts/store.sh up` (`.claude/docs/app.md`; `cert` makes a self-signed anubis.localhost keystore with keytool, no CA, and `up` writes files under `~/.config/anubis`, so a check
-  uses its throwaway overrides).
+- The hourly runner, a container (`anubis run --due` against Toadie's network): `scripts/schedule.sh up [--evidence]|status|run-now|down`
+  (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
+- The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|certificate|up|status|down`, after
+  `scripts/store.sh up` (`.claude/docs/app.md`; `cert` and `up` make a self-signed anubis.localhost keystore in the Docker volume `<project>_tls` with keytool in the app's own image, no CA,
+  and write no file on the host, so a check uses a project of its own).
 - CI: `.github/workflows/ci.yml` re-runs the gates on push/PR, scans the lockfiles and, on master, builds and scans the app image
   (`.claude/docs/ci.md`); Dependabot checks Gradle, npm, Actions and the Dockerfile weekly.
 
@@ -88,7 +92,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; the migrations are `resources/db/migration`,
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
-  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url-file`), `TryCommand.kt`,
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
   `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
@@ -101,8 +105,9 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   `/results/{id}/history`) and of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) inside `protectedRoutes` (the bearer provider), with
   `RunDtos.kt`/`ResultDtos.kt`/`OverviewDtos.kt` and `Paging.kt`; every
   store read goes through `HistoryReads` (IO dispatcher, at most 4 at once). The sign-in (D2): ONE account from `ANUBIS_APP_EMAIL`
-  and the password in the file `ANUBIS_APP_PASSWORD_FILE` names (at least 24 characters; the store role's password likewise in
-  `ANUBIS_REPORT_PASSWORD_FILE`; passwords come by file, never as an env value; `Account`: digests, constant-time), opaque tokens in
+  and `ANUBIS_APP_PASSWORD` (at least 8 characters; the store role's password is `ANUBIS_REPORT_PASSWORD`; both are the committed local values
+  of `ops/app/compose.yaml`, `admin@anubis.local` / `changeme` and `anubis_report`, the family's way, with a warning at start while the default
+  stands; `Account`: digests, constant-time), opaque tokens in
   memory (`Sessions`: access 900 s, refresh 3600 s rotating, a session ends 12 h after its sign-in, 60 s replay grace, a reuse after
   it ends the session, 20 sessions, 10,000 retired tokens), `LoginThrottle` (5 failures, 15 min), per-address buckets
   (`RateLimits.kt`: login 10, refresh 30, ready 60 a minute, keyed by the TCP peer, one rejection line per bucket per minute),
@@ -153,6 +158,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/build-times.md` | any build/test-time change |
 | `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
 | `.claude/docs/app.md` | the report app's image, compose file or `scripts/app.sh`, its files and certificate, the evidence links |
+| `.claude/docs/schedule.md` | the hourly runner: `scripts/schedule.sh`, `ops/schedule/`, the runner stage of the Dockerfile, a throwaway check of it |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 

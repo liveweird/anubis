@@ -140,7 +140,9 @@ class GitTest {
         TestGit.commitAll(repo)
         val hermetic = Git.hermetic(protocols = "file")
         val origins = hermetic.text(repo, listOf("config", "--show-origin", "--list")).lines().filter { it.isNotBlank() }
-        assertTrue(origins.all { it.startsWith("file:.git/config\t") }, origins.toString())
+        // The repository's own file, and the one setting the hermetic environment gives: the objects it fetches are checked.
+        assertTrue(origins.all { it.startsWith("file:.git/config\t") || it == "command line:\tfetch.fsckobjects=true" }, origins.toString())
+        assertEquals(1, origins.count { it.startsWith("command line:") })
         assertTrue(hermetic.text(tmp, listOf("ls-remote", "--", "file://$repo", "HEAD")).endsWith("\tHEAD\n"))
         val https = assertFailsWith<GitException> { Git.hermetic().text(tmp, listOf("ls-remote", "--", "file://$repo", "HEAD")) }
         assertTrue(https.message.orEmpty().contains("not allowed"), https.message)
@@ -149,6 +151,7 @@ class GitTest {
     private val parent = mapOf(
         "PATH" to System.getenv("PATH").orEmpty(), "ANUBIS_KEPT" to "yes", "GIT_DIR" to "/nonexistent", "GIT_CONFIG_COUNT" to "1",
         "GIT_CONFIG_KEY_0" to "core.sshCommand", "GIT_CONFIG_VALUE_0" to "evil", "GIT_SSH_COMMAND" to "evil", "GIT_ASKPASS" to "evil",
+        "SSH_ASKPASS" to "evil",
     )
 
     private fun printing(body: String) = TestGit.script(tmp.resolve("env-git-${System.nanoTime()}"), body).toString()
@@ -163,11 +166,41 @@ class GitTest {
     }
 
     @Test
-    fun `a hermetic git gets only its own GIT variables, and never fetches lazily`() {
-        val hermetic = Git.hermetic(inherited = parent, executable = printing("env | grep '^GIT_' | sort"))
+    fun `a hermetic git gets only its own GIT variables, no askpass, and checks what it fetches`() {
+        val hermetic = Git.hermetic(inherited = parent, executable = printing("env | grep -E '^(GIT_|SSH_ASKPASS)' | sort"))
         assertEquals(
-            "GIT_ALLOW_PROTOCOL=https\nGIT_CONFIG_GLOBAL=/dev/null\nGIT_CONFIG_NOSYSTEM=1\nGIT_NO_LAZY_FETCH=1\nGIT_TERMINAL_PROMPT=0\n",
+            "GIT_ALLOW_PROTOCOL=https\nGIT_ASKPASS=\nGIT_CONFIG_COUNT=1\nGIT_CONFIG_GLOBAL=/dev/null\n" +
+                "GIT_CONFIG_KEY_0=fetch.fsckObjects\nGIT_CONFIG_NOSYSTEM=1\nGIT_CONFIG_VALUE_0=true\n" +
+                "GIT_NO_LAZY_FETCH=1\nGIT_TERMINAL_PROMPT=0\nSSH_ASKPASS=\n",
             hermetic.text(tmp, listOf("anything")),
         )
+    }
+
+    @Test
+    fun `a hermetic git refuses a fetched object that git fsck would refuse, and a plain one takes it`() {
+        val source = tmp.resolve("source")
+        TestGit.commitAll(source)
+        val tree = TestGit.run(source, "rev-parse", "HEAD^{tree}").trim()
+        // A commit whose author date is no number: well-formed enough to be stored, malformed to fsck.
+        val badCommit = tmp.resolve("bad-commit.txt")
+        val who = "T <t@example.invalid>"
+        badCommit.toFile().writeText("tree $tree\nauthor $who notadate +0000\ncommitter $who 1 +0000\n\nbad\n")
+        val id = TestGit.run(source, "hash-object", "-t", "commit", "-w", "--literally", badCommit.toString()).trim()
+        TestGit.run(source, "update-ref", "refs/heads/bad", id)
+        val fetch = listOf("fetch", "--quiet", "--no-tags", "file://$source", "refs/heads/bad:refs/heads/bad")
+
+        val hermetic = Git.hermetic(protocols = "file")
+        val strict = tmp.resolve("strict")
+        hermetic.text(tmp, listOf("init", "-q", "--bare", "$strict"))
+        val refusal = assertFailsWith<GitException> { hermetic.text(strict, fetch) }
+        assertTrue(refusal.message.orEmpty().contains("badDate"), refusal.message)
+
+        val lax = tmp.resolve("lax")
+        hermetic.text(tmp, listOf("init", "-q", "--bare", "$lax"))
+        Git(
+            inherited = mapOf("PATH" to System.getenv("PATH").orEmpty()),
+            environment = mapOf("GIT_CONFIG_GLOBAL" to "/dev/null", "GIT_CONFIG_NOSYSTEM" to "1", "GIT_ALLOW_PROTOCOL" to "file"),
+        ).text(lax, fetch)
+        assertEquals(id, TestGit.run(lax, "rev-parse", "refs/heads/bad").trim(), "the same fetch without the check takes it")
     }
 }

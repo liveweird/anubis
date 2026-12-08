@@ -22,7 +22,7 @@
   },
   "empty": {
     "title": "Nie zapisano jeszcze żadnego uruchomienia",
-    "hint": "Uruchom <code>anubis run --all</code> albo poczekaj na cogodzinnego agenta (<code>anubis run --due</code>)."
+    "hint": "Uruchom <code>anubis run --all</code> albo poczekaj na cogodzinne uruchomienie (<code>anubis run --due</code>)."
   },
   "kind": {
     "DUE": "Należne",

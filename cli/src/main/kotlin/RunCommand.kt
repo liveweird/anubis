@@ -37,8 +37,11 @@ import java.nio.file.Path
  * - `--due [--pack <id>…]`: asks Toadie what is due for the packs (every pack that is not incubating without `--pack`), runs that,
  *   prints the report, keeps the run in the history store, and reports each result to the records it is due to, unless
  *   `--no-report-to-toadie`; each message tells the score's change since the last kept result (M3-2), and each row but a
- *   `NOT_APPLICABLE` one links to its result in the report app (`evidenceUrl`, M3-2b) when the run was kept and the file of
- *   `--report-url-file` exists (off without it, silently; a file that is wrong is a `report:` note and an `ERROR`).
+ *   `NOT_APPLICABLE` one links to its result in the report app (`evidenceUrl`, M3-2b) when the run was kept and `--report-url` or
+ *   `ANUBIS_REPORT_URL` names the app (off without it, silently; a URL that is wrong is a `report:` note and an `ERROR`).
+ *
+ * Where Toadie, its key, the store and the workspace are comes from the flag, else the `ANUBIS_*` variables, else the built-in place
+ * ([Places]).
  *
  * `--due` and `--all` runs that have results are also kept in the history store (M3-1), after the report, unless `--no-store`;
  * a `--due` run is kept BEFORE Toadie is told (M3-2: the store answers the scores to compare with, and a store that fails
@@ -71,11 +74,9 @@ internal class RunCommand(private val environment: Environment, private val vers
                 fail("${e.message}")
             }
         }
-        .default(DEFAULT_TOADIE_URL)
 
     private val toadieKeyFile by option("--toadie-key-file", metavar = "PATH", help = "the file holding the Toadie report key")
         .convert { Path.of(it) }
-        .default(Environment.DEFAULT_TOADIE_KEY_FILE)
 
     private val storeUrl by option("--store-url", metavar = "URL", help = "the history store (jdbc:postgresql://localhost:PORT/DATABASE)")
         .convert { raw ->
@@ -85,19 +86,23 @@ internal class RunCommand(private val environment: Environment, private val vers
                 fail("${e.message}")
             }
         }
-        .default(StoreUrl.DEFAULT)
 
-    private val storePasswordFile by option("--store-password-file", metavar = "PATH", help = "the file holding the store's password")
-        .convert { Path.of(it) }
-        .default(Environment.DEFAULT_STORE_PASSWORD_FILE)
-
-    private val reportUrlFile by option("--report-url-file", metavar = "PATH", help = "with --due: the file holding the report app's URL")
-        .convert { Path.of(it) }
-        .default(Environment.DEFAULT_REPORT_URL_FILE)
+    private val reportUrl by option("--report-url", metavar = "URL", help = "with --due: the report app's URL, for the evidence links")
 
     private val noStore by option("--no-store", help = "read no baselines and keep nothing: the history store is not used").flag()
 
-    private val session by lazy { StoreSession(environment.stacks, storeUrl, storePasswordFile, !noStore, ::note) }
+    /**
+     * The places the environment names, read on first use: `--help` and `--version` never read them. A run reads them at once (the
+     * catalog needs the GitHub token's place), and every `ANUBIS_*` variable that is set is validated then, even one a flag overrides.
+     */
+    private val places by lazy { setUp { environment.stacks.places() } }
+
+    /** The Toadie of the flags, else of the places; built by a `--due` run only. */
+    private val toadie by lazy {
+        setUp { environment.stacks.toadie(toadieUrl ?: places.toadieUrl, toadieKeyFile ?: places.toadieKeyFile) }
+    }
+
+    private val session by lazy { StoreSession(environment.stacks, storeUrl ?: places.storeUrl, !noStore, ::note) }
 
     private val format by option("--format", help = "the report's format").choice("text", "json").default("text")
 
@@ -154,7 +159,6 @@ internal class RunCommand(private val environment: Environment, private val vers
         packs.firstOrNull { id -> packs.count { it == id } > 1 }?.let { throw UsageError("pack $it is named twice") }
         // No ADR can adopt an incubating pack, so Toadie has no rule for it and answers 403: only an explicit --pack polls one.
         val packIds = packs.ifEmpty { catalog.packs.filter { it.status != PackStatus.INCUBATING }.map { it.id } }
-        val toadie = setUp { environment.stacks.toadie(toadieUrl, toadieKeyFile) }
         // What cannot be polled or assessed is a note, which makes the run an ERROR; the rest of the due work still runs.
         val work = DueWork.poll(toadie, Planner(catalog), packIds)
         work.notes.forEach { note("toadie: $it") }
@@ -164,7 +168,7 @@ internal class RunCommand(private val environment: Environment, private val vers
         // Toadie still has its rows, without the change.
         val kept = session.keep(run, RunKind.DUE)
         val reporting = !noReport && run.results.isNotEmpty()
-        val links = if (reporting) ReportLinks.read(environment.stacks, reportUrlFile, ::note) else ReportLinks.OFF
+        val links = if (reporting) ReportLinks.of(reportUrl ?: places.reportUrl, ::note) else ReportLinks.OFF
         // A link points at the stored run, so a run that was not kept has none.
         val summary = if (reporting) {
             ToadieReport.report(toadie, run, work.targets, kept?.previous.orEmpty(), links.links.takeIf { kept != null })

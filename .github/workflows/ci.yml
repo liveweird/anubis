@@ -185,8 +185,8 @@ jobs:
         run: npm audit --audit-level=high
 
   images:
-    # Dockerfile drift guard: the report app's image must still build and, built, must carry no fixable HIGH/CRITICAL vulnerability
-    # (the base images are pinned by digest, so this is where a stale digest or an unpatched OS package surfaces). Every master push
+    # Dockerfile drift guard: the report app's image and the schedule's runner image must still build and, built, must carry no fixable
+    # HIGH/CRITICAL vulnerability (the base images are pinned by digest, so this is where a stale digest or an unpatched OS package surfaces). Every master push
     # builds it; a pull request builds it only when something the image is made of changed (the first step: the Dockerfile, its
     # ignore file, a lockfile or a build file of the web app, Gradle or the server, the toolchain pins, `ops/`), so a docs or
     # source-only PR does not pay minutes of runner time. Hammurabi's job, trimmed (no AppCDS archive here). A plain `docker build`,
@@ -217,23 +217,38 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
             echo "Nothing the app image is made of changed: no image build." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Build the app image
+      - name: Build the app image and the runner image
         if: ${{ steps.scope.outputs.build == 'true' }}
-        run: docker build --tag anubis-app:ci .
-      # The image goes to the scanner as a tarball (`docker save`), so the scanner container never gets the Docker socket, which is
+        run: |
+          docker build --tag anubis-app:ci .
+          docker build --target runner --tag anubis-runner:ci .
+      # What the scripts rely on, proved on the built images: the pinned JRE has keytool (`scripts/app.sh cert` makes the keystore with
+      # it), the runner has the CLI and git (the workspace's shallow snapshots) and its loop script starts. Each smoke is a one-off container
+      # with no network.
+      - name: Smoke the images
+        if: ${{ steps.scope.outputs.build == 'true' }}
+        run: |
+          docker run --rm --network none --entrypoint keytool anubis-app:ci -help > /dev/null
+          docker run --rm --network none --entrypoint /app/bin/anubis anubis-runner:ci --version
+          docker run --rm --network none --entrypoint git anubis-runner:ci --version
+          docker run --rm --network none --entrypoint /app/anubis-due anubis-runner:ci once --help > /dev/null
+      # The images go to the scanner as tarballs (`docker save`), so the scanner container never gets the Docker socket, which is
       # root on the runner. HIGH/CRITICAL with a published fix fail the job; unfixed ones are reported nowhere on purpose (nothing to
       # act on). The digest-pinned scanner is the one the Gradle lockfile scan uses.
-      - name: Scan the app image for vulnerabilities (HIGH/CRITICAL, fixable)
+      - name: Scan the images for vulnerabilities (HIGH/CRITICAL, fixable)
         if: ${{ steps.scope.outputs.build == 'true' }}
         run: |
           mkdir -p "$RUNNER_TEMP/trivy-cache" "$RUNNER_TEMP/image"
           docker save --output "$RUNNER_TEMP/image/anubis-app.tar" anubis-app:ci
-          docker run --rm \
-            -v "$RUNNER_TEMP/image:/image:ro" \
-            -v "$RUNNER_TEMP/trivy-cache:/cache" \
-            ghcr.io/aquasecurity/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
-            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
-            --cache-dir /cache --no-progress --input /image/anubis-app.tar
+          docker save --output "$RUNNER_TEMP/image/anubis-runner.tar" anubis-runner:ci
+          for tarball in anubis-app anubis-runner; do
+            docker run --rm \
+              -v "$RUNNER_TEMP/image:/image:ro" \
+              -v "$RUNNER_TEMP/trivy-cache:/cache" \
+              ghcr.io/aquasecurity/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+              image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+              --cache-dir /cache --no-progress --input "/image/$tarball.tar"
+          done
 
   # Any red job on a master push opens (or comments on) the one "master CI is failing" issue (`ci-alert.yml`; closing it is
   # manual). Keep the `needs` list complete when a job is added.

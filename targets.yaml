@@ -1,7 +1,7 @@
 # The repos `anubis run --all` sweeps (DESIGN.md §5.5): the eight siblings, in the order of DESIGN.md §1, each by its bare
 # https address (the canonical form `RepoRef.of` produces: lowercase host, no trailing `/` or `.git`). Changed by pull request.
 # Toadie stays the authority for scope; this list is only for the advisory sweep and local runs. Copied into the jar, since
-# the launchd agent runs outside the repo.
+# the schedule's runner container has no checkout of the repo.
 repos:
   - { url: https://github.com/liveweird/lettuce }
   - { url: https://github.com/liveweird/toadie }

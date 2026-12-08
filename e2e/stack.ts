@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { request } from "@playwright/test";
@@ -8,29 +8,22 @@ import { request } from "@playwright/test";
  * The stack the suite runs against, started by global-setup.ts and removed again by its teardown: a store project `anubis-e2e` on
  * 25441 and an app project `anubis-app-e2e` on 28091, both made by the repo's own scripts (`scripts/store.sh`, `scripts/app.sh`)
  * through their override variables, so nothing here touches the real store (`anubis`, 5441), the real app (`anubis-app`, 8091),
- * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. Every file the stack needs is under `.stack/`.
+ * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. It makes no file of its own: the keystore is a volume
+ * of the app's project (`anubis-app-e2e_tls`), removed with the others.
  */
 const ROOT = resolve(import.meta.dirname, "..");
-const STACK_DIR = join(import.meta.dirname, ".stack");
 /** Where a run keeps the logs of the two projects' containers before it removes them (CI uploads it; it holds no secret). */
 const LOGS_DIR = join(import.meta.dirname, "stack-logs");
 const STORE_PROJECT = "anubis-e2e";
 const APP_PROJECT = "anubis-app-e2e";
 const STORE_PORT = 25441;
 const APP_PORT = 28091;
-/** The one account's sign-in email; its password is the file `app.password` that `scripts/app.sh up` makes in the stack's directory. */
-export const APP_EMAIL = "e2e@anubis.localhost";
-/** The app, single origin (the SPA and the API), on the host's loopback; the keystore's SAN holds this address. */
+/** The one account's sign-in: the committed defaults of `ops/app/compose.yaml` (the family's way), which the app's log warns about at start. */
+export const APP_EMAIL = "admin@anubis.local";
+export const APP_PASSWORD = "changeme";
+/** The app, single origin (the SPA and the API), on the host's loopback; the suite browses with `ignoreHTTPSErrors`. */
 export const BASE_URL = `https://127.0.0.1:${APP_PORT}`;
 
-const STORE_PASSWORD_FILE = join(STACK_DIR, "store.password");
-const REPORT_PASSWORD_FILE = join(STACK_DIR, "report.password");
-const APP_PASSWORD_FILE = join(STACK_DIR, "app.password");
-const TLS_DIR = join(STACK_DIR, "tls");
-const KEYSTORE = join(TLS_DIR, "anubis.localhost.p12");
-const REPORT_URL_FILE = join(STACK_DIR, "report.url");
-/** The keystore's fixed PKCS#12 password, which the compose file hands the app; it guards a throwaway file here. */
-const KEYSTORE_PASSWORD = "changeit";
 /** The volumes this suite may remove: the compose volumes of its own two projects, and nothing else. */
 const OWN_VOLUME = new RegExp(`^(${STORE_PROJECT}|${APP_PROJECT})_[A-Za-z0-9_.-]+$`);
 
@@ -40,7 +33,7 @@ function dockerHost(): Record<string, string> {
   return process.env.DOCKER_HOST === undefined && existsSync(orbstack) ? { DOCKER_HOST: `unix://${orbstack}` } : {};
 }
 
-/** The JDK of the Gradle and keytool calls: JAVA_HOME as given, else mise's pin (as `scripts/gates.sh`), else whatever is on the PATH. */
+/** The JDK of the Gradle (seed) calls: JAVA_HOME as given, else mise's pin (as `scripts/gates.sh`), else whatever is on the PATH. */
 function javaHome(): string | undefined {
   if (process.env.JAVA_HOME) return process.env.JAVA_HOME;
   try {
@@ -50,7 +43,7 @@ function javaHome(): string | undefined {
   }
 }
 
-/** The environment of every script and tool call: the override variables of `store.sh` and `app.sh`, ALL of them, pointing into the stack. */
+/** The environment of every script and tool call: the override variables of `store.sh` and `app.sh`, ALL of them, pointing into the stack or at the defaults. */
 function stackEnv(): NodeJS.ProcessEnv {
   const home = javaHome();
   return {
@@ -59,14 +52,10 @@ function stackEnv(): NodeJS.ProcessEnv {
     ...(home ? { JAVA_HOME: home } : {}),
     ANUBIS_STORE_PROJECT: STORE_PROJECT,
     ANUBIS_STORE_PORT: String(STORE_PORT),
-    ANUBIS_STORE_PASSWORD_FILE: STORE_PASSWORD_FILE,
     ANUBIS_APP_PROJECT: APP_PROJECT,
     ANUBIS_APP_PORT: String(APP_PORT),
     ANUBIS_APP_EMAIL: APP_EMAIL,
-    ANUBIS_APP_REPORT_PASSWORD_FILE: REPORT_PASSWORD_FILE,
-    ANUBIS_APP_PASSWORD_FILE: APP_PASSWORD_FILE,
-    ANUBIS_APP_TLS_DIR: TLS_DIR,
-    ANUBIS_APP_REPORT_URL_FILE: REPORT_URL_FILE,
+    ANUBIS_APP_PASSWORD: APP_PASSWORD,
   };
 }
 
@@ -84,26 +73,6 @@ function removeOwnVolumes(): void {
   }
 }
 
-/**
- * A keystore for the app's https connector, made with the JDK's keytool: CN and SAN `anubis.localhost`, plus the loopback address
- * the suite browses to. The password is the fixed one the compose file passes to the app.
- */
-function makeKeystore(): void {
-  mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 });
-  const home = javaHome();
-  const keytool = home ? join(home, "bin", "keytool") : "keytool";
-  execFileSync(
-    keytool,
-    [
-      "-genkeypair", "-alias", "anubis", "-keyalg", "RSA", "-keysize", "2048", "-sigalg", "SHA256withRSA", "-validity", "3",
-      "-storetype", "PKCS12", "-keystore", KEYSTORE, "-storepass", KEYSTORE_PASSWORD, "-keypass", KEYSTORE_PASSWORD,
-      "-dname", "CN=anubis.localhost", "-ext", "SAN=dns:anubis.localhost,ip:127.0.0.1",
-    ],
-    { env: stackEnv(), stdio: ["ignore", "ignore", "inherit"] },
-  );
-  chmodSync(KEYSTORE, 0o600);
-}
-
 /** Waits until the app says it is ready: its store answers and the schema is the one it reads. */
 async function waitUntilReady(): Promise<void> {
   const client = await request.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: true });
@@ -118,11 +87,6 @@ async function waitUntilReady(): Promise<void> {
   } finally {
     await client.dispose();
   }
-}
-
-/** The one account's password, read from the stack's own file (it is never printed). */
-export function appPassword(): string {
-  return readFileSync(APP_PASSWORD_FILE, "utf8").trim();
 }
 
 /** The last lines of every container's log of the suite's two projects, one file per project, so a red run can be read after the stack is gone. */
@@ -142,7 +106,7 @@ function saveLogs(): void {
 }
 
 /**
- * Stops the suite's two projects and removes their volumes and files; every step is tried even when an earlier one fails, so a
+ * Stops the suite's two projects and removes their volumes; every step is tried even when an earlier one fails, so a
  * stack a crashed run left behind is cleaned by the next one. The images stay (the next build reuses their layers).
  */
 export function stopStack(): void {
@@ -158,21 +122,18 @@ export function stopStack(): void {
   attempt("app down", () => run("scripts/app.sh", ["down"]));
   attempt("store down", () => run("scripts/store.sh", ["down"]));
   attempt("volumes", removeOwnVolumes);
-  attempt("files", () => rmSync(STACK_DIR, { recursive: true, force: true }));
   if (failures.length > 0) console.error(`[e2e] the stack was not removed completely:\n  ${failures.join("\n  ")}`);
 }
 
-/** Starts the store, seeds it, makes the keystore and starts the app on it; the stack is fresh every time. */
+/** Starts the store, seeds it and starts the app on it (`app.sh up` makes the keystore volume); the stack is fresh every time. */
 export async function startStack(): Promise<void> {
   stopStack();
-  mkdirSync(STACK_DIR, { recursive: true, mode: 0o700 });
   run("scripts/store.sh", ["up"]);
-  // The seed reaches the store over the host port, as the CLI does; `--args` is split by Gradle, which honours the quotes.
+  // The seed reaches the store over the host port, as the CLI does, with the store's fixed local password; `--args` is the URL alone.
   run("./gradlew", [
     "--dependency-verification", "strict", "--console=plain", "--quiet", ":core:seedStore",
-    `--args=jdbc:postgresql://127.0.0.1:${STORE_PORT}/anubis "${STORE_PASSWORD_FILE}"`,
+    `--args=jdbc:postgresql://127.0.0.1:${STORE_PORT}/anubis`,
   ]);
-  makeKeystore();
   run("scripts/app.sh", ["up"]);
   await waitUntilReady();
 }
