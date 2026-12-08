@@ -58,8 +58,8 @@ The kept history is read in a report app (`server/` and `web/`): the overview (e
 with its trend arrow, and a trend page per pair), the runs list, and a run's report with each result's thresholds and
 margins, measurements with sparklines, findings and the change since the last run, in English and Polish. It is read-only (a
 SELECT-only database role), signs in one account, and serves https at `https://anubis.localhost:8091` from a self-signed certificate for that name only (no CA to install):
-`scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `scripts/app.sh evidence on` makes `--due` reports carry a link to
-a result in it (`~/.config/anubis/report.url`; off by default). Setup, files and checks: [`.claude/docs/app.md`](.claude/docs/app.md).
+`scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `anubis run --due --report-url https://anubis.localhost:8091` (or
+`ANUBIS_REPORT_URL`) makes the reports carry a link to a result in it (off by default). Setup, files and checks: [`.claude/docs/app.md`](.claude/docs/app.md).
 
 ## Build
 

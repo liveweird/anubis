@@ -322,7 +322,7 @@ class CliTest {
 
         val dir = Files.createTempDirectory("anubis-env")
         val absent = dir.resolve("absent.key")
-        val production = Environment.production(dir.resolve("absent.token"))
+        val production = productionWithToken(dir.resolve("absent.token"))
         val noKey = anubis("run", "--due", "--pack", "buildtime.v0", "--toadie-key-file", "$absent", env = production)
         assertEquals(ExitCode.ERROR, noKey.code)
         assertTrue(noKey.err.endsWith("anubis: there is no Toadie report key file at $absent\n"), noKey.err)
@@ -425,7 +425,7 @@ class CliTest {
     @Test
     fun `the production catalog ships the five packs, and without a token the run says it goes anonymous`() {
         val absent = Files.createTempDirectory("anubis-env").resolve("absent.token")
-        val env = Environment.production(absent)
+        val env = productionWithToken(absent)
         // Not a GitHub repo, so nothing is fetched: the check reports an ERROR without a call.
         val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = env)
         assertEquals(ExitCode.ERROR, result.code)
@@ -441,7 +441,7 @@ class CliTest {
             Files.writeString(it, "github_pat_test")
             Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
         }
-        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = Environment.production(token))
+        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = productionWithToken(token))
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals("", result.err)
     }
@@ -449,8 +449,8 @@ class CliTest {
     @Test
     fun `--help and --version never read the token file`() {
         val broken = Files.createTempDirectory("anubis-env").resolve("github.token").also { Files.writeString(it, "") }
-        assertEquals(ExitCode.OK, anubis("--version", env = Environment.production(broken)).code)
-        assertEquals(ExitCode.OK, anubis("run", "--help", env = Environment.production(broken)).code)
+        assertEquals(ExitCode.OK, anubis("--version", env = productionWithToken(broken)).code)
+        assertEquals(ExitCode.OK, anubis("run", "--help", env = productionWithToken(broken)).code)
     }
 
     @Test
@@ -459,7 +459,7 @@ class CliTest {
             Files.writeString(it, "")
             Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
         }
-        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = Environment.production(token))
+        val result = anubis("run", "--repo", "/src/abc", "--pack", "buildtime.v0", env = productionWithToken(token))
         assertEquals(ExitCode.ERROR, result.code)
         assertEquals("", result.out)
         assertEquals("anubis: the GitHub token file $token does not hold one token\n", result.err)

@@ -117,7 +117,7 @@ class AuthoringTest {
     @Test
     fun `validate passes the packs the repo ships, all five, against the production catalog`() {
         val shipped = Path.of(System.getProperty("repo.root"), "packs")
-        val result = anubis("validate", "--packs", "$shipped", env = Environment.production(tmp.resolve("absent.token")))
+        val result = anubis("validate", "--packs", "$shipped", env = productionWithToken(tmp.resolve("absent.token")))
         assertEquals(ExitCode.OK, result.code, result.out)
         assertEquals("5 pack(s) in $shipped: valid; the material-change rule not checked (no --since)\n", result.out)
     }
@@ -196,10 +196,10 @@ class AuthoringTest {
             Files.writeString(it, "")
             Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rw-------"))
         }
-        val validate = anubis("validate", "--packs", "$tmp", env = Environment.production(token))
+        val validate = anubis("validate", "--packs", "$tmp", env = productionWithToken(token))
         assertEquals(ExitCode.ERROR, validate.code)
         assertEquals("anubis: the GitHub token file $token does not hold one token\n", validate.err)
-        assertEquals(ExitCode.ERROR, anubis("try", "buildtime.v0", "--repo", "/src/a", env = Environment.production(token)).code)
+        assertEquals(ExitCode.ERROR, anubis("try", "buildtime.v0", "--repo", "/src/a", env = productionWithToken(token)).code)
     }
 
     @Test
@@ -259,7 +259,7 @@ class AuthoringTest {
 
     @Test
     fun `try prints what setting up the catalog had to say`() {
-        val result = anubis("try", "nothing", "--repo", "/src/a", env = Environment.production(tmp.resolve("absent.token")))
+        val result = anubis("try", "nothing", "--repo", "/src/a", env = productionWithToken(tmp.resolve("absent.token")))
         assertEquals(ExitCode.USAGE, result.code)
         assertTrue(result.err.startsWith("anubis: no GitHub token at ${tmp.resolve("absent.token")}"), result.err)
     }

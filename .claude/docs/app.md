@@ -40,7 +40,7 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
    then `up`. It then prints the URL, the sign-in email and the **paths** of the files.
 3. Sign in at `https://anubis.localhost:8091` as `anubis@anubis.localhost` (`ANUBIS_APP_EMAIL` changes it) with the password in
    `~/.config/anubis/app.password`. Open the file; no command prints it.
-4. `scripts/app.sh status` (the container, which files exist, whether evidence links are on), `scripts/app.sh down` (the container
+4. `scripts/app.sh status` (the container, which files exist), `scripts/app.sh down` (the container
    goes; the store, its data and every file stay). The app has no state of its own.
 
 The first `up` of a store that was never migrated shows the app's `/api/v1/ready` as 503 until a run has been kept
@@ -53,7 +53,6 @@ The first `up` of a store that was never migrated shows the app's `/api/v1/ready
 | `report.password` | `up`, when absent (0600, `openssl rand -hex 24`) | the password of the SELECT-only role `anubis_report`; mounted read-only into the container, which reads it once (`ANUBIS_REPORT_PASSWORD_FILE`) |
 | `app.password` | `up`, when absent (0600, 48 hex characters) | the one account's password; mounted read-only (`ANUBIS_APP_PASSWORD_FILE`); the app refuses one under 24 characters, and keeps only a digest of it in memory |
 | `tls/anubis.localhost.p12` | `cert` (dir 0700, file 0600) | the https keystore, mounted read-only as a directory |
-| `report.url` | `evidence on` (0600) | the base URL of the evidence links; absent means off |
 
 Passwords reach the container as **files, never as environment values** (`docker inspect` and `/proc` show an environment). They reach
 the database only as the environment of one `docker exec` (`-e NAME` with no value, so not on a command line) that `psql` reads with
@@ -95,15 +94,14 @@ other means is read only when the app starts: `down`, then `up` (`up` says so wh
 
 ## Evidence links
 
-`scripts/app.sh evidence on` writes `https://anubis.localhost:<port>` to `report.url`; `off` removes it; `status` shows it. The CLI reads
-the file when it reports to Toadie: present means each row carries a link to the run's result in the app, absent (the default) means no
-links. A link opens only after the app is up and the browser trusts its certificate (or you accept the warning).
+A `--due` run is given the app's URL, `--report-url https://anubis.localhost:8091` or `ANUBIS_REPORT_URL`, and its reports to Toadie then carry
+a link to each result's page in the app; without it (the default) there are no links, silently. A wrong URL is one `report:` note and an
+`ERROR`, never a lost report. The switch for the hourly runner arrives with `scripts/schedule.sh` (`--evidence`). A link opens only after the app is up and the browser trusts its certificate (or you accept the warning).
 
 ## Overrides, and a throwaway for a live check
 
 `ANUBIS_APP_PROJECT` (the compose project, default `anubis-app`), `ANUBIS_APP_PORT` (8091), `ANUBIS_STORE_PROJECT` (the store's, default
-`anubis`), `ANUBIS_APP_EMAIL`, and the absolute paths `ANUBIS_APP_REPORT_PASSWORD_FILE`, `ANUBIS_APP_PASSWORD_FILE`, `ANUBIS_APP_TLS_DIR`
-and `ANUBIS_APP_REPORT_URL_FILE`. A live check uses a throwaway store (`ANUBIS_STORE_PROJECT=anubis-wt ANUBIS_STORE_PORT=25442
+`anubis`), `ANUBIS_APP_EMAIL`, and the absolute paths `ANUBIS_APP_REPORT_PASSWORD_FILE`, `ANUBIS_APP_PASSWORD_FILE`, `ANUBIS_APP_TLS_DIR`. A live check uses a throwaway store (`ANUBIS_STORE_PROJECT=anubis-wt ANUBIS_STORE_PORT=25442
 scripts/store.sh up`), a keystore made with `keytool` (CN and SAN `anubis.localhost`, password
 `changeit`) in a scratch directory, and every override above pointing into a scratch directory and a project of its own; it never
 touches `~/.config/anubis`, the real store or another stack's container. CI's `images` job (master pushes, and pull requests that change the image's inputs) builds the image and scans it

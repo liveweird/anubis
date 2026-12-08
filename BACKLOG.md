@@ -59,8 +59,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   for anubis.localhost only, no CA), trusts that one certificate with the `security add-trusted-cert` line it prints (optional), runs
   `scripts/app.sh up`, and signs in at `https://anubis.localhost:8091`
   (`.claude/docs/app.md`).
-- [new] **Turn evidence links on** `scripts/app.sh evidence on` (writes `~/.config/anubis/report.url`), then reinstall the launchd
-  agent (`scripts/schedule.sh install`) so the hourly `--due` rows carry the links.
+- [new] **Turn evidence links on** give the hourly `--due` run the report app's URL (`--report-url` or `ANUBIS_REPORT_URL`) so its rows carry the links.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).
 - [new] **Build-time budgets for the new jobs** `web`, `e2e-static` and `images` get budgets in `scripts/timings/budgets.json` after

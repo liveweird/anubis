@@ -3,14 +3,12 @@ package ch.nokillswit.anubis.toadie
 import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Verdict
-import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
-import java.nio.file.Files
-import java.nio.file.Path
 
 /**
- * Where the report app is, for the `evidenceUrl` of a 6.9 row (DESIGN.md §10.1): the one line of `~/.config/anubis/report.url`.
+ * Where the report app is, for the `evidenceUrl` of a 6.9 row (DESIGN.md §10.1): the value of `anubis run --report-url` or of
+ * `ANUBIS_REPORT_URL`.
  * What goes into a row must pass Toadie's own test for an evidence link and Hammurabi's rule for showing one (an https URL whose
  * host is a DNS name with a dot, ASCII only, no credentials), so the base is held to the stricter of the two, and to what
  * `java.net.URI` calls a host (the last label starts with a letter: never an address, never `anubis.8091`).
@@ -19,7 +17,6 @@ object ReportUrl {
     /** The longest `evidenceUrl` Toadie accepts. */
     const val MAX_LENGTH = 2000
 
-    private const val MAX_FILE_BYTES = 1024L
     private const val MAX_HOST = 253
     private const val MAX_LABEL = 63
     private const val MAX_PORT = 65_535
@@ -51,29 +48,6 @@ object ReportUrl {
         URI("$base/").host
     } catch (_: URISyntaxException) {
         null
-    }
-
-    /**
-     * The links of the report URL in [file], or null when there is no such file (links are off, the default). A file that cannot
-     * be read, is large or does not hold one valid URL is refused with an [IllegalArgumentException] naming the file, never
-     * quoting its content.
-     */
-    fun read(file: Path): EvidenceLinks? {
-        if (Files.notExists(file)) return null
-        val content = try {
-            require(Files.size(file) <= MAX_FILE_BYTES) {
-                "the report URL file $file is larger than $MAX_FILE_BYTES bytes: it is not one URL"
-            }
-            Files.readString(file)
-        } catch (e: IOException) {
-            // A file that is not valid UTF-8 is a MalformedInputException, an IOException too.
-            throw IllegalArgumentException("the report URL file $file cannot be read (${e.javaClass.simpleName})", e)
-        }
-        return try {
-            EvidenceLinks(content)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("the report URL file $file: ${e.message}", e)
-        }
     }
 
     private fun isDnsName(host: String): Boolean {

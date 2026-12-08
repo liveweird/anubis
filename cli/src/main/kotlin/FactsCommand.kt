@@ -22,7 +22,7 @@ internal class FactsCommand(private val environment: Environment) : CoreCliktCom
 
     override fun run() {
         val facts = try {
-            FactDetector.detect(environment.workspace().open(repo))
+            FactDetector.detect(setUp { environment.workspace() }.open(repo))
         } catch (e: RepoUnreadable) {
             throw CliktError("anubis: ${e.oneLine()}", e, statusCode = ExitCode.ERROR)
         }

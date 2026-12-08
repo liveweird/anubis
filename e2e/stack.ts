@@ -27,7 +27,6 @@ const REPORT_PASSWORD_FILE = join(STACK_DIR, "report.password");
 const APP_PASSWORD_FILE = join(STACK_DIR, "app.password");
 const TLS_DIR = join(STACK_DIR, "tls");
 const KEYSTORE = join(TLS_DIR, "anubis.localhost.p12");
-const REPORT_URL_FILE = join(STACK_DIR, "report.url");
 /** The keystore's fixed PKCS#12 password, which the compose file hands the app; it guards a throwaway file here. */
 const KEYSTORE_PASSWORD = "changeit";
 /** The volumes this suite may remove: the compose volumes of its own two projects, and nothing else. */
@@ -64,7 +63,6 @@ function stackEnv(): NodeJS.ProcessEnv {
     ANUBIS_APP_REPORT_PASSWORD_FILE: REPORT_PASSWORD_FILE,
     ANUBIS_APP_PASSWORD_FILE: APP_PASSWORD_FILE,
     ANUBIS_APP_TLS_DIR: TLS_DIR,
-    ANUBIS_APP_REPORT_URL_FILE: REPORT_URL_FILE,
   };
 }
 

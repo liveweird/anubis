@@ -8,18 +8,16 @@
 #                                      build the image, start the app and wait until it is healthy
 #   scripts/app.sh status              the container's state and which files exist
 #   scripts/app.sh down                stop and remove the container (the store, its data and every file stay)
-#   scripts/app.sh evidence on|off|status
-#                                      write, remove or show the base URL the Toadie rows' evidence links point at (report.url)
 #
 # The store must be running (`scripts/store.sh up`). Files, in ~/.config/anubis/ by default, all 0600 (a directory this script makes
 # is 0700) and NEVER printed: report.password (the SELECT-only role's), app.password (the one account's, 48 hex characters),
-# tls/anubis.localhost.p12 (the keystore), report.url (evidence links: absent means off). A password file that its group or others can
+# tls/anubis.localhost.p12 (the keystore). A password file that its group or others can
 # reach, or a password under 24 characters, is refused. The passwords reach the container as read-only mounted FILES, and the
 # database only through `docker exec -i` with the password in the environment, never on a command line, never in a server log.
 # It refuses to run as root (the files would be root's, and so would the container's user).
 # Overrides: ANUBIS_APP_PROJECT (the compose project, default anubis-app), ANUBIS_APP_PORT (8091), ANUBIS_STORE_PROJECT (the
 # store's project, default anubis), ANUBIS_APP_EMAIL (the sign-in email), and the absolute paths ANUBIS_APP_REPORT_PASSWORD_FILE,
-# ANUBIS_APP_PASSWORD_FILE, ANUBIS_APP_TLS_DIR, ANUBIS_APP_REPORT_URL_FILE (a throwaway of a live check uses its own project, port,
+# ANUBIS_APP_PASSWORD_FILE and ANUBIS_APP_TLS_DIR (a throwaway of a live check uses its own project, port,
 # store project and files, and never touches ~/.config/anubis).
 set -euo pipefail
 
@@ -31,7 +29,6 @@ email="${ANUBIS_APP_EMAIL:-anubis@anubis.localhost}"
 report_password_file="${ANUBIS_APP_REPORT_PASSWORD_FILE:-$HOME/.config/anubis/report.password}"
 app_password_file="${ANUBIS_APP_PASSWORD_FILE:-$HOME/.config/anubis/app.password}"
 tls_dir="${ANUBIS_APP_TLS_DIR:-$HOME/.config/anubis/tls}"
-report_url_file="${ANUBIS_APP_REPORT_URL_FILE:-$HOME/.config/anubis/report.url}"
 keystore="$tls_dir/anubis.localhost.p12"
 certificate="$tls_dir/anubis.localhost.crt"
 # The keystore's fixed password (also in ops/app/compose.yaml): it guards a file that never leaves its 0700 directory, no secret of the app.
@@ -51,7 +48,7 @@ die() {
 }
 
 usage() {
-  echo "usage: scripts/app.sh cert | up | status | down | evidence on|off|status" >&2
+  echo "usage: scripts/app.sh cert | up | status | down" >&2
   exit 2
 }
 
@@ -71,8 +68,7 @@ check_settings() {
   for entry in \
     "ANUBIS_APP_REPORT_PASSWORD_FILE=$report_password_file" \
     "ANUBIS_APP_PASSWORD_FILE=$app_password_file" \
-    "ANUBIS_APP_TLS_DIR=$tls_dir" \
-    "ANUBIS_APP_REPORT_URL_FILE=$report_url_file"; do
+    "ANUBIS_APP_TLS_DIR=$tls_dir"; do
     case "${entry#*=}" in
       /*) ;;
       *) die "${entry%%=*} must be an absolute path" ;;
@@ -280,7 +276,6 @@ status() {
       echo "file: $file (missing)"
     fi
   done
-  evidence_status
   return "$state"
 }
 
@@ -290,37 +285,6 @@ down() {
   echo "app: down (project $project); the store and the files are kept"
 }
 
-evidence_status() {
-  if [ -f "$report_url_file" ]; then
-    echo "evidence links: on ($(< "$report_url_file"); $report_url_file)"
-  else
-    echo "evidence links: off (no $report_url_file)"
-  fi
-}
-
-evidence() { # on | off | status
-  case "$1" in
-    on)
-      [ ! -e "$report_url_file" ] || [ -f "$report_url_file" ] || die "$report_url_file is not a regular file"
-      private_dir "$(dirname "$report_url_file")"
-      local fresh="$report_url_file.new.$$"
-      (
-        umask 077
-        printf 'https://anubis.localhost:%s\n' "$port" > "$fresh"
-      )
-      mv -f "$fresh" "$report_url_file"
-      echo "evidence links: on (https://anubis.localhost:$port); the next run that reports to Toadie links its rows to the app"
-      ;;
-    off)
-      [ ! -e "$report_url_file" ] || [ -f "$report_url_file" ] || die "$report_url_file is not a regular file"
-      rm -f "$report_url_file"
-      echo "evidence links: off"
-      ;;
-    status) evidence_status ;;
-    *) usage ;;
-  esac
-}
-
 [ "$#" -ge 1 ] || usage
 [ "$(id -u)" -ne 0 ] || die "refusing to run as root: the files would be root's and so would the container's user"
 check_settings
@@ -328,10 +292,6 @@ case "$1" in
   cert | up | status | down)
     [ "$#" -eq 1 ] || usage
     "$1"
-    ;;
-  evidence)
-    [ "$#" -eq 2 ] || usage
-    evidence "$2"
     ;;
   *) usage ;;
 esac

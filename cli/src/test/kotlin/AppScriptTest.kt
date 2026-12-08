@@ -26,7 +26,6 @@ class AppScriptTest {
     private val appPassword = tmp.resolve("config/app.password")
     private val tlsDir = tmp.resolve("config/tls")
     private val keystore = tlsDir.resolve("anubis.localhost.p12")
-    private val urlFile = tmp.resolve("config/report.url")
     private val dockerCalls = tmp.resolve("docker.calls")
     private val dockerStdin = tmp.resolve("docker.stdin")
 
@@ -41,7 +40,6 @@ class AppScriptTest {
         "ANUBIS_APP_REPORT_PASSWORD_FILE" to reportPassword.toString(),
         "ANUBIS_APP_PASSWORD_FILE" to appPassword.toString(),
         "ANUBIS_APP_TLS_DIR" to tlsDir.toString(),
-        "ANUBIS_APP_REPORT_URL_FILE" to urlFile.toString(),
     )
 
     private fun app(
@@ -392,13 +390,13 @@ class AppScriptTest {
         val dir = Files.createDirectories(tmp.resolve("root-bin"))
         dir.resolve("id").writeText("#!/bin/bash\necho 0\n")
         dir.resolve("id").toFile().setExecutable(true)
-        for (args in listOf(arrayOf("up"), arrayOf("status"), arrayOf("down"), arrayOf("cert"), arrayOf("evidence", "on"))) {
+        for (args in listOf(arrayOf("up"), arrayOf("status"), arrayOf("down"), arrayOf("cert"))) {
             val result = app(*args, path = "$dir:${stubs()}:${System.getenv("PATH")}")
             assertEquals(1, result.code, args.toList().toString())
             assertEquals("app: refusing to run as root: the files would be root's and so would the container's user\n", result.err)
         }
         assertTrue(calls().isEmpty())
-        assertFalse(reportPassword.exists() || urlFile.exists())
+        assertFalse(reportPassword.exists())
     }
 
     @Test
@@ -453,7 +451,6 @@ class AppScriptTest {
         assertTrue(before.out.contains("file: $reportPassword (missing)"), before.out)
         assertTrue(before.out.contains("file: $appPassword (missing)"), before.out)
         assertTrue(before.out.contains("file: $keystore (missing)"), before.out)
-        assertTrue(before.out.contains("evidence links: off (no $urlFile)"), before.out)
         assertFalse(reportPassword.exists() || appPassword.exists() || tlsDir.exists())
         assertTrue(calls().single().startsWith("compose -p anubis-app -f "), calls().single())
         assertTrue(calls().single().contains(" ps | "), calls().single())
@@ -471,7 +468,7 @@ class AppScriptTest {
     fun `status says what it can when docker fails, and fails with docker's code`() {
         val result = app("status", extra = files() + mapOf("STUB_EXIT" to "17"))
         assertEquals(17, result.code)
-        assertTrue(result.out.contains("evidence links: off"), result.out)
+        assertTrue(result.out.contains("stub docker output"), result.out)
     }
 
     @Test
@@ -487,28 +484,6 @@ class AppScriptTest {
     }
 
     @Test
-    fun `evidence on writes the base URL, status shows it, off removes it`() {
-        val on = app("evidence", "on")
-        assertEquals(0, on.code, on.err)
-        assertEquals("https://anubis.localhost:8091\n", urlFile.readText())
-        assertEquals("rw-------", mode(urlFile))
-        assertEquals("rwx------", mode(urlFile.parent))
-        assertTrue(on.out.contains("evidence links: on (https://anubis.localhost:8091)"), on.out)
-        assertEquals(listOf("report.url"), urlFile.parent.toFile().list()!!.toList(), "no temporary file is left")
-
-        val status = app("evidence", "status")
-        assertEquals("evidence links: on (https://anubis.localhost:8091; $urlFile)\n", status.out)
-
-        val off = app("evidence", "off")
-        assertEquals(0, off.code, off.err)
-        assertFalse(urlFile.exists())
-        assertEquals("evidence links: off\n", off.out)
-        assertEquals("evidence links: off (no $urlFile)\n", app("evidence", "status").out)
-        assertEquals(0, app("evidence", "off").code, "off twice is fine")
-        assertTrue(calls().isEmpty(), "evidence never needs docker")
-    }
-
-    @Test
     fun `up makes the directory of a password file it makes for its owner alone, whatever the umask`() {
         makeKeystore()
         val nested = tmp.resolve("secrets/deeper/report.password")
@@ -521,30 +496,13 @@ class AppScriptTest {
 
     @Test
     fun `a directory that exists is never touched, whatever its mode`() {
-        Files.createDirectories(urlFile.parent)
-        Files.setPosixFilePermissions(urlFile.parent, PosixFilePermissions.fromString("rwxr-xr-x"))
-        assertEquals(0, app("evidence", "on").code)
-        assertEquals("rwxr-xr-x", mode(urlFile.parent))
-        assertEquals("rw-------", mode(urlFile))
-    }
-
-    @Test
-    fun `evidence on follows the port override and replaces an older value`() {
-        Files.createDirectories(urlFile.parent)
-        urlFile.writeText("https://anubis.localhost:1\n")
-        val result = app("evidence", "on", extra = files() + mapOf("ANUBIS_APP_PORT" to "28092"))
+        makeKeystore()
+        val existing = Files.createDirectories(tmp.resolve("shared"))
+        Files.setPosixFilePermissions(existing, PosixFilePermissions.fromString("rwxr-xr-x"))
+        val result = app("up", extra = files() + ("ANUBIS_APP_REPORT_PASSWORD_FILE" to existing.resolve("report.password").toString()))
         assertEquals(0, result.code, result.err)
-        assertEquals("https://anubis.localhost:28092\n", urlFile.readText())
-    }
-
-    @Test
-    fun `evidence refuses a url path that is not a regular file`() {
-        Files.createDirectories(urlFile)
-        listOf("on", "off").forEach {
-            val result = app("evidence", it)
-            assertEquals(1, result.code, it)
-            assertEquals("app: $urlFile is not a regular file\n", result.err)
-        }
+        assertEquals("rwxr-xr-x", mode(existing))
+        assertEquals("rw-------", mode(existing.resolve("report.password")))
     }
 
     @Test
@@ -576,7 +534,7 @@ class AppScriptTest {
 
     @Test
     fun `a relative file override is refused`() {
-        listOf("ANUBIS_APP_REPORT_PASSWORD_FILE", "ANUBIS_APP_PASSWORD_FILE", "ANUBIS_APP_TLS_DIR", "ANUBIS_APP_REPORT_URL_FILE").forEach {
+        listOf("ANUBIS_APP_REPORT_PASSWORD_FILE", "ANUBIS_APP_PASSWORD_FILE", "ANUBIS_APP_TLS_DIR").forEach {
             val result = app("status", extra = files() + mapOf(it to "relative/path"))
             assertEquals(1, result.code, it)
             assertEquals("app: $it must be an absolute path\n", result.err)
@@ -586,16 +544,14 @@ class AppScriptTest {
 
     @Test
     fun `a wrong command line is a usage error`() {
-        val usage = "usage: scripts/app.sh cert | up | status | down | evidence on|off|status\n"
+        val usage = "usage: scripts/app.sh cert | up | status | down\n"
         listOf(
             arrayOf(),
             arrayOf("bogus"),
             arrayOf("up", "now"),
             arrayOf("down", "-v"),
             arrayOf("cert", "x"),
-            arrayOf("evidence"),
-            arrayOf("evidence", "maybe"),
-            arrayOf("evidence", "on", "now"),
+            arrayOf("evidence", "on"),
             arrayOf("-v"),
         ).forEach { args ->
             val result = app(*args)
@@ -603,6 +559,6 @@ class AppScriptTest {
             assertEquals(usage, result.err)
         }
         assertTrue(calls().isEmpty())
-        assertFalse(reportPassword.exists() || urlFile.exists() || tlsDir.exists())
+        assertFalse(reportPassword.exists() || tlsDir.exists())
     }
 }

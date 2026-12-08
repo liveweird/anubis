@@ -60,7 +60,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
   `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
 - The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
   loading it starts real reports to the user's Toadie, so only with the user's OK.
-- The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|up|status|down|evidence on|off|status`, after
+- The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|up|status|down`, after
   `scripts/store.sh up` (`.claude/docs/app.md`; `cert` makes a self-signed anubis.localhost keystore with keytool, no CA, and `up` writes files under `~/.config/anubis`, so a check
   uses its throwaway overrides).
 - CI: `.github/workflows/ci.yml` re-runs the gates on push/PR, scans the lockfiles and, on master, builds and scans the app image
@@ -88,7 +88,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; the migrations are `resources/db/migration`,
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
-  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url-file`), `TryCommand.kt`,
+  command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
   `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,

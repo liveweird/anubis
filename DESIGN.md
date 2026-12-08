@@ -549,13 +549,12 @@ with `security-auditor` until then.
   (`NOT_APPLICABLE` results have none and are skipped); nothing on a first result, a result without a score, or when there is no
   store (`--no-store`, a store that failed). The store reads it in the transaction that keeps the run, so a
   `--due` run is kept first and reported after. An `ERROR` says which thresholds are not measured and the first check error.
-- `evidenceUrl` (M3-2b, built; **off until `~/.config/anubis/report.url` exists**): `<base>/runs/<runId>#<repo name>/<pack id>`,
+- `evidenceUrl` (M3-2b, built; **off until `--report-url` or `ANUBIS_REPORT_URL` names the app**, since 0.20.0): `<base>/runs/<runId>#<repo name>/<pack id>`,
   the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
-  segment, the repo name as a URI component. The file holds one line, the app's https URL: a DNS host with a dot, an optional
+  segment, the repo name as a URI component. The value is the app's https URL: a DNS host with a dot, an optional
   port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows), whose last label starts with a
-  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). `--report-url-file` names
-  another. Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
-  mislead), never on a `NOT_APPLICABLE` row. No file: no links, silently. A file that is wrong: one `report:` note, an `ERROR`
+  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
+  mislead), never on a `NOT_APPLICABLE` row. No URL: no links, silently. A URL that is wrong: one `report:` note (it never repeats the value), an `ERROR`
   (a `FAIL` outranks it), the rows go without links. `--all` reports nothing and `--repo` keeps nothing, so neither has one.
   **Limitation:** the fragment names a repo and pack, not a result, so two results of one run with the same repo name and pack (a
   `targets.yaml` with two repos of one name; names are unique today) share it: the card of the first one opens (the app keys each
@@ -616,6 +615,11 @@ Not before M5.
   runs, keeps the run and reports (6.9); the report app (§4.3) reads what it kept.
 - **Due work vs everything:** `--due` assesses what 6.8 returns (`UNKNOWN`/`STALE`/`ADOPTING`/`RECHECK`); the weekly run adds the
   known pairs; a full sweep of the targets file is `--all`.
+- **Places (0.20.0):** where a run finds Toadie, its key, the store, the report app, the GitHub token and the workspace comes from the flag
+  (`--toadie-url`, `--toadie-key-file`, `--store-url`, `--report-url`), else the environment (`ANUBIS_TOADIE_URL`, `ANUBIS_TOADIE_KEY_FILE`,
+  `ANUBIS_STORE_URL`, `ANUBIS_REPORT_URL`, `ANUBIS_GITHUB_TOKEN_FILE`, `ANUBIS_WORKSPACE`; `Places.kt`), else the built-in place. Only the
+  environment may name one single-label http host on a compose network (`http://toadie-app:8081`, `anubis-store`); a wrong variable is exit 3
+  naming it, never its value. `--help` and `--version` read none of it.
 - **Secrets:** the Toadie `report` key, a GitHub token (read-only; the GitHub API checks such as `buildtime.v0`), and from M4 the LLM
   key. Each scoped and revocable, read from a file path or the environment, never printed.
 - **Sandboxing:** running a repo's build means running its code, and on the Mac nothing isolates it. The M1 check needs no build.
@@ -720,8 +724,8 @@ Not before M5.
   `0600` file (at least 24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
   3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
   bypass; (3) https is the app's own, from a PKCS#12 keystore (a self-signed `anubis.localhost` leaf since 0.18.1), on `anubis.localhost:8091` (container 8443, published on the
-  host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until
-  `~/.config/anubis/report.url` exists** (`scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
+  host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until a run is given the app's URL** (`--report-url` or `ANUBIS_REPORT_URL`; until 0.20.0 the file
+  `~/.config/anubis/report.url`, made by `scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
   pages are in English and Polish; (6) the app has its own compose project (`anubis-app`) on the store's network, started by
   `scripts/app.sh`, never from the store's compose file; (7) the Kover floors stay 100% lines and 100% branches over `core`, `cli`
   and `server`, and the web floors are the measured ones; (8) the browser suite (`e2e/`) runs nightly and on demand against a
@@ -862,7 +866,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - Rows name entities by the `id` from 6.8, carry `checkedAt` = the run's start (so a re-check flagged while the run was going
     is not cleared by an older measurement, 6.10), and go in batches of 200 under the run's id; the first refused request stops
     the reporting.
-  - `evidenceUrl` was left out until the report is published (Q5); from M3-2b it is sent when `report.url` exists (§10.1).
+  - `evidenceUrl` was left out until the report is published (Q5); from M3-2b it is sent when the report URL is given (§10.1; a file `report.url` until 0.20.0).
   - The client follows Toadie's `report.sh`: https, or http on localhost/127.0.0.1 only; no redirects, no retries; the key file
     must be `0600`, and no message carries the key.
   - Explicit `--repo` runs stay local (§11); the weekly known-pairs sweep needs the store (M2-8).
@@ -989,7 +993,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M3-2b** The report app over the store (§10.2) and its publication (Q5); `evidenceUrl` deep anchors. **Built (0.17.0)**: the
   `:server` module (a SELECT-only read API, the one-account sign-in, https from a keystore: mkcert's until 0.18.1, a self-signed one since), `web/` (the runs list and a run's
   report, EN and PL), the image, `ops/app/compose.yaml` and `scripts/app.sh`, `e2e/` (Playwright, nightly), and evidence links in the
-  6.9 rows, off until `~/.config/anubis/report.url` exists. **M3-2 is done.** The real store and app are started by the user (BACKLOG).
+  6.9 rows, off until the report URL is given (a file `~/.config/anubis/report.url` until 0.20.0). **M3-2 is done.** The real store and app are started by the user (BACKLOG).
 - **M3-3** The cross-repo overview with trend arrows. (The app's trends, search and statistics views belong here and after.)
   **Built (0.18.0)**: `/` is the overview (repos × packs, the newest kept result of each pair, the arrow since the previous kept
   score, the age), `/trend?repo=&pack=` a pair's scores charted and listed, paged (`GET /api/v1/overview`, `GET /api/v1/trend`, no

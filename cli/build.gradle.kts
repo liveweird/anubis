@@ -42,6 +42,8 @@ dependencies {
 }
 
 tasks.withType<Test> {
+    // No ANUBIS_* variable of the machine that runs the build steers a test: `Environment.production` reads them (`Places`).
+    environment = environment.filterKeys { !it.startsWith("ANUBIS_") }
     // The repo root, so tests that read repo files (CliTest reads the declared version) do not depend on the test cwd.
     systemProperty("repo.root", rootDir.absolutePath)
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")
