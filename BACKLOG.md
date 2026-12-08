@@ -23,7 +23,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the count ratcheted against each repo's baseline; Toadie 4, Astrid 13 and Adder 1 FAIL, the other five PASS on 2026-12-07)
   and confirms the defaults (DESIGN §12).
 - [new] **Start the store** The user runs `scripts/store.sh up` (creates `~/.config/anubis/store.password`, starts Postgres on
-  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.17.1 (`scripts/schedule.sh install`), so hourly runs are kept.
+  `127.0.0.1:5441`) and reinstalls the launchd agent on 0.18.0 (`scripts/schedule.sh install`), so hourly runs are kept.
 - [new] **Q15: re-accepting a baseline** after a justified regression (a command, a Hammurabi override, or a reviewed file);
   needed before a ratcheted pack becomes `available` (DESIGN §12).
 - [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
@@ -58,6 +58,10 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the links are clickable there (until then Hammurabi shows only the host as text).
 - [new] **Build-time budgets for the new jobs** `web`, `e2e-static` and `images` get budgets in `scripts/timings/budgets.json` after
   ten green master runs (`.claude/docs/build-times.md` has the first local numbers).
+- [new] **Stale pairs in the overview** Hide or dim a (repo, pack) nobody kept for N days (a retired pack version stays in the
+  matrix today; its age is the only signal); the user picks N.
+- [new] **A faster overview read when the store grows** The overview's DISTINCT ON reads the whole `results_repo_pack` index (linear
+  in kept results) and probes `lastScore` once per pair: a recursive loose index scan, or a `latest_results` table in a V3.
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
   Node 26.14.0 LTS (`mise.toml`, `.nvmrc`, the image, `@types/node` 26) on 2026-12-08, ahead of Hammurabi and Astrolabe; through the
   user, so the siblings can move too.

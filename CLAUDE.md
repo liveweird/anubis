@@ -10,8 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.17.1** = dependency updates over 0.17.0: the store on Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104,
-kotlinx-serialization 1.13, Exposed 1.6.1. 0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
+**Current release: 0.18.0** = M3-3: the report app's home `/` is the cross-repo overview (repos × packs, each cell the newest kept
+result of its pair whichever run kept it, with the arrow since last), and `/trend` charts and lists one pair's kept results.
+0.17.1 was dependency updates (Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104, kotlinx-serialization 1.13, Exposed 1.6.1).
+0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
 family's sign-in with one account and in-memory sessions, and https from a mkcert keystore (`https://anubis.localhost:8091`);
 `web/` (React, Mantine) shows the runs list and a run's report with margins, sparklines and the change since last, in EN and PL;
 the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
@@ -90,7 +92,8 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (`create(config, history)`, the plain connector on 127.0.0.1) and opens the SELECT-only history; `App.kt` installs the body
   limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes:
   `GET /api/v1/health`, `/ready` (open) and the read API of `RunRoutes.kt` (`/runs`, `/runs/{runId}`, `/results/{id}`,
-  `/results/{id}/history`) inside `protectedRoutes` (the bearer provider), with `RunDtos.kt`/`ResultDtos.kt` and `Paging.kt`; every
+  `/results/{id}/history`) and of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) inside `protectedRoutes` (the bearer provider), with
+  `RunDtos.kt`/`ResultDtos.kt`/`OverviewDtos.kt` and `Paging.kt`; every
   store read goes through `HistoryReads` (IO dispatcher, at most 4 at once). The sign-in (D2): ONE account from `ANUBIS_APP_EMAIL`
   and the password in the file `ANUBIS_APP_PASSWORD_FILE` names (at least 24 characters; the store role's password likewise in
   `ANUBIS_REPORT_PASSWORD_FILE`; passwords come by file, never as an env value; `Account`: digests, constant-time), opaque tokens in
@@ -105,7 +108,8 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   With `WEB_STATIC_DIR` set, `Spa.kt` serves the built `web/dist` (an unknown `/api/` path stays a 404 problem, any other path falls
   back to `index.html`; hashed `/assets/` immutable, the rest `no-cache`); without it there is no web app.
 - **`web/`** — the report app's SPA (React 19, Mantine 9, TanStack Query, react-router, i18next EN + PL, Vite): `pages/` (`Login`,
-  `Runs`, `RunReport`), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks), `api/` (`schema.ts` generated from
+  `Overview` at `/`, `Trend`, `Runs`, `RunReport`), `components/` (a result's card, thresholds, measurements with `Sparkline`, checks,
+  `TrendArrow`, `ScoreTrendChart`), `api/` (`schema.ts` generated from
   the server's spec, the fetch client, the session), `locales/{en,pl}/` (a parity test holds the keys). **`e2e/`** — Playwright against the
   real container on a throwaway stack: `tests/*.spec.ts`, one `scenarios/*.md` per spec (`check:scenarios`; `e2e/README.md`).
 

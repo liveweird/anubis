@@ -199,10 +199,11 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   `SELECT` and nothing else, through a read API of its own (`server/`, spec-first in `documentation.yaml`). It is **one container,
   one account**: the family's sign-in shape (opaque tokens in memory, refresh rotation, lockout, rate limits; no users table, no
   database write) and https by the app itself from a mkcert keystore, at `https://anubis.localhost:8091`
-  (`.claude/docs/app.md`). **What it shows today:** the runs list (newest first, paged) and one run's report, a card per result with
+  (`.claude/docs/app.md`). **What it shows today:** the cross-repo overview at `/` (M3-3, 0.18.0: repos × packs, each cell the newest kept result of its
+  pair, whichever run kept it, with its verdict, score, age and the arrow since the previous kept score) and a pair's trend page (its
+  scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
   the verdict, score, the change since the last result, commit, each threshold with its margin, each measurement with a sparkline
-  over the repo's earlier results, the checks and their first findings; EN and PL. **Later (M3-3 and on, none built):** the
-  cross-repo overview with trend arrows, trends beyond a sparkline, search, statistics and the distribution across repos, and the
+  over the repo's earlier results, the checks and their first findings; EN and PL. **Later (none built):** search, statistics and the distribution across repos, and the
   catalogue pages (§10.2).
 - Push triggers (a webhook on merge to re-assess one repo right away) when an hourly poll is too slow.
 - Many concurrent runs that need a queue.
@@ -574,8 +575,10 @@ with `security-auditor` until then.
   `<base>/runs/<runId>` is what `evidenceUrl` links to (§10.1). It contains, per repo and pack: the verdict, the score and its change
   since the last result, each threshold with its margin, the checks and their findings (the first 200 kept, with "N of M kept"), a
   sparkline per measurement over the repo's earlier results, and the provenance (pack, Anubis version, commit). A result kept before
-  0.16.0 shows as kept without detail. Not yet built: the exceptions in effect (tiers 0–3), the **cross-repo overview** (a matrix of
-  repos × packs with the score and the trend arrow, "is quality improving": M3-3) and the catalogue pages (M2-9b).
+  0.16.0 shows as kept without detail. The **cross-repo overview** (**built, M3-3, 0.18.0**) is the app's home: a matrix of repos × packs, each cell the newest kept
+  result of the pair (a `--due` run keeps only the due pairs), its score and the trend arrow (the previous kept score by the same
+  `lastScore` rule as the delta), linking to its card and to the pair's trend page. Not yet built: the exceptions in effect (tiers
+  0–3) and the catalogue pages (M2-9b).
 
 ### 10.3 Later: trends inside the apps (contract change, through the user)
 
@@ -978,6 +981,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   report, EN and PL), the image, `ops/app/compose.yaml` and `scripts/app.sh`, `e2e/` (Playwright, nightly), and evidence links in the
   6.9 rows, off until `~/.config/anubis/report.url` exists. **M3-2 is done.** The real store and app are started by the user (BACKLOG).
 - **M3-3** The cross-repo overview with trend arrows. (The app's trends, search and statistics views belong here and after.)
+  **Built (0.18.0)**: `/` is the overview (repos × packs, the newest kept result of each pair, the arrow since the previous kept
+  score, the age), `/trend?repo=&pack=` a pair's scores charted and listed, paged (`GET /api/v1/overview`, `GET /api/v1/trend`, no
+  schema change); the runs list moved to `/runs`, `/runs/<id>` links unchanged. Search, statistics and distributions stay later.
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
 - **Accept:** after three runs, the report shows sparklines and the deltas since the last run, and Toadie's `message` carries
   the delta. **Built and tested** (0.16.0, 0.17.0; the e2e seed keeps three runs); what remains is the user's: start the store and
