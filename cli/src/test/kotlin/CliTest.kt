@@ -484,7 +484,7 @@ class CliTest {
     }
 
     @Test
-    fun `the production catalog ships the five packs, and without a token the run says it goes anonymous`() {
+    fun `the production catalog ships the six packs, and without a token the run says it goes anonymous`() {
         val absent = Files.createTempDirectory("anubis-env").resolve("absent.token")
         val env = productionWithToken(absent)
         // Not a GitHub repo, so nothing is fetched: the check reports an ERROR without a call.
@@ -492,7 +492,10 @@ class CliTest {
         assertEquals(ExitCode.ERROR, result.code)
         assertTrue(result.out.contains("check ci-durations could not measure: /src/abc is not a github.com repository"), result.out)
         assertEquals("anubis: no GitHub token at $absent: the API is called anonymously, 60 requests an hour\n", result.err)
-        assertEquals(listOf("buildtime.v0", "buildtime.v1", "conventions.v1", "deps.v1", "docs.v1"), env.catalog.packs.map { it.id.value })
+        assertEquals(
+            listOf("buildtime.v0", "buildtime.v1", "complexity.v1", "conventions.v1", "deps.v1", "docs.v1"),
+            env.catalog.packs.map { it.id.value },
+        )
         assertTrue(Environment.DEFAULT_GITHUB_TOKEN_FILE.endsWith(Path.of(".config", "anubis", "github.token")))
     }
 

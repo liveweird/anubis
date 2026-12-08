@@ -21,7 +21,7 @@ fetched: they are the canned ones of `core/src/test/kotlin/GoldenAnswers.kt`, th
 | `kotlin-cli` | a Gradle repo with no suppression, no npm and no Dependabot; one dependency (clikt) the canned Maven Central does not know, so it counts as unresolved |
 | `kotlin-service` | the repo that mostly keeps its bars: docs that are true, a budgets file, runs within it, dependencies a little behind, one Dependabot bump waiting 12 days; its job has no time-out |
 | `slow-ci` | a build job over its alarm (700, 650 and 720 s against 600), a time-out it uses 60% of, and a job whose time-out is an expression nobody can read |
-| `neglected` | Gradle and npm pins years behind the registries, a Dependabot bump waiting 45 days, no budgets file and no time-out |
+| `neglected` | Gradle and npm pins years behind the registries, a Dependabot bump waiting 45 days, no budgets file and no time-out; a Kotlin function of 108 lines and 36 decision points and a TypeScript one of 56 decision points |
 | `suppressed` | twelve suppressions in Kotlin and TypeScript, half of them without a comment that says why |
 
 ## What each check has

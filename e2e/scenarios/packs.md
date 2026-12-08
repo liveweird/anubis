@@ -3,7 +3,7 @@
 - **Spec**: [tests/packs.spec.ts](../tests/packs.spec.ts)
 - **Actors**: the one account, signed in through the API (`login`), and a signed-out visitor who signs in through the form
 - **Owns** (exclusive state): nothing, read-only. The pages list the packs the app's release ships (`packs/`: `buildtime.v0`,
-  `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v1`, all available) and "adopted by" is read from the seeded known pairs
+  `buildtime.v1`, `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `docs.v1`) and "adopted by" is read from the seeded known pairs
   (`core/src/test/kotlin/SeedStore.kt`): `docs.v1` under ADR-0007 and ADR-0031, `deps.v1` under ADR-0012, every other pack under none.
 
 ## Scenario: the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them
@@ -11,7 +11,7 @@
 1. The account opens `/packs`.
    - *Expected*: the heading is "Packs", the navigation's Packs link is the current page, and a note says that "adopted by" is
      "derived, never declared".
-   - *Expected*: the group headings are buildtime, conventions, deps, docs. The table "Versions of buildtime" has two rows, `buildtime.v1`
+   - *Expected*: the group headings are buildtime, complexity, conventions, deps, docs. The table "Versions of buildtime" has two rows, `buildtime.v1`
      (marked "newest", Available) above `buildtime.v0`.
    - *Expected*: `docs.v1`'s row has the dimension `docs` and "ADR-0007, ADR-0031"; `deps.v1`'s has "ADR-0012"; `conventions.v1`'s is a dash
      read as "Not adopted as far as Toadie's due work shows".

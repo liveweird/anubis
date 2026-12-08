@@ -7,12 +7,37 @@ internal class KotlinAnnotation(val line: Int, val text: String)
 
 /**
  * What one pass over a Kotlin file saw: its [annotations], and per 1-based line whether it holds code (any non-blank character
- * outside a comment; the text of a string counts) and whether it holds a comment.
+ * outside a comment; the text of a string counts) and whether it holds a comment. [code] is the text with only its code left.
  */
-internal class KotlinLexing(val annotations: List<KotlinAnnotation>, private val codeLines: BitSet, private val commentLines: BitSet) {
+internal class KotlinLexing(
+    val annotations: List<KotlinAnnotation>,
+    private val codeLines: BitSet,
+    private val commentLines: BitSet,
+    private val text: String,
+    private val codeChars: BitSet,
+    private val nameChars: BitSet,
+) {
     fun hasCode(line: Int): Boolean = codeLines[line]
 
     fun hasComment(line: Int): Boolean = commentLines[line]
+
+    /**
+     * The file with everything that is not code blanked out, character for character: a comment, the text of a string, a raw
+     * string or a character literal, and a template's `${` and its closing `}`, become blanks (a line break stays), so every
+     * offset and line is the file's. The opening quote of a string or character stays, as the mark that something is there; a
+     * backtick name becomes underscores, so it reads as one identifier whose text is the file's at the same offsets.
+     */
+    fun code(): String {
+        val blanked = CharArray(text.length) {
+            when {
+                text[it] == '\n' -> '\n'
+                codeChars[it] -> text[it]
+                nameChars[it] -> '_'
+                else -> ' '
+            }
+        }
+        return String(blanked)
+    }
 }
 
 /** Where a template expression `${ … }` of a string was opened, and how deep its braces are: a stack of at most [MAX_FRAMES]. */
@@ -62,6 +87,8 @@ private enum class Mode { CODE, STRING, RAW }
 internal class KotlinLexer(private val text: String) {
     private val codeLines = BitSet()
     private val commentLines = BitSet()
+    private val codeChars = BitSet()
+    private val nameChars = BitSet()
     private val found = mutableListOf<KotlinAnnotation>()
     private val frames = TemplateFrames()
     private var line = 1
@@ -72,7 +99,7 @@ internal class KotlinLexer(private val text: String) {
         while (at < text.length) {
             at = if (text[at] == '\n') endOfLine(at) else step(at)
         }
-        return KotlinLexing(found, codeLines, commentLines)
+        return KotlinLexing(found, codeLines, commentLines, text, codeChars, nameChars)
     }
 
     private fun step(at: Int): Int = when {
@@ -93,21 +120,24 @@ internal class KotlinLexer(private val text: String) {
         text.startsWith("/*", at) -> blockComment(at)
         text.startsWith(RAW_QUOTE, at) -> {
             codeLines.set(line)
+            codeChars.set(at)
             mode = Mode.RAW
             at + RAW_QUOTE.length
         }
         text[at] == '"' -> {
             codeLines.set(line)
+            codeChars.set(at)
             mode = Mode.STRING
             at + 1
         }
         text[at] == '\'' -> {
             codeLines.set(line)
+            codeChars.set(at)
             KotlinTokens.charEnd(text, at)
         }
         text[at] == '`' -> {
             codeLines.set(line)
-            KotlinTokens.quotedNameEnd(text, at)
+            KotlinTokens.quotedNameEnd(text, at).also { nameChars.set(at, it) }
         }
         else -> other(at)
     }
@@ -142,21 +172,28 @@ internal class KotlinLexer(private val text: String) {
         return i
     }
 
-    /** Braces of a template expression, annotations, and any other character of code. */
+    /** Braces of a template expression, annotations, and any other character of code (which [KotlinLexing.code] keeps). */
     private fun other(at: Int): Int {
         val c = text[at]
-        if (!c.isWhitespace()) codeLines.set(line)
+        if (!c.isWhitespace()) {
+            codeLines.set(line)
+            codeChars.set(at)
+        }
         return when {
             c == '{' && frames.isOpen -> {
                 frames.deepen()
                 at + 1
             }
             c == '}' && frames.isOpen -> {
-                frames.closeBrace()?.let { mode = if (it) Mode.RAW else Mode.STRING }
+                frames.closeBrace()?.let {
+                    codeChars.clear(at)
+                    mode = if (it) Mode.RAW else Mode.STRING
+                }
                 at + 1
             }
             c == '@' -> {
                 val end = KotlinTokens.annotationNameEnd(text, at + 1)
+                codeChars.set(at, end)
                 KotlinTokens.suppressText(text, at, end)?.let { found += KotlinAnnotation(line, it) }
                 end
             }
