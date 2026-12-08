@@ -32,7 +32,7 @@ baselines could not be read, and `reason` tells the two apart; `value`, `margin`
 apply; `measurement` is the name, its check has a column); and a `findings` row for the
 **first 200** findings of each check (`MAX_FINDINGS_KEPT`; `finding_count` stays the full number). A result with no `thresholds`
 row was kept by 0.15.0, before V2 (every pack has a threshold): "kept without detail". A 0.15.0 CLI keeps working on a V2 store
-(`migrate()` pins `ignoreMigrationPatterns("*:future")`, so the older CLI the hourly agent may still run ignores the
+(`migrate()` pins `ignoreMigrationPatterns("*:future")`, so the older CLI the hourly runner's image may still carry ignores the
 migration it does not know; a test holds it), and keeps results without detail. V2 adds the indexes the report reads by:
 `results (repo, pack, id DESC)` and `runs (started_at DESC)`.
 
@@ -73,7 +73,7 @@ RESET ALL`, role-wide and `IN DATABASE` each database, before the read-only defa
 role do it: **a role can change its own password**; that can only lock the app out, and `scripts/app.sh up` sets it back.
 `ReportRoleTest` holds all of it, including a pre-existing role made `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`REPLICATION`/`BYPASSRLS`, a
 member of two roles and holding stray grants, which the file brings back with its login and password kept. The app reaches the
-store by its compose service name: `StoreUrl.onComposeNetwork` admits one single-label host; `StoreUrl.parse`, the CLI's, stays
+store by its compose service name, and the hourly runner by the alias `anubis-store` (the store's `networks.default.aliases`, because a container on two networks also meets Toadie's `postgres`): `StoreUrl.onComposeNetwork` admits one single-label host, and the CLI reads `ANUBIS_STORE_URL` with it; `StoreUrl.parse`, the CLI's, stays
 loopback-only.
 
 The server reads `History` only through `HistoryReads` (`server/`): each call runs on the IO dispatcher and **at most 4 run at once** (a

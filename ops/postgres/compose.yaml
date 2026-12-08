@@ -9,6 +9,12 @@ services:
     # The ONE pin: the image the store's tests start through Testcontainers is the same bytes (`StoreImagePinTest`).
     image: postgres:19.0-alpine@sha256:7e1430883aa83a8fa34fd30158f48fab1076276171a436fdb9743bb1c09ea889
     restart: unless-stopped
+    # The store's name on its own network, for a container that also sits on another stack's network (the hourly runner meets
+    # Toadie's `postgres` there too): `anubis-store`, never the bare service name. `StoreComposeTest` pins it.
+    networks:
+      default:
+        aliases:
+          - anubis-store
     environment:
       POSTGRES_DB: anubis
       POSTGRES_USER: anubis

@@ -37,6 +37,11 @@ class StoreComposeTest {
     }
 
     @Test
+    fun `the store answers to anubis-store on its network`() {
+        assertEquals(listOf("default:", "aliases:", "- anubis-store"), block("networks", 4).map { it.trim() })
+    }
+
+    @Test
     fun `the container's log is bounded`() {
         assertEquals(
             listOf("driver: json-file", "options:", "max-size: \"10m\"", "max-file: \"3\""),
