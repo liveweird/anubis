@@ -1,0 +1,89 @@
+// Read-API bodies the page tests answer with (the shapes of server/src/main/resources/openapi/documentation.yaml).
+
+import type { History, ResultDetail, ResultSummary, Run, RunPage, RunSummary } from "../api/runs";
+
+export function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
+  return {
+    id: "anubis-20261207T100000Z-ab12cd",
+    kind: "SWEEP",
+    anubisVersion: "0.16.0",
+    startedAt: "2026-12-07T10:00:00Z",
+    finishedAt: "2026-12-07T10:04:30Z",
+    results: 3,
+    verdicts: { PASS: 2, FAIL: 1 },
+    ...overrides,
+  };
+}
+
+export function runPage(items: RunSummary[], overrides: Partial<RunPage> = {}): RunPage {
+  return { items, page: 1, pageSize: 20, total: items.length, ...overrides };
+}
+
+export function resultSummary(overrides: Partial<ResultSummary> = {}): ResultSummary {
+  return {
+    id: 11,
+    repo: "https://github.com/example/hammurabi",
+    name: "hammurabi",
+    pack: "buildtime.v0",
+    verdict: "PASS",
+    score: 82,
+    previousScore: 85,
+    commit: "0123456789abcdef0123456789abcdef01234567",
+    detailed: true,
+    thresholds: 1,
+    breaking: 0,
+    ...overrides,
+  };
+}
+
+export function run(results: ResultSummary[], overrides: Partial<Run> = {}): Run {
+  const { id, kind, anubisVersion, startedAt, finishedAt } = runSummary();
+  return { id, kind, anubisVersion, startedAt, finishedAt, results, ...overrides };
+}
+
+export function resultDetail(result: ResultSummary, overrides: Partial<ResultDetail> = {}): ResultDetail {
+  return {
+    result,
+    thresholds: [
+      { ordinal: 0, check: "ci-times", measurement: "p90", kind: "AT_MOST", limit: 600, value: 540, margin: 60, outcome: "HOLDS", reason: null },
+      { ordinal: 1, check: "ci-times", measurement: "spread", kind: "RATCHET", limit: null, value: null, margin: null, outcome: "UNMEASURED", reason: "no baseline yet" },
+    ],
+    checks: [
+      {
+        id: "ci-times",
+        durationMs: 1250,
+        error: null,
+        notApplicable: null,
+        provenance: { source: "anubis", version: "0.16.0" },
+        findingCount: 12,
+        findings: [
+          { path: "ci.yml", line: 14, severity: "HIGH", message: "job build is slow" },
+          { path: "README.md", line: null, severity: "LOW", message: "no CI badge" },
+        ],
+      },
+    ],
+    measurements: [
+      { check: "ci-times", name: "p90", value: 540, unit: "s", direction: "LOWER_IS_BETTER", baseline: 560, provenance: null },
+    ],
+    ...overrides,
+  };
+}
+
+/** A trend whose points carry `values` of the one measurement `ci-times`/`p90`, oldest first. */
+export function history(values: number[]): History {
+  return {
+    items: values.map((value, index) => ({
+      resultId: index + 1,
+      runId: `run-${index + 1}`,
+      at: `2026-12-0${index + 1}T10:00:00Z`,
+      verdict: "PASS",
+      score: 80,
+      commit: null,
+      measurements: [{ check: "ci-times", name: "p90", value, unit: "s", direction: "LOWER_IS_BETTER", baseline: null, provenance: null }],
+    })),
+  };
+}
+
+export function problem(status: number, title: string) {
+  return { type: "about:blank", title, status, detail: title, instance: "/api/v1/x" };
+}

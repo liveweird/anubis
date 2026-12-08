@@ -1,0 +1,60 @@
+// The report's pure rules: how an instant, a number, a score change and a trend are spelled. No React here, so each is tested alone.
+
+import type { History, Measurement } from "../api/runs";
+
+/** `2026-12-07T10:00:00Z` as `2026-12-07 10:00 UTC`: the store's instants are UTC, and one spelling reads the same in every locale. */
+export function formatInstant(iso: string): string {
+  return `${iso.slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/** The first seven characters of a commit: the length `git log --oneline` shows. */
+export function shortCommit(commit: string): string {
+  return commit.slice(0, 7);
+}
+
+/** A number in the reader's locale, at most two decimals (a measurement is not more precise than that); a missing one is a dash. */
+export function formatNumber(value: number | null, locale: string): string {
+  return value === null ? "—" : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+}
+
+/** A signed number: U+2212 for a fall, `+` for a rise (the sign rule of the 6.9 message), none for zero. */
+export function formatSigned(value: number, locale: string): string {
+  const magnitude = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Math.abs(value));
+  if (value === 0) return magnitude;
+  return `${value < 0 ? "−" : "+"}${magnitude}`;
+}
+
+/** The change since the last kept score of the repo and pack: null when there is no score or no earlier one. */
+export function scoreDelta(score: number | null, previousScore: number | null): number | null {
+  return score === null || previousScore === null ? null : score - previousScore;
+}
+
+/** The values of one measurement over a trend, oldest first; a point that did not take it is skipped. */
+export function trendValues(history: History, measurement: Pick<Measurement, "check" | "name">): number[] {
+  return history.items.flatMap((point) => {
+    const found = point.measurements.find((m) => m.check === measurement.check && m.name === measurement.name);
+    return found ? [found.value] : [];
+  });
+}
+
+/** The newest value minus the one before it, to the two decimals a figure is shown at; null for a trend of fewer than two points. */
+export function lastChange(values: readonly number[]): number | null {
+  return values.length < 2 ? null : Math.round((values[values.length - 1] - values[values.length - 2]) * 100) / 100;
+}
+
+/** Whether a change moved the measurement the good way (null for no change). */
+export function isImprovement(change: number, direction: Measurement["direction"]): boolean | null {
+  if (change === 0) return null;
+  return direction === "HIGHER_IS_BETTER" ? change > 0 : change < 0;
+}
+
+/** The card a link's fragment names (`#hammurabi/buildtime.v0`), or null for none; a malformed escape is taken as written. */
+export function cardIdFromHash(hash: string): string | null {
+  const fragment = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (fragment === "") return null;
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+}

@@ -14,6 +14,7 @@ import LoadingBlock from "./components/LoadingBlock";
 
 const Login = lazy(() => import("./pages/Login"));
 const Runs = lazy(() => import("./pages/Runs"));
+const RunReport = lazy(() => import("./pages/RunReport"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 /** `/` is the runs, keeping a query or fragment the link carried. */
@@ -117,7 +118,8 @@ export default function App() {
           <Route element={<Shell />}>
             <Route index element={<RunsRedirect />} />
             <Route path="runs" element={<Runs />} />
-            {/* The report's own routes (/runs/:runId) arrive with S10. The authenticated catch-all is the LAST child. */}
+            <Route path="runs/:runId" element={<RunReport />} />
+            {/* The authenticated catch-all is the LAST child. */}
             <Route path="*" element={<NotFound />} />
           </Route>
         </Route>

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { consumeSignedOut } from "../authStore";
 import { jsonResponse } from "../test/http";
-import { ApiError, authedFetch, isTimeoutError, refreshPairDetached, safeJson, shouldRetryQuery, timeoutSignal } from "./http";
+import { ApiError, authedFetch, hasStatus, isTimeoutError, jsonRequest, refreshPairDetached, safeJson, shouldRetryQuery, timeoutSignal } from "./http";
 import type { components } from "./schema";
 import { getRefreshToken, getToken, persistSession } from "./session";
 
@@ -369,5 +369,40 @@ describe("transport helpers", () => {
     } finally {
       Object.defineProperty(AbortSignal, "timeout", { value: original, configurable: true });
     }
+  });
+});
+
+describe("jsonRequest and hasStatus", () => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+    persistSession(session("t1", "r1"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  test("a 2xx answer is its JSON body, asked for with the bearer token", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { items: [] }));
+
+    await expect(jsonRequest("/api/v1/runs")).resolves.toEqual({ items: [] });
+
+    expect(bearer(fetchMock.mock.calls[0][1])).toBe("Bearer t1");
+  });
+
+  test("any other answer is an ApiError with the status and the problem body", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(503, { title: "Service Unavailable" }));
+
+    const error = await jsonRequest("/api/v1/runs").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).body).toEqual({ title: "Service Unavailable" });
+    expect(hasStatus(error, 503)).toBe(true);
+    expect(hasStatus(error, 404)).toBe(false);
+    expect(hasStatus(new Error("API 503"), 503)).toBe(false);
   });
 });

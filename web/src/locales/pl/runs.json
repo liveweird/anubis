@@ -1,4 +1,121 @@
 {
   "title": "Uruchomienia",
-  "placeholder": "Zapisane uruchomienia pojawią się tutaj."
+  "list": {
+    "label": "Zapisane uruchomienia",
+    "started": "Początek",
+    "kind": "Rodzaj",
+    "version": "Wersja",
+    "results": "Wyniki",
+    "verdicts": "Werdykty",
+    "pastEnd": "Na tej stronie nie ma uruchomień.",
+    "pagination": "Strony uruchomień",
+    "control": {
+      "first": "Pierwsza strona",
+      "previous": "Poprzednia strona",
+      "next": "Następna strona",
+      "last": "Ostatnia strona"
+    },
+    "total_one": "{{count}} uruchomienie",
+    "total_few": "{{count}} uruchomienia",
+    "total_many": "{{count}} uruchomień",
+    "total_other": "{{count}} uruchomienia"
+  },
+  "empty": {
+    "title": "Nie zapisano jeszcze żadnego uruchomienia",
+    "hint": "Uruchom <code>anubis run --all</code> albo poczekaj na cogodzinnego agenta (<code>anubis run --due</code>)."
+  },
+  "kind": {
+    "DUE": "Należne",
+    "SWEEP": "Przegląd"
+  },
+  "verdict": {
+    "PASS": "Zaliczone",
+    "FAIL": "Niezaliczone",
+    "ERROR": "Błąd",
+    "NOT_APPLICABLE": "Nie dotyczy"
+  },
+  "problem": {
+    "unavailableTitle": "Magazyn nie odpowiada",
+    "unavailable": "Magazyn historii jest nieosiągalny albo jeszcze nie gotowy. Spróbuj za chwilę.",
+    "failedTitle": "Nie udało się wczytać raportu",
+    "failed": "Coś poszło nie tak podczas wczytywania. Spróbuj ponownie.",
+    "retry": "Spróbuj ponownie"
+  },
+  "report": {
+    "back": "Wszystkie uruchomienia",
+    "title": "Uruchomienie {{id}}",
+    "kind": "Rodzaj",
+    "started": "Początek",
+    "finished": "Koniec",
+    "version": "Wersja",
+    "results": "Wyniki",
+    "notFoundTitle": "Nie znaleziono uruchomienia",
+    "notFound": "Magazyn nie ma uruchomienia o tym identyfikatorze.",
+    "noResults": "To uruchomienie nie zapisało żadnych wyników.",
+    "cards": "Wyniki tego uruchomienia"
+  },
+  "card": {
+    "score": "Wynik {{score}}",
+    "noScore": "Bez wyniku",
+    "deltaDown": "−{{amount}} od ostatniego",
+    "deltaUp": "+{{amount}} od ostatniego",
+    "deltaNone": "bez zmian od ostatniego",
+    "commit": "Commit {{commit}}",
+    "detailLabel": "Szczegóły: {{name}}"
+  },
+  "detail": {
+    "notFound": "Magazyn nie ma takiego wyniku.",
+    "keptWithoutDetail": "Zapisano bez szczegółów: uruchomienie sprzed wersji 0.16.0 zachowało tylko werdykt, wynik i pomiary.",
+    "thresholds": "Progi",
+    "thresholdsTable": "Progi: {{name}}",
+    "measurements": "Pomiary",
+    "measurementsTable": "Pomiary: {{name}}",
+    "checks": "Kontrole",
+    "noThresholds": "Brak progów.",
+    "noMeasurements": "Brak pomiarów.",
+    "noChecks": "Brak kontroli.",
+    "trendFailed": "Nie udało się wczytać trendu.",
+    "colCheck": "Kontrola",
+    "colBound": "Ograniczenie",
+    "colLimit": "Granica",
+    "colValue": "Wartość",
+    "colMargin": "Zapas",
+    "colOutcome": "Rozstrzygnięcie",
+    "colReason": "Powód",
+    "colMeasurement": "Pomiar",
+    "colBaseline": "Wartość bazowa",
+    "colChange": "Od poprzedniego",
+    "colTrend": "Trend",
+    "bound": {
+      "AT_LEAST": "co najmniej",
+      "AT_MOST": "co najwyżej",
+      "RATCHET": "zapadka"
+    },
+    "outcome": {
+      "HOLDS": "Dotrzymany",
+      "BREAKS": "Złamany",
+      "UNMEASURED": "Niezmierzony",
+      "NOT_APPLICABLE": "Nie dotyczy"
+    },
+    "severity": {
+      "LOW": "Niska",
+      "MEDIUM": "Średnia",
+      "HIGH": "Wysoka"
+    },
+    "change": {
+      "none": "bez zmian",
+      "first": "brak wcześniejszego punktu",
+      "better": "{{amount}} (lepiej)",
+      "worse": "{{amount}} (gorzej)"
+    },
+    "trend": "Trend z {{count}} wartości: pierwsza {{first}}, ostatnia {{last}}, najniższa {{min}}, najwyższa {{max}}",
+    "duration": "{{ms}} ms",
+    "noDuration": "nie uruchomiona",
+    "error": "Błąd: {{message}}",
+    "notApplicable": "Nie dotyczy: {{reason}}",
+    "provenance": "Źródło: {{source}} {{version}}",
+    "findings": "{{kept}} z {{total}} zachowanych",
+    "findingsList": "Ustalenia kontroli {{check}}",
+    "line": "{{path}}:{{line}}"
+  }
 }

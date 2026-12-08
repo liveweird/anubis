@@ -62,13 +62,13 @@ export default defineConfig({
         'src/vite-env.d.ts',
         '**/*.d.ts',
       ],
-      // Hammurabi's floors, inherited at the scaffold (M3-2b S9): they gate regressions without blocking unrelated work.
-      // Raise as coverage improves (the run report, S10, raises them to the measured numbers), never lower.
+      // Hammurabi's floors were inherited at the scaffold (M3-2b S9); the run report (S10) measured 100 % on all four, and the floors
+      // are those numbers. Raise as coverage improves, never lower (a gap is a test to write, or code that needs no branch).
       thresholds: {
-        lines: 99,
-        statements: 98,
-        functions: 98,
-        branches: 96,
+        lines: 100,
+        statements: 100,
+        functions: 100,
+        branches: 100,
       },
     },
   },

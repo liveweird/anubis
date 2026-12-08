@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { Link, useLocation } from "react-router-dom";
 import { renderWithProviders, screen, waitFor } from "./test/render";
+import { runPage } from "./test/fixtures";
 import { jsonResponse } from "./test/http";
 import { persistSession } from "./api/session";
 import { consumeSignedOut } from "./authStore";
@@ -20,7 +21,10 @@ describe("App", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    // The runs list is empty; every other call answers with nothing.
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url.startsWith("/api/v1/runs?") ? jsonResponse(200, runPage([])) : new Response(null, { status: 204 })),
+    );
     vi.stubGlobal("fetch", fetchMock);
   });
 
@@ -41,8 +45,8 @@ describe("App", () => {
     await user.type(screen.getByLabelText("Password"), "correct-horse");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    // The report's own routes arrive later; today the signed-in catch-all answers, at the deep link's address.
-    await screen.findByRole("heading", { name: "Page not found" });
+    // The deep link's own page answers, at the deep link's address (the run is not there: 204 is no answer).
+    await screen.findByRole("heading", { name: "Run abc" });
     expect(screen.getByTestId("where")).toHaveTextContent("/runs/abc?page=2#anubis/docs.v1");
   });
 
@@ -51,7 +55,7 @@ describe("App", () => {
     renderWithProviders(<App />, { route: "/runs" });
 
     expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
-    expect(screen.getByText("The kept runs will be listed here.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No kept run yet" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
   });
@@ -83,7 +87,7 @@ describe("App", () => {
   test("a page below the runs keeps the nav item active, and the nav closes on a click (mobile)", async () => {
     persistSession(SESSION);
     renderWithProviders(<App />, { route: "/runs/abc" });
-    await screen.findByRole("heading", { name: "Page not found" });
+    await screen.findByRole("heading", { name: "Run abc" });
     expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "page");
 
     const user = userEvent.setup();
@@ -109,12 +113,12 @@ describe("App", () => {
 
   test("a refresh the server rejects signs the user out where they stand", async () => {
     persistSession(SESSION);
-    fetchMock.mockResolvedValue(jsonResponse(401, {}));
     function Caller() {
       return <Link to="/runs" onClick={() => void import("./api/http").then((m) => m.authedFetch("/api/v1/runs"))}>load</Link>;
     }
     renderWithProviders(<><App /><Caller /></>, { route: "/runs" });
     await screen.findByRole("heading", { name: "Runs" });
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(401, {})));
 
     await userEvent.setup().click(screen.getByRole("link", { name: "load" }));
 

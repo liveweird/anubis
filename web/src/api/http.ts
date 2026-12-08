@@ -210,6 +210,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True when `error` is an `ApiError` of exactly this status (the pages tell a 404 and a 503 from the rest). */
+export function hasStatus(error: unknown, status: number): boolean {
+  return error instanceof ApiError && error.status === status;
+}
+
 /**
  * The QueryClient's retry policy (wired in main.tsx): never retry a 4xx (the server's answer
  * won't change, and retrying only delays the error UI); transient failures (network, timeout, 5xx)
@@ -225,4 +230,14 @@ export async function safeJson(res: Response): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+/**
+ * The JSON read of a signed-in call: `authedFetch` (timeout, silent refresh) then the body, or an `ApiError` carrying the status and
+ * the problem body. The wrappers in `./runs` are thin layers over it.
+ */
+export async function jsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await authedFetch(path, init);
+  if (!res.ok) throw new ApiError(res.status, await safeJson(res));
+  return (await res.json()) as T;
 }

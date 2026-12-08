@@ -14,5 +14,6 @@
     "title": "Nie znaleziono strony",
     "message": "Pod tym adresem nic nie ma.",
     "toRuns": "Przejdź do uruchomień"
-  }
+  },
+  "loading": "Wczytywanie"
 }

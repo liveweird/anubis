@@ -33,4 +33,4 @@ export function renderWithProviders(ui: ReactElement, options: Options = {}) {
   });
 }
 
-export { act, fireEvent, screen, waitFor } from "@testing-library/react";
+export { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
