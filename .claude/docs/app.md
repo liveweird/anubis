@@ -5,19 +5,26 @@ The report app (`server/` and `web/`, DESIGN.md §4.3) runs in a container of it
 
 ## One-time setup (the user's, once per machine)
 
-`scripts/app.sh cert` needs mkcert on the PATH. It **never installs a certificate authority**: without mkcert it prints the two
-commands and exits 1. Run them yourself:
+`scripts/app.sh cert` makes the https keystore with the JDK's `keytool` (JAVA_HOME's, else mise's pinned JDK, else one on the PATH):
+nothing is installed and **no certificate authority** is made or trusted anywhere (0.18.1; until then it was mkcert and its CA). It
+writes `~/.config/anubis/tls/anubis.localhost.p12` and its public certificate `anubis.localhost.crt` beside it (umask 077, the
+directory 0700): a self-signed EC P-256 leaf for `anubis.localhost` ONLY (SAN `dns:anubis.localhost`, `CA:false`, key usage digital
+signature, extended key usage server authentication, 825 days, macOS's limit for a TLS certificate). An existing keystore is kept, so
+a trust already given stays valid; to make a new one, remove both files and run `cert` again (and trust the new one). The keystore's
+password is the fixed `changeit` (also in `ops/app/compose.yaml`): it guards a file that stays in that directory, not a secret of the
+app. `*.localhost` resolves to loopback by itself in browsers and curl, so no hosts entry is needed.
+
+Then, to have the browsers trust it, run once yourself (it asks for your password; `cert` prints it with the real path):
 
 ```
-brew install mkcert
-mkcert -install      # adds mkcert's local CA to the system and browser trust stores; asks for your password
+security add-trusted-cert -r trustRoot -p ssl -s anubis.localhost -k ~/Library/Keychains/login.keychain-db ~/.config/anubis/tls/anubis.localhost.crt
 ```
 
-**Keep mkcert's CA key safe** (`$(mkcert -CAROOT)/rootCA-key.pem`, never share or commit it): `mkcert -install` makes your machine trust a
-certificate authority whose key can mint a certificate for ANY site, so whoever reads that key can impersonate every site to your browser.
-Then `scripts/app.sh cert` makes `~/.config/anubis/tls/anubis.localhost.p12` (umask 077, the directory 0700) with
-`mkcert -pkcs12 -p12-file … anubis.localhost`. `*.localhost` resolves to loopback by itself in browsers and curl, so no hosts entry is
-needed. The keystore's password is mkcert's fixed `changeit`: it guards a file that stays in that directory, it is not a secret of the app.
+It adds that one certificate to your login keychain, trusted for https to `anubis.localhost` and nothing else. Because the certificate
+is not a CA, its key cannot vouch for any other site even if it leaked; the worst a reader of the key could do is pose as this app on
+this machine. Undo: `security remove-trusted-cert ~/.config/anubis/tls/anubis.localhost.crt && security delete-certificate -c
+anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read the keychain; Firefox does too on macOS by default
+(`security.enterprise_roots.enabled`), else accept its warning once. Without the trust the app still works behind the browser's warning.
 
 ## Running it
 
@@ -90,7 +97,7 @@ other means is read only when the app starts: `down`, then `up` (`up` says so wh
 
 `scripts/app.sh evidence on` writes `https://anubis.localhost:<port>` to `report.url`; `off` removes it; `status` shows it. The CLI reads
 the file when it reports to Toadie: present means each row carries a link to the run's result in the app, absent (the default) means no
-links. A link opens only after the app is up and the browser trusts the mkcert CA.
+links. A link opens only after the app is up and the browser trusts its certificate (or you accept the warning).
 
 ## Overrides, and a throwaway for a live check
 

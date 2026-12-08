@@ -27,7 +27,7 @@ services:
       ANUBIS_APP_TLS_PORT: "8443"
       ANUBIS_APP_TLS_HOST: 0.0.0.0
       ANUBIS_APP_TLS_KEYSTORE: /run/tls/anubis.localhost.p12
-      # mkcert's fixed PKCS#12 password. It guards a file that never leaves the 0700 directory it is made in, not a secret of the app.
+      # The keystore's fixed PKCS#12 password (`scripts/app.sh cert`). It guards a file that never leaves the 0700 directory it is made in, not a secret of the app.
       ANUBIS_APP_TLS_KEYSTORE_PASSWORD: changeit
       WEB_STATIC_DIR: /app/web
     ports:

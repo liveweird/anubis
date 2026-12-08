@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.18.0**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
+Status: **0.18.1**: `anubis run` with `buildtime.v0` (CI times against each repo's own budgets) and, incubating, `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out) and `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why). `--repo …
 --pack …` prints a local report; `--due` runs what Toadie says is due and reports the verdicts back to it. Packs are YAML
@@ -55,7 +55,7 @@ subcommand removes it.
 The kept history is read in a report app (`server/` and `web/`): the overview (every repo × pack, the newest kept result of each
 with its trend arrow, and a trend page per pair), the runs list, and a run's report with each result's thresholds and
 margins, measurements with sparklines, findings and the change since the last run, in English and Polish. It is read-only (a
-SELECT-only database role), signs in one account, and serves https from a mkcert keystore at `https://anubis.localhost:8091`:
+SELECT-only database role), signs in one account, and serves https at `https://anubis.localhost:8091` from a self-signed certificate for that name only (no CA to install):
 `scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `scripts/app.sh evidence on` makes `--due` reports carry a link to
 a result in it (`~/.config/anubis/report.url`; off by default). Setup, files and checks: [`.claude/docs/app.md`](.claude/docs/app.md).
 

@@ -51,7 +51,7 @@ tasks.withType<Test> {
     // StoreScriptTest runs the store's script (with a stub docker) over the compose file it names: an edit to either re-runs it.
     inputs.file(rootDir.resolve("scripts/store.sh")).withPropertyName("storeScript")
     inputs.file(rootDir.resolve("ops/postgres/compose.yaml")).withPropertyName("storeCompose")
-    // AppScriptTest runs the app's script (with a stub docker and mkcert) over the compose file it names and the role file it pipes.
+    // AppScriptTest runs the app's script (with a stub docker and keytool) over the compose file it names and the role file it pipes.
     inputs.file(rootDir.resolve("scripts/app.sh")).withPropertyName("appScript")
     inputs.file(rootDir.resolve("ops/app/compose.yaml")).withPropertyName("appCompose")
     inputs.file(rootDir.resolve("ops/postgres/report-role.sql")).withPropertyName("reportRole")

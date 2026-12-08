@@ -29,7 +29,7 @@ const APP_PASSWORD_FILE = join(STACK_DIR, "app.password");
 const TLS_DIR = join(STACK_DIR, "tls");
 const KEYSTORE = join(TLS_DIR, "anubis.localhost.p12");
 const REPORT_URL_FILE = join(STACK_DIR, "report.url");
-/** mkcert's fixed PKCS#12 password, which the compose file hands the app; it guards a throwaway file here. */
+/** The keystore's fixed PKCS#12 password, which the compose file hands the app; it guards a throwaway file here. */
 const KEYSTORE_PASSWORD = "changeit";
 /** The volumes this suite may remove: the compose volumes of its own two projects, and nothing else. */
 const OWN_VOLUME = new RegExp(`^(${STORE_PROJECT}|${APP_PROJECT})_[A-Za-z0-9_.-]+$`);
@@ -86,7 +86,7 @@ function removeOwnVolumes(): void {
 
 /**
  * A keystore for the app's https connector, made with the JDK's keytool: CN and SAN `anubis.localhost`, plus the loopback address
- * the suite browses to. The password is mkcert's fixed one, which the compose file passes to the app.
+ * the suite browses to. The password is the fixed one the compose file passes to the app.
  */
 function makeKeystore(): void {
   mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 });

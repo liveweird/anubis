@@ -131,7 +131,7 @@ class ComposeAppTest {
                 assertTrue(name.endsWith("_FILE") && value.startsWith("/run/secrets/"), "$name must name a mounted file")
             }
         }
-        assertEquals("changeit", environment().getValue(AppConfig.TLS_KEYSTORE_PASSWORD), "mkcert's fixed PKCS#12 password")
+        assertEquals("changeit", environment().getValue(AppConfig.TLS_KEYSTORE_PASSWORD), "the keystore's fixed PKCS#12 password")
     }
 
     @Test

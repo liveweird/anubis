@@ -10,11 +10,12 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.18.0** = M3-3: the report app's home `/` is the cross-repo overview (repos × packs, each cell the newest kept
+**Current release: 0.18.1** = `scripts/app.sh cert` makes a self-signed certificate for anubis.localhost only with the JDK's keytool;
+no mkcert, no certificate authority. 0.18.0 was M3-3: the report app's home `/` is the cross-repo overview (repos × packs, each cell the newest kept
 result of its pair whichever run kept it, with the arrow since last), and `/trend` charts and lists one pair's kept results.
 0.17.1 was dependency updates (Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104, kotlinx-serialization 1.13, Exposed 1.6.1).
 0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
-family's sign-in with one account and in-memory sessions, and https from a mkcert keystore (`https://anubis.localhost:8091`);
+family's sign-in with one account and in-memory sessions, and https from its own keystore (`https://anubis.localhost:8091`; a self-signed certificate, no CA, since 0.18.1);
 `web/` (React, Mantine) shows the runs list and a run's report with margins, sparklines and the change since last, in EN and PL;
 the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
 `~/.config/anubis/report.url` exists. 0.16.0 was M3-2a: schema V2 keeps every check, threshold outcome and the first 200 findings
@@ -55,7 +56,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - The hourly launchd agent (`anubis run --due` against `:8081`): `scripts/schedule.sh install|status|run-now|uninstall`;
   loading it starts real reports to the user's Toadie, so only with the user's OK.
 - The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|up|status|down|evidence on|off|status`, after
-  `scripts/store.sh up` (`.claude/docs/app.md`; `cert` needs the user's mkcert, and `up` writes files under `~/.config/anubis`, so a check
+  `scripts/store.sh up` (`.claude/docs/app.md`; `cert` makes a self-signed anubis.localhost keystore with keytool, no CA, and `up` writes files under `~/.config/anubis`, so a check
   uses its throwaway overrides).
 - CI: `.github/workflows/ci.yml` re-runs the gates on push/PR, scans the lockfiles and, on master, builds and scans the app image
   (`.claude/docs/ci.md`); Dependabot checks Gradle, npm, Actions and the Dockerfile weekly.
