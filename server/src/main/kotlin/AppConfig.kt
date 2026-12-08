@@ -6,10 +6,13 @@ import java.nio.file.Path
 /** A refused configuration. Its message names the variables at fault, never a value. */
 class ConfigException(message: String) : IllegalArgumentException(message)
 
-/** The TLS connector's settings: the PKCS#12 [keystore] and its [keystorePassword]. */
-data class TlsConfig(val port: Int, val keystore: Path, val keystorePassword: String) {
+/**
+ * The TLS connector's settings: the PKCS#12 [keystore] and its [keystorePassword], and where it listens ([host], an IPv4 address;
+ * this machine only unless the deployment says otherwise).
+ */
+data class TlsConfig(val port: Int, val keystore: Path, val keystorePassword: String, val host: String = Server.LOOPBACK) {
     /** Without the password. */
-    override fun toString(): String = "TlsConfig(port=$port, keystore=$keystore, keystorePassword=***)"
+    override fun toString(): String = "TlsConfig(host=$host, port=$port, keystore=$keystore, keystorePassword=***)"
 }
 
 /**
@@ -21,6 +24,9 @@ data class TlsConfig(val port: Int, val keystore: Path, val keystorePassword: St
  * - `ANUBIS_APP_HTTP_PORT` (default 8080): the plain connector, bound to 127.0.0.1 only.
  * - `ANUBIS_APP_TLS_KEYSTORE`, `ANUBIS_APP_TLS_KEYSTORE_PASSWORD`, `ANUBIS_APP_TLS_PORT` (default 8443): the https connector; no
  *   keystore, no https.
+ * - `ANUBIS_APP_TLS_HOST` (default 127.0.0.1, an IPv4 address): where the https connector binds. Inside the container the compose
+ *   file sets 0.0.0.0 (the published port reaches the container's own interface) and publishes it on the host's loopback only; a
+ *   run outside a container stays on this machine unless told otherwise.
  * - `WEB_STATIC_DIR` (optional): the built web app to serve.
  */
 data class AppConfig(
@@ -44,6 +50,7 @@ data class AppConfig(
         const val PASSWORD = "ANUBIS_APP_PASSWORD"
         const val HTTP_PORT = "ANUBIS_APP_HTTP_PORT"
         const val TLS_PORT = "ANUBIS_APP_TLS_PORT"
+        const val TLS_HOST = "ANUBIS_APP_TLS_HOST"
         const val TLS_KEYSTORE = "ANUBIS_APP_TLS_KEYSTORE"
         const val TLS_KEYSTORE_PASSWORD = "ANUBIS_APP_TLS_KEYSTORE_PASSWORD"
         const val WEB_STATIC_DIR = "WEB_STATIC_DIR"
@@ -63,6 +70,7 @@ data class AppConfig(
             val password = reader.required(PASSWORD)
             val httpPort = reader.port(HTTP_PORT, DEFAULT_HTTP_PORT)
             val tlsPort = reader.port(TLS_PORT, DEFAULT_TLS_PORT)
+            val tlsHost = reader.address(TLS_HOST, Server.LOOPBACK)
             val keystore = reader.text(TLS_KEYSTORE)
             val keystorePassword = if (keystore == null) "" else reader.required(TLS_KEYSTORE_PASSWORD)
             reader.refuseIfProblems()
@@ -72,7 +80,7 @@ data class AppConfig(
                 email = email,
                 password = password,
                 httpPort = httpPort,
-                tls = keystore?.let { TlsConfig(tlsPort, Path.of(it), keystorePassword) },
+                tls = keystore?.let { TlsConfig(tlsPort, Path.of(it), keystorePassword, tlsHost) },
                 webStaticDir = reader.text(WEB_STATIC_DIR)?.let { Path.of(it) },
             )
         }
@@ -99,6 +107,16 @@ private class EnvReader(private val env: Map<String, String>) {
         return port ?: default
     }
 
+    /** An IPv4 address (four decimal octets), not a name: binding must not wait on a resolver. */
+    fun address(name: String, default: String): String {
+        val raw = text(name) ?: return default
+        val octets = raw.split('.')
+        val valid = octets.size == IPV4_OCTETS &&
+            octets.all { it.length in 1..MAX_OCTET_DIGITS && it.all(Char::isDigit) && it.toInt() <= MAX_OCTET }
+        if (!valid) problems += "invalid $name (an IPv4 address)"
+        return if (valid) raw else default
+    }
+
     fun storeUrl(): StoreUrl {
         val raw = required(AppConfig.STORE_URL)
         if (raw.isEmpty()) return StoreUrl.DEFAULT
@@ -114,5 +132,8 @@ private class EnvReader(private val env: Map<String, String>) {
 
     private companion object {
         const val MAX_PORT = 65_535
+        const val IPV4_OCTETS = 4
+        const val MAX_OCTET = 255
+        const val MAX_OCTET_DIGITS = 3
     }
 }

@@ -71,6 +71,23 @@ class AppConfigTest {
     }
 
     @Test
+    fun `the https connector listens on the loopback unless told otherwise`() {
+        val keystore = complete + mapOf(AppConfig.TLS_KEYSTORE to "app.p12", AppConfig.TLS_KEYSTORE_PASSWORD to "k")
+
+        assertEquals("127.0.0.1", AppConfig.fromEnv(keystore).tls?.host)
+        assertEquals("0.0.0.0", AppConfig.fromEnv(keystore + (AppConfig.TLS_HOST to " 0.0.0.0 ")).tls?.host)
+    }
+
+    @Test
+    fun `an address that is not an IPv4 one is refused by name, never echoed`() {
+        for (bad in listOf("localhost", "0.0.0", "1.2.3.4.5", "256.0.0.1", "1.2.3.", "a.b.c.d", "1234.1.1.1", "::1")) {
+            val message = refusal(complete + (AppConfig.TLS_HOST to bad))
+
+            assertEquals("invalid configuration: invalid ANUBIS_APP_TLS_HOST (an IPv4 address)", message)
+        }
+    }
+
+    @Test
     fun `a keystore without its password is refused`() {
         assertEquals(
             "invalid configuration: missing ANUBIS_APP_TLS_KEYSTORE_PASSWORD",
