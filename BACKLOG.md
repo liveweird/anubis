@@ -42,10 +42,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   images; yarn, pnpm and bun lockfiles (their packages count as `unresolved`, and a repo with no `package-lock.json` at all is
   `ERROR`); whether a lockfile still satisfies its `package.json` range (the lockfile's version is measured as installed).
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
-- [new] **Start the app** After `scripts/store.sh up` and a kept run, the user runs `scripts/app.sh up` (it makes the self-signed
-  anubis.localhost certificate in a Docker volume itself, no CA), optionally trusts that one certificate with the `security
-  add-trusted-cert` line it prints, and signs in at `https://anubis.localhost:8091` as `admin@anubis.local` / `changeme`
-  (`.claude/docs/app.md`).
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the
   runner image never sets, refused outside a throwaway) would give the run real verdicts.
