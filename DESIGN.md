@@ -521,7 +521,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
-| `complexity.v1` | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
+| `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
@@ -1021,6 +1021,32 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     DESIGN.md were written bare and read as broken; no scanner can tell a sibling's file from a broken one when the text does not
     say. Anubis passes its own pack since 0.21.0 (with `scripts/timings/budgets.json` of its own).
   - Not yet: OpenAPI paths == routes (it reads a report the test run produces: Q11) and the LLM drift check (M4).
+  - **M2-6b built (0.27.0)**: `complexity.v1`, `incubating` (an ADR may not adopt it until the user makes it `available`; it is not
+    in `GoldensTest`'s released verdicts). The tool parts (detekt, sonarjs) stay with the repos' own gates; what Anubis measures is
+    the size and branchiness of functions, from the snapshot only, with hand-read linear scanners shaped like `suppressions`
+    (no parser; the known errors are listed in each scanner's KDoc):
+    - `kotlin-functions` (applies to Kotlin) and `script-functions` (reads TypeScript and JavaScript; it applies to repos with the
+      `typescript` trait, since `appliesTo` asks for ALL the traits it lists and cannot say "TypeScript or JavaScript": a repo of
+      JavaScript only is `NOT_APPLICABLE`): in the main sources only (not a `test`, `testFixtures` or `*Test` source set, a
+      `test`, `tests`, `__tests__` or `__mocks__` directory, `.test.`, `.spec.` or `.stories.` names, `build/`, generated or `.d.ts`
+      files, build scripts), every function, method, lambda-bodied arrow and local function, with its first and last line and its decision points counted in its own body (nested functions count their own). Decisions:
+      `if for while do catch`, `&&`, `||`, `?:`, the entries of a `when` but not `else` (Kotlin); `case`, `??` and the ternary `?`
+      instead of `?:` and `when` (TypeScript). Measured: `functions`, `long_functions` (over 100 lines in Kotlin, over 360 in
+      TypeScript, where a React component is a function), `complex_functions` (over 25 decision points, 50 in TypeScript),
+      `function_lines_p90` (nearest rank), `function_lines_max`, `decision_points_max`. One finding per function over a limit, at
+      `path:line` (the cap `DocFindings.CAP`, then a count). In TypeScript a function TYPE (`cb: (e: Event) => void`, an alias, an
+      `as` cast, an interface member) is no function (the scanner follows where an annotation begins and ends, without parsing),
+      `<…>` after a word is skipped whole when a `(` follows it or it is inside a type (a bounded look-ahead, so a `,` in
+      `mapOf<String, Int>(` ends nothing), and a curried arrow `(a) => (b) => …` is one function. The reading's limits are the scanners' KDoc.
+    - Thresholds (`packs/complexity/v1/pack.yaml`, provisional, chosen after measuring the eight siblings on 2026-12-08, so
+      that the pack is not a surprise to most): the two counts of functions over a limit **ratchet** (a pair is never worse than
+      its accepted baseline; no baseline holds), and `function_lines_p90` at most 30 lines for both languages. Measured
+      (p90 Kotlin / TypeScript): Lettuce 29 / 29, Toadie 25 / 25, Covenant 29 / 27, Flow 25 / 26, Astrolabe 24 / 22, Astrid 35 / 24,
+      Adder 25 / 21, Hammurabi 23 / 25 (the TypeScript p90s rose by 1 to 3 once function types stopped counting as one-line
+      functions): seven PASS, Astrid FAIL on its Kotlin p90. The largest functions are route
+      installers (`configureAuthRoutes` 524 lines in Lettuce), React page components and a sample-data script (684 lines).
+    - Not yet: cognitive complexity, nesting depth, file size, dead code, a parser-backed count (detekt's own). Why a limit of 360
+      for TypeScript: a component's body is its markup; 100 would flag every page.
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
   `conventions.v1` (`incubating`, **`available` since 0.21.0** with Q15's `anubis baseline accept`; the user chose the pack, §12):
   - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every

@@ -2,4 +2,5 @@
 
 A sample repo nobody looks after, for Anubis's dependency and build-time checks. Its Gradle catalog and its npm lockfile pin
 versions years behind the ones the registries of Anubis's tests name as the newest, a Dependabot bump has waited 45 days, and its
-CI declares no time budgets and no time-out.
+CI declares no time budgets and no time-out. Its sources hold the two functions `complexity.v1` flags: `importEverything` in
+`src/main/kotlin/Legacy.kt` (108 lines, 36 decision points) and `classify` in `web/src/legacy.ts` (59 lines, 56 decision points).

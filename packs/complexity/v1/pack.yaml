@@ -1,0 +1,28 @@
+# complexity.v1 (DESIGN.md M2-6b): how big and how branchy the functions of a repo's own main code are. Two checks, one per language
+# family (Kotlin; TypeScript and JavaScript), each counting the functions, those over the family's limits (Kotlin: 100 lines or 25
+# decision points, detekt's LongMethod and CyclomaticComplexMethod in six of the eight repos; TypeScript: 360 lines or 50, ESLint's
+# max-lines-per-function and complexity in most of them, read from the siblings' configs on 2026-12-08) and the 90th percentile
+# and the maximum of their lengths. The count of functions over a limit is a ratchet (never more than the repo's accepted
+# baseline: a repo that has some keeps them from growing, and an ADR can tighten it later); the 90th percentile of the lengths has
+# a provisional ceiling, set where most of today's repos are (measured 2026-12-08). The user confirms the bars; until then it is
+# incubating: it may change freely, no ADR can adopt it, and `--due` skips it. `script-functions` reads JavaScript too, but `appliesTo`
+# needs all the traits it lists and cannot say "typescript or javascript", so it names `typescript`: a repo of JavaScript only is
+# NOT_APPLICABLE.
+id: complexity.v1
+dimension: complexity
+status: incubating
+checks:
+  - id: kotlin-functions
+    appliesTo: [kotlin]
+    thresholds:
+      - { measurement: long_functions, ratchet: true }
+      - { measurement: complex_functions, ratchet: true }
+      - { measurement: function_lines_p90, max: 30 }
+  - id: script-functions
+    appliesTo: [typescript]
+    thresholds:
+      - { measurement: long_functions, ratchet: true }
+      - { measurement: complex_functions, ratchet: true }
+      - { measurement: function_lines_p90, max: 30 }
+changelog:
+  - "v1: the functions of a repo's own main Kotlin, TypeScript and JavaScript are counted, with the 90th percentile and the maximum of their lengths and decision points; long and complex ones ratcheted; provisional thresholds (material)"

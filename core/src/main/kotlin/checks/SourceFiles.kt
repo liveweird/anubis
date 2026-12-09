@@ -30,10 +30,11 @@ internal object SourceFiles {
 
     /**
      * The source files of [tree] in path order. Checked on the listing, before any file is read, so a bound is never a partial
-     * count: more than [maxFiles] files, a file over [maxBytes], or more than [maxTotalBytes] in all is [UnreadableManifest].
+     * count: more than [maxFiles] files, a file over [maxBytes], or more than [maxTotalBytes] in all is [UnreadableManifest]. Only
+     * the files whose path [which] accepts are in the list and under those bounds.
      */
-    fun of(tree: RepoTree, maxFiles: Int, maxBytes: Int, maxTotalBytes: Long): List<RepoFile> {
-        val files = tree.files.filter { language(it.path) != null && OwnFiles.isOwn(it.path) }
+    fun of(tree: RepoTree, maxFiles: Int, maxBytes: Int, maxTotalBytes: Long, which: (String) -> Boolean = { true }): List<RepoFile> {
+        val files = tree.files.filter { language(it.path) != null && OwnFiles.isOwn(it.path) && which(it.path) }
         if (files.size > maxFiles) refuse("the repo has ${files.size} source files, over the $maxFiles read")
         files.firstOrNull { it.size > maxBytes }?.let { refuse("${it.path} is ${it.size} bytes, over the $maxBytes bytes read") }
         val total = files.sumOf { it.size }

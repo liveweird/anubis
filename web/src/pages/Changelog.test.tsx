@@ -5,6 +5,11 @@ import { CHANGELOG } from "../changelog/entries";
 import { APP_VERSION } from "../changelog/version";
 import i18n from "../i18n";
 
+/** A body's bold title line, without its `**` markers. */
+function titleOf(body: string): string {
+  return body.split("\n")[0].replace(/^\*\*|\*\*$/g, "");
+}
+
 const STORAGE_KEY = "anubis.changelog";
 
 describe("Changelog page", () => {
@@ -32,7 +37,8 @@ describe("Changelog page", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Changelog" })).toBeInTheDocument();
     expect(document.title).toBe("Changelog · Anubis");
     // The newest entry's title is bold text: a plain-text run of its own (Markdown splits formatted text into nodes).
-    expect(screen.getByText(`Anubis ${APP_VERSION} — the runner's health on the overview`)).toBeInTheDocument();
+    // The newest entry's own title, read from its body: a release changes the entry, never this test.
+    expect(screen.getByText(titleOf(CHANGELOG[0].en))).toBeInTheDocument();
     expect(screen.getByText(/^An account menu in the header holds the language, the theme and Sign out\./)).toBeInTheDocument();
   });
 
@@ -41,7 +47,7 @@ describe("Changelog page", () => {
     renderWithProviders(<Changelog />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Historia zmian" })).toBeInTheDocument();
-    expect(screen.getByText(`Anubis ${APP_VERSION} — kondycja runnera w zestawieniu`)).toBeInTheDocument();
+    expect(screen.getByText(titleOf(CHANGELOG[0].pl))).toBeInTheDocument();
     expect(screen.queryByText(/An account menu in the header/)).not.toBeInTheDocument();
   });
 

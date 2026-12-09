@@ -1,0 +1,55 @@
+{
+    "check": "kotlin-functions",
+    "repo": "docs-only",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "kotlin-functions-1"
+    },
+    "measurements": [
+        {
+            "name": "functions",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "long_functions",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "complex_functions",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "function_lines_p90",
+            "value": 0.0,
+            "unit": "lines",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "function_lines_max",
+            "value": 0.0,
+            "unit": "lines",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "decision_points_max",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".",
+            "line": null,
+            "severity": "LOW",
+            "message": "the repo has no Kotlin main source of its own"
+        }
+    ]
+}
