@@ -585,9 +585,18 @@ with `security-auditor` until then.
 - **History store** (**built, M3-1, 0.15.0; V2 in M3-2a, 0.16.0**): Postgres 19 (Q3; 18 until 2026-12-08), schema V1 + V2
   (`core/src/main/resources/db/migration`): `runs`, `results` (verdict, score and commit per repo and pack), `measurements` (each
   value, with the baseline a ratchet judged it against) and `baselines` (C9), then, from V2, `checks`, `thresholds` (each outcome
-  with its margin) and `findings` (the first 200 per check); all but `baselines` are append-only. `--due` and `--all` runs are kept;
+  with its margin) and `findings` (the first 200 per check); all but `baselines` are append-only (the one deletion is `anubis store prune`, run by hand, below). `--due` and `--all` runs are kept;
   results kept by 0.15.0 have no detail. The report app reads them (M3-2b, 0.17.0; the read side `History`, over a SELECT-only role,
   `ops/postgres/report-role.sql`). How the store is run and changed: `.claude/docs/persistence.md`.
+  **Looking after it (0.29.0)**: `scripts/store.sh backup|backups|verify|restore` keep `pg_dump -Fc` copies in a Docker volume of the
+  store's project (the newest 14 by default), prove one good by restoring it into a scratch database, and replace the store's database
+  from one only when the user says so and nothing else is running on its network; `anubis store prune --older-than DAYS` (at least 30,
+  a dry run unless `--yes`) removes old runs with everything that hangs off them in one transaction. It keeps each pair's newest kept
+  result and the earlier scored one its arrow reads (so the overview does not change), and every run a baseline or an acceptance names.
+  It removes the trend and history points older than DAYS, can leave a spared run's page without the "since last" of its other pairs'
+  results, and a Toadie evidence link to a pruned run becomes a 404 in the app. A restore takes only a dump of the store's own Flyway
+  version. Both are the user's to run: nothing in the runner calls either, `run_attempts` keeps its own 90 days and `known_pairs` is
+  never pruned.
 - **The report is the app** (**built, M3-2b, 0.17.0**; not static HTML, which Q5 settled against): the run's page at
   `<base>/runs/<runId>` is what `evidenceUrl` links to (§10.1). It contains, per repo and pack: the verdict, the score and its change
   since the last result, each threshold with its margin, the checks and their findings (the first 200 kept, with "N of M kept"), a

@@ -19,6 +19,10 @@
 #                                         token), a read-only root, no capability, no new privilege, removed when it ends; its output and
 #                                         exit code are this script's. It builds the image first (the layer cache makes that quick), so the
 #                                         CLI is this checkout's; it needs the store running, not the runner
+#   scripts/schedule.sh store-prune ARGS…
+#                                         `anubis store prune ARGS…` (retention of old runs: `--older-than DAYS`, at least 30, and `--yes`
+#                                         to delete; without it a dry run) in the same kind of one-off container as `baseline`, under the
+#                                         same fuse. Never automatic: nothing in the runner calls it
 #   scripts/schedule.sh down              remove the runner, its image and its workspace volume (the store and Toadie are untouched)
 #
 # `up` and `baseline`, which build the image, pass the commit (`git rev-parse HEAD`) and whether the tree has changes (`git status
@@ -34,8 +38,9 @@
 # as their path, so a link to one does not hide it): a project of any other name (a live check's throwaway) is refused all of them,
 # so it can never report to the user's Toadie or write the real history. (2) The real report key file is used only with the real
 # Toadie network, the default Toadie URL and the real store project (any project, the default one too): ANUBIS_SCHEDULE_ALLOW_CUSTOM=1
-# lifts this second rule only, for a deliberate use of the real key somewhere else. `baseline` is held to the first rule's store half:
-# a project other than `anubis-schedule` may not write the real store (it would be accepting a baseline in the user's history).
+# lifts this second rule only, for a deliberate use of the real key somewhere else. `baseline` and `store-prune` are held to the first
+# rule's store half: a project other than `anubis-schedule` may not write the real store (it would be accepting a baseline in, or
+# pruning, the user's history).
 #
 # Settings (environment): ANUBIS_SCHEDULE_PROJECT (compose project, default anubis-schedule), ANUBIS_SCHEDULE_TOADIE_NETWORK
 # (toadie_default), ANUBIS_SCHEDULE_TOADIE_URL (http://toadie-app:8081), ANUBIS_SCHEDULE_TOADIE_KEY_FILE
@@ -83,7 +88,7 @@ die() {
 }
 
 usage() {
-  echo "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | baseline list|accept [ARGS...] | down" >&2
+  echo "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | baseline list|accept [ARGS...] | store-prune ARGS... | down" >&2
   exit 2
 }
 
@@ -421,14 +426,11 @@ run_now() {
   return "$code"
 }
 
-# `anubis baseline list|accept ARGS…` in a one-off container of the runner's image (`.claude/docs/schedule.md`). The container joins the
-# store's network and no other, mounts nothing and gets no setting but the store's address (the places a baseline command reads: the
-# store's password is built into the CLI), so it holds no key and no token and cannot reach Toadie. Its stdout and exit code are ours.
-baseline() {
-  case "${1:-}" in
-    list | accept) ;;
-    *) usage ;;
-  esac
+# `anubis COMMAND…` in a one-off container of the runner's image (`.claude/docs/schedule.md`): `baseline list|accept` and `store prune`.
+# The container joins the store's network and no other, mounts nothing and gets no setting but the store's address (the places those
+# commands read: the store's password is built into the CLI), so it holds no key and no token and cannot reach Toadie. Its stdout and
+# exit code are ours.
+one_off() { # <anubis arguments…>
   check_store_fuse
   need_docker
   [ -n "$(store_container)" ] || die "the store is not running (project $store_project): scripts/store.sh up"
@@ -447,8 +449,22 @@ baseline() {
     --dns-search . --dns-option ndots:0 \
     --env "ANUBIS_STORE_URL=$store_url" \
     --entrypoint /app/bin/anubis \
-    "$image" baseline "$@" || code=$?
+    "$image" "$@" || code=$?
   return "$code"
+}
+
+# `anubis baseline list|accept ARGS…` (DESIGN.md Q15).
+baseline() {
+  case "${1:-}" in
+    list | accept) ;;
+    *) usage ;;
+  esac
+  one_off baseline "$@"
+}
+
+# `anubis store prune ARGS…` (retention of old runs, 0.29.0): without `--yes` a dry run; with it the delete, in one transaction.
+store_prune() {
+  one_off store prune "$@"
 }
 
 down() {
@@ -461,12 +477,12 @@ down() {
 command="$1"
 shift
 case "$command" in
-  up | status | run-now | baseline | down) ;;
+  up | status | run-now | baseline | store-prune | down) ;;
   *) usage ;;
 esac
 case "$command" in
   status | down) [ "$#" -eq 0 ] || usage ;;
-  baseline) [ "$#" -ge 1 ] || usage ;;
+  baseline | store-prune) [ "$#" -ge 1 ] || usage ;;
   up) [ "$#" -le 1 ] || usage ;;
 esac
 check_settings
@@ -475,5 +491,6 @@ case "$command" in
   status) status ;;
   run-now) run_now "$@" ;;
   baseline) baseline "$@" ;;
+  store-prune) store_prune "$@" ;;
   down) down ;;
 esac

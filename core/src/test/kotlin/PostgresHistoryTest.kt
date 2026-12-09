@@ -500,6 +500,25 @@ class PostgresHistoryTest {
     }
 
     @Test
+    fun `a result whose run was pruned between two statements is left out of the overview and the trends, never a failure`() {
+        keepFourRuns()
+        val widgetsNewest = assertNotNull(history.run(RunId("run-3"))).results.first { it.name == "widgets" }.id
+        // What a reader sees when a prune commits between its two statements: the result rows are still in its first snapshot, the run is
+        // gone from its second. Constructed here by deleting the run row under the foreign keys that would forbid it.
+        exec(
+            "ALTER TABLE results DROP CONSTRAINT results_run_id_fkey",
+            "ALTER TABLE baselines DROP CONSTRAINT baselines_run_id_fkey",
+            "DELETE FROM runs WHERE run_id = 'run-3'",
+        )
+
+        assertEquals(listOf(gadgets.address), history.overview(10).items.map { it.result.repo })
+        val pair = history.pairTrend(widgets, conv, 0, 10)
+        assertEquals(listOf("run-2", "run-1"), pair.items.map { it.runId.value })
+        assertEquals(3, pair.total)
+        assertEquals(listOf("run-1", "run-2"), history.trend(widgetsNewest, 20).map { it.runId.value })
+    }
+
+    @Test
     fun `the overview holds at most the limit and says when more pairs are kept`() {
         keepFourRuns()
         val one = history.overview(1)

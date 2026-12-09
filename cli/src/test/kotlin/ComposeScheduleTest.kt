@@ -178,18 +178,18 @@ class ComposeScheduleTest {
     }
 
     @Test
-    fun `the one-off baseline container has the runner's store address and hardening, and the store's network only`() {
+    fun `the one-off container of baseline and store-prune has the runner's store address and hardening, and the store's network only`() {
         val storeUrl = Regex("""^store_url=(\S+)$""", RegexOption.MULTILINE).find(script)?.groupValues?.get(1)
         assertEquals(environment().getValue("ANUBIS_STORE_URL"), storeUrl, "the script and the compose file name the store alike")
-        val body = script.substringAfter("\nbaseline() {").substringBefore("\ndown() {").lines()
+        val body = script.substringAfter("\none_off() {").substringBefore("\ndown() {").lines()
             .filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
         listOf(
             "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges:true", "--tmpfs /tmp:size=128m", "--memory 1g",
             "--pids-limit 256", "--dns-search .", "--dns-option ndots:0", "--rm", "--entrypoint /app/bin/anubis",
             "--network \"\${store_project}_default\"", "--env \"ANUBIS_STORE_URL=\$store_url\"",
-        ).forEach { assertTrue(it in body, "the baseline container has $it") }
+        ).forEach { assertTrue(it in body, "the one-off container has $it") }
         listOf("toadie", "secret", "key_file", "token_file", "--volume", "--mount", "--publish", "--user", "docker.sock", "--privileged")
-            .forEach { assertFalse(it in body.lowercase(), "the baseline container has no $it") }
+            .forEach { assertFalse(it in body.lowercase(), "the one-off container has no $it") }
         assertEquals(1, Regex("""--network""").findAll(body).count(), "one network: the store's")
         val text = compose.joinToString("\n")
         listOf("    mem_limit: 1g", "    pids_limit: 256", "- /tmp:size=128m").forEach { assertTrue(it in text, "the runner has $it") }

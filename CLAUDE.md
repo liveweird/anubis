@@ -10,8 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.28.0** = runner hardening: a guarded takeover of a stale run lock, a git floor (2.43.0), the images
-labelled with their commit and a dirty flag, a 1 GiB fsize and a workspace that sweeps only a root marked as its own. 0.27.0 was
+**Current release: 0.29.0** = store care: `scripts/store.sh backup|backups|verify|restore` (dumps in a Docker volume; a restore
+only of the store's own Flyway version) and `anubis store prune` (by hand, dry run unless `--yes`). 0.28.0 was runner hardening: a
+guarded lock takeover, a git floor, image labels, a 1 GiB fsize, a workspace that sweeps only a root marked as its own. 0.27.0 was
 M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
@@ -57,6 +58,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - The hourly runner, a container (`anubis run --due` against Toadie's network): `scripts/schedule.sh up [--evidence]|status|run-now|down`
   (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
   `scripts/schedule.sh baseline list|accept ARGS…` re-accepts a ratchet's baseline in a one-off container on the store's network (Q15).
+- The store's care (`.claude/docs/persistence.md` "Backup and restore", "Retention"): `scripts/store.sh backup|backups|verify NAME|restore NAME [--yes]` (dumps in the Docker volume `<project>_backups`, all in containers; `restore` is the dangerous one: `--yes`, no other container on the store's network, only a dump of the store's own Flyway version); `anubis store prune --older-than DAYS [--yes]` (DAYS at least 30, a dry run without `--yes`; never automatic), run as `scripts/schedule.sh store-prune ARGS…`.
 - The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|certificate|up|status|down`, after
   `scripts/store.sh up` (`.claude/docs/app.md`; `cert` and `up` make a self-signed anubis.localhost keystore in the Docker volume `<project>_tls` with keytool in the app's own image, no CA,
   and write no file on the host, so a check uses a project of its own).
@@ -83,11 +85,11 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
   budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
-  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); the migrations are `resources/db/migration`,
+  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); `PruneStatements`: retention of old runs; the migrations are `resources/db/migration`,
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--known-older-than`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
-  `BaselineCommand.kt` (`anubis baseline list|accept`: re-accepting a ratchet's baseline with a reason, Q15), `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
+  `BaselineCommand.kt` (`anubis baseline list|accept`: re-accepting a ratchet's baseline with a reason, Q15), `StoreCommand.kt` (`anubis store prune`), `NewCommand.kt` (`anubis new pack`), `ValidateCommand.kt` and `FactsCommand.kt` the authoring commands, `Commands.kt` what they share, `ExitCode.kt` the codes (0
   PASS, 1 FAIL, 2 usage, 3 ERROR), and `Environment.kt` what a command runs with (tests swap the catalog, clock, run ids, the
   `Stacks`: Toadie and the store, and the workspace), `StoreSession.kt` how a run reads baselines and keeps itself,
   `LibraryLogs.kt` the store libraries' loggers turned off).

@@ -6,8 +6,6 @@ import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.MeasurementRef
 import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
-import ch.nokillswit.anubis.store.Store
-import ch.nokillswit.anubis.store.StoreUrl
 import ch.nokillswit.anubis.store.StoredBaseline
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.Context
@@ -32,9 +30,6 @@ internal class BaselineCommand(environment: Environment) : CoreCliktCommand(name
 
     override fun run() = Unit
 }
-
-/** The store of the flag, else of the environment's places; a wrong environment is an `ERROR` ([setUp]). */
-private fun Environment.storeAt(url: StoreUrl?): Store = stacks.store(url ?: setUp { stacks.places() }.storeUrl)
 
 /**
  * `anubis baseline list [--repo URL] [--pack ID]`: after a header, one line per baseline: repo, pack, check, measurement, value, when

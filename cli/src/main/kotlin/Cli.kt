@@ -26,6 +26,7 @@ internal class AnubisCommand(environment: Environment, version: String) : CoreCl
         subcommands(
             RunCommand(environment, version),
             BaselineCommand(environment),
+            StoreCommand(environment),
             NewCommand(environment),
             TryCommand(environment, version),
             ValidateCommand(environment),

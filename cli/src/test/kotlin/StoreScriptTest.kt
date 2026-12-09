@@ -106,7 +106,7 @@ class StoreScriptTest {
         assertEquals(0, store("up").code)
         val result = store("down")
         assertEquals(0, result.code, result.err)
-        assertTrue(result.out.contains("store: down (project anubis); the data volume is kept"), result.out)
+        assertTrue(result.out.contains("store: down (project anubis); the data volume and the backups volume are kept"), result.out)
         assertTrue(compose("down").matches(calls().last()), calls().last())
         assertFalse(dockerCalls.readText().lines().any { Regex("""(^|\s)(-v|--volumes)(\s|$)""").containsMatchIn(it) })
     }
@@ -144,7 +144,7 @@ class StoreScriptTest {
         listOf(arrayOf(), arrayOf("bogus"), arrayOf("up", "now"), arrayOf("down", "-v"), arrayOf("-v")).forEach { args ->
             val result = store(*args)
             assertEquals(2, result.code, args.toList().toString())
-            assertEquals("usage: scripts/store.sh up | status | down\n", result.err)
+            assertEquals("usage: scripts/store.sh up | status | down | backup | backups | verify NAME | restore NAME [--yes]\n", result.err)
         }
         assertTrue(calls().isEmpty())
     }

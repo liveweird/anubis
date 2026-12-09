@@ -56,6 +56,8 @@ class PostgresStore private constructor(
             .migrate()
     }
 
+    override val retention: Retention = PostgresRetention(calls)
+
     override fun baselines(keys: Set<BaselineKey>): Map<BaselineKey, Double> =
         if (keys.isEmpty()) emptyMap() else calls.call("read the baselines", "") { readBaselines(keys) }
 

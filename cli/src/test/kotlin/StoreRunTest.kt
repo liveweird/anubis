@@ -25,6 +25,7 @@ import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.Retention
 import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
@@ -144,6 +145,8 @@ class StoreRunTest {
             pairs.mark(tried, reported, at)
 
         override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
+
+        override val retention: Retention get() = error("a run prunes nothing")
 
         /** The attempts recorded, in order; [attemptFailure] makes a record fail as a store that cannot answer does. */
         val attempts = mutableListOf<RunAttempt>()
