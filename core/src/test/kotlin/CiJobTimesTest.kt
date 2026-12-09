@@ -290,8 +290,13 @@ class CiJobTimesTest {
         )
         assertEquals("$budgetsPath: it has no budgets.ci object", failure(mapOf(budgetsPath to "[]")))
         assertEquals("$ciPath has no jobs", failure(mapOf(ciPath to "on: push")))
-        val oversize = mapOf(ciPath to "x".repeat(4 * 1024 * 1024 + 1))
-        assertEquals("$ciPath is 4194305 bytes, over the 4194304 bytes read", failure(oversize))
+        // A workflow file is read to 512 KiB (a manifest to 4 MiB), and its YAML may use twenty aliases at most.
+        val oversize = mapOf(ciPath to "x".repeat(512 * 1024 + 1))
+        assertEquals("$ciPath is 524289 bytes, over the 524288 bytes read", failure(oversize))
+        val aliases = "x: &a 1\njobs:\n  build:\n    steps:\n" + (1..21).joinToString("") { "      - run: *a\n" }
+        assertTrue(failure(mapOf(ciPath to aliases)).orEmpty().startsWith("$ciPath is not valid YAML: "))
+        val bigBudgets = mapOf(budgetsPath to "x".repeat(4 * 1024 * 1024 + 1))
+        assertEquals("$budgetsPath is 4194305 bytes, over the 4194304 bytes read", failure(bigBudgets))
         val unreadable = object : RepoTree {
             override val commit: String? = null
             override val files = listOf(RepoFile(ciPath, 10))

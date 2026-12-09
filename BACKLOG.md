@@ -52,7 +52,12 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   compares the text of the ranges and is stricter. Reading the installed version and testing it against the range would match `npm ci`.
 - [new] **actions-update-gap: the SHA against its comment, composite and tag-only actions** A SHA takes its version from its trailing comment and
   nothing checks it (a stale comment passes); an action with no GitHub release (tags only) is `unresolved`. Resolving the tag to its commit
-  (one request per action) would verify the comment and place tag-only actions.
+  (one request per action) would verify the comment and place tag-only actions. A floating pin whose major has no release at all, below a
+  newer one, is an `ERROR` (no tag dates it), not `unresolved`; an action that tags a line without releasing it would need this too.
+- [new] **A wider GitHub token would let a repo's text read private repositories** `actions-update-gap` asks GitHub about the repository an
+  action's `uses:` names, so a repo's own text picks which repository the token reads. That is safe while the token is public-only (the
+  documented requirement). Before the token is widened (`Actions: read` for M2-4b, say), the answers for private repositories must be dropped
+  first (a `private` flag on the answer, or a check of the repository's visibility), and the DESIGN M2-3b note updated.
 - [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
   sync; all eight siblings pass on 2026-12-09), then the pack is `available` and an ADR may adopt it.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.

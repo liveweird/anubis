@@ -19,7 +19,9 @@ import ch.nokillswit.anubis.model.RepoSource
  * gaps are summed as for the other update-gap checks.
  *
  * A repo with no workflow file, or whose actions are all unresolved, is an error (nothing would be measured), as is one with more
- * than [MAX_WORKFLOWS] workflow files or actions of more than [MAX_REPOS] repositories (each is a request, the token on it).
+ * than [MAX_WORKFLOWS] workflow files, a workflow file over [ManifestFiles.MAX_WORKFLOW_BYTES] or with more than 20 aliases, or
+ * actions of more than [MAX_REPOS] repositories (each is a request, the token on it; `Actions/Checkout` and `actions/checkout`
+ * are one repository, as GitHub has it).
  *
  * Measurements: `libyears`, `majors_behind`, `outdated`, `dependencies`, `unresolved` (see [UpdateGaps.MEASURES]).
  */
@@ -43,10 +45,15 @@ class ActionsUpdateGap(github: GitHub) : Check, ReadsRepo {
     }
 
     private fun gather(source: RepoSource): Gathered {
-        val targets = workflows(source).flatMap { WorkflowUses.parse(it, ManifestFiles.read(source.tree, it)) }
+        val targets = workflows(source).flatMap { path ->
+            WorkflowUses.parse(path, ManifestFiles.read(source.tree, path, ManifestFiles.MAX_WORKFLOW_BYTES))
+        }
             .distinctBy { it.value to it.comment }
             .mapNotNull { use -> use.target?.let { use to it } }
-        val repos = targets.mapNotNull { (_, target) -> (target as? Target.Action)?.let { it.owner to it.name } }.toSet()
+        // GitHub names a repository without regard to case: `Actions/Checkout` and `actions/checkout` are one.
+        val repos = targets.mapNotNull { (_, target) ->
+            (target as? Target.Action)?.let { it.owner.lowercase() to it.name.lowercase() }
+        }.toSet()
         if (repos.size > MAX_REPOS) {
             throw UnreadableManifest("the workflows use actions of ${repos.size} repositories: over the $MAX_REPOS read")
         }

@@ -2,6 +2,7 @@ package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.ActionsUpdateGap
 import ch.nokillswit.anubis.engine.LazyRepoSource
+import ch.nokillswit.anubis.github.MemoGitHub
 import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
@@ -137,6 +138,56 @@ class ActionsUpdateGapTest {
         (1..workflows).associate { ".github/workflows/w$it.yml" to workflow("o/r${it % repos}@v1.0.0") }
 
     private fun manyReleases(repos: Int) = FakeGitHub(releases = (0 until repos).associate { "o/r$it" to listOf(release("v1.0.0", 1)) })
+
+    @Test
+    fun `a workflow file over its size, or with too many aliases, is an error that names it, and one at the limit is read`() {
+        val check = ActionsUpdateGap(github())
+        val head = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v6\n"
+        val atTheLimit = head + "#".repeat(512 * 1024 - head.length)
+        assertEquals(null, check.run(context(mapOf(ci to atTheLimit))).error)
+        val over = check.run(context(mapOf(ci to atTheLimit + "#")))
+        assertEquals("$ci is 524289 bytes, over the 524288 bytes read", over.error)
+        assertEquals(emptyList(), over.measurements)
+        val aliases = "x: &a 1\n" + head + (1..21).joinToString("") { "      - run: *a\n" }
+        val many = check.run(context(mapOf(ci to aliases)))
+        assertTrue(many.error.orEmpty().startsWith("$ci is not valid YAML: "), many.error)
+        val twenty = "x: &a 1\n" + head + (1..20).joinToString("") { "      - run: *a\n" }
+        assertEquals(null, check.run(context(mapOf(ci to twenty))).error)
+    }
+
+    @Test
+    fun `a repository is one whatever its case, for the requests and for the fifty`() {
+        val fake = FakeGitHub(releases = mapOf("actions/checkout" to listOf(release("v6.0.1", 200), release("v6.0.0", 190))))
+        val outcome = ActionsUpdateGap(MemoGitHub(fake)).run(
+            context(mapOf(ci to workflow("actions/checkout@v6.0.0", "Actions/Checkout@v6.0.0", "ACTIONS/checkout@v6.0.0"))),
+        )
+        assertEquals(null, outcome.error)
+        assertEquals(3.0, measured(outcome).getValue("dependencies"))
+        assertEquals(1, fake.asked.count { it.startsWith("releases ") }, fake.asked.toString())
+        // Sixty spellings of one repository are one repository, not sixty over the fifty.
+        val spellings = (0 until 60).map { i ->
+            val owner = "owner".mapIndexed { j, c -> if ((i shr j) and 1 == 1) c.uppercaseChar() else c }.joinToString("")
+            val name = "repo".mapIndexed { j, c -> if ((i shr (5 + j)) and 1 == 1) c.uppercaseChar() else c }.joinToString("")
+            "$owner/$name@v1.0.0"
+        }
+        val many = FakeGitHub()
+        val sixty = ActionsUpdateGap(MemoGitHub(many)).run(context(mapOf(ci to workflow(*spellings.toTypedArray()))))
+        assertEquals("none of its 60 actions can be placed", sixty.error)
+        assertEquals(1, many.asked.count { it.startsWith("releases ") }, many.asked.toString())
+    }
+
+    @Test
+    fun `control characters in a reference are spaces in the finding that names it`() {
+        val outcome = ActionsUpdateGap(github()).run(
+            context(mapOf(ci to workflow("actions/checkout@v6", "\"ac\\0tions/chec\\ek@v6\""))),
+        )
+        assertEquals(null, outcome.error)
+        assertEquals(
+            listOf("$ci:5: ac tions/chec k v6: ac tions/chec k is not a GitHub repository name"),
+            outcome.findings.map { it.toString() }.filter { "ac tions" in it },
+        )
+        assertTrue(outcome.findings.none { f -> f.message.any { it.isISOControl() } })
+    }
 
     @Test
     fun `at most a hundred workflow files and fifty action repositories are read, and a repo over either is an error`() {

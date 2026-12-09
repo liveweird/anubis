@@ -76,6 +76,25 @@ class WorkflowUsesTest {
         assertEquals(listOf(null, null, null), found.map { it.comment })
     }
 
+    @Test(timeout = 30_000)
+    fun `a file of fifty thousand uses is read in one pass, not once per use`() {
+        val steps = (1..50_000).joinToString("") { "      - uses: actions/checkout@v6 # v6.0.$it\n" }
+        val found = uses("jobs:\n  build:\n    steps:\n" + steps)
+        assertEquals(50_000, found.size)
+        assertEquals(4 to "v6.0.1", found.first().let { it.line to it.comment })
+        assertEquals(50_003 to "v6.0.50000", found.last().let { it.line to it.comment })
+    }
+
+    @Test
+    fun `a file with more than twenty aliases is refused as not valid YAML`() {
+        val head = "x: &a 1\njobs:\n  build:\n    steps:\n"
+        assertEquals(1, uses(head + (1..20).joinToString("") { "      - run: *a\n" } + "      - uses: actions/checkout@v6\n").size)
+        val refused = assertFailsWith<UnreadableManifest> {
+            uses(head + (1..21).joinToString("") { "      - run: *a\n" } + "      - uses: actions/checkout@v6\n")
+        }
+        assertTrue(refused.reason.startsWith(".github/workflows/ci.yml is not valid YAML: "), refused.reason)
+    }
+
     @Test
     fun `a file that is not YAML, has no jobs or is not a mapping is refused with its path`() {
         listOf(

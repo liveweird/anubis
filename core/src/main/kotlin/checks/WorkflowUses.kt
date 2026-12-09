@@ -53,7 +53,8 @@ internal object WorkflowUses {
             throw UnreadableManifest("$path is not valid YAML: ${e.oneLine()}", e)
         }
         val jobs = (root as? YamlMap)?.member("jobs") as? YamlMap ?: throw UnreadableManifest("$path has no jobs")
-        val lines = text.lines()
+        // Indexed once: a lookup of a use's line must not walk the file again (a file of thousands of uses is quadratic that way).
+        val lines = text.lines().withIndex().associate { it.index + 1 to it.value }
         return jobs.entries.values.filterIsInstance<YamlMap>().flatMap { job ->
             val steps = (job.member("steps") as? YamlList)?.items.orEmpty().filterIsInstance<YamlMap>()
             (listOf(job) + steps).mapNotNull { node -> (node.member("uses") as? YamlScalar)?.let { use(path, lines, it) } }
@@ -90,10 +91,10 @@ internal object WorkflowUses {
     private fun pinOf(text: String): Pin? = VERSION.matchEntire(text)?.let { MavenVersion.parse(it.groupValues[1]) }
         ?.let { Pin(it, it.numbers.size >= EXACT_FROM, text) }
 
-    private fun use(path: String, lines: List<String>, scalar: YamlScalar): Use {
+    private fun use(path: String, lines: Map<Int, String>, scalar: YamlScalar): Use {
         val line = scalar.location.line
         // Empty when the parser counts a line the split does not: no comment is read then.
-        val raw = lines.drop(line - 1).take(1).joinToString("")
+        val raw = lines.getOrDefault(line, "")
         val start = raw.indexOf(scalar.content, scalar.location.column - 1)
         val rest = if (start < 0) null else raw.substring(start + scalar.content.length)
         return Use(scalar.content, rest?.let { COMMENT.matchEntire(it) }?.let { it.groupValues[1].trim() }, path, line)

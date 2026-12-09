@@ -75,12 +75,13 @@ class CiJobTimes(
 
     private fun workflowJobs(tree: RepoTree, workflow: String): WorkflowJobs? {
         val path = "$WORKFLOWS/$workflow"
-        return optional(tree, path)?.let { text -> WorkflowJobs.parse(path, text) { optional(tree, it) } }
+        val read = { file: String -> optional(tree, file, ManifestFiles.MAX_WORKFLOW_BYTES) }
+        return read(path)?.let { text -> WorkflowJobs.parse(path, text, read) }
     }
 
-    /** The text of the repo file at [path], or null when the repo has none. */
-    private fun optional(tree: RepoTree, path: String): String? =
-        if (tree.files.any { it.path == path }) ManifestFiles.read(tree, path) else null
+    /** The text of the repo file at [path], or null when the repo has none; [UnreadableManifest] over [maxBytes]. */
+    private fun optional(tree: RepoTree, path: String, maxBytes: Int = ManifestFiles.MAX_BYTES): String? =
+        if (tree.files.any { it.path == path }) ManifestFiles.read(tree, path, maxBytes) else null
 
     /** [read] with the ways a repo's own files can be unreadable turned into an `ERROR`. */
     private fun <T> unmeasurable(read: () -> T): T = try {
