@@ -224,19 +224,36 @@ class KotlinFunctionScanTest {
 
     @Test(timeout = LINEAR_TIME_MS)
     fun `a large file is scanned in time proportional to its size, however deep it nests`() {
-        val flat = (1..20_000).joinToString("\n") { "fun f$it(x: Int) {\n    if (x > 0 && x < 5) {\n    }\n}" }
-        assertEquals(20_000, KotlinFunctionScan.find(flat).size)
-        val depth = 5_000
+        val flat = (1..100_000).joinToString("\n") { "fun f$it(x: Int) {\n    if (x > 0 && x < 5) {\n    }\n}" }
+        assertEquals(100_000, KotlinFunctionScan.find(flat).size)
+        val depth = 100_000
         val nested = (1..depth).joinToString("\n") { "fun n$it() {" } + "\n" + "}\n".repeat(depth)
         val found = KotlinFunctionScan.find(nested)
         assertEquals(depth, found.size)
         assertEquals(2 * depth, found.maxOf { it.lines })
-        val chained = "fun c() = a" + "\n    .b()".repeat(50_000)
-        assertEquals(50_001, KotlinFunctionScan.find(chained).single().lines)
-        val brackets = "fun d() = " + "(".repeat(50_000) + ")".repeat(50_000)
+        val chained = "fun c() = a" + "\n    .b()".repeat(200_000)
+        assertEquals(200_001, KotlinFunctionScan.find(chained).single().lines)
+        val brackets = "fun d() = " + "(".repeat(200_000) + ")".repeat(200_000)
         assertEquals(1, KotlinFunctionScan.find(brackets).single().lines)
-        val generics = "fun e() = a" + "<a".repeat(100_000) + ">(1)"
+        val generics = "fun e() = a" + "<a".repeat(200_000) + ">(1)"
         assertEquals(1, KotlinFunctionScan.find(generics).size)
+    }
+
+    @Test(timeout = LINEAR_TIME_MS)
+    fun `functions that end together, however many, are looked at once per line`() {
+        val inner = 100_000
+        val lines = 100_000
+        val text = "fun a() = " + "fun() = ".repeat(inner) + "x" + "\n    .b()".repeat(lines)
+        val found = KotlinFunctionScan.find(text)
+        assertEquals(inner + 1, found.size)
+        assertEquals(lines + 1, found.maxOf { it.lines })
+    }
+
+    @Test
+    fun `an expression function in another's expression ends with it, or goes on with it`() {
+        assertEquals(listOf("fun 1-2 d1", "fun a 1-2 d1"), scan("fun a() = fun() = 1", "    .b()"))
+        assertEquals(listOf("fun 1-1 d1", "fun a 1-1 d1", "fun b 2-2 d1"), scan("fun a() = fun() = 1", "fun b() = 2"))
+        assertEquals(listOf("fun 1-1 d1", "fun a 1-3 d1"), scan("fun a() = foo(fun() = 1,", "    2)", "    .b()"))
     }
 
     @Test
@@ -250,7 +267,11 @@ class KotlinFunctionScanTest {
     }
 
     private companion object {
-        /** Far above what a linear scan needs, far below what a quadratic one would take: a regression fails instead of hanging. */
-        const val LINEAR_TIME_MS = 30_000L
+        /**
+         * What a linear scan of these inputs takes is well under a second; the inputs are sized so that a quadratic one takes
+         * minutes (the old regular-expression look-ahead took 2 minutes on 400,000 pairs), so a regression fails here instead of
+         * hanging the build.
+         */
+        const val LINEAR_TIME_MS = 10_000L
     }
 }

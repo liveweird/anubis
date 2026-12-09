@@ -64,9 +64,9 @@ class ScriptCodeTest {
 
     @Test(timeout = LINEAR_TIME_MS)
     fun `a regular expression that is never closed is looked for once on a line, however many slashes the line has`() {
-        val line = "x = (" + "/[".repeat(100_000)
+        val line = "x = (" + "/[".repeat(400_000)
         assertEquals(line, mask(line))
-        val lines = (1..2_000).joinToString("\n") { "x = (" + "/[".repeat(50) }
+        val lines = (1..20_000).joinToString("\n") { "x = (" + "/[".repeat(50) }
         assertEquals(lines, mask(lines))
         assertEquals("(/[ /x/", mask("(/[ /x/"))
         assertEquals("(/[ /x/\n(_${blanks(2)}", mask("(/[ /x/\n(/a/"))
@@ -82,8 +82,12 @@ class ScriptCodeTest {
     }
 
     private companion object {
-        /** Far above what a linear scan needs, far below what a quadratic one would take: a regression fails instead of hanging. */
-        const val LINEAR_TIME_MS = 30_000L
+        /**
+         * What a linear scan of these inputs takes is well under a second; the inputs are sized so that a quadratic one takes
+         * minutes (the old regular-expression look-ahead took 2 minutes on 400,000 pairs), so a regression fails here instead of
+         * hanging the build.
+         */
+        const val LINEAR_TIME_MS = 10_000L
     }
 
     @Test

@@ -13,6 +13,28 @@ internal class FunctionSpan(val kind: String, val name: String, val firstLine: I
 /** Where a function is: reading its signature, inside a body in braces, or inside an expression body. */
 internal enum class Phase { SIGNATURE, BLOCK, EXPRESSION }
 
+/**
+ * What the expression body of an arrow has held so far at its own bracket depth, to tell the parameters of a curried arrow
+ * (`(a) => async (b): T => …`): nothing yet, `async`, the parameters (a name or a bracket), their return type, or something else.
+ */
+internal enum class Shape {
+    START,
+    ASYNC,
+    PARAMS,
+    RETURN,
+    DEAD,
+    ;
+
+    /** The shape after a token: [word] when it is a word, else the symbol [c]. */
+    fun next(word: String?, c: Char): Shape = when (this) {
+        START -> if (word == "async") ASYNC else if (word != null || c == '(') PARAMS else DEAD
+        ASYNC -> if (word != null || c == '(') PARAMS else DEAD
+        PARAMS -> if (c == ':') RETURN else DEAD
+        RETURN -> RETURN
+        DEAD -> DEAD
+    }
+}
+
 /** A function that has begun and not yet ended, at bracket [depth] of the file. */
 internal class OpenFunction(
     val kind: String,
@@ -33,26 +55,26 @@ internal class OpenFunction(
     /** In an expression body: something other than blanks has come after the `=` or `=>`. */
     var started = false
 
-    /** In an expression body: how many tokens have come after the `=` or `=>` at its own bracket depth (a bracket is one). */
-    private var tokens = 0
+    /** In an expression body: what the tokens after the `=` or `=>` at its own bracket depth (a bracket is one) make. */
+    private var shape = Shape.START
 
     /** The `=>` of a curried arrow that came next has restarted the expression: that token itself is not counted in it. */
     private var restarted = false
 
-    /** Counts a token of the expression, one at the function's own depth when [atDepth]. */
-    fun count(atDepth: Boolean) {
+    /** Counts a token of the expression, a [word] or the symbol [c], one at the function's own depth when [atDepth]. */
+    fun count(atDepth: Boolean, word: String?, c: Char) {
         if (restarted) {
             restarted = false
             return
         }
         started = true
-        if (atDepth) tokens++
+        if (atDepth) shape = shape.next(word, c)
     }
 
     /** The expression starts over, with the body of the arrow that follows (`(a) => (b) => …`: one function). */
     fun restart() {
         started = false
-        tokens = 0
+        shape = Shape.START
         restarted = true
     }
 
@@ -65,8 +87,9 @@ internal class OpenFunction(
     /** Whether its parameters have closed and it is at [depth]: a `{` starts its body, an `=` its expression. */
     fun hasParametersAt(depth: Int): Boolean = phase == Phase.SIGNATURE && sawParams && this.depth == depth
 
-    /** Whether it is an arrow at [depth] whose expression body so far is one token: the parameters of the arrow that is next. */
-    fun curries(depth: Int): Boolean = kind == "arrow" && phase == Phase.EXPRESSION && this.depth == depth && tokens == 1
+    /** Whether it is an arrow at [depth] whose expression body so far is only parameters: the arrow that is next is its body. */
+    fun curries(depth: Int): Boolean =
+        kind == "arrow" && phase == Phase.EXPRESSION && this.depth == depth && (shape == Shape.PARAMS || shape == Shape.RETURN)
 
     /** Whether its expression body has not begun (so nothing, no bracket, has come since its `=>`): a `{` is its block body. */
     fun awaitsBody(): Boolean = phase == Phase.EXPRESSION && !started
@@ -159,13 +182,12 @@ internal class PendingEnds(
     private val afterSignature: Continuation,
     private val afterExpression: Continuation,
 ) {
-    /** A line ended: each function at this depth that could end here is marked, and the next token tells whether it does. */
+    /**
+     * A line ended: the innermost function, when it is at this depth and could end here, is marked, and the next token tells whether
+     * it does. The ones around it are looked at only when it has ended ([resolve]), so a line costs one function, not all of them.
+     */
     fun mark() {
-        var i = open.lastIndex
-        while (i >= 0 && open[i].depth == brackets.size) {
-            open[i].pending = canEndHere(open[i])
-            i--
-        }
+        open.lastOrNull()?.let { it.pending = it.depth == brackets.size && canEndHere(it) }
     }
 
     /** A signature ends once its parameters have closed; an expression once it has begun and the line does not end on an operator. */
@@ -174,13 +196,15 @@ internal class PendingEnds(
 
     /** A token begins: a function marked at the last line break is ended by [end] unless this token goes on with it. */
     fun resolve(end: () -> Unit) {
-        while (open.isNotEmpty() && open.last().pending) {
-            val f = open.last()
+        var f = open.lastOrNull()
+        while (f != null && f.pending) {
             if (goesOn(f)) {
                 f.pending = false
                 return
             }
             end()
+            f = open.lastOrNull()
+            f?.pending = f.depth == brackets.size && canEndHere(f)
         }
     }
 
@@ -310,8 +334,10 @@ internal abstract class FunctionScanner(
         val frame = top
         val inExpression = frame?.phase == Phase.EXPRESSION
         val atDepth = frame != null && brackets.size == frame.depth
+        var seen: String? = null
         if (isWordStart(c)) {
             val word = cur.code.substring(cur.at, cur.wordEnd())
+            seen = word
             if (word in decisionWords && cur.lastChar != '.') decide() else word(word)
             cur.at += word.length
             cur.prevWord = word
@@ -322,7 +348,7 @@ internal abstract class FunctionScanner(
         }
         cur.lastAt = cur.at - 1
         cur.lastLine = cur.line
-        if (inExpression) frame.count(atDepth)
+        if (inExpression) frame.count(atDepth, seen, c)
     }
 
     /** The brackets, `;` and `,`, then whatever the language reads of the other symbols; returns how many characters it consumed. */

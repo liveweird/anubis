@@ -29,7 +29,7 @@ class MainSourcesTest {
     fun `a name that only looks like a rule is main code`() {
         val paths = listOf(
             "src/Latest.kt", "web/src/rapi/schema.ts", "web/src/api/schema.tsx", "src/contest/A.kt", "tests.kt", "a/b.test",
-            "src/testimonials/Quote.kt", "web/src/testing/render.ts", "src/Test/A.kt", "web/src/restories/A.ts", "web/src/stories.ts",
+            "src/testimonials/Quote.kt", "web/src/testing/render.ts", "src/latest/A.kt", "web/src/restories/A.ts", "web/src/stories.ts",
         )
         assertEquals(paths, main(*paths.toTypedArray()))
     }
@@ -41,6 +41,8 @@ class MainSourcesTest {
             main(
                 "src/test/A.kt", "src/testFixtures/A.kt", "app/src/jvmTest/kotlin/A.kt", "app/src/androidTest/A.kt",
                 "src/integrationTest/A.kt", "src/commonTest/A.kt", "web/src/__mocks__/api.ts", "web/__tests__/a.ts",
+                "app/src/testDebug/A.kt", "app/src/testRelease/A.kt", "app/src/androidTest/A.kt", "app/src/androidTestDebug/A.kt",
+                "src/jvmTestFixtures/A.kt", "src/Test/A.kt",
                 "web/src/Button.stories.tsx", "web/src/Button.stories.ts",
             ),
         )

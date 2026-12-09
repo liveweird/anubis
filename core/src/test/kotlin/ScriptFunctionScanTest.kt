@@ -331,6 +331,57 @@ class ScriptFunctionScanTest {
     }
 
     @Test
+    fun `a type alias ends at the next line that starts with a word, even when no keyword starts it`() {
+        assertEquals(
+            listOf("arrow 2-2 d1", "function load 2-2 d1"),
+            scan("type Row = { id: number }", "async function load() { return rows.map((r) => r.id) }"),
+        )
+        assertEquals(listOf("arrow 2-2 d1"), scan("type Row = Foo", "rows.map((r) => r.id)"))
+        assertEquals(listOf("arrow 4-4 d1"), scan("type A = {", "  a: B", "}", "foo((x) => 1)"))
+        assertEquals(listOf("arrow f 2-2 d1"), scan("export type A = Foo", "export const f = (x) => 1"))
+        assertEquals(emptyList(), scan("type A = Foo", "  extends Bar ? (x: number) => void : never"))
+    }
+
+    @Test
+    fun `a colon in text is no annotation, one after a parameter's name or pattern is`() {
+        assertEquals(
+            listOf("arrow A 1-5 d1", "arrow 3-3 d1"),
+            scan("const A = () => {", "  return (", "    <p>Tags: {tags.map((t) => <b>{t}</b>)}</p>", "  )", "}"),
+        )
+        assertEquals(listOf("arrow A 1-3 d1", "arrow 2-2 d1"), scan("const A = () => (", "  <p>{label}: {tags.map((t) => 1)}</p>", ")"))
+        assertEquals(listOf("arrow A 1-3 d1", "arrow 2-2 d1"), scan("const A = () => (", "  <p>My Tags: {tags.map((t) => 1)}</p>", ")"))
+        assertEquals(
+            listOf("method constructor 2-2 d1"),
+            scan("class A {", "  constructor(private readonly cb: (x: number) => void, public n: number) {}", "}"),
+        )
+        assertEquals(listOf("function f 1-1 d1"), scan("function f(...args: Array<(x: number) => void>) {}"))
+        assertEquals(listOf("arrow g 1-1 d1"), scan("const g = ({ a, b }: { a: () => void; b: number }) => 1"))
+        assertEquals(listOf("arrow g 1-1 d1"), scan("const g = (x: number, { cb }: { cb: () => void }) => 1"))
+        assertEquals(listOf("arrow g 1-1 d1"), scan("const g = ([a]: [() => void]) => 1"))
+        assertEquals(listOf("arrow g 1-3 d1"), scan("const g = (", "  a?: () => void,", ") => 1"))
+        assertEquals(listOf("arrow g 1-1 d1"), scan("const g = (a?: () => void) => 1"))
+    }
+
+    @Test
+    fun `an interface or a class keeps its body when its header has braces, and a dot makes a word a property`() {
+        assertEquals(emptyList(), scan("interface A<T extends { x: 1 }> {", "  go: (a: number) => void", "}"))
+        assertEquals(emptyList(), scan("class A<T extends { x: 1 }> {", "  go: (a: number) => void", "}"))
+        assertEquals(listOf("arrow 1-1 d1", "arrow f 1-1 d1"), scan("const f = (x) => x.as((y) => 1)"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("el.class = 1; run((x) => 1)"))
+        assertEquals(listOf("arrow 1-1 d1"), scan("el.interface = 1; run((x) => 1)"))
+    }
+
+    @Test
+    fun `a curried arrow may have async, a return type, or both, and counts once`() {
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = (a) => async (b) => go(a, b)"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = (a) => (b): number => a + b"))
+        assertEquals(listOf("arrow f 1-3 d1"), scan("const f = (a) => (b): Promise<void> => {", "  go(a, b)", "}"))
+        assertEquals(listOf("arrow f 1-1 d1"), scan("const f = async (a) => async b => go(a, b)"))
+        assertEquals(listOf("arrow 1-1 d1", "arrow f 1-1 d2"), scan("const f = (a) => b ? (c) => 1 : 2"))
+        assertEquals(listOf("arrow 1-1 d1", "arrow f 1-1 d1"), scan("const f = (a) => async.foo((c) => 1)"))
+    }
+
+    @Test
     fun `a line that starts with a star or a plus does not continue an expression, so a generator method is found`() {
         assertEquals(listOf("arrow f 1-1 d1", "method gen 2-2 d1"), scan("const f = (x) => x", "*gen() { yield 1 }"))
         assertEquals(listOf("arrow f 1-1 d1"), scan("const f = (x) => x", "+g(1)"))
@@ -366,28 +417,34 @@ class ScriptFunctionScanTest {
 
     @Test(timeout = LINEAR_TIME_MS)
     fun `a large file is scanned in time proportional to its size, however deep it nests`() {
-        val flat = (1..20_000).joinToString("\n") { "function f$it(x) {\n  if (x && x > 1) {\n  }\n}" }
-        assertEquals(20_000, ScriptFunctionScan.find(flat).size)
-        val depth = 5_000
+        val flat = (1..100_000).joinToString("\n") { "function f$it(x) {\n  if (x && x > 1) {\n  }\n}" }
+        assertEquals(100_000, ScriptFunctionScan.find(flat).size)
+        val depth = 100_000
         val nested = (1..depth).joinToString("\n") { "function n$it() {" } + "\n" + "}\n".repeat(depth)
         assertEquals(2 * depth, ScriptFunctionScan.find(nested).maxOf { it.lines })
-        val chained = "const c = () => a" + "\n    .b()".repeat(50_000)
-        assertEquals(50_001, ScriptFunctionScan.find(chained).single().lines)
-        val arrows = "const d = " + "(() => ".repeat(10_000) + "1" + ")".repeat(10_000)
-        assertEquals(10_000, ScriptFunctionScan.find(arrows).size)
-        val slashes = "x = (/" + "a/".repeat(100_000)
+        val chained = "const c = () => a" + "\n    .b()".repeat(200_000)
+        assertEquals(200_001, ScriptFunctionScan.find(chained).single().lines)
+        val arrows = "const d = " + "(() => ".repeat(100_000) + "1" + ")".repeat(100_000)
+        assertEquals(100_000, ScriptFunctionScan.find(arrows).size)
+        val slashes = "x = (/" + "a/".repeat(400_000)
         assertEquals(emptyList(), scan(slashes))
-        assertEquals(emptyList(), scan("x = (" + "/[".repeat(100_000)))
-        val generics = "const g = a" + "<a".repeat(100_000) + ">(1)"
+        assertEquals(emptyList(), scan("x = (" + "/[".repeat(400_000)))
+        val generics = "const g = a" + "<a".repeat(200_000) + ">(1)"
         assertEquals(0, ScriptFunctionScan.find(generics).size)
-        val curried = "const k = " + "a => ".repeat(100_000) + "1"
+        val curried = "const k = " + "a => ".repeat(400_000) + "1"
         assertEquals(1, ScriptFunctionScan.find(curried).size)
-        val annotated = "const t: " + "(a: T) => ".repeat(50_000) + "void = (x) => 1"
+        val annotated = "const t: " + "(a: T) => ".repeat(200_000) + "void = (x) => 1"
         assertEquals(1, ScriptFunctionScan.find(annotated).size)
+        val colons = "f(" + "a: ".repeat(200_000) + ")"
+        assertEquals(emptyList(), scan(colons))
     }
 
     private companion object {
-        /** Far above what a linear scan needs, far below what a quadratic one would take: a regression fails instead of hanging. */
-        const val LINEAR_TIME_MS = 30_000L
+        /**
+         * What a linear scan of these inputs takes is well under a second; the inputs are sized so that a quadratic one takes
+         * minutes (the old regular-expression look-ahead took 2 minutes on 400,000 pairs), so a regression fails here instead of
+         * hanging the build.
+         */
+        const val LINEAR_TIME_MS = 10_000L
     }
 }

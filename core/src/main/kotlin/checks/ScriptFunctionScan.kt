@@ -7,12 +7,12 @@ package ch.nokillswit.anubis.checks
  * between, so the file is masked once instead.
  *
  * - A function starts at a `function` keyword (not after a `.`), at an `=>` (an arrow; it starts at the line of its parameters'
- *   `(`, or of its one parameter; `(a) => (b) => …` is one function, the first), or at a method `name(…)` (or `name<T>(…)`) with an
- *   optional `: type`, then a `{`, where the name is no keyword
+ *   `(`, or of its one parameter; `(a) => (b) => …` and `(a) => async (b): T => …` are one function, the first), or at a method
+ *   `name(…)` (or `name<T>(…)`) with an optional `: type`, then a `{`, where the name is no keyword
  *   (`if`, `for`, `while`, `switch`, `catch`, `with`, `await`…). Its lines run from that first line to its end: the `}` that closes
  *   its block body; for an arrow with an expression body, the line where the brackets are back at the arrow's depth and the line
- *   ends without the next line going on with it (it starts with `.`, `?`, `:`, `&`, `|`, an arithmetic operator, `instanceof`, `in`,
- *   `as` or `satisfies`, or the line ends with an operator), or a `,` or `;` there; a `function` with no body (an overload) ends at
+ *   ends without the next line going on with it (it starts with `.`, `?`, `:`, `&`, `|`, `-`, `/`, `%`, `instanceof`, `in`, `as` or
+ *   `satisfies`, or the line ends with an operator), or a `,` or `;` there; a `function` with no body (an overload) ends at
  *   its `;` or its signature's line.
  * - A nested function is a function of its own and its lines are also in its parent's. The length is physical lines.
  * - The decisions are 1 for the function plus one for each `if`, `for`, `while`, `do`, `case`, `catch`, `&&`, `||`, `??` and
