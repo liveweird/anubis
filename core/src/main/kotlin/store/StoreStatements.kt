@@ -23,7 +23,6 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
-import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.insert
@@ -93,15 +92,14 @@ private suspend fun R2dbcTransaction.readPreviousScores(results: List<PackResult
     }.toMap()
 
 /**
- * The score of the newest kept result with one of ([repo] address, [pack] id) whose id is below [before] (the index `results (repo,
- * pack, id DESC)` serves the read), or `null` when there is none. THE rule of "the last time": the 6.9 message's delta reads it
- * before a run is inserted (nothing is above it), and the report app reads it for each kept result (`before` = that result's id).
+ * The score of the newest kept result with one of ([repo] address, [pack] id) (the index `results (repo, pack, id DESC)` serves the
+ * read), or `null` when there is none. THE rule of "the last time" for a run about to be kept: the 6.9 message's delta reads it before
+ * the run is inserted (nothing is above it). The report app reads the same rule for each kept result over the ids below it, for a page
+ * of results at once (`previousScores`); a test holds the two equal.
  */
-internal suspend fun R2dbcTransaction.lastScore(repo: String, pack: String, before: Long = Long.MAX_VALUE): Int? =
+internal suspend fun R2dbcTransaction.lastScore(repo: String, pack: String): Int? =
     ResultsTable.select(ResultsTable.score)
-        .where {
-            (ResultsTable.repo eq repo) and (ResultsTable.pack eq pack) and ResultsTable.score.isNotNull() and (ResultsTable.id less before)
-        }
+        .where { (ResultsTable.repo eq repo) and (ResultsTable.pack eq pack) and ResultsTable.score.isNotNull() }
         .orderBy(ResultsTable.id, SortOrder.DESC)
         .limit(1)
         .mapNotNull { it[ResultsTable.score] }

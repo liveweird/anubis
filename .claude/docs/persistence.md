@@ -52,8 +52,41 @@ findings, measurements) and `trend(id, limit)` (that repo and pack up to the res
 `adoptions()` (M2-9b: the distinct `rule` of the known pairs per pack, sorted; needs V4). It never migrates and never
 writes: every one of its transactions is **read-only** (`StoreCalls.call(readOnly = true)`, Exposed's `readOnly`, which the server
 enforces; a test holds it). It shares the connection, the bounds and the one-line failures with `PostgresStore` (`StoreCalls`). A
-result's `previousScore` is `lastScore` of `StoreStatements.kt`, the very rule of the 6.9 message's delta, read over the results kept
-before it.
+result's `previousScore` is the very rule of the 6.9 message's delta (`lastScore` of `StoreStatements.kt`), read over the results kept
+before it, for a whole page of results in one statement (`previousScores`, "The overview read").
+
+## The overview read
+
+The overview is the newest kept result of every (repo, pack), at most the app's 500 pairs, in repo, pack order, each with its
+`previousScore`; it must cost a descent per pair, not a visit per kept result, because the store only grows (a prune is the user's, by
+hand). `readOverview` (`OverviewStatements.kt`) is two steps over the existing index `results (repo, pack, id DESC)`, **no schema change, no
+new index, no table of latest results**:
+
+1. **The newest id of each pair, a loose index scan**: a recursive CTE takes the first row of the index, then for each pair the first
+   row after it, `WHERE (repo, pack) > (previous repo, previous pack) ORDER BY repo, pack, id DESC LIMIT 1`, through a `LATERAL`; the outer
+   `LIMIT` (the bound plus one: "truncated") stops the recursion, which is lazy. The row comparison is in the column's collation, the index's
+   own and the one `ORDER BY repo, pack` uses, so a pair's newest result and the order of the pairs are the rule they were with `DISTINCT ON`,
+   which `PruneStatements.kt` still uses for what it spares (a prune reads everything by design; the two must keep agreeing: a result is the
+   newest of its pair when no result of the pair has a higher id). Exposed has no recursive CTE, so this one statement is raw SQL through
+   `exec` with its limit bound as a parameter, the way the keep's baseline upsert is.
+2. **The last scores, one statement** (`previousScores`, `HistoryStatements.kt`, used by `summaries` for the overview, a run's page and a
+   result's page alike): the page's results joined to a correlated `LIMIT 1` subquery, "the newest result of the same pair with a lower id and a
+   score", an index probe each, instead of one statement each. `lastScore` stays only for the keep, which asks it of a run not yet inserted;
+   `OverviewReadTest` holds the two equal (every result's `previousScore` is what its run was told at its keep) and the whole overview equal to
+   the old statements (`DISTINCT ON`, one probe per pair) on a randomised history with gaps, scoreless results and runs that are gone.
+
+Measured on a Testcontainers Postgres 19, after `VACUUM ANALYZE`, `EXPLAIN (ANALYZE, BUFFERS)` (execution time, shared buffers touched):
+
+| Kept results | Pairs | Newest ids, `DISTINCT ON` | Newest ids, loose scan | Last scores |
+|---|---|---|---|---|
+| 100,000 | 50 | 12.1 ms, 1,454 buffers | 0.47 ms, 168 | 0.38 ms, 50 probes in one statement |
+| 200,000 | 500 | 31.0 ms, 2,588 | 4.9 ms, 1,793 | 6.9 ms, 500 probes in one statement |
+| 1,000,000 | 500 | 134 ms (cold cache), 14,500 | 4.3 ms, 2,300 | 4.1 ms |
+
+The `DISTINCT ON` scans the whole index (rows = kept results), the loose scan does one descent per pair (rows = pairs), so the first
+grows with the history and the second does not. The old one-probe-per-pair read cost a round trip each: 500 probes were 68 to 103 ms of
+round trips on a loopback JDBC connection against 6 to 8 ms for the one statement. No new index was needed: the planner reads the last
+scores through `results_repo_pack` (or the primary key when a pair's earlier results sit just below, as in a 50-pair store).
 
 The app connects as `anubis_report`, made by `ops/postgres/report-role.sql`: plain SQL run by the store's owner (a superuser;
 `psql -v ON_ERROR_STOP=1 -1`, idempotent, password-free, no database name: it reads `current_database()`). It makes the role `NOLOGIN`
