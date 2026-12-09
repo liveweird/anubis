@@ -8,8 +8,9 @@ as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammur
 Status: **0.32.0**: `anubis run` with five available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
-ratcheted; `anubis baseline accept` re-accepts a baseline with a reason), and an incubating sixth, `complexity.v1` (the size and the
-decision points of Kotlin and TypeScript functions, the long and complex ones ratcheted). The hourly runner also re-assesses every (rule, repo) pair Toadie
+ratcheted; `anubis baseline accept` re-accepts a baseline with a reason), and two incubating ones, `complexity.v1` (the size and the
+decision points of Kotlin and TypeScript functions, the long and complex ones ratcheted) and `docs.v2` (`docs.v1` plus the links to a
+heading, the bare file names and directories the docs name, and the size of `AGENTS.md`). The hourly runner also re-assesses every (rule, repo) pair Toadie
 has ever listed once its last attempt is a week old, waived or not, and once a day sweeps every repo of `targets.yaml` with every pack
 (nothing goes to Toadie), so the report app's overview fills. Every pack version has a page in the report app
 (`/packs/<id>`, the page an ADR links), with its checks, bars, changelog and the rules that adopted it; the app has a light, dark
@@ -37,6 +38,7 @@ anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detect
 anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs
+anubis try docs.v2 --repo https://github.com/liveweird/astrid  # broken anchors, unresolved file names, AGENTS.md bytes
 anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason
 anubis run --all                    # every pack over the repos in targets.yaml; nothing goes to Toadie, the run is kept
 anubis run --all --no-store         # the same, reading no baselines and keeping nothing

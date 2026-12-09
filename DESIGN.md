@@ -520,6 +520,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | Pack | Candidate checks | Main measurements |
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
+| `docs.v2` (**M2-6c built, 0.34.0, incubating**) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
@@ -1063,6 +1064,30 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       installers (`configureAuthRoutes` 524 lines in Lettuce), React page components and a sample-data script (684 lines).
     - Not yet: cognitive complexity, nesting depth, file size, dead code, a parser-backed count (detekt's own). Why a limit of 360
       for TypeScript: a component's body is its markup; 100 would flag every page.
+  - **M2-6c built (0.34.0)**: `docs.v2`, `incubating` (docs.v1 stays `available` and is no longer the newest version of `docs`).
+    It keeps docs.v1's two checks and bars and adds two NEW checks (none is edited: a scanner that is still incubating inside
+    `doc-references` could turn the available docs.v1 into an `ERROR`, and would share its cap of 50 findings), from the snapshot only:
+    - `doc-targets`, over the same own `.md` documents and bounds as `doc-references`, read in batches like `suppressions`: links
+      `file.md#anchor` and `#anchor` to a heading of an own Markdown document (`anchors`, `broken_anchors`; GitHub's slugs by
+      github-slugger's rule, repeats `-1`, `-2`, `id=` and `name=` attributes, and a lenient match: the fragment is percent-decoded and
+      lower-cased and `_` ignored; `#top`, `#L12`, links to what is not own Markdown, a missing file (`doc-references`' `broken_links`)
+      and external links are not counted); bare file names in code spans (`Main.kt`, `Foo.kt:12`: one segment, not starting with a
+      dot, a source extension (`SourceFiles.language`) that an own file has; `names`, and `unresolved_names` when no file or symlink
+      of the tree has the name); directories (a path-shaped code span that names no file, rooted as `doc-references` roots a path;
+      `dirs`, `missing_dirs`, a LOW finding, one ending in `…` not read). Names and anchors share a check because a ratchet without a
+      baseline always holds, so it cannot be a check's only bar (`GoldensTest` asks for a repo that breaks one).
+    - `agents-md`: the root `AGENTS.md` in bytes (a symlink is followed, as for `CLAUDE.md`) and the largest nested one. Codex does not
+      expand `@path`, so `AGENTS.md` imports nothing and does not join the `CLAUDE.md` set.
+    - Thresholds (provisional; the pack is incubating until the user confirms them): `broken_anchors <= 0`; `unresolved_names` a
+      ratchet (a repo's unresolved names mix noise, a `Foo.tsx` in a testing guide, with drift, so a bar of zero would cry wolf and
+      a ratchet only stops them growing); no bar on `missing_dirs` (a `web/dist` the build makes is no drift);
+      `agents_md_bytes <= 32768`, Codex's default `project_doc_max_bytes` (36,000 was the other candidate). Measured 2026-12-09 (anchors,
+      broken, names, unresolved names, dirs, missing dirs; `AGENTS.md` bytes): Adder 12, 0, 421, 13, 61, 5; 2,463. Astrid 172, 4, 67, 5, 87,
+      5; 1,663 (the four broken anchors are real: a heading that was renamed). Astrolabe 39, 0, 1029, 13, 82, 5; 2,488. Covenant 16, 0,
+      168, 8, 55, 2; 23,838. Flow 30, 0, 700, 11, 69, 6; 2,449. Hammurabi 9, 0, 324, 15, 56, 5; 2,463. Lettuce 14, 0, 454, 7, 110, 7;
+      17,143. Toadie 14, 0, 614, 11, 96, 18; 37,367 (over the bar). Anubis itself: 0 broken, 3 unresolved, `AGENTS.md` absent.
+    - Not yet: file names with other extensions (`.sh`, `.yaml`, `.json`), directories read against `.gitignore` (so `web/dist`
+      is no finding), the nested `AGENTS.md` as a bar.
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
   `conventions.v1` (`incubating`, **`available` since 0.21.0** with Q15's `anubis baseline accept`; the user chose the pack, §12):
   - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every

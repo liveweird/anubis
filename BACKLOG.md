@@ -17,9 +17,14 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   check, not per bar.
 - [new] **The goldens' canned answers as files** They are Kotlin (`core/src/test/kotlin/GoldenAnswers.kt`); as data beside each
   fixture repo they could also let `anubis try` run offline.
-- [new] **Not measured by docs.v1 yet** anchors, bare file names, directories, `AGENTS.md`; OpenAPI paths == routes (Q11). A
-  sibling that names another repo's file bare (Astrid's `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes
-  `~/Sources/<repo>/path`.
+- [new] **Not measured by docs yet** OpenAPI paths == routes (Q11). A sibling that names another repo's file bare (Astrid's
+  `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes `~/Sources/<repo>/path`.
+- [new] **docs.v2: other file extensions** `doc-targets` reads bare names with a source extension an own file has; `.sh`, `.yaml`,
+  `.json`, `.sql` and the like (`gates.sh`, `compose.yaml`) are not read yet.
+- [new] **docs.v2: directories against `.gitignore`** a doc names `web/dist`, `web/.eslintcache` or `e2e/stack-logs/`, which the
+  build or a run makes and git ignores: each is a LOW `missing_dirs` finding and no bar. Reading `.gitignore` would drop them.
+- [new] **Confirm docs.v2's bars** it is incubating: `broken_anchors <= 0`, the `unresolved_names` ratchet and
+  `agents_md_bytes <= 32768` (Toadie's 37,367 fails it) are provisional until the user confirms them.
 - [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
   is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
 - [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
