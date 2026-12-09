@@ -27,6 +27,20 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.30.0",
+    "2026-12-09",
+    [
+      "accepted baselines in the app",
+      "When a ratchet's baseline was re-accepted with `anubis baseline accept`, the run report shows it under that threshold: when, from which value to which, and the reason you gave.",
+      "The trend page of a repo and pack lists its accepted baselines, newest first.",
+    ],
+    [
+      "przyjęte linie bazowe w aplikacji",
+      "Gdy linię bazową zapadki przyjęto ponownie przez `anubis baseline accept`, raport uruchomienia pokazuje to pod tym progiem: kiedy, z jakiej wartości na jaką i podany powód.",
+      "Strona trendu repozytorium i pakietu wypisuje jego przyjęte linie bazowe, od najnowszej.",
+    ],
+  ),
+  release(
     "0.29.0",
     "2026-12-09",
     [
