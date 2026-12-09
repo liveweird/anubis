@@ -37,6 +37,8 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
     private val runs = Memo<List<WorkflowRun>?>()
     private val jobs = Memo<List<Job>>()
     private val pulls = Memo<List<PullRequest>>()
+    private val releaseLists = Memo<List<Release>?>()
+    private val releasesByTag = Memo<Release?>()
 
     override fun defaultBranch(repo: GitHubRepo): String = defaultBranches.of(listOf(repo)) { delegate.defaultBranch(repo) }
 
@@ -50,4 +52,9 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
 
     override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> =
         pulls.of(listOf(repo, author, limit)) { delegate.openPullRequests(repo, author, limit) }
+
+    override fun releases(repo: GitHubRepo, limit: Int): List<Release>? =
+        releaseLists.of(listOf(repo, limit)) { delegate.releases(repo, limit) }
+
+    override fun release(repo: GitHubRepo, tag: String): Release? = releasesByTag.of(listOf(repo, tag)) { delegate.release(repo, tag) }
 }

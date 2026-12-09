@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.github.PullRequest
+import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.github.WorkflowRun
 import ch.nokillswit.anubis.http.describeBound
 import io.ktor.client.HttpClient
@@ -218,6 +219,49 @@ class GitHubTest {
             "GitHub answered 404 for /repos/liveweird/hammurabi/issues",
             assertFailsWith<GitHubException> { gitHub().openPullRequests(repo, "dependabot[bot]", 100) }.message,
         )
+    }
+
+    @Test
+    fun `the releases of a repo are the published ones in the API's order, drafts and undated ones left out, prereleases flagged`() {
+        val body = """[{"tag_name":"v7.0.1","draft":false,"prerelease":false,"published_at":"2026-12-01T10:00:00Z","name":"v7.0.1"},
+            {"tag_name":"v2.8.0","published_at":"2026-12-01T11:00:00Z"},
+            {"tag_name":"v8.0.0-rc.1","prerelease":true,"published_at":"2026-12-02T10:00:00Z"},
+            {"tag_name":"v9.0.0","draft":true,"published_at":"2026-12-03T10:00:00Z"},
+            {"tag_name":"v9.0.1","draft":false,"published_at":null}]"""
+        val found = gitHub(answers = mapOf("/repos/liveweird/hammurabi/releases" to body)).releases(repo, 100)
+        assertEquals(
+            listOf(
+                Release("v7.0.1", false, Instant.parse("2026-12-01T10:00:00Z")),
+                Release("v2.8.0", false, Instant.parse("2026-12-01T11:00:00Z")),
+                Release("v8.0.0-rc.1", true, Instant.parse("2026-12-02T10:00:00Z")),
+            ),
+            found,
+        )
+        assertEquals("per_page=100", requests.single().url.encodedQuery)
+        assertNull(gitHub().releases(repo, 100))
+        assertEquals(
+            "a release listing is 1 to 100 long",
+            assertFailsWith<IllegalArgumentException> { gitHub().releases(repo, 0) }.message,
+        )
+        assertFailsWith<IllegalArgumentException> { gitHub().releases(repo, 101) }
+    }
+
+    @Test
+    fun `a release is asked by its tag, and a tag that is no release, or no safe path segment, is null or a refusal`() {
+        val path = "/repos/liveweird/hammurabi/releases/tags/v6.3.0"
+        val body = """{"tag_name":"v6.3.0","prerelease":false,"published_at":"2026-11-03T10:00:00Z"}"""
+        val published = Release("v6.3.0", false, Instant.parse("2026-11-03T10:00:00Z"))
+        assertEquals(published, gitHub(answers = mapOf(path to body)).release(repo, "v6.3.0"))
+        assertNull(gitHub().release(repo, "v6.3.1"))
+        val draft = """{"tag_name":"v6.3.0","draft":true,"published_at":"2026-11-03T10:00:00Z"}"""
+        assertNull(gitHub(answers = mapOf(path to draft)).release(repo, "v6.3.0"))
+        listOf("", ".", "..", "v1/../../x", "v1?x=1", "v 1", "a".repeat(101)).forEach { tag ->
+            assertEquals(
+                "a release tag is one path segment of letters, digits, '.', '_' and '-'",
+                assertFailsWith<IllegalArgumentException> { gitHub().release(repo, tag) }.message,
+                tag,
+            )
+        }
     }
 
     @Test

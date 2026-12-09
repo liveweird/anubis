@@ -73,6 +73,18 @@ class KtorGitHub internal constructor(
             .map { PullRequest(it.number, it.title, Instant.parse(it.createdAt)) }
     }
 
+    override fun releases(repo: GitHubRepo, limit: Int): List<Release>? {
+        require(limit in 1..MAX_PAGE) { "a release listing is 1 to $MAX_PAGE long" }
+        return getOrNull("/repos/$repo/releases", mapOf("per_page" to limit.toString()))?.let { body ->
+            json.decodeFromString(ListSerializer(ReleaseDto.serializer()), body).mapNotNull { it.release() }
+        }
+    }
+
+    override fun release(repo: GitHubRepo, tag: String): Release? {
+        require(TAG.matches(tag) && tag != "." && tag != "..") { "a release tag is one path segment of letters, digits, '.', '_' and '-'" }
+        return getOrNull("/repos/$repo/releases/tags/$tag")?.let { json.decodeFromString(ReleaseDto.serializer(), it).release() }
+    }
+
     /** The body of a GET of a resource that must exist. */
     private fun get(path: String, query: Map<String, String>): String =
         getOrNull(path, query) ?: throw GitHubException("GitHub answered 404 for $path")
@@ -113,6 +125,7 @@ class KtorGitHub internal constructor(
         private const val RAW = "application/vnd.github.raw+json"
         private const val USER_AGENT = "anubis"
         private const val MAX_PAGE = 100
+        private val TAG = Regex("[A-Za-z0-9._-]{1,100}")
         private const val CONNECT_TIMEOUT_MS = 5_000L
         private const val REQUEST_TIMEOUT_MS = 30_000L
         private val json = Json { ignoreUnknownKeys = true }
@@ -157,6 +170,17 @@ private data class JobDto(
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
 )
+
+/** A release as the API lists it; a draft, or one without a publication date, is not a release anybody can use. */
+@Serializable
+private data class ReleaseDto(
+    @SerialName("tag_name") val tag: String,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+    @SerialName("published_at") val publishedAt: String? = null,
+) {
+    fun release(): Release? = publishedAt?.takeUnless { draft }?.let { Release(tag, prerelease, Instant.parse(it)) }
+}
 
 @Serializable
 private data class IssueDto(

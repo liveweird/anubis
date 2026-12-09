@@ -25,6 +25,9 @@ data class Job(val name: String, val conclusion: String?, val startedAt: Instant
 /** One open pull request, as far as the checks need it. */
 data class PullRequest(val number: Int, val title: String, val createdAt: Instant)
 
+/** One published release of a repository: its git [tag], whether GitHub marks it a [prerelease], and when it was [publishedAt]. */
+data class Release(val tag: String, val prerelease: Boolean, val publishedAt: Instant)
+
 /**
  * The read-only slice of the GitHub REST API the checks use. Every call blocks; a refusal or an unreachable API throws
  * [GitHubException], which the check runtime turns into an `ERROR`.
@@ -47,6 +50,18 @@ interface GitHub {
      * first. One request; a repo with more has only the oldest [limit] listed.
      */
     fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest>
+
+    /**
+     * The newest [limit] (1 to 100) published releases of [repo], in GitHub's order (a later backport of an old line may sit above
+     * a newer line: callers order by version); drafts are left out. One request; null: no such repository.
+     */
+    fun releases(repo: GitHubRepo, limit: Int): List<Release>?
+
+    /**
+     * The published release of [repo] tagged [tag] (one path segment of letters, digits, `.`, `_` and `-`, not `.` or `..`), or
+     * null when there is none (no such tag, no such repository, or a tag that is no release).
+     */
+    fun release(repo: GitHubRepo, tag: String): Release?
 }
 
 /** GitHub refused a call or could not be reached; the message never carries the token. */
