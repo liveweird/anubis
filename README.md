@@ -5,11 +5,12 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.33.0**: `anubis run` with five available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+Status: **0.34.0**: `anubis run` with five available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
 ratcheted; `anubis baseline accept` re-accepts a baseline with a reason), and two incubating ones, `complexity.v1` (the size and the
-decision points of Kotlin and TypeScript functions, the long and complex ones ratcheted) and `docs.v2` (`docs.v1` plus the links to a
+decision points of Kotlin and TypeScript functions, the long and complex ones ratcheted), `deps.v2` (`deps.v1` plus the Gradle wrapper's gap,
+the GitHub Actions' gaps and whether each `package-lock.json` records its `package.json`'s ranges) and `docs.v2` (`docs.v1` plus the links to a
 heading, the bare file names and directories the docs name, and the size of `AGENTS.md`). The hourly runner also re-assesses every (rule, repo) pair Toadie
 has ever listed once its last attempt is a week old, waived or not, and once a day sweeps every repo of `targets.yaml` with every pack
 (nothing goes to Toadie), so the report app's overview fills. Every pack version has a page in the report app
@@ -36,6 +37,7 @@ anubis try buildtime.v0 --repo ../hammurabi         # one pack (or one check, e.
 anubis try buildtime.v0 --repo ../hammurabi --packs packs   # with edited manifests, before they are built in
 anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detects in a repo (the traits appliesTo uses)
 anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap
+anubis try deps.v2 --repo ../hammurabi --packs packs  # the same plus the wrapper, the actions and the lock sync (incubating)
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs
 anubis try docs.v2 --repo https://github.com/liveweird/astrid  # broken anchors, unresolved file names, AGENTS.md bytes

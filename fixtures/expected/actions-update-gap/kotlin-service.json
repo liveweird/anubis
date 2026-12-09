@@ -1,0 +1,49 @@
+{
+    "check": "actions-update-gap",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "github-releases-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 0.5,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".github/workflows/ci.yml",
+            "line": 7,
+            "severity": "MEDIUM",
+            "message": "actions/checkout v6 -> v7.0.1: 182 day(s) behind, a new major version"
+        }
+    ]
+}

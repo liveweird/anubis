@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.checks.Budgets
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.PullRequest
+import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.github.WorkflowRun
 import ch.nokillswit.anubis.registry.MavenModule
 import ch.nokillswit.anubis.registry.MavenRepository
@@ -17,9 +18,10 @@ import java.time.ZoneOffset
 
 /**
  * The canned answers of the golden measurements (`fixtures/README.md`, [Goldens]): the clock, what GitHub says of each fixture repo
- * (its budgets file, its CI runs, its open Dependabot pull requests) and what Maven Central and the npm registry say of the
- * versions the fixture repos pin. They are the one place these answers live, so a golden changes only when a check, a fixture repo
- * or an answer here does. A repo with no entry has no runs and no pull requests.
+ * (its budgets file, its CI runs, its open Dependabot pull requests, and the releases of Gradle and of the actions its workflows
+ * use) and what Maven Central and the npm registry say of the versions the fixture repos pin. They are the one place these answers
+ * live, so a golden changes only when a check, a fixture repo or an answer here does. A repo with no entry has no runs and no pull
+ * requests.
  */
 internal object GoldenAnswers {
     val now: Instant = Instant.parse("2026-12-07T12:00:00Z")
@@ -42,6 +44,32 @@ internal object GoldenAnswers {
         "neglected" to listOf(45L, 3L),
     )
 
+    private fun release(tag: String, seconds: Long, prerelease: Boolean = false) = Release(tag, prerelease, Instant.ofEpochSecond(seconds))
+
+    /**
+     * The releases of the repositories the fixture repos use, in the API's order (newest by date first), the same for every repo. A
+     * backport of an old line is published after the newest major (Gradle 8.14.4, the checkout action's 2.8.0): the newest release
+     * is the highest version, never the latest date. A release candidate is flagged, and never the newest.
+     */
+    private val releases = mapOf(
+        "gradle/gradle" to listOf(
+            release("v9.11.0-rc-1", YEAR / 2, prerelease = true),
+            release("v8.14.4", YEAR / 3),
+            release("v9.10.1", YEAR / 4),
+            release("v9.9.3", 0),
+            release("v8.14.0", -YEAR),
+            release("v7.6.0", -3 * YEAR),
+        ),
+        "actions/checkout" to listOf(
+            release("v8.0.0-rc.1", YEAR * 3 / 4, prerelease = true),
+            release("v2.8.0", YEAR / 2 + 86_400),
+            release("v7.0.1", YEAR / 2),
+            release("v6.0.1", 0),
+        ),
+        "actions/setup-java" to listOf(release("v6.3.0", YEAR / 4), release("v5.0.0", -YEAR), release("v2.5.0", -4 * YEAR)),
+        "actions/cache" to listOf(release("v4.2.0", YEAR / 4), release("v3.4.0", -2 * YEAR)),
+    )
+
     /** GitHub as it answers for the fixture repo [repo]: its own budgets file, when it has one, and the runs and pull requests above. */
     fun github(repo: String): GitHub {
         val budgets = TestGit.fixture(repo).resolve(Budgets.PATH).let { if (Files.exists(it)) Files.readString(it) else null }
@@ -55,6 +83,7 @@ internal object GoldenAnswers {
             pulls = bumps[repo].orEmpty().mapIndexed { index, days ->
                 PullRequest(index + 1, "Bump a dependency", now.minus(Duration.ofDays(days)))
             },
+            releases = releases,
         )
     }
 

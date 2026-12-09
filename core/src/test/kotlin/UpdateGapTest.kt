@@ -317,6 +317,17 @@ class UpdateGapTest {
     }
 
     @Test
+    fun `control characters in a package name are spaces in the finding that names it`() {
+        // The JSON escapes are the file's own text; the parsed name holds a NUL and an ESC.
+        val nasty = """bad\u0000na\u001bme"""
+        val outcome = NpmUpdateGap(FakeNpmRegistry()).run(
+            context(mapOf("web/package.json" to packageJson(listOf(nasty)), "web/package-lock.json" to lock(locked("other", "1.0.0")))),
+        )
+        assertEquals(listOf("web/package.json: bad na me: the lockfile does not install it"), lines(outcome))
+        assertTrue(outcome.findings.none { f -> f.path.any { it.isISOControl() } || f.message.any { it.isISOControl() } })
+    }
+
+    @Test
     fun `an npm project that cannot be read, or a registry that fails, is an error`() {
         val registry = FakeNpmRegistry(failing = setOf("react"))
         val down = NpmUpdateGap(registry).run(

@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.34.0",
+    "2026-12-09",
+    [
+      "deps.v2, an incubating pack",
+      "The Gradle wrapper's version is measured against Gradle's newest release: how many years behind it is.",
+      "Every GitHub Action a workflow uses is measured against the action's newest release: years and major versions behind. A pin by commit takes its version from its `# v1.2.3` comment.",
+      "Each `package-lock.json` is checked against its `package.json`: a range the lockfile does not record is out of sync.",
+      "Both lookups go to GitHub's API only, within a budget of 3000 requests a run; deps.v1 stays available and unchanged.",
+    ],
+    [
+      "deps.v2, pakiet w inkubacji",
+      "Anubis mierzy wersję wrappera Gradle względem najnowszego wydania Gradle: o ile lat jest w tyle.",
+      "Każda akcja GitHub, której używa workflow, jest mierzona względem najnowszego wydania tej akcji: lata i wersje główne w tyle. Przypięcie do commita bierze wersję z komentarza `# v1.2.3`.",
+      "Każdy `package-lock.json` jest porównywany ze swoim `package.json`: zakres, którego plik blokady nie zapisuje, jest niezsynchronizowany.",
+      "Oba odczyty idą tylko do API GitHuba, w budżecie 3000 zapytań na przebieg; deps.v1 pozostaje dostępny i bez zmian.",
+    ],
+  ),
+  release(
     "0.33.0",
     "2026-12-09",
     [

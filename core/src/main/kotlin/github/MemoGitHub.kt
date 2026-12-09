@@ -26,6 +26,9 @@ private class Memo<T> {
     }.value.getOrThrow()
 }
 
+/** GitHub names a repository without regard to case (`Actions/Checkout` is `actions/checkout`): one key for both. */
+private val GitHubRepo.key: String get() = toString().lowercase()
+
 /**
  * A [GitHub] that asks [delegate] each distinct question once for its whole life, the answer or the failure alike: the checks of
  * one run ask the same things (the default branch, the runs of `ci.yml`, a run's jobs), and a run is one process, so one
@@ -37,17 +40,24 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
     private val runs = Memo<List<WorkflowRun>?>()
     private val jobs = Memo<List<Job>>()
     private val pulls = Memo<List<PullRequest>>()
+    private val releaseLists = Memo<List<Release>?>()
+    private val releasesByTag = Memo<Release?>()
 
-    override fun defaultBranch(repo: GitHubRepo): String = defaultBranches.of(listOf(repo)) { delegate.defaultBranch(repo) }
+    override fun defaultBranch(repo: GitHubRepo): String = defaultBranches.of(listOf(repo.key)) { delegate.defaultBranch(repo) }
 
     override fun file(repo: GitHubRepo, path: String, ref: String): String? =
-        files.of(listOf(repo, path, ref)) { delegate.file(repo, path, ref) }
+        files.of(listOf(repo.key, path, ref)) { delegate.file(repo, path, ref) }
 
     override fun successfulRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<WorkflowRun>? =
-        runs.of(listOf(repo, workflow, branch, limit)) { delegate.successfulRuns(repo, workflow, branch, limit) }
+        runs.of(listOf(repo.key, workflow, branch, limit)) { delegate.successfulRuns(repo, workflow, branch, limit) }
 
-    override fun jobs(repo: GitHubRepo, runId: Long): List<Job> = jobs.of(listOf(repo, runId)) { delegate.jobs(repo, runId) }
+    override fun jobs(repo: GitHubRepo, runId: Long): List<Job> = jobs.of(listOf(repo.key, runId)) { delegate.jobs(repo, runId) }
 
     override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> =
-        pulls.of(listOf(repo, author, limit)) { delegate.openPullRequests(repo, author, limit) }
+        pulls.of(listOf(repo.key, author, limit)) { delegate.openPullRequests(repo, author, limit) }
+
+    override fun releases(repo: GitHubRepo, limit: Int): List<Release>? =
+        releaseLists.of(listOf(repo.key, limit)) { delegate.releases(repo, limit) }
+
+    override fun release(repo: GitHubRepo, tag: String): Release? = releasesByTag.of(listOf(repo.key, tag)) { delegate.release(repo, tag) }
 }

@@ -10,8 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.33.0** = `docs.v2` (incubating): `docs.v1` plus `doc-targets` (links to a missing heading, bare file
-names, missing directories) and `agents-md` (the root `AGENTS.md` within 32,768 bytes). 0.32.0 was a faster overview read (a loose
+**Current release: 0.34.0** = `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap` (both through
+GitHub releases, a request budget of 3000 a run) and `npm-lock-sync`. 0.33.0 was `docs.v2` (incubating: `doc-targets`, `agents-md`). 0.32.0 was a faster overview read (a loose
 index scan over `results_repo_pack`). 0.31.0 was the real runner in the nightly e2e
 against a stub Toadie. 0.30.0 was the baseline acceptances in
 the report app. 0.29.0 was store care:
@@ -82,7 +82,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `FunctionSizes` (`KotlinFunctions`,
   `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptTypes`, `TypeArguments`, `ScriptCode`, `MainSources`; the read bounds are `ReadBounds`'s, as for `Suppressions`); `GradleUpdateGap`,
-  `NpmUpdateGap`, `DependabotBumps`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
+  `NpmUpdateGap`, `DependabotBumps`, `GradleWrapperGap`, `ActionsUpdateGap` (`WorkflowUses`, `ReleaseGap`), `NpmLockSync`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
   `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a

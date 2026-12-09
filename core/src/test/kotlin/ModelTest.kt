@@ -58,8 +58,25 @@ class ModelTest {
         assertEquals("build.gradle.kts: no floor", Finding("build.gradle.kts", null, Severity.HIGH, "no floor").toString())
         assertEquals("a finding needs a path", refused { Finding(" ", null, Severity.LOW, "m") })
         assertEquals("a finding's line is 1-based", refused { Finding("a", 0, Severity.LOW, "m") })
-        assertEquals("a finding's message is one non-blank line", refused { Finding("a", 1, Severity.LOW, " ") })
-        assertEquals("a finding's message is one non-blank line", refused { Finding("a", 1, Severity.LOW, "one\ntwo") })
+        assertEquals("a finding's message is not blank", refused { Finding("a", 1, Severity.LOW, " ") })
+        assertEquals("a finding's message is not blank", refused { Finding("a", 1, Severity.LOW, "\u0000\n\u001b") })
+    }
+
+    @Test
+    fun `a finding is made plain when it is built, whatever the repo's text held`() {
+        // Every control character is a space: the line breaks, NUL, ESC, DEL, C1 and the Unicode separators.
+        assertEquals("one two", Finding("a", 1, Severity.LOW, "one\ntwo").message)
+        assertEquals("a b c d e f g", Finding("a", 1, Severity.LOW, "a\u0000b\u001bc\rd\u007fe\u0085f\u2028g").message)
+        assertEquals(" [31mx", Finding("a", 1, Severity.LOW, "\u001b[31mx").message)
+        assertEquals("dir x/package.json", Finding("dir\u0000x/package.json", null, Severity.LOW, "m").path)
+        assertEquals(Finding("a b", 1, Severity.LOW, "m n"), Finding("a\nb", 1, Severity.LOW, "m\tn"))
+        // A long message is cut at 500 characters with an ellipsis, and a surrogate pair is never split.
+        val long = Finding("a", 1, Severity.LOW, "x".repeat(501)).message
+        assertEquals("x".repeat(499) + "…", long)
+        assertEquals("x".repeat(500), Finding("a", 1, Severity.LOW, "x".repeat(500)).message)
+        val pair = Finding("a", 1, Severity.LOW, "x".repeat(498) + "\uD83D\uDE00" + "y".repeat(10)).message
+        assertEquals("x".repeat(498) + "…", pair)
+        assertEquals(500, Finding("a", 1, Severity.LOW, "x".repeat(497) + "\uD83D\uDE00" + "y".repeat(10)).message.length)
     }
 
     @Test

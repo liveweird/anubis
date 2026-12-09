@@ -9,9 +9,14 @@ data class GitHubRepo(val owner: String, val name: String) {
     override fun toString(): String = "$owner/$name"
 
     companion object {
-        private val ADDRESS = Regex("^https://github\\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100})$")
+        // The name is never `.` or `..`: it enters an API path that carries the token, and a dot segment would climb out of it.
+        private val ADDRESS = Regex("^https://github\\.com/([A-Za-z0-9-]{1,39})/((?!\\.{1,2}$)[A-Za-z0-9._-]{1,100})$")
 
-        /** The repo at a canonical repo address (`RepoRef.address`), or null when it is not a github.com repository. */
+        /**
+         * The repo at a canonical repo address (`RepoRef.address`), or null when it is not a github.com repository. The one way to
+         * build a repo from text a repo holds: a name with anything but letters, digits, `.`, `_` and `-` (`%2e%2e`, `%2F`, `#`), or
+         * that is `.` or `..`, is null.
+         */
         fun of(address: String): GitHubRepo? = ADDRESS.matchEntire(address)?.let { GitHubRepo(it.groupValues[1], it.groupValues[2]) }
     }
 }
@@ -24,6 +29,9 @@ data class Job(val name: String, val conclusion: String?, val startedAt: Instant
 
 /** One open pull request, as far as the checks need it. */
 data class PullRequest(val number: Int, val title: String, val createdAt: Instant)
+
+/** One published release of a repository: its git [tag], whether GitHub marks it a [prerelease], and when it was [publishedAt]. */
+data class Release(val tag: String, val prerelease: Boolean, val publishedAt: Instant)
 
 /**
  * The read-only slice of the GitHub REST API the checks use. Every call blocks; a refusal or an unreachable API throws
@@ -47,6 +55,18 @@ interface GitHub {
      * first. One request; a repo with more has only the oldest [limit] listed.
      */
     fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest>
+
+    /**
+     * The newest [limit] (1 to 100) published releases of [repo], in GitHub's order (a later backport of an old line may sit above
+     * a newer line: callers order by version); drafts are left out. One request; null: no such repository.
+     */
+    fun releases(repo: GitHubRepo, limit: Int): List<Release>?
+
+    /**
+     * The published release of [repo] tagged [tag] (one path segment of letters, digits, `.`, `_` and `-`, not `.` or `..`), or
+     * null when there is none (no such tag, no such repository, or a tag that is no release).
+     */
+    fun release(repo: GitHubRepo, tag: String): Release?
 }
 
 /** GitHub refused a call or could not be reached; the message never carries the token. */

@@ -524,6 +524,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
+| `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases) and `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
@@ -1001,6 +1002,53 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
     16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
     thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
+- **M2-3b** `deps.v2` (**built, 0.34.0**, `incubating`): what `deps.v1` left out, as a new pack version (a new check set is material, §5.3);
+  `deps.v1` stays as it is, and so do its three checks and bars, which `deps.v2` repeats.
+  - `gradle-wrapper-gap` (`appliesTo: gradle`): the version in the `distributionUrl` of the root
+    `gradle/wrapper/gradle-wrapper.properties` (read as text, never fetched) against the releases of `gradle/gradle`. A repo with no
+    wrapper, a `distributionUrl` set twice (Java properties take the last), a URL that names no orderable version, or a version
+    GitHub has no release for, is an `ERROR`.
+  - `actions-update-gap` (every repo): every `uses:` of every workflow file (jobs and steps, read as YAML; the comment after each
+    is read from its line) against the releases of the action's repository. `@v6` is the newest 6.x; a SHA takes its version from
+    its trailing comment (`# v6.0.1`: never verified, so a stale comment passes); `./` is skipped (the repo's own); a Docker image,
+    a branch, an expression or a SHA with no comment is `unresolved`. No workflow, or no action it can place, is an `ERROR`. A
+    floating pin (`@v2`, or a SHA with `# v2`) whose line is older than the newest hundred releases is not current: with a newer
+    release above it, it is behind (a new major counts in `majors_behind`), dated by the release its tag gives (`v2`, else `v2.0.0`,
+    the line's first release, so the longest the gap can be), and an `ERROR` when no tag gives a date. An exact version matches a
+    listed release of its own flavour only.
+  - Both read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
+    bound), memoised per run, and `/releases/tags/{tag}` for an exact release outside the newest hundred, the tag rebuilt from the
+    parsed numbers, never from the repo's text. **The newest release is the highest version among the non-prerelease ones, never
+    the latest date** (`actions/checkout` v7.0.1 and a v2.8.0 backport were published on one day); a same-day backport adds no
+    libyears, which `majors_behind` catches. A repo name is built through `GitHubRepo.of` only, which refuses `.` and `..` and anything
+    but letters, digits, `.`, `_` and `-` (it enters an API path that carries the token); `Actions/Checkout` and `actions/checkout`
+    are one repository (the memo and the cap). A repo with over 100 workflow files or actions of over 50 repositories, a workflow
+    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`) or with over 20 YAML aliases is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases).
+    The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
+    build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
+    Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for
+    the family, shared through the run's memo): the next request is an error, so a check ends as an `ERROR`, never a hang.
+    **The repo's text chooses which repository the token reads** (an action's `owner/name` is a request to that repository), which
+    is safe only while the token is public-only, the documented requirement: a wider one (BACKLOG.md's `Actions: read`) would need
+    its answers for private repositories dropped first. A finding's text is made plain when it is built (control characters become
+    spaces, a message is cut at 500 characters), since it carries text a repo holds.
+  - `npm-lock-sync` (`appliesTo: npm`): the text of every range in `dependencies`, `devDependencies`, `optionalDependencies` and
+    `peerDependencies` of each `package.json` against the root entry of the `package-lock.json` beside it, both ways; no network.
+    Stricter than `npm ci`, which accepts a range its lockfile's version still satisfies. Measures `out_of_sync`, `dependencies`,
+    `unlocked` (the dependencies of a `package.json` with another tool's lockfile or none, which is not compared). No lockfile
+    at all is an `ERROR`.
+  - Provisional bars, set where the family is: `gradle-wrapper-gap.libyears <= 1`, `actions-update-gap.libyears <= 1` and
+    `majors_behind <= 1`, `npm-lock-sync.out_of_sync <= 0`. Measured 2026-12-09 on the eight siblings (wrapper libyears;
+    actions libyears over the actions used; ranges compared, all in sync): Lettuce 0.27, 0.32 over 5, 58; Toadie 0, 0 over 4, 62;
+    Covenant 0.11, 0.23 over 5, 85; Flow 0.11, 0.18 over 5, 58; Astrolabe 0, 0 over 7, 62; Astrid 0.11, 0.18 over 4, 48; Adder
+    0.05, 0.15 over 5, 58; Hammurabi 0.11, 0.18 over 5, 57; no majors behind and nothing unresolved anywhere, so all eight pass.
+    The user confirms the bars before the pack is `available`.
+  - Left out, on purpose: build-script constraints (a floor sits below the newest on purpose), Docker base images (a new host,
+    the user's OK), yarn, pnpm and bun (a new check id, `node-update-gap`: `npm-update-gap` is `deps.v1`'s), whether a lockfile's
+    version satisfies the range, the SHA against its comment, composite and tag-only actions (BACKLOG.md).
+  - Fixtures: no new repo. `kotlin-service` gains a wrapper at 9.9.3 and a SHA-pinned `setup-java`; `neglected` a wrapper at 7.6, an
+    old SHA-pinned `setup-java`, a floating `actions/cache@v3`, a SHA with no comment, and a `typescript` range its lockfile does
+    not record; the canned releases (with a later-dated backport and a release candidate) are `GoldenAnswers`'.
 - **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`; **`available` since 0.21.0** (the user's bars, 2026-12-08):
   - `ci-job-times`: per job of `ci.yml`, `e2e.yml`, `quality.yml` (as v0), the median and the nearest-rank p90 of the newest 20
     successful default-branch runs (latest attempt, queue time excluded); the p90 against the repo's own `alarm` and against

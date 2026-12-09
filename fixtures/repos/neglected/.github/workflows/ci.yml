@@ -5,4 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-java@89abcdef0123456789abcdef0123456789abcdef # v2.5.0
+      - uses: actions/cache@v3
+      - uses: actions/upload-artifact@fedcba9876543210fedcba9876543210fedcba98
       - run: ./gradlew check
