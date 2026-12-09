@@ -10,8 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.26.0** = runner health: every `--due`/`--all` records its attempt (store V5 `run_attempts`), the overview's
-Runner line warns when the runner is late or failing, `schedule.sh status` leads with a summary. 0.25.0 was the account menu, theme
+**Current release: 0.27.0** = M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code,
+by linear scanners. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
@@ -26,27 +26,7 @@ the siblings' (`admin@anubis.local` / `changeme`); the keystore is a Docker volu
 0.19.0 was M2-10: `anubis new pack <name>.v<N>` writes a pack's skeleton (incubating, from the newest version
 when the name has one, never overwrites), the fixture repos `slow-ci` and `neglected`, and the goldens: `fixtures/expected/<check>/<repo>.json`
 for all eight checks, compared in `check` (`GoldensTest`), with what the released packs decide about the fixtures pinned by hand.
-0.18.1 was `scripts/app.sh cert`: a self-signed certificate for anubis.localhost only, made with the JDK's keytool; no mkcert, no
-certificate authority. 0.18.0 was M3-3: the report app's home `/` is the cross-repo overview (repos × packs, each cell the newest kept
-result of its pair whichever run kept it, with the arrow since last), and `/trend` charts and lists one pair's kept results.
-0.17.1 was dependency updates (Postgres 19, Node 26 LTS, Temurin 21.0.13.1, kaml 0.104, kotlinx-serialization 1.13, Exposed 1.6.1).
-0.17.0 was M3-2b: the report app, a `:server` Ktor module with a SELECT-only read API over the store, the
-family's sign-in with one account and in-memory sessions, and https from its own keystore (`https://anubis.localhost:8091`; a self-signed certificate, no CA, since 0.18.1; kept in a Docker volume since 0.20.0);
-`web/` (React, Mantine) shows the runs list and a run's report with margins, sparklines and the change since last, in EN and PL;
-the image, `ops/app/compose.yaml` and `scripts/app.sh`; `e2e/` (Playwright, nightly); and evidence links in the 6.9 rows, off until
-`~/.config/anubis/report.url` exists. 0.16.0 was M3-2a: schema V2 keeps every check, threshold outcome and the first 200 findings
-per check, `--due` keeps the run before reporting, and Toadie's message carries the score's change. 0.15.0 was M3-1 and M2-2: the
-history store (Postgres 18, 19 since 2026-12-08; `scripts/store.sh`; Exposed on R2DBC with Flyway) and `ratchet: true` thresholds. 0.14.0 was M2-7:
-`conventions.v1` (incubating), `@Suppress`, `eslint-disable` and `@ts-…` directives need a comment that says why. 0.13.0 was
-hardening: bounded HTTP answers, GitHub answers memoised per run. 0.12.0 was M2-9a: `targets.yaml` (the eight repos) and `anubis
-run --all`, never reported to Toadie. 0.11.0 was M2-6a: `docs.v1` (incubating). 0.10.0 was M2-4a: `buildtime.v1` (incubating).
-0.9.0 was A-CR-1: a pack that applies to none of a repo's checks is `NOT_APPLICABLE`. 0.8.0 was M2-3: `deps.v1` (incubating),
-the dependency update gap; `--due` skips incubating packs. 0.7.0 was M2-1: `RepoFacts` and `appliesTo`, repos read from a cached
-shallow git snapshot (`~/.local/share/anubis/workspace`). 0.6.0 was M1-3a: packs as YAML manifests in `packs/<name>/<version>/pack.yaml`,
-`anubis validate`, `anubis try`. 0.5.0 was M1-2a, the hourly launchd agent (a Mac-side agent, replaced in 0.20.0 by the runner container, M1-2b). 0.4.0 was M1-5, the Toadie
-client: `anubis run --due` (the key in `~/.config/anubis/toadie-report.key`, Toadie `http://localhost:8081` unless `--toadie-url`);
-`--repo … --pack …` stays local. 0.3.0 was M1-4 (`buildtime.v0`, the GitHub token in `~/.config/anubis/github.token`), 0.2.0 M1-3
-(the engine), 0.1.0 the M1-1 scaffold.
+Every release from 0.1.0, in EN and PL: `web/src/changelog/entries.ts` (the app's `/changelog`) and the GitHub releases.
 
 ## Donors
 

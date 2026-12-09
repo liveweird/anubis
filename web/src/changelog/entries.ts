@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.27.0",
+    "2026-12-09",
+    [
+      "a complexity pack, incubating",
+      "`complexity.v1` measures how long and how branchy the functions of each repo's own main code are, in Kotlin and in TypeScript, test code excluded.",
+      "It counts the functions over the family's own limits (Kotlin: 100 lines or 25 decision points; TypeScript: 360 lines or 50) and keeps those counts from growing, and it bars the 90th percentile of function length at 30 lines.",
+      "It is incubating: the daily sweep and the overview show it, no ADR can adopt it yet, and its bars are provisional until you confirm them on its page, `/packs/complexity.v1`.",
+    ],
+    [
+      "pakiet złożoności, w inkubacji",
+      "`complexity.v1` mierzy, jak długie i jak rozgałęzione są funkcje własnego kodu głównego każdego repozytorium, w Kotlinie i w TypeScripcie, bez kodu testów.",
+      "Liczy funkcje ponad limity, które rodzina już stosuje (Kotlin: 100 linii albo 25 punktów decyzji; TypeScript: 360 linii albo 50), pilnuje, żeby tych funkcji nie przybywało, i ogranicza 90. percentyl długości funkcji do 30 linii.",
+      "Jest w inkubacji: codzienny przegląd i zestawienie go pokazują, żaden ADR nie może go jeszcze przyjąć, a jego progi są tymczasowe, dopóki ich nie potwierdzisz na jego stronie, `/packs/complexity.v1`.",
+    ],
+  ),
+  release(
     "0.26.0",
     "2026-12-09",
     [
