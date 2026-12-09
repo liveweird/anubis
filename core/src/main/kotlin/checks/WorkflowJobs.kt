@@ -13,6 +13,9 @@ import com.charleskorn.kaml.YamlScalar
 private const val EXPRESSION_START = "\${{"
 private val EXPRESSION = Regex("""\$\{\{.*?}}""")
 
+/** Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. */
+internal val workflowYaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
+
 /** A workflow file that cannot be read as GitHub Actions: not YAML, or without jobs. One line, with the file. */
 class InvalidWorkflow(val reason: String, cause: Throwable? = null) : IllegalArgumentException(reason, cause)
 
@@ -69,8 +72,6 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
         private const val ANY = "\${{ any }}"
         private const val LOCAL = "./"
         private const val MERGED = "a merge key (<<) may bring in timeout-minutes, which is not followed"
-        /** Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. */
-        private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
 
         /**
          * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
@@ -80,7 +81,7 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
 
         private fun jobsOf(path: String, text: String, local: ((String) -> String?)?): List<WorkflowJob> {
             val root = try {
-                yaml.parseToYamlNode(text)
+                workflowYaml.parseToYamlNode(text)
             } catch (e: YamlException) {
                 refuse("$path is not valid YAML: ${e.oneLine()}", e)
             }
