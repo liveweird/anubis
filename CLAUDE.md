@@ -10,8 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.27.0** = M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code,
-by linear scanners. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
+**Current release: 0.28.0** = runner hardening: a guarded takeover of a stale run lock, a git floor (2.43.0), the images
+labelled with their commit and a dirty flag, a 1 GiB fsize and a workspace that sweeps only a root marked as its own. 0.27.0 was
+M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
