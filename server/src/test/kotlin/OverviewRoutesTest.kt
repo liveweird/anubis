@@ -117,18 +117,36 @@ class OverviewRoutesTest {
 
         assertEquals(HttpStatusCode.OK, response.status)
         val trend = response.body<PairTrendDto>()
-        assertEquals(listOf("pairTrend($widgets,docs.v1,0,20)"), history.calls)
-        assertEquals(PairTrendDto(widgets, "widgets", "docs.v1", trend.items, 1, DEFAULT_PAGE_SIZE, 4), trend)
+        assertEquals(listOf("pairTrend($widgets,docs.v1,0,20)", "acceptances($widgets,docs.v1,50)"), history.calls)
+        assertEquals(PairTrendDto(widgets, "widgets", "docs.v1", trend.items, trend.acceptances, 1, DEFAULT_PAGE_SIZE, 4), trend)
+        assertEquals(emptyList(), trend.acceptances)
         assertEquals(listOf(4L, 3L, 2L, 1L), trend.items.map { it.resultId })
         assertEquals(ScorePointDto(4, "run-4", "2026-12-04T10:00:09Z", "PASS", 25, "1f0c2a9"), trend.items.first())
         assertEquals(ScorePointDto(3, "run-3", "2026-12-03T10:00:09Z", "PASS", null, null), trend.items[1])
     }
 
     @Test
+    fun `a pair's trend lists its acceptances newest first, whatever the page, with the reason as written`() = testApplication {
+        val older = Samples.acceptance.copy(id = 2, oldValue = null, newValue = 540.0, resultId = 3)
+        history.acceptances = mapOf((widgets to docs) to listOf(Samples.acceptance, older))
+        val http = client()
+
+        val first = http.trend(widgets, "docs.v1").body<PairTrendDto>()
+        val later = http.trend(widgets, "docs.v1", "page=9").body<PairTrendDto>()
+
+        assertEquals(listOf(3L, 2L), first.acceptances.map { it.id })
+        assertEquals(first.acceptances, later.acceptances)
+        assertEquals("a slower runner, on purpose\n**not** markdown <b>", first.acceptances.first().reason)
+        assertEquals("2026-12-05T09:30:00.500Z", first.acceptances.first().acceptedAt)
+        assertEquals(null, first.acceptances.last().oldValue)
+        assertEquals(emptyList(), http.trend(oddName, "docs.v1").body<PairTrendDto>().acceptances)
+    }
+
+    @Test
     fun `a later page and a page size map to the offset the store reads`() = testApplication {
         val trend = client().trend(widgets, "many.v1", "page=2&pageSize=100").body<PairTrendDto>()
 
-        assertEquals(listOf("pairTrend($widgets,many.v1,100,100)"), history.calls)
+        assertEquals(listOf("pairTrend($widgets,many.v1,100,100)", "acceptances($widgets,many.v1,50)"), history.calls)
         assertEquals(2, trend.page)
         assertEquals(100, trend.pageSize)
         assertEquals(150L, trend.total)
@@ -163,7 +181,7 @@ class OverviewRoutesTest {
 
         assertEquals(HttpStatusCode.OK, response.status)
         val trend = response.body<PairTrendDto>()
-        assertEquals(listOf("pairTrend($dotGit,docs.v1,0,20)"), history.calls)
+        assertEquals(listOf("pairTrend($dotGit,docs.v1,0,20)", "acceptances($dotGit,docs.v1,50)"), history.calls)
         assertEquals(dotGit, trend.repo)
         assertEquals("x", trend.name)
     }

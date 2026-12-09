@@ -79,19 +79,8 @@ class ReportRoleTest {
         assertEquals(listOf(result.id), history.pairTrend(repo, result.pack, 0, 5).items.map { it.resultId })
         // The catalogue pages' "adopted by" (M2-9b) reads the known pairs (V4); none is known here.
         assertEquals(emptyMap(), history.adoptions())
-        assertReadsUnused("baseline_acceptances")
-    }
-
-    /** The app does not read `baseline_acceptances` (V3), but the role's privileges must cover [table] too. */
-    private fun assertReadsUnused(table: String) {
-        PostgresTestSupport.connect(database, loginPassword, PostgresHistory.REPORT_ROLE).use { connection ->
-            connection.createStatement().use { statement ->
-                statement.executeQuery("SELECT count(*) FROM $table").use {
-                    assertTrue(it.next())
-                    assertEquals(0L, it.getLong(1))
-                }
-            }
-        }
+        // The acceptances (V3) are read now: the role's privileges cover `baseline_acceptances`, and none is made here.
+        assertEquals(emptyList(), history.acceptances(repo, result.pack, 5))
     }
 
     // The role's session default is read-only, which it may switch off: the privileges must refuse on their own.
@@ -116,6 +105,8 @@ class ReportRoleTest {
             "INSERT INTO runs VALUES ('run-x', 'DUE', '0', 1, 2)",
             "UPDATE results SET score = 0",
             "DELETE FROM baselines",
+            "DELETE FROM baseline_acceptances",
+            "UPDATE baseline_acceptances SET reason = 'x'",
             "DELETE FROM known_pairs",
             "UPDATE known_pairs SET last_reported_at = 0",
             "INSERT INTO run_attempts (kind, started_at, finished_at, exit_code, results) VALUES ('DUE', 1, 2, 0, 0)",

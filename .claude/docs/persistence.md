@@ -115,7 +115,7 @@ that value"), or a newest value that is not worse than the baseline ("nothing to
 after it, so no run moves the baseline or the newest value between its reads and its write. `anubis baseline list [--repo URL] [--pack ID]` shows the baselines and what set each: a baseline is an acceptance's while a
 `baseline_acceptances` row has its value and its `accepted_at` as the baseline's `set_at` (a later run that advances it replaces both, and the
 list says `run` again). The report role reads the new table like any other (default privileges, no change to `report-role.sql`); the report
-app does not use it.
+app reads it (`History.acceptances`, and a ratchet's acceptance in `History.result`; `.claude/docs/app.md`, "The accepted baselines"), so it needs schema V3. The store keeps no name for who accepted: the app shows what, when and why.
 
 ## The known pairs (V4, DESIGN.md §7.2, M2-8, M5-2)
 

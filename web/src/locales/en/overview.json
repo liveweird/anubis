@@ -38,6 +38,13 @@
     "pagination": "Pages of results",
     "pastEnd": "There are no results on this page.",
     "notFoundTitle": "No kept result for this repo and pack",
-    "tooFew": "A chart needs at least two results with a score."
+    "tooFew": "A chart needs at least two results with a score.",
+    "acceptedTitle": "Accepted baselines",
+    "acceptedIntro": "Ratchet baselines a person re-accepted with anubis baseline accept after a justified regression, newest first (at most 50).",
+    "acceptedTable": "Accepted baselines of {{repo}}, {{pack}}",
+    "acceptedAt": "Accepted",
+    "acceptedMeasurement": "Measurement",
+    "acceptedBaseline": "Baseline",
+    "acceptedReason": "Reason"
   }
 }

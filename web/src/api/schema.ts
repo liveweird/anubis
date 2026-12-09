@@ -244,7 +244,8 @@ export interface paths {
         };
         /**
          * The kept results of one repo and pack, newest first
-         * @description One page of the kept results of the repo at `repo` and the pack `pack`, newest first, with how many there are in all. The
+         * @description One page of the kept results of the repo at `repo` and the pack `pack`, newest first, with how many there are in all, and the
+         *     pair's baseline re-acceptances (newest first, at most 50, the same whatever the page). The
          *     pair travels as query parameters because a repo's address contains slashes. A page past the last one is empty. `404` when
          *     no result of the pair was ever kept. A `repo` that is not an `https://` address, or holds a control character, whitespace other
          *     than a space, `@`, `?` or `#`, is a `400`.
@@ -493,6 +494,38 @@ export interface components {
             outcome: "HOLDS" | "BREAKS" | "UNMEASURED" | "NOT_APPLICABLE";
             /** @description Why the threshold does not apply, or why its baselines could not be read. */
             reason: string | null;
+            /**
+             * @description For a ratchet, the newest re-acceptance of its baseline (`anubis baseline accept`) made before the result was kept, when
+             *     its value is the `limit` the result was judged against (no run has moved the baseline since); null otherwise.
+             */
+            acceptance: components["schemas"]["Acceptance"] | null;
+        };
+        /**
+         * @description A person's re-acceptance of a ratchet's baseline after a justified regression (`anubis baseline accept`, DESIGN.md Q15). The
+         *     store keeps no name: it says what moved, why and when. Written only by the CLI; the app reads it.
+         */
+        Acceptance: {
+            /** Format: int64 */
+            id: number;
+            check: string;
+            measurement: string;
+            /**
+             * Format: double
+             * @description The baseline before; null when the pair had none.
+             */
+            oldValue: number | null;
+            /**
+             * Format: double
+             * @description The baseline from then on.
+             */
+            newValue: number;
+            /** @description Why the regression is justified. The user's own text: show it as text. */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             */
+            acceptedAt: string;
         };
         Check: {
             id: string;
@@ -651,6 +684,8 @@ export interface components {
             pack: string;
             /** @description Newest first. */
             items: components["schemas"]["ScorePoint"][];
+            /** @description The pair's baseline re-acceptances, newest first, at most 50, whatever the page of results. */
+            acceptances: components["schemas"]["Acceptance"][];
             page: number;
             pageSize: number;
             /**

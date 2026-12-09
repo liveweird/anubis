@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.store.History
+import ch.nokillswit.anubis.store.KeptAcceptance
 import ch.nokillswit.anubis.store.KeptDetail
 import ch.nokillswit.anubis.store.KeptOverview
 import ch.nokillswit.anubis.store.KeptPairTrend
@@ -53,6 +54,8 @@ class HistoryReadsTest {
         override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend = KeptPairTrend(emptyList(), 0)
 
         override fun adoptions(): Map<PackId, List<String>> = emptyMap()
+
+        override fun acceptances(repo: RepoRef, pack: PackId, limit: Int): List<KeptAcceptance> = emptyList()
 
         override fun runnerAttempts(): RunnerAttempts = RunnerAttempts.NONE
     }

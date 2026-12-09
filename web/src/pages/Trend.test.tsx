@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { act, renderWithProviders, screen, within } from "../test/render";
-import { pairTrend, problem, scorePoint } from "../test/fixtures";
+import { acceptance, pairTrend, problem, scorePoint } from "../test/fixtures";
 import { jsonResponse } from "../test/http";
 import i18n from "../i18n";
 import Trend from "./Trend";
@@ -77,6 +77,39 @@ describe("Trend", () => {
     expect(within(rows[1]).getByRole("link")).toHaveAttribute("href", "/runs/run%20a%2Fb#hammurabi/buildtime.v0");
     expect(screen.getByText("3 results")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Pages of results" })).not.toBeInTheDocument();
+  });
+
+  test("has no accepted-baselines section when nobody re-accepted one", async () => {
+    serve();
+    renderTrend();
+    await screen.findByRole("table", { name: "Kept results of hammurabi, buildtime.v0" });
+
+    expect(screen.queryByRole("heading", { name: "Accepted baselines" })).not.toBeInTheDocument();
+  });
+
+  test("lists the accepted baselines between the chart and the results, newest first, the reason as text", async () => {
+    const newer = acceptance({ id: 2, oldValue: 8, newValue: 12, reason: "**second** <i>one</i>", acceptedAt: "2026-12-07T08:00:00Z" });
+    serve(pairTrend([newest, middle, oldest], { acceptances: [newer, acceptance()] }));
+    renderTrend();
+
+    const table = await screen.findByRole("table", { name: "Accepted baselines of hammurabi, buildtime.v0" });
+
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => Array.from(row.children).map((cell) => cell.textContent))).toEqual([
+      ["2026-12-07 08:00 UTC", "ci-times · spread", "8 → 12", "**second** <i>one</i>"],
+      ["2026-12-05 09:30 UTC", "ci-times · spread", "5 → 8", "a new, explained suppression"],
+    ]);
+    expect(table.querySelector("i, strong")).toBeNull();
+    const tables = screen.getAllByRole("table").map((each) => each.getAttribute("aria-label"));
+    expect(tables).toEqual(["Accepted baselines of hammurabi, buildtime.v0", "Kept results of hammurabi, buildtime.v0"]);
+  });
+
+  test("a page past the last still lists the accepted baselines", async () => {
+    serve(pairTrend([], { page: 9, total: 3, acceptances: [acceptance()] }));
+    renderTrend(`?${QUERY}&page=9`);
+
+    expect(await screen.findByText("There are no results on this page.")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Accepted baselines of hammurabi, buildtime.v0" })).toBeInTheDocument();
   });
 
   test("charts the scores oldest first, with a gap for a result without one, and says them in words", async () => {

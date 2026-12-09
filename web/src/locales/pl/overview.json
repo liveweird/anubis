@@ -44,6 +44,13 @@
     "pagination": "Strony wyników",
     "pastEnd": "Na tej stronie nie ma wyników.",
     "notFoundTitle": "Brak zapisanych wyników dla tego repozytorium i pakietu",
-    "tooFew": "Wykres wymaga co najmniej dwóch wyników z punktacją."
+    "tooFew": "Wykres wymaga co najmniej dwóch wyników z punktacją.",
+    "acceptedTitle": "Zaakceptowane wartości bazowe",
+    "acceptedIntro": "Wartości bazowe zapadki, które ktoś ponownie zaakceptował poleceniem anubis baseline accept po uzasadnionym pogorszeniu, od najnowszej (najwyżej 50).",
+    "acceptedTable": "Zaakceptowane wartości bazowe: {{repo}}, {{pack}}",
+    "acceptedAt": "Zaakceptowano",
+    "acceptedMeasurement": "Pomiar",
+    "acceptedBaseline": "Wartość bazowa",
+    "acceptedReason": "Powód"
   }
 }

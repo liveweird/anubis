@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { getTrend, TREND_PAGE_SIZE, type PairTrend, type ScorePoint } from "../api/overview";
 import { hasStatus } from "../api/http";
+import AcceptedBaselines from "../components/AcceptedBaselines";
 import ProblemAlert from "../components/ProblemAlert";
 import VerdictBadge from "../components/VerdictBadge";
 import { OVERVIEW_PATH } from "../authStore";
@@ -100,18 +101,13 @@ function PairTrendView({ repo, pack, page, onPage, trend }: { repo: string; pack
   } else if (trend.isError) {
     body = <ProblemAlert error={trend.error} onRetry={() => void trend.refetch()} />;
   } else {
-    const { items, total, pageSize } = trend.data;
+    const { items, total, pageSize, acceptances } = trend.data;
     const pages = Math.ceil(total / pageSize);
     body = (
       <Stack gap="sm">
-        {items.length === 0 ? (
-          <Text c="dimmed">{t("overview.pair.pastEnd")}</Text>
-        ) : (
-          <>
-            <ScoreChart items={items} name={name} pack={pack} />
-            <ResultsTable items={items} name={name} pack={pack} />
-          </>
-        )}
+        {items.length === 0 ? <Text c="dimmed">{t("overview.pair.pastEnd")}</Text> : <ScoreChart items={items} name={name} pack={pack} />}
+        <AcceptedBaselines acceptances={acceptances} name={name} pack={pack} />
+        {items.length > 0 && <ResultsTable items={items} name={name} pack={pack} />}
         <Group justify="space-between" align="center">
           <Text size="sm" c="dimmed">
             {t("overview.pair.total", { count: total })}

@@ -53,6 +53,16 @@
      of 3 values: first 50, last 100, lowest 50, highest 100", the table has three rows (the newest 2026-12-03 Pass, the oldest
      2026-12-01) and the total reads "3 results".
 
+## Scenario: a ratchet pair's trend page lists the baselines a person re-accepted, and a pair with none lists no section
+
+1. The account follows the `odd name` x `conv.v1` Trend link.
+   - *Expected*: the heading is "odd name · conv.v1" and a level-2 heading "Accepted baselines" shows.
+   - *Expected*: the table "Accepted baselines of odd name, conv.v1" has the columns Accepted, Measurement, Baseline and Reason and one
+     row (the seed's one `baseline_acceptances` row, made after the four runs): 2026-12-05 09:30 UTC, "suppressions · count", "8 → 10" and
+     "two new suppressions in src/D.kt and src/E.kt, each with its comment".
+2. They return to the overview and follow the `widgets` x `docs.v1` Trend link.
+   - *Expected*: the heading is "widgets · docs.v1" and there is no "Accepted baselines" heading: nobody re-accepted a baseline of that pair.
+
 ## Scenario: the navigation moves between the overview and the runs
 
 1. The account opens `/`.
@@ -69,5 +79,9 @@
   server's `RunnerRoutesTest` (the seed has one healthy runner, and its ages move with the clock).
 - **An empty store, a truncated overview, a pair with no kept result (404), a page past the end, the store being down**: pinned by
   `Overview.test.tsx`, `Trend.test.tsx` and the server's `OverviewRoutesTest`; the seed is four runs of four pairs.
+- **The accepted baseline's note in a run report's card** ("Baseline accepted 4 days ago (2026-12-05 09:30 UTC) · 5 → 8" under a ratchet's reason): a card shows it
+  only for a run kept after the acceptance, and the seed's acceptance comes after its four runs; pinned by `RunReport.test.tsx`,
+  `AcceptanceNote.test.tsx` and the server's `RunRoutesTest`, and the rule (before the result, still the baseline it was judged
+  against) by `PostgresHistoryTest`.
 - **The relative age's wording**: it depends on the clock; the cell's `time[datetime]` is asserted instead, the phrase by
   `utils/report.test.ts`.

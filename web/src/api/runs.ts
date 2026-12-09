@@ -9,6 +9,7 @@ export type Run = components["schemas"]["Run"];
 export type ResultSummary = components["schemas"]["ResultSummary"];
 export type ResultDetail = components["schemas"]["ResultDetail"];
 export type History = components["schemas"]["History"];
+export type Acceptance = components["schemas"]["Acceptance"];
 export type Measurement = components["schemas"]["Measurement"];
 export type Verdict = ResultSummary["verdict"];
 

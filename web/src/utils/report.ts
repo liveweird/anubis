@@ -144,3 +144,8 @@ export function staleDays(iso: string, now: number): number | null {
   const age = now - Date.parse(iso);
   return age > STALE_AFTER_MS ? Math.floor(age / (24 * 3600 * 1000)) : null;
 }
+
+/** An acceptance's move of a baseline as `540 → 600`: the words for "there was none" (`noBaseline`) stand for a missing old value. */
+export function baselineMove(oldValue: number | null, newValue: number, locale: string, noBaseline: string): string {
+  return `${oldValue === null ? noBaseline : formatNumber(oldValue, locale)} → ${formatNumber(newValue, locale)}`;
+}

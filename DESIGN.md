@@ -855,7 +855,7 @@ Not before M5.
 - **Q15** (2026-12-08, answered by the user: **a command run by the user**) How a ratchet's baseline is re-accepted after a
   justified regression (a new, explained suppression raises `suppressions.count` for good): a command the user runs, with a
   required reason, recorded in the store (not a Hammurabi override, not a file in the repo, which Q4 rules out). Needed before a
-  ratcheted pack becomes `available`.
+  ratcheted pack becomes `available`. The report app shows the record, and only shows it: no write endpoint.
 - **Q10** (2026-12-08, answered by the user: **a page is a must**) A single list of every exception: a cross-ADR page in
   Hammurabi, which owns the exceptions (§7.3); asked of Hammurabi's session through the user.
 - **Q11** Where packs that build a repo run (M2-5 onward). Proposed (2026-12-06), the user asked for more options first (2026-12-08): an isolated
@@ -1123,6 +1123,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   **Built (0.18.0)**: `/` is the overview (repos × packs, the newest kept result of each pair, the arrow since the previous kept
   score, the age), `/trend?repo=&pack=` a pair's scores charted and listed, paged (`GET /api/v1/overview`, `GET /api/v1/trend`, no
   schema change); the runs list moved to `/runs`, `/runs/<id>` links unchanged. Search, statistics and distributions stay later.
+  The baseline acceptances of Q15 are shown there too (read-only: accepting stays `anubis baseline accept`): the trend page lists a pair's
+  re-acceptances and a run report's ratchet says when its baseline was last accepted, from which value to which and why.
 - **M3-4** Add the report's host to Hammurabi's `TOADIE_EVIDENCE_HOSTS` (configuration, not code), so its evidence links are clickable.
 - **Accept:** after three runs, the report shows sparklines and the deltas since the last run, and Toadie's `message` carries
   the delta. **Built and tested** (0.16.0, 0.17.0; the e2e seed keeps three runs); what remains is the user's: start the store and

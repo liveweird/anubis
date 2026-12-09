@@ -119,5 +119,11 @@
     "findings": "{{kept}} z {{total}} zachowanych",
     "findingsList": "Ustalenia kontroli {{check}}",
     "line": "{{path}}:{{line}}"
+  },
+  "accepted": {
+    "label": "Wartość bazowa zaakceptowana",
+    "noBaseline": "brak wartości bazowej",
+    "reason": "Powód",
+    "justNow": "przed chwilą"
   }
 }

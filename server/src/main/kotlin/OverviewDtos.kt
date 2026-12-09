@@ -2,6 +2,7 @@ package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.store.KeptAcceptance
 import ch.nokillswit.anubis.store.KeptLatest
 import ch.nokillswit.anubis.store.KeptOverview
 import ch.nokillswit.anubis.store.KeptPairTrend
@@ -22,6 +23,7 @@ data class PairTrendDto(
     val name: String,
     val pack: String,
     val items: List<ScorePointDto>,
+    val acceptances: List<AcceptanceDto>,
     val page: Int,
     val pageSize: Int,
     val total: Long,
@@ -50,11 +52,17 @@ internal fun ScorePoint.toDto(): ScorePointDto = ScorePointDto(
     commit = commit,
 )
 
-internal fun KeptPairTrend.toDto(repo: RepoRef, pack: PackId, paging: PageRequest): PairTrendDto = PairTrendDto(
+internal fun KeptPairTrend.toDto(
+    repo: RepoRef,
+    pack: PackId,
+    paging: PageRequest,
+    acceptances: List<KeptAcceptance>,
+): PairTrendDto = PairTrendDto(
     repo = repo.address,
     name = repo.name,
     pack = pack.value,
     items = items.map { it.toDto() },
+    acceptances = acceptances.map { it.toDto() },
     page = paging.page,
     pageSize = paging.pageSize,
     total = total,

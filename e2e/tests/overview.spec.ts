@@ -151,6 +151,28 @@ test("a pair's trend page charts its scores and lists its results newest first",
   await expect(page.getByText("3 results", { exact: true })).toBeVisible();
 });
 
+test("a ratchet pair's trend page lists the baselines a person re-accepted, and a pair with none lists no section", async ({ page }) => {
+  await login(page, "/");
+  await page.getByRole("link", { name: "odd name, conv.v1: trend" }).click();
+  await expect(page.getByRole("heading", { name: "odd name · conv.v1", level: 1 })).toBeVisible();
+
+  await expect(page.getByRole("heading", { name: "Accepted baselines", level: 2 })).toBeVisible();
+  const accepted = page.getByRole("table", { name: "Accepted baselines of odd name, conv.v1" });
+  await expect(accepted.getByRole("row").nth(0).getByRole("columnheader")).toHaveText(["Accepted", "Measurement", "Baseline", "Reason"]);
+  await expect(accepted.getByRole("row")).toHaveCount(2);
+  const row = accepted.getByRole("row").nth(1);
+  await expect(row.getByRole("rowheader")).toHaveText("2026-12-05 09:30 UTC");
+  await expect(row.getByRole("cell").nth(0)).toHaveText("suppressions · count");
+  await expect(row.getByRole("cell").nth(1)).toHaveText("8 → 10");
+  await expect(row.getByRole("cell").nth(2)).toHaveText("two new suppressions in src/D.kt and src/E.kt, each with its comment");
+
+  // A pair nobody re-accepted has no such section.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "widgets, docs.v1: trend" }).click();
+  await expect(page.getByRole("heading", { name: "widgets · docs.v1", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accepted baselines" })).toHaveCount(0);
+});
+
 test("the navigation moves between the overview and the runs", async ({ page }) => {
   await login(page, "/");
   const nav = page.getByRole("navigation", { name: "Main" });
