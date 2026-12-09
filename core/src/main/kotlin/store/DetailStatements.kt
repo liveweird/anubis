@@ -50,7 +50,8 @@ internal suspend fun R2dbcTransaction.readTrend(id: Long, limit: Int): List<Tren
         .toList()
     val finished = finishTimes(rows.map { it[ResultsTable.runId] })
     val measurements = keptMeasurements(rows.map { it[ResultsTable.id].value })
-    return rows.asReversed().map { result ->
+    // A result whose run is gone was pruned between the two statements (each sees its own snapshot): it is left out, never a failure.
+    return rows.asReversed().filter { it[ResultsTable.runId] in finished }.map { result ->
         val resultId = result[ResultsTable.id].value
         TrendPoint(
             resultId = resultId,

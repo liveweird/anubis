@@ -21,6 +21,7 @@ import ch.nokillswit.anubis.model.Threshold
 import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.Retention
 import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
@@ -93,6 +94,8 @@ class BaselineCommandTest {
         override fun recordAttempt(attempt: RunAttempt) = error("a baseline command records no attempt")
 
         override fun forgetPairs(keys: Collection<PairKey>): Int = error("a baseline command forgets no pair")
+
+        override val retention: Retention get() = error("a baseline command prunes no run")
     }
 
     private var store = StubStore()

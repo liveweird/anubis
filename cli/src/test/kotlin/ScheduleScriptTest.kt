@@ -18,12 +18,14 @@ class ScheduleScriptTest : ScheduleScriptBase() {
             emptyList(), listOf("start"), listOf("up", "--bogus"), listOf("up", "--evidence", "extra"),
             listOf("up", "--evidence", "--evidence"),
             listOf("status", "extra"), listOf("down", "--volumes"), listOf("render"), listOf("install"),
-            listOf("baseline"), listOf("baseline", "frobnicate"), listOf("baseline", "--help"), listOf("baseline", "", "list"),
+            listOf("baseline"), listOf("store-prune"), listOf("baseline", "frobnicate"), listOf("baseline", "--help"),
+            listOf("baseline", "", "list"),
         ).forEach { args ->
             val result = schedule(*args.toTypedArray())
             assertEquals(2, result.code, "$args: ${result.err}")
             assertEquals(
-                "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | baseline list|accept [ARGS...] | down\n",
+                "usage: scripts/schedule.sh up [--evidence] | status | run-now [ARGS...] | baseline list|accept [ARGS...] | " +
+                    "store-prune ARGS... | down\n",
                 result.err,
             )
         }

@@ -48,6 +48,26 @@ class ScheduleBaselineScriptTest : ScheduleScriptBase() {
     }
 
     @Test
+    fun `store-prune runs the CLI's store prune in the same one-off container, with its arguments intact`() {
+        val result = schedule("store-prune", "--older-than", "60", "--yes")
+        assertEquals(0, result.code, result.err)
+        assertEquals("stub run: ${(oneOff() + listOf("store", "prune", "--older-than", "60", "--yes")).joinToString(" ")}\n", result.out)
+        val c = calls()
+        assertEquals(listOf("ps", "network", "compose", "compose", "run"), c.map { it.first })
+        assertEquals(listOf("store", "prune", "--older-than", "60", "--yes"), c.last().args.takeLast(5))
+        assertEquals(emptyList(), composeCalls().filter { it.composeVerb() in setOf("up", "run", "exec") })
+
+        // Under the fuse like baseline: a throwaway project never prunes the real store.
+        Files.deleteIfExists(callsFile)
+        assertRefused(
+            schedule("store-prune", "--older-than", "60", extra = throwaway() - "ANUBIS_STORE_PROJECT"),
+            "$project may not use the real store (project anubis): $onlyDefault",
+        )
+        assertEquals(emptyList(), calls(), "the fuse trips before any docker call")
+        assertEquals(1, schedule("store-prune", "--older-than", "60", extra = mapOf("STUB_STORE" to "")).code)
+    }
+
+    @Test
     fun `baseline needs neither the key nor the token, nor the runner, and its exit code is the command's`() {
         Files.delete(key)
         Files.delete(token)

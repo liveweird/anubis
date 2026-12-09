@@ -32,7 +32,8 @@ internal suspend fun R2dbcTransaction.readOverview(limit: Int): KeptOverview {
         .orderBy(ResultsTable.repo to SortOrder.ASC, ResultsTable.pack to SortOrder.ASC)
         .toList()
     val finished = finishTimes(rows.map { it[ResultsTable.runId] })
-    val items = summaries(rows).zip(rows) { summary, row ->
+    // A result whose run is gone was pruned between the two statements (each sees its own snapshot): it is left out, never a failure.
+    val items = summaries(rows).zip(rows).filter { (_, row) -> row[ResultsTable.runId] in finished }.map { (summary, row) ->
         val runId = row[ResultsTable.runId]
         KeptLatest(RunId(runId), finished.getValue(runId), summary)
     }
@@ -49,7 +50,8 @@ internal suspend fun R2dbcTransaction.readPairTrend(repo: String, pack: String, 
         .offset(offset)
         .toList()
     val finished = finishTimes(rows.map { it[ResultsTable.runId] })
-    val items = rows.map { row ->
+    // As in the overview: a result whose run was pruned in between is left out.
+    val items = rows.filter { it[ResultsTable.runId] in finished }.map { row ->
         val runId = row[ResultsTable.runId]
         ScorePoint(
             resultId = row[ResultsTable.id].value,

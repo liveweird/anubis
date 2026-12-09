@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
 import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreUrl
 import com.github.ajalt.clikt.core.CliktError
@@ -32,6 +33,9 @@ internal fun <T> fromStore(call: () -> T): T = try {
 } catch (e: StoreException) {
     throw CliktError("anubis: store: ${e.message}", e, statusCode = ExitCode.ERROR)
 }
+
+/** The store of the flag, else of the environment's places; a wrong environment is an `ERROR` ([setUp]). */
+internal fun Environment.storeAt(url: StoreUrl?): Store = stacks.store(url ?: setUp { stacks.places() }.storeUrl)
 
 /** `--pack`: a pack id with its version, for example `tests.v1`. */
 internal fun RawOption.packId(): NullableOption<PackId, PackId> = convert { id ->

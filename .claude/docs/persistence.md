@@ -20,7 +20,7 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
   `PostgresHistory.kt` the read side's.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,
-  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated); `baselines` holds the accepted value now, and `known_pairs` (V4) is the other mutable table: its rows are inserted, updated and deleted; `run_attempts` (V5) is inserted once and deleted when it is 90 days old.
+  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated; the only deletion is `anubis store prune`, which the user runs by hand: "Retention of old runs"); `baselines` holds the accepted value now, and `known_pairs` (V4) is the other mutable table: its rows are inserted, updated and deleted; `run_attempts` (V5) is inserted once and deleted when it is 90 days old.
 
 ## The detail of a result (V2, M3-2)
 
@@ -244,12 +244,12 @@ restore), never a merged Dependabot PR alone. Minor and patch bumps open the sam
 
 - `scripts/store.sh up`: `docker compose -p anubis -f ops/postgres/compose.yaml up -d --wait`, and nothing else: it makes no file
   and reads none (HOME stays as it was; `StoreScriptTest` holds it). `status`: `docker compose ps`. `down`: `docker compose down`
-  **without `-v`**; the volume `store-data` is the history, and no subcommand removes it (to drop it deliberately, use docker by
-  hand, on the user's say).
+  **without `-v`**; the volume `store-data` is the history and `<project>_backups` its copies, and no subcommand removes either (to drop one
+  deliberately, use docker by hand, on the user's say).
 - Overrides: `ANUBIS_STORE_PROJECT` (default `anubis`) and `ANUBIS_STORE_PORT` (5441). A live check uses a throwaway: project
   `anubis-verify`, port 15441.
 - `StoreScriptTest` runs the script against a stub `docker`, which records the arguments, the port and that no password variable is
-  set.
+  set; `StoreBackupScriptTest` does the same for `backup`, `backups`, `verify` and `restore` (above).
 - A run that needs the store when none answers (not started, wrong port) is an `ERROR`: one `anubis: store: <why>` line and exit 3
   unless a result is a `FAIL`; `--no-store` is the opt-out. `--due` and `--all` with results, and a `--repo` run of a ratcheted pack,
   need it; Toadie still gets its rows.
@@ -258,6 +258,83 @@ The report app's container (`scripts/app.sh up`, `.claude/docs/app.md`) applies 
 role's login and fixed password over `docker exec -i` (on stdin: the SQL file, then the `ALTER ROLE`), so the store's container must be running first.
 
 Never run the real store from a test, and never stop or reuse another stack's container.
+
+## Backup and restore (0.29.0)
+
+`scripts/store.sh` takes care of the history's copies. **Every process runs in a container and nothing is written on the host**: a one-off
+container of the store's own image (the compose file's digest, read with `compose config --images`) on the store project's network
+(`<project>_default`), against the alias `anubis-store`, with the family's committed password given as `PGPASSWORD`, a read-only root, no
+capability and no new privilege. The dumps live in the Docker volume **`<project>_backups`** (made by the first `backup`); `down` never removes
+it, nor the data volume.
+
+- `backup`: `pg_dump -Fc` into `<project>-<UTC stamp>.dump` (written as `.partial` and renamed only when it is whole, so a failed dump never
+  looks like a backup and never triggers a deletion), then it keeps the newest **`ANUBIS_STORE_BACKUPS`** dumps (14; a whole number 1 to 9999,
+  anything else exits 64 before docker is called) and deletes the older ones **of that project's own name pattern only**: another project's dump, a
+  `.partial`, a stray file are never listed, let alone removed. It prints the name and its size. It refuses (exit 1) when the store container is
+  not running. It is the user's to run (or to schedule from outside); the runner never calls it.
+- `backups`: the project's dumps, newest first: name, size, time (from the stamp). It reads only the volume: it needs neither a running store nor its network (its container runs on no network at all).
+- `verify NAME`: restores the dump into a scratch database `verify_<stamp>_<pid>` on the same server, prints its Flyway version and the counts of runs
+  and results, and **drops it again on every way out** (success, failure, a signal; the drop is the script's own trap, so a container that was
+  killed still gets it; the name is kept only once CREATE succeeded, so a database that was already there is never dropped). It first reads the archive with `pg_restore --list`. The store's own database is never a target of `verify`: this is the safe
+  way to prove a backup is good, and the one to run after a `backup` that matters.
+- `restore NAME [--yes]`, **the dangerous one**: replaces the contents of the database `anubis` with the dump (`pg_restore --clean --if-exists
+  --single-transaction --no-acl`: it drops every object the dump holds and recreates it from the dump, so a failure leaves the store as it was, and an object
+  the dump does not hold is left as it is). **Only a dump of the store's own Flyway version is restored**: `--clean` would leave the objects a later migration
+  made, and the next migrate would fail. So before it replaces anything it restores the dump into a scratch database (as `verify` does), reads the dump's
+  Flyway version and refuses (exit 1, one line naming both versions and the Anubis release each belongs to, the table is `release_of` in the script, which
+  `StoreBackupScriptTest` holds against the migration files) unless it equals the store's; a store with no schema yet (a fresh data volume) takes any dump, but **only when the server positively says so** (`to_regclass('public.flyway_schema_history') IS NULL` answered): a query that fails, in the dry run too, refuses the restore (exit 1) instead of being read as "fresh", so `--clean` never runs unguarded over a populated store.
+  Without `--yes` it does the same check, prints what it would replace (the database, what it holds now and what the dump holds, both versions, whether the
+  version check would refuse, what the restore does) and exits 64. With `--yes` it also refuses (exit 1) when **any other container is on the store's
+  network**, running or restarting (the runner `anubis-schedule`, the report app `anubis-app`: both are attached to it), verifies the dump with
+  `pg_restore --list` first, restores, and prints the Flyway version and the runs count. It never stops or starts a container itself. `--no-acl` leaves the
+  grants out of the dump: the report role's default privileges live in the database and give the recreated tables their `SELECT`; `scripts/app.sh up`
+  re-applies the role in any case.
+- A NAME is refused (exit 64) unless it is exactly `<project>-<stamp>.dump` (stamp `YYYYMMDDTHHMMSSZ`): no `/`, no `..`, no other project's dump, not even one whose name only starts like this project's (`anubis-care-…` is not a dump of `anubis`); one the volume does not hold is
+  refused too (exit 1).
+
+**The recovery recipe** (the store lost or damaged; the user does each step): `scripts/schedule.sh down` and `scripts/app.sh down` (the runner and
+the app hold connections and the restore refuses while they run), `scripts/store.sh backups`, `scripts/store.sh verify NAME`, `scripts/store.sh
+restore NAME` (read what it says: both versions), `scripts/store.sh restore NAME --yes`, then `scripts/app.sh up` and `scripts/schedule.sh up` again.
+**Into a fresh data volume**: no script makes one, on purpose. By hand and only on the user's say: `scripts/store.sh down`, `docker volume rm
+<project>_store-data` (the history is gone: be sure of the dump first), `scripts/store.sh up` (it makes the empty volume and a database with no schema), then
+the same `restore NAME --yes` (an empty database takes any dump version). A dump of an older version than the store is refused: restore it with the release
+that wrote it (the refusal names it), or take a new backup. The backups volume survives a lost data volume: `down` removes neither.
+**The dumps share the Docker VM's disk with the data volume**: a lost VM or engine loses both, so an off-VM copy is the user's choice and their path:
+`docker run --rm -v <project>_backups:/b:ro -v "<a directory of yours>":/out alpine cp /b/NAME /out/` (or `docker cp` from any container that mounts the
+volume); this script writes nothing on the host and never does it for you.
+`StoreBackupScriptTest` holds all of it over a stub `docker` that really runs the in-container scripts over a temporary directory (retention,
+listing, the refusals, the order of the calls); the live check of 0.29.0 ran a throwaway project (`anubis-care-check`, port 35441) through
+`backup`, `verify`, a restore of a deliberately emptied store, retention with `ANUBIS_STORE_BACKUPS=2`, the refusal with a container on the network and the refusal of a dump of another Flyway version.
+
+## Retention of old runs (0.29.0)
+
+`anubis store prune --older-than DAYS [--yes]` (`StoreCommand.kt`; the store's side is `Store.retention` (`Retention.pruneRuns`) and `PruneStatements.kt`), run as
+`scripts/schedule.sh store-prune ARGS…` (`schedule.md` "Pruning old runs"). **Never automatic: nothing in the runner calls it.** DAYS is at least 30
+(a usage error below). It removes the `runs` whose `started_at` is **strictly older** than DAYS days with their `results` and the `measurements`,
+`checks`, `thresholds` and `findings` of those results, in that FK order, in ONE transaction that takes the keep lock first (so no keep or
+acceptance moves what is spared between its reads and its writes); any failure undoes all of it (`PruneStoreTest` provokes one with a trigger).
+
+**What it keeps**, so the overview of the pairs does not change: for every (repo, pack) the run holding its **newest kept result** (the overview's cell and the
+trend's newest point); the run of the newest **earlier result that has a score** (the overview's arrow "since last" is `lastScore`; without that run it
+would turn into "none"); every run a **`baselines` row** names (`run_id`: the run that set the value); and the run of every result a
+**`baseline_acceptances` row** names (`result_id`: its foreign key, so the acceptance and what it accepted stay). A spared run keeps ALL its results,
+also those of other pairs.
+
+**What goes, and what that costs the app**: every other run older than DAYS. A pair's **trend and history points older than DAYS disappear** (the
+trend chart and the pair's list of results shorten; the sparklines too). A spared run's page can **lose the "since last" of the other pairs' results
+it holds** (their earlier results are gone). And **a link to a pruned run is a 404 in the app**: Toadie's evidence links (`<base>/runs/<runId>`,
+`app.md` "Evidence links") for results older than DAYS stop opening. Nothing else of what the app shows changes. A reader that is in the middle of a
+page when a prune commits can see a result whose run is gone: `History` leaves such a result out (the overview, a pair's trend and a result's trend),
+never an error.
+
+**What it never touches**: `run_attempts` (its own 90-day retention, V5; an attempt may name a run that is gone, and nothing links from it), `known_pairs`
+and `baselines`/`baseline_acceptances` themselves.
+
+Without `--yes` it is a dry run, in a read-only transaction: it prints how many runs, results and findings would go, when the oldest and newest of
+them started, and how many runs older than the cut-off it spared; with `--yes` it deletes and prints what it deleted ("deleted"). Each takes its own cut-off from the clock when it runs, so a dry run's counts and a later `--yes`'s can differ (a run can have crossed the line in between, or a keep can have spared one). Exit 0 either way,
+3 when the store cannot be reached. Measured on the real store on 2026-12-09 (read-only): 1 run (a sweep), 40 results, 236 findings, 13 attempts,
+8 baselines, an 8.7 MB database, `measurements` the largest table at 176 kB: nothing is prunable yet, a day's runs are a few hundred kB at the
+very most, and the first prune is for later. **Take a `backup` before the first real `--yes`.**
 
 ## Tests
 

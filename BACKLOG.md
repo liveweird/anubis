@@ -25,7 +25,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
   nothing was due for `buildtime.v0`); the first run with results is the real store's first Flyway migration and the first eight-repo
   run in the container: check `scripts/schedule.sh status` and the memory peak against the 1 GiB limit.
-- [new] **The store, next** a tolerance for noisy ratchets; retention and a backup of the volume.
+- [new] **The store, next** a tolerance for noisy ratchets.
 - [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
   grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses
   (a `// eslint-disable` inside a string counts, a directive on a later line of its block comment is missed, `@[A Suppress]`).

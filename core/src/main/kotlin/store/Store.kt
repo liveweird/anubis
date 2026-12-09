@@ -80,6 +80,24 @@ interface Store {
      * keep writes.
      */
     fun recordAttempt(attempt: RunAttempt)
+
+    /** What the user keeps of the history's size: `anubis store prune` (0.29.0). Never touched by a run. */
+    val retention: Retention
+}
+
+/** Retention of old runs (0.29.0), apart from [Store] because it is the user's to run and nothing in a run calls it. */
+fun interface Retention {
+    /**
+     * Retention of old runs (0.29.0, `anubis store prune`): the runs that started before [startedBefore], with their results,
+     * measurements, checks, thresholds and findings, except these, which are spared: for each repo and pack the run of its newest kept
+     * result and of the newest earlier one with a score (the overview's cell and its arrow), the run that set each baseline and the run of
+     * each result an acceptance names. Everything else older goes: a pair's trend and history points before [startedBefore], the "since
+     * last" of the other pairs' results on a spared run's page, and the app's page for a pruned run (an evidence link to it is a 404).
+     * With [delete] false nothing is written (a read-only transaction): the answer says what a delete would remove at this moment. With
+     * [delete] true they are removed in ONE transaction, taken after every earlier keep has committed. `run_attempts` and `known_pairs`
+     * are never touched.
+     */
+    fun pruneRuns(startedBefore: Instant, delete: Boolean): Pruned
 }
 
 /**

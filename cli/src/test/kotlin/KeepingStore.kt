@@ -7,7 +7,9 @@ import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
+import ch.nokillswit.anubis.store.Pruned
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.Retention
 import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
@@ -91,6 +93,8 @@ class KeepingStore(val pairs: KnownPairsMemory = KnownPairsMemory()) : Store {
     override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int = pairs.mark(tried, reported, at)
 
     override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
+
+    override val retention = Retention { _, delete -> Pruned(0, 0, 0, null, null, 0, delete) }
 
     override fun recordAttempt(attempt: RunAttempt) {
         attempts += attempt

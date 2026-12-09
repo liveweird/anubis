@@ -105,6 +105,7 @@ scripts/schedule.sh up [--evidence]   build the image, (re)create the runner, wa
 scripts/schedule.sh status            a summary line first, then state, CLI version, the image's commit and git, evidence setting, the last 40 log lines, the two files present or missing
 scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: anubis run --due ARGS…; the exit code is the run's
 scripts/schedule.sh baseline list|accept ARGS…   anubis baseline … in a one-off container (below); the exit code is the command's
+scripts/schedule.sh store-prune ARGS…            anubis store prune … in the same kind of container ("Pruning old runs")
 scripts/schedule.sh down              remove the runner, its image and the workspace volume
 ```
 
@@ -150,6 +151,20 @@ as its store's (`check_store_fuse`, before any docker call), so a throwaway can 
 (`ScheduleBaselineScriptTest`) run it against the stub `docker`, like the other subcommands. **`list` migrates too**: every store call opens
 the store with Flyway's `migrate`, and the image is this checkout's, so run `baseline` (like `up`) from master: a branch with a migration
 that has not merged would apply it to the user's real store, which cannot be undone.
+
+## Pruning old runs
+
+`scripts/schedule.sh store-prune ARGS…` runs `anubis store prune ARGS…` (`persistence.md` "Retention of old runs") in the **same one-off container as
+`baseline`** (the function `one_off`: the runner's image rebuilt first, the store's network only, read-only root, no capability, no key, no token, no
+Toadie), under the same fuse (`check_store_fuse`): a project other than `anubis-schedule` is refused the real store and Toadie's network as its store's,
+before any docker call. At least one argument is needed (`--older-than DAYS`); without `--yes` it is a dry run. **Nothing calls it automatically**:
+the runner's loop never prunes, and the user decides when. `ScheduleBaselineScriptTest` holds it over the stub `docker`, and like `baseline` it
+needs the store running, not the runner, and migrates the store (run it from master).
+
+```
+scripts/schedule.sh store-prune --older-than 60          # what would go
+scripts/schedule.sh store-prune --older-than 60 --yes    # delete it, in one transaction
+```
 
 ## Settings
 

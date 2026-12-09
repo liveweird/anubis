@@ -63,7 +63,8 @@ tasks.withType<Test> {
     inputs.file(rootDir.resolve("Dockerfile")).withPropertyName("dockerfile")
     // DueLoopTest runs the runner's loop with a stub launcher and a stub `timeout`: an edit to the script alone re-runs it.
     inputs.file(rootDir.resolve("ops/schedule/anubis-due")).withPropertyName("dueLoop")
-    // StoreScriptTest runs the store's script (with a stub docker) over the compose file it names: an edit to either re-runs it.
+    // StoreScriptTest and StoreBackupScriptTest run the store's script (with a stub docker) over the compose file it names: an edit to
+    // either re-runs them.
     inputs.file(rootDir.resolve("scripts/store.sh")).withPropertyName("storeScript")
     inputs.file(rootDir.resolve("ops/postgres/compose.yaml")).withPropertyName("storeCompose")
     // AppScriptTest runs the app's script (with a stub docker) over the compose file it names and the role file it pipes.
