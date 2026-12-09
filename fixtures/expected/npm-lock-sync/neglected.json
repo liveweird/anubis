@@ -1,0 +1,37 @@
+{
+    "check": "npm-lock-sync",
+    "repo": "neglected",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "npm-lock-sync-1"
+    },
+    "measurements": [
+        {
+            "name": "out_of_sync",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unlocked",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "web/package.json",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "typescript (devDependencies): package.json asks ^5.0.0, the lockfile recorded ^4.9.5"
+        }
+    ]
+}

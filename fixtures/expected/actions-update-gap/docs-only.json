@@ -1,0 +1,11 @@
+{
+    "check": "actions-update-gap",
+    "repo": "docs-only",
+    "error": "the repo has no workflow file",
+    "provenance": {
+        "source": "github-releases-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [],
+    "findings": []
+}

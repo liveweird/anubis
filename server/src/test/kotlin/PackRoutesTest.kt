@@ -62,18 +62,28 @@ class PackRoutesTest {
         assertEquals(HttpStatusCode.OK, response.status)
         val packs = response.body<PackListDto>().items
         assertEquals(
+<<<<<<< HEAD
             listOf("buildtime.v1", "buildtime.v0", "complexity.v1", "conventions.v1", "deps.v1", "docs.v2", "docs.v1"),
+=======
+            listOf("buildtime.v1", "buildtime.v0", "complexity.v1", "conventions.v1", "deps.v2", "deps.v1", "docs.v1"),
+>>>>>>> 3b117af (feat: deps.v2 (incubating), deps.v1 plus the wrapper, the actions and the lock sync)
             packs.map { it.id },
         )
         assertEquals(
             PackSummaryDto("docs.v1", "docs", "v1", "docs", "AVAILABLE", false, listOf("ADR-0007", "ADR-0031")),
             packs.single { it.id == "docs.v1" },
         )
+<<<<<<< HEAD
         assertEquals(listOf(true, false, true, true, true, true, false), packs.map { it.newest })
         assertEquals(
             listOf(
                 emptyList(), listOf("ADR-0002"), emptyList(), emptyList(), emptyList(), emptyList(), listOf("ADR-0007", "ADR-0031"),
             ),
+=======
+        assertEquals(listOf(true, false, true, true, true, false, true), packs.map { it.newest })
+        assertEquals(
+            listOf(emptyList(), listOf("ADR-0002"), emptyList(), emptyList(), emptyList(), emptyList(), listOf("ADR-0007", "ADR-0031")),
+>>>>>>> 3b117af (feat: deps.v2 (incubating), deps.v1 plus the wrapper, the actions and the lock sync)
             packs.map { it.adoptedBy },
         )
         assertEquals(listOf("adoptions"), history.calls)
@@ -97,12 +107,12 @@ class PackRoutesTest {
             assertEquals("deps", pack.name)
             assertEquals("v1", pack.version)
             assertEquals("AVAILABLE", pack.status)
-            assertTrue(pack.newest)
+            assertFalse(pack.newest)
             assertTrue(pack.description.startsWith("deps.v1 ("), pack.description)
             assertFalse(pack.description.startsWith("#"))
             assertTrue(pack.changelog.isNotEmpty() && pack.changelog.all { it.endsWith("(material)") || it.endsWith("(non-material)") })
             assertEquals(emptyList(), pack.adoptedBy)
-            assertEquals(emptyList(), pack.versions)
+            assertEquals(listOf("deps.v2"), pack.versions.map { it.id })
             val gradle = pack.checks.single { it.appliesTo == listOf("gradle") }
             assertTrue(gradle.measures.isNotEmpty() && gradle.measures == gradle.measures.sorted())
             assertTrue(gradle.thresholds.all { it.measurement in gradle.measures })

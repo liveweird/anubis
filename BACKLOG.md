@@ -43,9 +43,18 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
-- [new] **Not measured by deps.v1 yet** the Gradle wrapper, build-script constraints, GitHub Actions versions, Docker base
-  images; yarn, pnpm and bun lockfiles (their packages count as `unresolved`, and a repo with no `package-lock.json` at all is
-  `ERROR`); whether a lockfile still satisfies its `package.json` range (the lockfile's version is measured as installed).
+- [new] **Not measured by deps.v2 yet** Docker base images (a registry host: Docker Hub or the image's own, the user's OK first). Build-script
+  constraints are dropped: a floor sits below the newest on purpose.
+- [new] **node-update-gap** yarn, pnpm and bun (`bun.lock`, text; `bun.lockb` is binary, never) under a NEW check id: `npm-update-gap` is
+  `deps.v1`'s and a change to it is material. Today their packages count as `unresolved`, and a repo with no `package-lock.json` at all is
+  `ERROR`. The family has `package-lock.json` only (19 `package.json`), so this waits for a repo that needs it.
+- [new] **npm-lock-sync: range satisfaction** `npm ci` accepts a lockfile whose installed version still satisfies the `package.json` range; the check
+  compares the text of the ranges and is stricter. Reading the installed version and testing it against the range would match `npm ci`.
+- [new] **actions-update-gap: the SHA against its comment, composite and tag-only actions** A SHA takes its version from its trailing comment and
+  nothing checks it (a stale comment passes); an action with no GitHub release (tags only) is `unresolved`. Resolving the tag to its commit
+  (one request per action) would verify the comment and place tag-only actions.
+- [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
+  sync; all eight siblings pass on 2026-12-09), then the pack is `available` and an ADR may adopt it.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the

@@ -1,0 +1,11 @@
+{
+    "check": "gradle-wrapper-gap",
+    "repo": "kotlin-cli",
+    "error": "gradle/wrapper/gradle-wrapper.properties is not in the repo",
+    "provenance": {
+        "source": "github-releases-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [],
+    "findings": []
+}

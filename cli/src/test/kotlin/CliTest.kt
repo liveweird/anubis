@@ -493,7 +493,7 @@ class CliTest {
         assertTrue(result.out.contains("check ci-durations could not measure: /src/abc is not a github.com repository"), result.out)
         assertEquals("anubis: no GitHub token at $absent: the API is called anonymously, 60 requests an hour\n", result.err)
         assertEquals(
-            listOf("buildtime.v0", "buildtime.v1", "complexity.v1", "conventions.v1", "deps.v1", "docs.v1", "docs.v2"),
+            listOf("buildtime.v0", "buildtime.v1", "complexity.v1", "conventions.v1", "deps.v1", "deps.v2", "docs.v1", "docs.v2"),
             env.catalog.packs.map { it.id.value },
         )
         assertTrue(Environment.DEFAULT_GITHUB_TOKEN_FILE.endsWith(Path.of(".config", "anubis", "github.token")))

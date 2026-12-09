@@ -1,8 +1,8 @@
 import { APP_PASSWORD } from "../stack.ts";
 import { accountButton, expect, login, submitSignIn, test } from "./helpers.ts";
 
-// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, complexity.v1, conventions.v1, deps.v1,
-// docs.v1 and docs.v2) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
+// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, complexity.v1, conventions.v1, deps.v1 and v2,
+// docs.v1 and v2) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
 // under ADR-0012; every other pack has none.
 
 test("the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them", async ({ page }) => {
@@ -28,8 +28,13 @@ test("the packs list groups the shipped pack versions by name, the newest first,
   await expect(docs.nth(2).getByRole("rowheader")).toHaveText("docs.v1");
   await expect(docs.nth(2).getByRole("cell").nth(1)).toHaveText("docs");
   await expect(docs.nth(2).getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
-  const deps = page.getByRole("table", { name: "Versions of deps" }).getByRole("row").nth(1);
-  await expect(deps.getByRole("cell").nth(2)).toHaveText("ADR-0012");
+  const deps = page.getByRole("table", { name: "Versions of deps" }).getByRole("row");
+  await expect(deps).toHaveCount(3);
+  await expect(deps.nth(1).getByRole("rowheader")).toContainText("deps.v2");
+  await expect(deps.nth(1).getByRole("rowheader")).toContainText("newest");
+  await expect(deps.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(deps.nth(2).getByRole("rowheader")).toHaveText("deps.v1");
+  await expect(deps.nth(2).getByRole("cell").nth(2)).toHaveText("ADR-0012");
   // A pack no rule listed says so in words, not in a dash alone.
   const conventions = page.getByRole("table", { name: "Versions of conventions" }).getByRole("row").nth(1);
   await expect(conventions.getByRole("cell").nth(2)).toHaveText("—Not adopted as far as Toadie's due work shows");
