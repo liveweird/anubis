@@ -514,6 +514,46 @@ class ScheduleScriptTest : ScheduleScriptBase() {
     }
 
     @Test
+    fun `status says the sweep setting of the container, off or every N hours, and unknown for anything it cannot read`() {
+        fun line(env: String?, extra: Map<String, String> = emptyMap()): String {
+            val result = schedule("status", extra = (if (env == null) emptyMap() else mapOf("STUB_ENV" to env)) + extra)
+            assertEquals(0, result.code, result.err)
+            return result.out.lines().single { it.startsWith("schedule: sweep") }
+        }
+        assertEquals("schedule: sweep every 24 h", line(null), "the stub's default environment")
+        assertEquals("schedule: sweep off", line("A=1\nANUBIS_SWEEP_HOURS=off\n"))
+        assertEquals("schedule: sweep every 6 h", line("ANUBIS_SWEEP_HOURS=6\nB=2\n"))
+        assertEquals("schedule: sweep every 7 h", line("ANUBIS_SWEEP_HOURS=007\n"), "leading zeros are no octal")
+        // Not read: no variable, none the loop would accept, no answer. The value is never shown.
+        assertEquals("schedule: sweep unknown", line("ANUBIS_TOADIE_URL=x\n"))
+        assertEquals("schedule: sweep unknown", line("ANUBIS_SWEEP_HOURS=\n"))
+        assertEquals("schedule: sweep unknown", line("ANUBIS_SWEEP_HOURS=soon\n"))
+        assertEquals("schedule: sweep unknown", line("ANUBIS_SWEEP_HOURS=0\n"))
+        assertEquals("schedule: sweep unknown", line("ANUBIS_SWEEP_HOURS=1234567890\n"))
+        assertEquals("schedule: sweep unknown", line(null, mapOf("STUB_ENV_EXIT" to "1", "STUB_ENV" to "")))
+        assertFalse(schedule("status", extra = mapOf("STUB_ENV" to "ANUBIS_SWEEP_HOURS=soon\n")).out.contains("soon"))
+        assertTrue(calls().any { it.args == listOf("inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", "runner123") })
+    }
+
+    @Test
+    fun `status of a restarting runner says so, shows its last log lines and its sweep setting, and does not fail`() {
+        val restarting = mapOf(
+            "STUB_RUNNING" to "0", "STUB_RESTARTING" to "1", "STUB_ENV" to "ANUBIS_SWEEP_HOURS=soon\n",
+            "STUB_LOGS" to "anubis-due: ANUBIS_SWEEP_HOURS must be off or a whole number of hours, at least 1",
+        )
+        val result = schedule("status", extra = restarting)
+        assertEquals(0, result.code, result.err)
+        assertTrue(result.out.startsWith("schedule: the runner is restarting: it keeps exiting and being started again"), result.out)
+        assertTrue(result.out.contains("schedule: sweep unknown\n"), result.out)
+        assertTrue(result.out.contains("anubis-due: ANUBIS_SWEEP_HOURS must be off or a whole number of hours, at least 1\n"), result.out)
+        assertFalse(result.out.contains("the runner is not running"), result.out)
+        assertFalse(result.out.contains("evidence links"), "nothing is asked of a container that is not up")
+        assertTrue(result.out.contains("Toadie report key: $key (present)\n"), result.out)
+        assertEquals(listOf("ps", "ps", "logs", "ps"), composeCalls().map { it.composeVerb() })
+        assertEquals(listOf("logs", "--no-log-prefix", "anubis-runner"), composeCalls()[2].args.drop(5))
+    }
+
+    @Test
     fun `a compose ps that fails is a runner that is not running, and does not fail status`() {
         val result = schedule("status", extra = mapOf("STUB_PS_Q_EXIT" to "1"))
         assertEquals(0, result.code, result.err)
@@ -531,8 +571,10 @@ class ScheduleScriptTest : ScheduleScriptBase() {
     fun `status of a runner that is not running says so and asks it nothing`() {
         val result = schedule("status", extra = mapOf("STUB_RUNNING" to "0"))
         assertEquals(0, result.code, result.err)
-        assertEquals(listOf("ps", "ps"), composeCalls().map { it.composeVerb() })
+        assertEquals(listOf("ps", "ps", "ps"), composeCalls().map { it.composeVerb() }, "running, restarting, then the table")
+        assertEquals(listOf("ps", "--status", "restarting", "-q", "anubis-runner"), composeCalls()[1].args.drop(5))
         assertFalse(result.out.contains("evidence links"), result.out)
+        assertFalse(result.out.contains("schedule: sweep"), result.out)
         assertTrue(result.out.startsWith("schedule: the runner is not running\n"), result.out)
     }
 

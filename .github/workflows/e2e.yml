@@ -3,6 +3,9 @@ name: e2e
 # The browser suite (e2e/, `e2e/README.md`): Playwright against the report app over https, on a store it seeds. Global setup starts the
 # suite's own stack from the repo's scripts (a store project `anubis-e2e` on 25441, the app image built here and run as `anubis-app-e2e`
 # on 28091, its keystore a volume made by keytool in the image) and removes it again, so the job needs Docker, which an ubuntu runner has.
+# The LAST spec (`runner.spec.ts`) builds the runner's image too (`scripts/schedule.sh up`, project `anubis-runner-e2e`) and runs the real
+# runner container against a stub Toadie in a container of its own (the Dockerfile's node image, no install), on a throwaway network and
+# with throwaway 0600 files in `build/e2e-runner/`; the step took 3 minutes before it, and the runner's image (a CLI build) and its spec add a few more, far inside the timeout.
 on:
   # Not on push or pull request: the image build plus the browser take minutes, and ci.yml's `e2e-static` is the push gate. The suite
   # runs NIGHTLY against master, so a regression in the pages is caught within a day, and on demand from the Actions tab.

@@ -50,14 +50,15 @@ class ComposeScheduleTest {
                 "ANUBIS_SCHEDULE_TOADIE_URL" -> scriptDefault(name)
                 "ANUBIS_SCHEDULE_FIRST_DELAY" -> scriptDefault(name)
                 "ANUBIS_SCHEDULE_INTERVAL" -> scriptDefault(name)
+                "ANUBIS_SCHEDULE_SWEEP_HOURS" -> SWEEP_HOURS_DEFAULT
                 else -> error("the environment interpolates $name, which this test does not know")
             }
         }
     }
 
     @Test
-    fun `the environment is exactly the places the CLI reads and the loop's two settings`() {
-        val loopSettings = setOf("ANUBIS_DUE_FIRST_DELAY", "ANUBIS_DUE_INTERVAL")
+    fun `the environment is exactly the places the CLI reads and the loop's three settings`() {
+        val loopSettings = setOf("ANUBIS_DUE_FIRST_DELAY", "ANUBIS_DUE_INTERVAL", "ANUBIS_SWEEP_HOURS")
         assertEquals(Places.VARIABLES + loopSettings, environment().keys)
         loopSettings.forEach { assertTrue(it in loop, "the loop reads $it") }
     }
@@ -75,13 +76,22 @@ class ComposeScheduleTest {
         val delays = resolved("")
         assertEquals("300", delays.getValue("ANUBIS_DUE_FIRST_DELAY"))
         assertEquals("3600", delays.getValue("ANUBIS_DUE_INTERVAL"))
+        assertEquals("24", delays.getValue("ANUBIS_SWEEP_HOURS"), "the sweep is daily unless the caller's environment says otherwise")
+    }
+
+    @Test
+    fun `the sweep's setting is the one variable compose takes from the caller, 24 by default, and the script neither sets nor reads it`() {
+        val variable = "ANUBIS_SCHEDULE_SWEEP_HOURS"
+        assertTrue(compose.any { "ANUBIS_SWEEP_HOURS: \${$variable:-$SWEEP_HOURS_DEFAULT}" in it }, "the default is the loop's own, 24")
+        assertFalse(variable in scriptSets(), "scripts/schedule.sh does not forward it")
+        assertFalse(variable in script, "scripts/schedule.sh does not read it: the sweep is the design, not a knob of `up`")
     }
 
     @Test
     fun `every variable the file interpolates is one the script sets, and the evidence one may be empty but never unset`() {
         val name = Regex("""\$\{(ANUBIS_[A-Z_]+)""")
         val interpolated = compose.flatMap { line -> name.findAll(line).map { it.groupValues[1] }.toList() }.toSet()
-        val defaulted = setOf("ANUBIS_STORE_PROJECT")
+        val defaulted = setOf("ANUBIS_STORE_PROJECT", "ANUBIS_SCHEDULE_SWEEP_HOURS")
         assertEquals(interpolated - defaulted, scriptSets() - defaulted, "the script sets exactly what compose needs")
         assertTrue("ANUBIS_STORE_PROJECT" in scriptSets())
         assertTrue(compose.any { "\${ANUBIS_SCHEDULE_EVIDENCE_URL?" in it }, "set and empty is off; unset is refused")
@@ -210,3 +220,6 @@ class ComposeScheduleTest {
         assertTrue(dockerfile.any { it.startsWith("FROM ") && it.endsWith(" AS runner") }, "the Dockerfile has the runner stage")
     }
 }
+
+/** The sweep setting compose gives the loop when the caller's environment has none: the loop's own default. */
+private const val SWEEP_HOURS_DEFAULT = "24"
