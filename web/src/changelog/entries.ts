@@ -27,6 +27,20 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.31.0",
+    "2026-12-09",
+    [
+      "the runner, tested every night",
+      "The nightly browser suite now starts the real runner container against a stand-in Toadie, and checks that its report arrives, its run is kept and this app shows it.",
+      "`scripts/schedule.sh status` shows the daily sweep's setting, and says so when the runner keeps restarting, with the end of its log.",
+    ],
+    [
+      "runner testowany co noc",
+      "Nocny zestaw testów przeglądarkowych uruchamia teraz prawdziwy kontener runnera z zastępczym Toadiem i sprawdza, że raport dociera, uruchomienie jest zapisywane, a ta aplikacja je pokazuje.",
+      "`scripts/schedule.sh status` pokazuje ustawienie codziennego przeglądu i mówi, gdy runner stale się restartuje, pokazując koniec jego dziennika.",
+    ],
+  ),
+  release(
     "0.30.0",
     "2026-12-09",
     [
