@@ -10,8 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.32.0** = a faster overview read: the newest result per pair by a loose index scan (a recursive CTE over
-`results_repo_pack`), a page's previous scores in one statement; no schema change. 0.31.0 was the real runner in the nightly e2e
+**Current release: 0.33.0** = `docs.v2` (incubating): `docs.v1` plus `doc-targets` (links to a missing heading, bare file
+names, missing directories) and `agents-md` (the root `AGENTS.md` within 32,768 bytes). 0.32.0 was a faster overview read (a loose
+index scan over `results_repo_pack`). 0.31.0 was the real runner in the nightly e2e
 against a stub Toadie. 0.30.0 was the baseline acceptances in
 the report app. 0.29.0 was store care:
 `scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.28.0 was runner hardening: a

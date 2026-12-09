@@ -520,7 +520,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | Pack | Candidate checks | Main measurements |
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
-| `docs.v2` (**M2-6c built, 0.34.0, incubating**) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
+| `docs.v2` (**M2-6c built, 0.33.0, incubating**) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
@@ -1064,7 +1064,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       installers (`configureAuthRoutes` 524 lines in Lettuce), React page components and a sample-data script (684 lines).
     - Not yet: cognitive complexity, nesting depth, file size, dead code, a parser-backed count (detekt's own). Why a limit of 360
       for TypeScript: a component's body is its markup; 100 would flag every page.
-  - **M2-6c built (0.34.0)**: `docs.v2`, `incubating` (docs.v1 stays `available` and is no longer the newest version of `docs`; the report app's page of docs.v1 shows no "not the
+  - **M2-6c built (0.33.0)**: `docs.v2`, `incubating` (docs.v1 stays `available` and is no longer the newest version of `docs`; the report app's page of docs.v1 shows no "not the
     newest" notice while docs.v2 incubates, since it never sends a reader to an incubating successor).
     It keeps docs.v1's two checks and bars and adds two NEW checks (none is edited: a scanner that is still incubating inside
     `doc-references` could turn the available docs.v1 into an `ERROR`, and would share its cap of 50 findings), from the snapshot only:
