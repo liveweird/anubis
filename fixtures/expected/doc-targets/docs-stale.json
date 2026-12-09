@@ -1,0 +1,73 @@
+{
+    "check": "doc-targets",
+    "repo": "docs-stale",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "doc-targets-1"
+    },
+    "measurements": [
+        {
+            "name": "anchors",
+            "value": 6.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_anchors",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "names",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved_names",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dirs",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "missing_dirs",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "README.md",
+            "line": 8,
+            "severity": "MEDIUM",
+            "message": "the link #usage-2 names no heading of this document"
+        },
+        {
+            "path": "README.md",
+            "line": 20,
+            "severity": "MEDIUM",
+            "message": "the link docs/guide.md#command-options names no heading of docs/guide.md"
+        },
+        {
+            "path": "README.md",
+            "line": 12,
+            "severity": "LOW",
+            "message": "`Gone.kt` names no file of the repo"
+        },
+        {
+            "path": "README.md",
+            "line": 12,
+            "severity": "LOW",
+            "message": "`src/gone/` names no directory of the repo"
+        }
+    ]
+}
