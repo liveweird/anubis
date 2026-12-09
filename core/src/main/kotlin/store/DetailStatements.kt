@@ -28,10 +28,29 @@ import java.time.Instant
 /** The result [id] with its thresholds, checks (with their findings) and measurements; `null` when there is no such result. */
 internal suspend fun R2dbcTransaction.readDetail(id: Long): KeptDetail? {
     val row = ResultsTable.selectAll().where { ResultsTable.id eq id }.firstOrNull() ?: return null
-    val thresholds = ThresholdsTable.selectAll().where { ThresholdsTable.resultId eq id }.orderBy(ThresholdsTable.ordinal)
-        .map(::keptThreshold).toList()
+    val thresholds = withAcceptances(
+        ThresholdsTable.selectAll().where { ThresholdsTable.resultId eq id }.orderBy(ThresholdsTable.ordinal).map(::keptThreshold).toList(),
+        row,
+    )
     val measurements = keptMeasurements(listOf(id)).getOrDefault(id, emptyList())
     return KeptDetail(summaries(listOf(row)).single(), thresholds, keptChecks(id), measurements)
+}
+
+/**
+ * [thresholds] of result [row], each ratchet with the acceptance that set the baseline it was judged against: the newest one made before
+ * the result was kept, when its value is that baseline (a run that advanced the baseline since leaves nothing to point at).
+ */
+private suspend fun R2dbcTransaction.withAcceptances(thresholds: List<KeptThreshold>, row: ResultRow): List<KeptThreshold> {
+    if (thresholds.none { it.kind == Bound.Kind.RATCHET && it.limit != null }) return thresholds
+    val accepted = acceptancesBefore(row[ResultsTable.repo], row[ResultsTable.pack], row[ResultsTable.id].value)
+    return thresholds.map { threshold ->
+        val acceptance = accepted[threshold.check.value to threshold.measurement]
+        if (threshold.kind == Bound.Kind.RATCHET && acceptance != null && acceptance.newValue == threshold.limit) {
+            threshold.copy(acceptance = acceptance)
+        } else {
+            threshold
+        }
+    }
 }
 
 /**

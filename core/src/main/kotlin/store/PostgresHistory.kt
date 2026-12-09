@@ -46,6 +46,11 @@ class PostgresHistory private constructor(
 
     override fun adoptions(): Map<PackId, List<String>> = calls.call("read the adoptions", "", readOnly = true) { readAdoptions() }
 
+    override fun acceptances(repo: RepoRef, pack: PackId, limit: Int): List<KeptAcceptance> {
+        require(limit >= 1) { "a list of acceptances holds at least one" }
+        return calls.call("read the acceptances", "", readOnly = true) { readAcceptances(repo.address, pack.value, limit) }
+    }
+
     override fun runnerAttempts(): RunnerAttempts = calls.call("read the runner's attempts", "", readOnly = true) { readRunnerAttempts() }
 
     companion object {

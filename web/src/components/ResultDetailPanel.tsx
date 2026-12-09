@@ -51,7 +51,7 @@ export default function ResultDetailPanel({ result }: { result: ResultSummary })
           {thresholds.length === 0 ? (
             <Text c="dimmed">{t("runs.detail.noThresholds")}</Text>
           ) : (
-            <ThresholdsTable thresholds={thresholds} label={t("runs.detail.thresholdsTable", { name })} />
+            <ThresholdsTable thresholds={thresholds} label={t("runs.detail.thresholdsTable", { name })} now={detail.dataUpdatedAt} />
           )}
         </section>
       ) : (

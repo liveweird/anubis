@@ -11,6 +11,9 @@ import io.ktor.server.routing.get
 /** The most pairs the overview holds: a bound on what one request makes the store read and the app send. */
 const val MAX_OVERVIEW_CELLS = 500
 
+/** The most acceptances a pair's trend lists, newest first: the same bound whatever page of the results is asked for. */
+const val MAX_ACCEPTANCES = 50
+
 /** The longest repo address a trend request may name. */
 const val MAX_REPO_ADDRESS = 512
 
@@ -32,7 +35,7 @@ fun Route.overviewRoutes(reads: HistoryReads) {
         val kept = reads.read { pairTrend(repo, pack, paging.offset, paging.pageSize) }
         // A pair with no kept result is no pair: an empty page of a pair that has results is still a 200.
         if (kept.total == 0L) return@get call.respond(HttpStatusCode.NotFound)
-        call.respond(kept.toDto(repo, pack, paging))
+        call.respond(kept.toDto(repo, pack, paging, reads.read { acceptances(repo, pack, MAX_ACCEPTANCES) }))
     }
 }
 

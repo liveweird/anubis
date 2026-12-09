@@ -44,7 +44,7 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
    its data and the keystore volume stay). The app has no state of its own.
 
 The first `up` of a store that was never migrated shows the app's `/api/v1/ready` as 503 until a run has been kept
-(`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 2 or newer (4 for the pack pages' "adopted by", 6 for the runner's health line).
+(`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 3 or newer (4 for the pack pages' "adopted by", 6 for the runner's health line).
 
 ## The catalogue pages (M2-9b)
 
@@ -65,8 +65,27 @@ from the checks' own declarations (`Catalog.measures()`; the checks are built ov
 or that nothing has listed yet, shows none. The app calls no Toadie and runs no migration. The read needs schema V4. **The pages never need
 the store**: the catalogue is the jar's, and an ADR links the page, so when the read fails (the store is down, or older than V4 and has no
 `known_pairs`) the routes still answer `200` with `adoptedBy` null, one `warn` line in the log (the request, never the store's words), and
-the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. (The other pages need only V2.) The older
+the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. (The other pages need only V3.) The older
 version's notice links the highest newer version that is not incubating, and none when there is no such version.
+
+## The accepted baselines
+
+`anubis baseline accept` (Q15, store V3 `baseline_acceptances`) is a CLI act and stays one: **the app only reads it**, through the report role like
+everything else (no write endpoint, no migration; `persistence.md` "Re-accepting a ratchet's baseline"). The store keeps no name for who accepted:
+what is shown is what moved (check, measurement, the baseline before and after), when and why. The read needs schema V3, so the app's minimum
+(`MIN_SCHEMA_VERSION`, the readiness probe and the "schema is older" 503) is now 3.
+
+- **A result's ratchet** (`GET /api/v1/results/{id}`): a threshold's `acceptance` (null for any other threshold) is the newest acceptance of that
+  measurement made **before the result was kept** (its `result_id` is smaller: an acceptance records the newest kept result at its time) whose
+  `newValue` IS the threshold's `limit`, that is the baseline the result was judged against is still the one a person accepted; a run that
+  advanced the baseline since leaves nothing to point at. The result an acceptance was made from was judged against the baseline before it and
+  shows none. The run report's thresholds table shows it under the reason (`AcceptanceNote`): `Baseline accepted 4 days ago (2026-12-05 09:30 UTC) · 5 → 8` (the age is
+  the report's, the exact instant beside it, "just now" for an instant ahead of the page's clock; "no baseline" for a first one) and `Reason: …` in full. **The reason is the user's own text** (at most 500
+  characters): it is rendered as text with its line breaks (`white-space: pre-wrap`), never as markdown or HTML.
+- **A pair's trend** (`GET /api/v1/trend?repo=&pack=`): `acceptances`, the pair's re-acceptances newest first, at most 50 (`MAX_ACCEPTANCES`), the same
+  whatever page of results is asked for (`History.acceptances`: the pair is the index `baseline_acceptances_pair`'s prefix and its few rows are sorted by id; a result's ratchets read one row per measurement with `DISTINCT ON`). The trend page shows them as an "Accepted
+  baselines" section (`AcceptedBaselines`) between the chart and the results table, absent when there are none, also on a page past the last. They are
+  not marked on the chart: its x axis is a label per result, not a time axis.
 
 ## The runner's health (0.26.0)
 

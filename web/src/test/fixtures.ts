@@ -3,7 +3,7 @@
 import type { Overview, OverviewCell, PairTrend, ScorePoint } from "../api/overview";
 import type { PackDetail, PackList, PackSummary } from "../api/packs";
 import type { RunnerAttempt, RunnerHealth, RunnerKind } from "../api/runner";
-import type { History, ResultDetail, ResultSummary, Run, RunPage, RunSummary } from "../api/runs";
+import type { Acceptance, History, ResultDetail, ResultSummary, Run, RunPage, RunSummary } from "../api/runs";
 
 export function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
   return {
@@ -48,8 +48,8 @@ export function resultDetail(result: ResultSummary, overrides: Partial<ResultDet
   return {
     result,
     thresholds: [
-      { ordinal: 0, check: "ci-times", measurement: "p90", kind: "AT_MOST", limit: 600, value: 540, margin: 60, outcome: "HOLDS", reason: null },
-      { ordinal: 1, check: "ci-times", measurement: "spread", kind: "RATCHET", limit: null, value: null, margin: null, outcome: "UNMEASURED", reason: "no baseline yet" },
+      { ordinal: 0, check: "ci-times", measurement: "p90", kind: "AT_MOST", limit: 600, value: 540, margin: 60, outcome: "HOLDS", reason: null, acceptance: null },
+      { ordinal: 1, check: "ci-times", measurement: "spread", kind: "RATCHET", limit: null, value: null, margin: null, outcome: "UNMEASURED", reason: "no baseline yet", acceptance: null },
     ],
     checks: [
       {
@@ -87,6 +87,20 @@ export function history(values: number[]): History {
   };
 }
 
+/** One re-acceptance of a ratchet's baseline. */
+export function acceptance(overrides: Partial<Acceptance> = {}): Acceptance {
+  return {
+    id: 1,
+    check: "ci-times",
+    measurement: "spread",
+    oldValue: 5,
+    newValue: 8,
+    reason: "a new, explained suppression",
+    acceptedAt: "2026-12-05T09:30:00.500Z",
+    ...overrides,
+  };
+}
+
 /** One pair's latest kept result with the run that kept it (the overview's cell). */
 export function overviewCell(overrides: Partial<OverviewCell> = {}, result: Partial<ResultSummary> = {}): OverviewCell {
   return { runId: "anubis-20261207T100000Z-ab12cd", at: "2026-12-07T10:04:30Z", result: resultSummary(result), ...overrides };
@@ -115,6 +129,7 @@ export function pairTrend(items: ScorePoint[], overrides: Partial<PairTrend> = {
     name: "hammurabi",
     pack: "buildtime.v0",
     items,
+    acceptances: [],
     page: 1,
     pageSize: 100,
     total: items.length,

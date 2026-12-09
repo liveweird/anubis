@@ -10,8 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.29.0** = store care: `scripts/store.sh backup|backups|verify|restore` (dumps in a Docker volume; a restore
-only of the store's own Flyway version) and `anubis store prune` (by hand, dry run unless `--yes`). 0.28.0 was runner hardening: a
+**Current release: 0.30.0** = the baseline acceptances in the report app: a ratchet in a run's report shows the acceptance it
+was judged by, the trend page lists the pair's accepted baselines (the app needs schema V3). 0.29.0 was store care:
+`scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.28.0 was runner hardening: a
 guarded lock takeover, a git floor, image labels, a 1 GiB fsize, a workspace that sweeps only a root marked as its own. 0.27.0 was
 M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
@@ -85,7 +86,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
   budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
-  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); `PruneStatements`: retention of old runs; the migrations are `resources/db/migration`,
+  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `AcceptanceReads`: the baseline acceptances the app shows; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); `PruneStatements`: retention of old runs; the migrations are `resources/db/migration`,
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--known-older-than`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,

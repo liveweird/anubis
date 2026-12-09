@@ -12,6 +12,7 @@ import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.model.ThresholdOutcome
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.store.History
+import ch.nokillswit.anubis.store.KeptAcceptance
 import ch.nokillswit.anubis.store.KeptCheck
 import ch.nokillswit.anubis.store.KeptDetail
 import ch.nokillswit.anubis.store.KeptLatest
@@ -36,7 +37,7 @@ const val FAKE_STORE_ADDRESS = "jdbc:postgresql://anubis-store:5432/anubis"
 
 /** An in-process [History] over fixed data; it records every call and the thread of the last, for tests that watch how routes read. */
 class FakeHistory(
-    var schema: Int? = 2,
+    var schema: Int? = 3,
     val runs: List<KeptRunItem> = emptyList(),
     val kept: Map<RunId, KeptRun> = emptyMap(),
     val details: Map<Long, KeptDetail> = emptyMap(),
@@ -50,6 +51,9 @@ class FakeHistory(
 
     /** The rules each pack is adopted by (the known pairs' distinct rules), packs in id order. */
     var adopted: Map<PackId, List<String>> = emptyMap()
+
+    /** The acceptances of each (repo address, pack), newest first. */
+    var acceptances: Map<Pair<String, PackId>, List<KeptAcceptance>> = emptyMap()
 
     /** The runner's attempts (V5), none until a test sets them. */
     var attempts: RunnerAttempts = RunnerAttempts.NONE
@@ -100,6 +104,9 @@ class FakeHistory(
 
     override fun adoptions(): Map<PackId, List<String>> = data("adoptions") { adopted }
 
+    override fun acceptances(repo: RepoRef, pack: PackId, limit: Int): List<KeptAcceptance> =
+        data("acceptances(${repo.address},${pack.value},$limit)") { acceptances[repo.address to pack].orEmpty().take(limit) }
+
     override fun runnerAttempts(): RunnerAttempts = data("runnerAttempts") { attempts }
 }
 
@@ -135,11 +142,22 @@ object Samples {
         provenance = Provenance("github", "v3"),
     )
 
+    val acceptance = KeptAcceptance(
+        id = 3,
+        check = CheckId("ci.p90"),
+        measurement = "p90_seconds",
+        oldValue = 540.0,
+        newValue = 600.0,
+        reason = "a slower runner, on purpose\n**not** markdown <b>",
+        acceptedAt = Instant.parse("2026-12-05T09:30:00.500Z"),
+        resultId = 5,
+    )
+
     val detail = KeptDetail(
         result = summary(7),
         thresholds = listOf(
             KeptThreshold(
-                0, CheckId("ci.p90"), "p90_seconds", Bound.Kind.RATCHET, 600.0, 612.5, -12.5, ThresholdOutcome.BREAKS, null,
+                0, CheckId("ci.p90"), "p90_seconds", Bound.Kind.RATCHET, 600.0, 612.5, -12.5, ThresholdOutcome.BREAKS, null, acceptance,
             ),
             KeptThreshold(
                 1, CheckId("ci.p90"), "jobs", Bound.Kind.AT_MOST, null, null, null, ThresholdOutcome.UNMEASURED, "no baselines",

@@ -117,5 +117,11 @@
     "findings": "{{kept}} of {{total}} kept",
     "findingsList": "Findings of {{check}}",
     "line": "{{path}}:{{line}}"
+  },
+  "accepted": {
+    "label": "Baseline accepted",
+    "noBaseline": "no baseline",
+    "reason": "Reason",
+    "justNow": "just now"
   }
 }

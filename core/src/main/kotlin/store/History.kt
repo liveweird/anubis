@@ -56,6 +56,12 @@ interface History {
     fun adoptions(): Map<PackId, List<String>>
 
     /**
+     * Up to [limit] (at least 1) of the re-acceptances of a ratchet's baseline (`anubis baseline accept`, V3) of [repo] and [pack], newest
+     * first: who-what-why, minus who (the store does not keep it). Empty for a pair nobody re-accepted. Needs schema V3.
+     */
+    fun acceptances(repo: RepoRef, pack: PackId, limit: Int): List<KeptAcceptance>
+
+    /**
      * What the runner's attempts (V5, 0.26.0) say for each kind of run: the newest attempt, how many of the newest in a row ended in an
      * `ERROR` (any exit but 0 and 1) and the newest that kept a run. [RunnerAttempts.NONE] for a store with no attempt yet, and for one
      * older than V5, which has no `run_attempts` table (not a failure: the runner's health is then unknown).
@@ -114,7 +120,9 @@ data class KeptDetail(
 
 /**
  * One threshold as the JSON report maps it. [limit] is null for a ratchet with no baseline to judge against, and [reason] says
- * why the threshold does not apply, or why the baselines could not be read.
+ * why the threshold does not apply, or why the baselines could not be read. [acceptance] is, for a ratchet, the newest re-acceptance
+ * made before the result was kept whose value is the [limit] it was judged against (the baseline is still the one a person accepted,
+ * no run having moved it since); null for any other threshold, and for a ratchet whose baseline a run set.
  */
 data class KeptThreshold(
     val ordinal: Int,
@@ -126,6 +134,23 @@ data class KeptThreshold(
     val margin: Double?,
     val outcome: ThresholdOutcome,
     val reason: String?,
+    val acceptance: KeptAcceptance? = null,
+)
+
+/**
+ * One re-acceptance of a ratchet's baseline: the measurement ([check], [measurement]), the baseline before ([oldValue], null when the
+ * pair had none) and after ([newValue]), why the regression is justified ([reason], user text, at most 500 characters), when
+ * ([acceptedAt]) and the kept result whose value became the baseline ([resultId]).
+ */
+data class KeptAcceptance(
+    val id: Long,
+    val check: CheckId,
+    val measurement: String,
+    val oldValue: Double?,
+    val newValue: Double,
+    val reason: String,
+    val acceptedAt: Instant,
+    val resultId: Long,
 )
 
 /**

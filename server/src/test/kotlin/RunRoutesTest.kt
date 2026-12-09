@@ -235,8 +235,12 @@ class RunRoutesTest {
         val detail = response.body<ResultDetailDto>()
         assertEquals(7L, detail.result.id)
         assertEquals(listOf("RATCHET", "AT_MOST"), detail.thresholds.map { it.kind })
-        val unmeasured = ThresholdDto(1, "ci.p90", "jobs", "AT_MOST", null, null, null, "UNMEASURED", "no baselines")
+        val unmeasured = ThresholdDto(1, "ci.p90", "jobs", "AT_MOST", null, null, null, "UNMEASURED", "no baselines", null)
         assertEquals(unmeasured, detail.thresholds.last())
+        val accepted = AcceptanceDto(
+            3, "ci.p90", "p90_seconds", 540.0, 600.0, "a slower runner, on purpose\n**not** markdown <b>", "2026-12-05T09:30:00.500Z",
+        )
+        assertEquals(accepted, detail.thresholds.first().acceptance)
         val check = detail.checks.first()
         assertEquals(ProvenanceDto("github", "v3"), check.provenance)
         assertEquals(3, check.findingCount)
@@ -347,7 +351,7 @@ class RunRoutesTest {
         history.readFailure = "the store at $FAKE_STORE_ADDRESS could not read the runs: boom"
         val http = client()
 
-        history.schema = 2
+        history.schema = 3
         assertEquals("The store cannot answer", problem(http.get("/api/v1/runs")).detail)
         history.schema = null
         assertEquals("The store cannot answer", problem(http.get("/api/v1/runs")).detail)

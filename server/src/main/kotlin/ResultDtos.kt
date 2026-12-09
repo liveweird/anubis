@@ -2,6 +2,7 @@ package ch.nokillswit.anubis.server
 
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.store.KeptAcceptance
 import ch.nokillswit.anubis.store.KeptCheck
 import ch.nokillswit.anubis.store.KeptDetail
 import ch.nokillswit.anubis.store.KeptMeasurement
@@ -30,6 +31,22 @@ data class ThresholdDto(
     val margin: Double?,
     val outcome: String,
     val reason: String?,
+    val acceptance: AcceptanceDto?,
+)
+
+/**
+ * A re-acceptance of a ratchet's baseline (`anubis baseline accept`): what moved ([check], [measurement], [oldValue] to [newValue]),
+ * why ([reason], the user's own text) and when. The store keeps no who.
+ */
+@Serializable
+data class AcceptanceDto(
+    val id: Long,
+    val check: String,
+    val measurement: String,
+    val oldValue: Double?,
+    val newValue: Double,
+    val reason: String,
+    val acceptedAt: String,
 )
 
 @Serializable
@@ -91,6 +108,17 @@ private fun KeptThreshold.toDto(): ThresholdDto = ThresholdDto(
     margin = margin,
     outcome = outcome.name,
     reason = reason,
+    acceptance = acceptance?.toDto(),
+)
+
+internal fun KeptAcceptance.toDto(): AcceptanceDto = AcceptanceDto(
+    id = id,
+    check = check.value,
+    measurement = measurement,
+    oldValue = oldValue,
+    newValue = newValue,
+    reason = reason,
+    acceptedAt = acceptedAt.rfc3339(),
 )
 
 private fun KeptCheck.toDto(): CheckDto = CheckDto(

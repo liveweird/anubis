@@ -2,6 +2,7 @@ import { Badge, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { ResultDetail } from "../api/runs";
 import { formatNumber } from "../utils/report";
+import AcceptanceNote from "./AcceptanceNote";
 
 type Threshold = ResultDetail["thresholds"][number];
 
@@ -12,8 +13,11 @@ const OUTCOME_COLORS: Record<Threshold["outcome"], string> = {
   NOT_APPLICABLE: "gray",
 };
 
-/** A result's thresholds in the pack's order: the bound, the limit, the value, how far inside it, and why when it did not apply. */
-export default function ThresholdsTable({ thresholds, label }: { thresholds: Threshold[]; label: string }) {
+/**
+ * A result's thresholds in the pack's order: the bound, the limit, the value, how far inside it, and why when it did not apply. A ratchet
+ * whose baseline a person re-accepted says so under its reason, as of `now`.
+ */
+export default function ThresholdsTable({ thresholds, label, now }: { thresholds: Threshold[]; label: string; now: number }) {
   const { t, i18n } = useTranslation();
   const number = (value: number | null) => formatNumber(value, i18n.language);
   return (
@@ -47,7 +51,10 @@ export default function ThresholdsTable({ thresholds, label }: { thresholds: Thr
                   {t(`runs.detail.outcome.${threshold.outcome}`)}
                 </Badge>
               </Table.Td>
-              <Table.Td>{threshold.reason ?? ""}</Table.Td>
+              <Table.Td>
+                {threshold.reason ?? ""}
+                {threshold.acceptance !== null && <AcceptanceNote acceptance={threshold.acceptance} now={now} />}
+              </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

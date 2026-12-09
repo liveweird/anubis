@@ -10,8 +10,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.util.getOrFail
 
-/** The oldest schema this app reads: V2 added the detail of a result. */
-const val MIN_SCHEMA_VERSION = 2
+/** The oldest schema this app reads: V3 added the baseline acceptances that a result's ratchets and a pair's trend show. */
+const val MIN_SCHEMA_VERSION = 3
 
 /**
  * The fixed detail of a `503` for a store whose schema is older than [MIN_SCHEMA_VERSION]: the readiness probe's, and the read

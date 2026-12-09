@@ -72,8 +72,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Q10: one page for every exception** asked of Hammurabi's session through the user (2026-12-08).
 - [new] **Q8 at M4-0** the provider is reached with an API key (the user's file, mounted read-only); the model, budget and transport
   from the prototype's measurements.
-- [new] **The baseline acceptances in the report app** `anubis baseline accept` keeps who-what-why in the store (0.21.0); the app
-  could show it beside a ratcheted measurement.
 - [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0` only, so the hourly
   `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` (one `skipped, the report key is not bound` line each in
   `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check

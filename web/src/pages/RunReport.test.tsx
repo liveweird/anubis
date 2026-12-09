@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { Link, Route, Routes } from "react-router-dom";
 import { act, renderWithProviders, screen, waitFor, within } from "../test/render";
-import { history, problem, resultDetail, resultSummary, run } from "../test/fixtures";
+import { acceptance, history, problem, resultDetail, resultSummary, run } from "../test/fixtures";
 import { answerBy, jsonResponse } from "../test/http";
 import i18n from "../i18n";
 import RunReport from "./RunReport";
@@ -46,6 +46,7 @@ function useReportHarness() {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     await act(() => i18n.changeLanguage("en"));
@@ -259,9 +260,33 @@ describe("RunReport detail", () => {
     ]);
   });
 
+  test("a ratchet whose baseline a person re-accepted says when, from which value to which, and why, under its reason", async () => {
+    // The ages are told against the moment the answer arrived: pin it (only the Date, so the waits keep their real timers).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T09:30:00.500Z"));
+    const base = resultDetail(hammurabi);
+    const accepted = resultDetail(hammurabi, {
+      thresholds: [
+        base.thresholds[0],
+        { ...base.thresholds[1], limit: 8, value: 9, margin: -1, outcome: "BREAKS", reason: null, acceptance: acceptance() },
+      ],
+    });
+    serve({ "/api/v1/results/11": () => jsonResponse(200, accepted) });
+    renderReport(`/runs/${RUN_ID}#hammurabi/buildtime.v0`);
+
+    const table = await screen.findByRole("table", { name: "Thresholds of hammurabi/buildtime.v0" });
+
+    const [plain, ratchet] = within(table).getAllByRole("row").slice(1);
+    expect(plain.lastElementChild).toHaveTextContent("");
+    expect(within(plain as HTMLElement).queryByText(/Baseline accepted/)).not.toBeInTheDocument();
+    const note = ratchet.lastElementChild as HTMLElement;
+    expect(note).toHaveTextContent("Baseline accepted 4 days ago (2026-12-05 09:30 UTC) · 5 → 8");
+    expect(within(note).getByText("Reason: a new, explained suppression")).toBeInTheDocument();
+  });
+
   test("a negative margin is shown in red and a breaking threshold says so", async () => {
     const broken = resultDetail(hammurabi, {
-      thresholds: [{ ordinal: 0, check: "ci-times", measurement: "p90", kind: "AT_LEAST", limit: 50, value: 40, margin: -10, outcome: "BREAKS", reason: null }],
+      thresholds: [{ ordinal: 0, check: "ci-times", measurement: "p90", kind: "AT_LEAST", limit: 50, value: 40, margin: -10, outcome: "BREAKS", reason: null, acceptance: null }],
     });
     serve({ "/api/v1/results/11": () => jsonResponse(200, broken) });
     renderReport(`/runs/${RUN_ID}#hammurabi/buildtime.v0`);

@@ -19,6 +19,8 @@ import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
+import ch.nokillswit.anubis.store.AcceptanceOutcome
+import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
@@ -37,7 +39,7 @@ import kotlin.system.exitProcess
  * - `widgets` `api.v1`: no score at all (the pack applies to nothing), in every run;
  * - `odd name` `tests.v1` (the name has a space: a deep link carries it percent-encoded): a RISING score, 50, 75, 100;
  * - `odd name` `conv.v1`: a ratchet on the suppression count (9, 8, 10: the baseline moves to 8, then the last run breaks it), a
- *   score that stays 50, and findings (3, 1, 2).
+ *   score that stays 50, and findings (3, 1, 2); the user then re-accepts it at 10 (one row of `baseline_acceptances`).
  *
  * The shipped packs' catalogue pages show "adopted by" from the known pairs, so the seed remembers four pairs (the rules a Toadie would
  * list): `docs.v1` under ADR-0007 (two entities) and ADR-0031, `deps.v1` under ADR-0012; `buildtime.v1` stays with none.
@@ -65,10 +67,27 @@ fun main(args: Array<String>) {
         val kind = if (index == 1) RunKind.SWEEP else RunKind.DUE
         store.record(Run(RunId("e2e-run-${index + 1}"), "0.16.0", started, started.plusMillis(RUN_MILLIS), results), kind)
     }
+    acceptSuppressions(store)
     store.rememberPairs(seedPairs, first)
     seedAttempts(store, Instant.now())
-    println("seeded $SEED_RUNS runs, ${seedPairs.size} known pairs and the runner's attempts")
+    println("seeded $SEED_RUNS runs, ${seedPairs.size} known pairs, one accepted baseline and the runner's attempts")
 }
+
+/**
+ * What `anubis baseline accept` writes (V3): after the four runs, the user re-accepts `odd name` `conv.v1`'s suppression count at 10,
+ * the value run 3 broke the baseline of 8 with, so the pair's trend page lists one accepted baseline (8 to 10, with its reason). It
+ * comes after every run, so no seeded result was judged against it: the run report's cards are as they were.
+ */
+private fun acceptSuppressions(store: PostgresStore) {
+    val measurement = MeasurementRef(id("suppressions"), "count")
+    val acceptance = BaselineAcceptance(oddName.address, conventions.id, measurement, ACCEPTED_COUNT, ACCEPTED_REASON)
+    val outcome = store.accept(acceptance, ACCEPTED_AT)
+    check(outcome is AcceptanceOutcome.Accepted) { "the seeded acceptance was refused: $outcome" }
+}
+
+private const val ACCEPTED_COUNT = 10.0
+private const val ACCEPTED_REASON = "two new suppressions in src/D.kt and src/E.kt, each with its comment"
+private val ACCEPTED_AT = Instant.parse("2026-12-05T09:30:00.500Z")
 
 /**
  * The runner's attempts (V5), told against [now] so that the overview's runner line is `OK` whenever the suite runs: the last due run
