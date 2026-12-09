@@ -19,19 +19,44 @@
 # One run at a time (the due run and the sweep take the lock one after the other), also against a run started by hand with `once` (a
 # lock FILE, ANUBIS_DUE_LOCK, that holds the holder's pid): a second one is skipped with exit 75. The lock is taken atomically WITH
 # its pid in it (the pid is written to a file of its own, which is then hard-linked to the lock's name: `ln` fails when the name
-# exists), so no run ever sees a lock without an owner. A lock whose process is gone (killed), or whose content is no pid, is taken
-# over: moved aside (one taker wins the move), checked to be what was judged, and made again (two takers that find the same stale
-# lock in the same instant could, in a window of microseconds, both run: a duplicate run is the worst of it, and a stale lock is
-# rare: only a SIGKILLed run leaves one, a restart of the container clears /tmp). A run is stopped after ANUBIS_DUE_MAX_SECONDS
-# (3000, a positive number; the sweep's too): TERM, then KILL 30 s later (exit 124 from `timeout`); the loop goes on. TERM or INT
-# stops the loop and a run in progress cleanly: the lock is removed and the loop exits 0 (`once`: 143).
+# exists), so no run ever sees a lock without an owner.
+#
+# A lock whose process is gone (killed), or whose content is no pid, is STALE and is taken over, and only under a takeover guard,
+# `$lock.takeover`, taken the same atomic way (a hard link of the taker's own pid file, so the guard is never without an owner either).
+# Under the guard the taker looks at the lock again: a holder that is alive, or a lock that is not what it first saw (somebody took it in
+# between), is left alone (the guard is given back, the run is skipped, 75); a lock that is still the same dead holder's is removed and
+# made again as the taker's own, and the guard is given back. A lock that is no longer there is never removed, only made (`ln`), so a
+# fresh run's lock is never taken from it. A taker that cannot get the guard does not wait: when the guard's pid is alive, a takeover is in
+# progress and the run is skipped (75); a guard that is gone or reads empty is no dead holder, and is tried again (three times) without
+# removing anything; a guard that holds a pid that is no live process (a taker was SIGKILLed in the middle of a takeover) is removed once it
+# has been read again, and taken. So two takers that find the same stale lock are told apart by the guard, and exactly one of them runs. No
+# flock: the tests run this script on the Mac, which has none, and one portable implementation is what is tested.
+# The window that is left needs two accidents: a taker SIGKILLed mid-takeover (a stale GUARD), and two other takers that find that stale
+# guard in the same instant. Removing a stale guard is not atomic with the look at it, nor with taking a new one: the second taker can
+# remove the first one's fresh guard, and both take over under a guard each, so that the second can remove the lock the first has just made:
+# a duplicate run, the worst of it. A stale lock is rare in itself (only a SIGKILLed run leaves one, and a restart of the container clears
+# /tmp), a stale guard rarer still.
+# ANUBIS_DUE_TAKEOVER_HOOK (unset: nothing; never the container's setting, and set by no file of the repo) is for the tests: a command run
+# with the lock's path and a stage, `held` (the guard is held, the lock not looked at yet) and `checked` (it has been looked at, nothing
+# removed or made yet), so that a test can hold a takeover open or change the lock under it.
+#
+# A run is stopped after ANUBIS_DUE_MAX_SECONDS (3000, a positive number; the sweep's too): TERM, then KILL 30 s later (exit 124 from
+# `timeout`); the loop goes on. TERM or INT stops the loop and a run in progress cleanly: the lock (and a guard we hold) is removed and
+# the loop exits 0 (`once`: 143).
 # ANUBIS_DUE_TICK (a positive number, 30) is how often the loop looks at the clock (tests make it short). ANUBIS_DUE_KNOWN_DAYS (7) is a
 # whole number of days, 0 for every known pair at every run. ANUBIS_SWEEP_HOURS (24) is `off` or a whole number of hours, at least 1.
 # A setting that is no number is refused with exit 64, before anything runs; the loop reads these two, `once` neither. Both read the
 # sweep setting and the interval (ANUBIS_SWEEP_HOURS, ANUBIS_DUE_INTERVAL: validated, the interval passed as at least 1) to tell the due run
 # what to record with its attempt (`--sweep-hours`, `--interval-seconds`, before the caller's own ARGS in `once`).
 #
-# Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date`, `sleep`, `ln`, `mv` and `rm`.
+# THE GIT FLOOR. A git older than 2.43.0 is refused before anything runs (at the loop's start, and by `once`): one line on stderr and
+# exit 78 (EX_CONFIG: the machine is not configured for this, which is no bad setting, 64). 2.43.0 is Ubuntu noble's git, the oldest
+# one the runner's git commands were checked with. The floor is about FEATURES, not about CVEs: Ubuntu backports security fixes without
+# changing the upstream number, so a version number says nothing about whether a fix is there. A git whose `--version` is not read
+# (no git, or a line that is not `git version X.Y[.Z]`) is refused too, with a message of its own. `git version 2.43.0` and Apple's
+# `git version 2.39.5 (Apple Git-154)` are both read.
+#
+# Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date`, `sleep`, `ln`, `rm`, `cat` and `git`.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -40,12 +65,20 @@ first_delay="${ANUBIS_DUE_FIRST_DELAY:-300}"
 tick="${ANUBIS_DUE_TICK:-30}"
 max_seconds="${ANUBIS_DUE_MAX_SECONDS:-3000}"
 lock="${ANUBIS_DUE_LOCK:-/tmp/anubis-due.lock}"
+guard="$lock.takeover"
 known_days="${ANUBIS_DUE_KNOWN_DAYS:-7}"
 sweep_hours="${ANUBIS_SWEEP_HOURS:-24}"
 
 child=""
 held=""
+guard_held=""
 stop_code=0
+# Why a run was skipped (75), for its line in the log.
+reason=""
+# The oldest git the runner accepts (THE GIT FLOOR above).
+floor_major=2
+floor_minor=43
+floor_patch=0
 
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -57,41 +90,106 @@ stop() {
     wait "$child" 2> /dev/null
   fi
   [ -z "$held" ] || rm -rf "$lock"
+  [ -z "$guard_held" ] || rm -f "$guard"
   rm -f "$lock.$$"
   echo "=== $(stamp) stopped"
   exit "$stop_code"
 }
 
-# Takes the lock: 0 when it is ours, 75 (after saying so) when a live run holds it. The lock is a file holding the holder's pid,
-# made whole before it has its name: `ln` of a file that already holds the pid fails when the name is taken, so there is no moment
-# at which the lock exists without its owner (a second run could otherwise take a lock that is just being made).
-take_lock() {
-  local mine="$lock.$$" holder
-  echo "$$" > "$mine" || return 75
-  for _ in 1 2; do
-    if ln "$mine" "$lock" 2> /dev/null; then
-      rm -f "$mine"
-      held=1
+# Whether a pid, as written in a lock or a guard, is a live process. Anything that is not a plain positive number (an empty file, text,
+# 0 or a leading zero, which `kill` would take for a process group or another name) is no process.
+pid_alive() { # <content>
+  case "$1" in
+    '' | *[!0-9]* | 0*) return 1 ;;
+  esac
+  kill -0 "$1" 2> /dev/null
+}
+
+# Takes the takeover guard, which is only ever held to take a stale lock over: a hard link of our own pid file, so it never exists without
+# its owner. 0 when it is ours; else 1, with `reason` saying why. We do not wait. A guard that is gone, or that reads empty, is NOT a dead
+# holder (it is being removed or made right now): `ln` is tried again, three times in all, and nothing is removed. A guard holding a pid
+# that is alive is a takeover in progress. Only a guard that holds something and no live process (a taker killed in the middle of a
+# takeover) is removed, after reading it once more, and taken again.
+take_guard() { # <our pid file>
+  local other again
+  for _ in 1 2 3; do
+    if ln "$1" "$guard" 2> /dev/null; then
+      guard_held=1
       return 0
     fi
-    holder="$(cat "$lock" 2> /dev/null || true)"
-    if [ -n "$holder" ] && kill -0 "$holder" 2> /dev/null; then
-      break
+    other="$(cat "$guard" 2> /dev/null || true)"
+    [ -n "$other" ] || continue
+    if pid_alive "$other"; then
+      reason="run $other is taking over a stale lock"
+      return 1
     fi
-    # Nobody holds it (the holder is gone, or the content is no pid): move it aside, which only one taker can do, and try again. A
-    # lock that is no longer what was judged (another taker was quicker and made its own) is put back and respected.
-    if mv "$lock" "$lock.stale.$$" 2> /dev/null; then
-      if [ "$(cat "$lock.stale.$$" 2> /dev/null || true)" != "$holder" ]; then
-        ln "$lock.stale.$$" "$lock" 2> /dev/null || true
-        rm -rf "$lock.stale.$$"
-        holder="$(cat "$lock" 2> /dev/null || true)"
-        break
-      fi
-      rm -rf "$lock.stale.$$"
-    fi
+    again="$(cat "$guard" 2> /dev/null || true)"
+    [ "$again" != "$other" ] || rm -f "$guard"
   done
+  reason="another run is taking over a stale lock"
+  return 1
+}
+
+# Gives the guard back, when we hold it.
+release_guard() {
+  [ -z "$guard_held" ] || rm -f "$guard"
+  guard_held=""
+}
+
+# Takes a stale lock over, under the guard (the header comment): 0 when the lock is now ours. <judged> is what the lock held when it was
+# judged stale. Under the guard the lock is looked at again: one that exists must still be the judged holder's and no live process, and is
+# the only thing removed (a lock that exists and is stale cannot change while we hold the guard: only a taker under the guard removes it). A
+# lock that is ABSENT is never removed: a fresh run may have made it since the look, and `ln` fails when it did. Ours is made with `ln`.
+# Else 1, with `reason` saying who holds it.
+take_over() { # <our pid file> <judged holder>
+  local now="" present=""
+  take_guard "$1" || return 1
+  [ -z "${ANUBIS_DUE_TAKEOVER_HOOK:-}" ] || "$ANUBIS_DUE_TAKEOVER_HOOK" "$lock" held || true
+  if [ -e "$lock" ]; then
+    present=1
+    now="$(cat "$lock" 2> /dev/null || true)"
+    if [ "$now" != "$2" ] || pid_alive "$now"; then
+      reason="run ${now:-?} is still going"
+      release_guard
+      return 1
+    fi
+  fi
+  [ -z "${ANUBIS_DUE_TAKEOVER_HOOK:-}" ] || "$ANUBIS_DUE_TAKEOVER_HOOK" "$lock" checked || true
+  [ -z "$present" ] || rm -rf "$lock"
+  if ln "$1" "$lock" 2> /dev/null; then
+    release_guard
+    return 0
+  fi
+  now="$(cat "$lock" 2> /dev/null || true)"
+  reason="run ${now:-?} is still going"
+  release_guard
+  return 1
+}
+
+# Takes the lock: 0 when it is ours, 75 (after saying so) when a live run holds it or a takeover of a stale one is in progress. The lock
+# is a file holding the holder's pid, made whole before it has its name: `ln` of a file that already holds the pid fails when the name is
+# taken, so there is no moment at which the lock exists without its owner (a second run could otherwise take a lock that is just being
+# made). A stale one (its holder gone, or no pid in it) is taken over by `take_over`.
+take_lock() {
+  local mine="$lock.$$" holder
+  if ! { echo "$$" > "$mine"; } 2> /dev/null; then
+    echo "=== $(stamp) skipped: cannot write $mine, so the lock cannot be taken"
+    return 75
+  fi
+  if ln "$mine" "$lock" 2> /dev/null; then
+    rm -f "$mine"
+    held=1
+    return 0
+  fi
+  holder="$(cat "$lock" 2> /dev/null || true)"
+  reason="run ${holder:-?} is still going"
+  if ! pid_alive "$holder" && take_over "$mine" "$holder"; then
+    rm -f "$mine"
+    held=1
+    return 0
+  fi
   rm -f "$mine"
-  echo "=== $(stamp) skipped: run ${holder:-?} is still going"
+  echo "=== $(stamp) skipped: $reason"
   return 75
 }
 
@@ -106,8 +204,9 @@ run_locked() { # <anubis arguments...>
   wait "$child"
   code=$?
   child=""
-  rm -rf "$lock"
+  # Not held before it is removed: a TERM between the two would otherwise remove the lock of a run that took it a moment later.
   held=""
+  rm -rf "$lock"
   echo "=== exit $code"
   return "$code"
 }
@@ -165,6 +264,28 @@ positive_seconds() { # <variable name> <value>
   exit 64
 }
 
+# Refuses (exit 78) a git older than the floor, or one whose version is not read, before anything runs (THE GIT FLOOR above).
+require_git() {
+  local said major minor patch pattern='^git version ([0-9]{1,9})\.([0-9]{1,9})(\.([0-9]{1,9}))?([^0-9]|$)'
+  said="$(git --version 2> /dev/null)" || said=""
+  said="${said%%$'\n'*}"
+  said="${said:0:80}"
+  said="${said//[![:print:]]/?}"
+  if ! [[ "$said" =~ $pattern ]]; then
+    echo "anubis-due: cannot read git's version (git --version said: ${said:-nothing}); refusing to run" >&2
+    exit 78
+  fi
+  major=$((10#${BASH_REMATCH[1]}))
+  minor=$((10#${BASH_REMATCH[2]}))
+  patch=$((10#${BASH_REMATCH[4]:-0}))
+  if [ "$major" -lt "$floor_major" ] ||
+    { [ "$major" -eq "$floor_major" ] && [ "$minor" -lt "$floor_minor" ]; } ||
+    { [ "$major" -eq "$floor_major" ] && [ "$minor" -eq "$floor_minor" ] && [ "$patch" -lt "$floor_patch" ]; }; then
+    echo "anubis-due: git $major.$minor.$patch is older than the floor $floor_major.$floor_minor.$floor_patch; refusing to run" >&2
+    exit 78
+  fi
+}
+
 # What a due run records of the loop's settings (`--sweep-hours`, `--interval-seconds`): the validated settings, the interval at least 1.
 settings_for_attempt() {
   whole_hours_or_off ANUBIS_SWEEP_HOURS "$sweep_hours"
@@ -177,6 +298,7 @@ interval_seconds=1
 if [ "${1:-}" = once ]; then
   positive_seconds ANUBIS_DUE_MAX_SECONDS "$max_seconds"
   settings_for_attempt
+  require_git
   shift
   stop_code=143
   trap stop TERM INT
@@ -194,6 +316,7 @@ whole_days ANUBIS_DUE_KNOWN_DAYS "$known_days"
 whole_hours_or_off ANUBIS_SWEEP_HOURS "$sweep_hours"
 positive_seconds ANUBIS_DUE_TICK "$tick"
 settings_for_attempt
+require_git
 
 trap stop TERM INT
 echo "=== $(stamp) anubis-due started: the first run in ${first_delay}s, then every ${interval}s"

@@ -65,7 +65,8 @@ class AppScriptTest {
 
     private fun upCompose(project: String = "anubis-app", volume: String = "anubis-app_tls", passwordLength: Int = 0): Regex = Regex(
         """compose -p ${Regex.escape(project)} -f \S*/ops/app/compose\.yaml up -d --wait \| """ +
-            """port=8091 store=anubis volume=${Regex.escape(volume)} email=\S+ pwlen=$passwordLength""",
+            """port=8091 store=anubis volume=${Regex.escape(volume)} email=\S+ pwlen=$passwordLength """ +
+            """revision=${docker.head} dirty=false""",
     )
 
     @Test
@@ -153,7 +154,8 @@ class AppScriptTest {
         assertTrue(c[0].line().contains("label=com.docker.compose.project=anubis-wt "), c[0].line())
         val up = c.last().line()
         assertTrue(up.startsWith("compose -p anubis-app-wt -f "), up)
-        assertTrue(up.endsWith(" | port=28092 store=anubis-wt volume=anubis-app-wt_tls email=me@example.test pwlen=${own.length}"), up)
+        val settings = "port=28092 store=anubis-wt volume=anubis-app-wt_tls email=me@example.test pwlen=${own.length}"
+        assertTrue(up.endsWith(" | $settings revision=${docker.head} dirty=false"), up)
         val run = c.single { it.args.first() == "run" }.args
         assertTrue("type=volume,source=anubis-app-wt_tls,target=/run/tls" in run && "anubis-app-wt-app" in run, run.toString())
         // The value reaches compose through the environment only: never an argument, an output or the SQL.
@@ -247,6 +249,54 @@ class AppScriptTest {
         assertEquals(0, app("up").code)
         val after = app("status")
         assertTrue(after.out.contains("volume: anubis-app_tls (present)"), after.out)
+    }
+
+    @Test
+    fun `up and cert label the image with the commit and whether the tree has changes, and unknown when git cannot say`() {
+        fun built(subcommand: String, extra: Map<String, String> = emptyMap()): String {
+            val fresh = AppDockerStub(Files.createTempDirectory(tmp, "labels"))
+            val result = app(subcommand, path = "${fresh.install()}:${System.getenv("PATH")}", extra = extra)
+            assertEquals(0, result.code, result.err)
+            return fresh.calls().first { it.args.first() == "compose" && "build" in it.args || "up" in it.args }.env
+        }
+        val fixed = "revision=${docker.head} dirty="
+        assertTrue(built("up").endsWith("$fixed" + "false"))
+        assertTrue(built("cert").endsWith("$fixed" + "false"))
+        assertTrue(built("up", mapOf("STUB_GIT_STATUS" to "?? new.txt\n M a.kt")).endsWith("$fixed" + "true"))
+        assertTrue(built("cert", mapOf("STUB_GIT_STATUS" to " M a.kt")).endsWith("$fixed" + "true"))
+        val unknown = "revision=unknown dirty=unknown"
+        listOf("not a hash", "", docker.head.dropLast(1), docker.head.uppercase()).forEach {
+            assertTrue(built("up", mapOf("STUB_GIT_HEAD" to it)).endsWith(unknown), "[$it]")
+        }
+        assertTrue(built("up", mapOf("STUB_GIT_EXIT" to "128")).endsWith(unknown))
+        assertEquals(0, app("cert", path = bare()).code)
+        assertTrue(docker.calls().first { "build" in it.args }.env.endsWith(unknown), "no git on the PATH")
+        // Commands that build nothing pass unknown, which the compose file's defaults also say.
+        assertEquals(0, app("status").code)
+        assertTrue(docker.calls().last { it.args.last() == "ps" }.env.endsWith(unknown), docker.calls().toString())
+    }
+
+    @Test
+    fun `status prints the commit of the image the container runs, and unknown for what it cannot read`() {
+        fun line(extra: Map<String, String> = emptyMap()): String {
+            val result = app("status", extra = extra)
+            assertEquals(0, result.code, result.err)
+            return result.out.lines().single { it.startsWith("app: image ") }
+        }
+        assertEquals("app: image 0123456789ab", line())
+        assertEquals("app: image 0123456789ab (dirty)", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|true")))
+        assertEquals("app: image 0123456789ab (dirty unknown)", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|unknown")))
+        assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_LABELS" to "unknown|unknown")))
+        assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_LABELS" to "")))
+        assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_LABELS" to "<b>|true")))
+        assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_LABELS_EXIT" to "1")))
+        assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_ID" to "")))
+        assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_ID_EXIT" to "1")))
+        assertEquals("app: image unknown", line(mapOf("STUB_APP_CONTAINER" to "")))
+        val inspect = docker.calls().first { it.args.take(2) == listOf("inspect", "--format") }
+        assertEquals(listOf("inspect", "--format", "{{.Image}}", "appc1"), inspect.args)
+        val image = docker.calls().first { it.args.take(2) == listOf("image", "inspect") }
+        assertEquals("sha256:appimage", image.args.last())
     }
 
     @Test

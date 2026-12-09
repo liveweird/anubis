@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.28.0",
+    "2026-12-09",
+    [
+      "a sturdier runner",
+      "Two runs can no longer both take over a lock left by a killed run: the takeover happens under a guard of its own.",
+      "The runner refuses to start with a git older than 2.43.0, and `scripts/schedule.sh status` shows the image's commit, whether it was built from uncommitted changes, and the git version.",
+      "No single file the runner writes can grow past 1 GiB, and the workspace is cleaned only when it carries Anubis's own marker, so a wrong `ANUBIS_WORKSPACE` cannot lose anyone's files.",
+    ],
+    [
+      "solidniejszy runner",
+      "Dwa uruchomienia nie mogą już razem przejąć blokady po zabitym uruchomieniu: przejęcie odbywa się pod osobną strażą.",
+      "Runner nie wystartuje z gitem starszym niż 2.43.0, a `scripts/schedule.sh status` pokazuje commit obrazu, to, czy zbudowano go z niezatwierdzonych zmian, i wersję gita.",
+      "Żaden plik zapisywany przez runner nie urośnie ponad 1 GiB, a przestrzeń robocza jest sprzątana tylko wtedy, gdy nosi znacznik Anubisa, więc błędne `ANUBIS_WORKSPACE` nie usunie niczyich plików.",
+    ],
+  ),
+  release(
     "0.27.0",
     "2026-12-09",
     [

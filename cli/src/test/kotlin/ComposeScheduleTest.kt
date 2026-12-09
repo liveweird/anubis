@@ -118,6 +118,33 @@ class ComposeScheduleTest {
     }
 
     @Test
+    fun `the tests' takeover hook is set by nothing that ships`() {
+        val hook = "ANUBIS_DUE_TAKEOVER_HOOK"
+        listOf("ops/schedule/compose.yaml", "Dockerfile", "scripts/schedule.sh", "scripts/app.sh", "ops/app/compose.yaml").forEach {
+            assertFalse(hook in repo.resolve(it).readText(), "$it names $hook")
+        }
+        assertTrue(hook in loop, "the loop reads it")
+    }
+
+    @Test
+    fun `no file the runner writes is larger than a gibibyte, in bytes, soft and hard`() {
+        assertEquals(listOf("fsize:", "soft: 1073741824", "hard: 1073741824"), block("ulimits", 4).map { it.trim() })
+        assertEquals(1024L * 1024 * 1024, 1_073_741_824L, "1 GiB, in bytes: RLIMIT_FSIZE counts bytes, whatever `ulimit -f` shows")
+    }
+
+    @Test
+    fun `the image is built with the commit and the dirty flag the script sets`() {
+        assertEquals(
+            listOf(
+                "ANUBIS_REVISION: \${ANUBIS_SCHEDULE_REVISION:?scripts/schedule.sh sets it}",
+                "ANUBIS_DIRTY: \${ANUBIS_SCHEDULE_DIRTY:?scripts/schedule.sh sets it}",
+            ),
+            block("args", 6).map { it.trim() },
+        )
+        listOf("ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY").forEach { assertTrue(it in scriptSets(), "the script sets $it") }
+    }
+
+    @Test
     fun `exactly the user's two files are mounted, read-only, and no credential is a value`() {
         val volumes = block("volumes", 4).map { it.trim() }
         assertEquals(2, volumes.count { it == "- type: bind" }, volumes.toString())

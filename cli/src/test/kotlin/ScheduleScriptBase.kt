@@ -36,8 +36,11 @@ abstract class ScheduleScriptBase {
     protected val variables = listOf(
         "ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_TOADIE_URL", "ANUBIS_SCHEDULE_TOADIE_NETWORK", "ANUBIS_SCHEDULE_EVIDENCE_URL",
         "ANUBIS_SCHEDULE_FIRST_DELAY", "ANUBIS_SCHEDULE_INTERVAL", "ANUBIS_SCHEDULE_HOST_TOADIE_KEY", "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN",
-        "ANUBIS_STORE_PROJECT",
+        "ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY", "ANUBIS_STORE_PROJECT",
     )
+
+    /** What the stub `git` says the checkout's HEAD is, unless a test says otherwise (`STUB_GIT_HEAD`). */
+    protected val head = "0123456789abcdef0123456789abcdef01234567"
 
     init {
         write(key, keyContent)
@@ -45,7 +48,20 @@ abstract class ScheduleScriptBase {
         val docker = stubBin.resolve("docker")
         docker.writeText(dockerStub())
         docker.toFile().setExecutable(true)
+        val git = stubBin.resolve("git")
+        git.writeText(gitStub())
+        git.toFile().setExecutable(true)
     }
+
+    /** A stub `git` for the script's `git -C <root> rev-parse HEAD` and `status --porcelain`: a fixed commit, a clean tree. */
+    protected fun gitStub(): String = """
+        #!/bin/bash
+        case " ${'$'}* " in
+          *" rev-parse "*) echo "${'$'}{STUB_GIT_HEAD-$head}"; exit "${'$'}{STUB_GIT_EXIT:-0}" ;;
+          *" status "*) printf '%s' "${'$'}{STUB_GIT_STATUS-}"; exit "${'$'}{STUB_GIT_STATUS_EXIT:-0}" ;;
+        esac
+        exit 1
+    """.trimIndent() + "\n"
 
     @AfterTest
     fun `no output showed a file's content, and the temporary directory is removed`() {
@@ -88,7 +104,17 @@ abstract class ScheduleScriptBase {
                 esac
                 ;;
               inspect)
-                echo "${'$'}{STUB_TOADIE_NAMES-/toadie-app toadie-app app }"
+                case "${'$'}*" in
+                  *"{{.Image}}"*)
+                    [ -z "${'$'}{STUB_IMAGE_ID-sha256:image123}" ] || echo "${'$'}{STUB_IMAGE_ID-sha256:image123}"
+                    exit "${'$'}{STUB_IMAGE_ID_EXIT:-0}"
+                    ;;
+                  *) echo "${'$'}{STUB_TOADIE_NAMES-/toadie-app toadie-app app }" ;;
+                esac
+                ;;
+              image)
+                echo "${'$'}{STUB_IMAGE_LABELS-$head|false}"
+                exit "${'$'}{STUB_IMAGE_LABELS_EXIT:-0}"
                 ;;
               network)
                 exit "${'$'}{STUB_NETWORK_EXIT:-0}"
@@ -102,7 +128,10 @@ abstract class ScheduleScriptBase {
                   case "${'$'}argument" in
                     ps)
                       case " ${'$'}* " in
-                        *" -q "*) [ "${'$'}{STUB_RUNNING-1}" != 1 ] || echo "runner123" ;;
+                        *" -q "*)
+                          [ "${'$'}{STUB_RUNNING-1}" != 1 ] || echo "runner123"
+                          exit "${'$'}{STUB_PS_Q_EXIT:-0}"
+                          ;;
                         *) echo "stub compose ps" ;;
                       esac
                       exit 0
@@ -110,6 +139,7 @@ abstract class ScheduleScriptBase {
                     build) echo "stub build output"; exit "${'$'}{STUB_BUILD_EXIT:-0}" ;;
                     --images) echo "${'$'}{STUB_IMAGE-stub-runner-image}"; exit 0 ;;
                     printenv) echo "${'$'}{STUB_REPORT_URL-}"; exit 0 ;;
+                    git) echo "${'$'}{STUB_GIT_IN_RUNNER-git version 2.43.0}"; exit "${'$'}{STUB_GIT_IN_RUNNER_EXIT:-0}" ;;
                     --version) echo "anubis 9.9.9"; exit 0 ;;
                     logs)
                       default_log="the runner's log line"

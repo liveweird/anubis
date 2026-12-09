@@ -65,6 +65,8 @@ class ScheduleScriptTest : ScheduleScriptBase() {
                 "ANUBIS_SCHEDULE_INTERVAL" to "3600",
                 "ANUBIS_SCHEDULE_HOST_TOADIE_KEY" to "$key",
                 "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN" to "$token",
+                "ANUBIS_SCHEDULE_REVISION" to head,
+                "ANUBIS_SCHEDULE_DIRTY" to "false",
                 "ANUBIS_STORE_PROJECT" to "anubis",
             ),
             c[4].env,
@@ -139,7 +141,9 @@ class ScheduleScriptTest : ScheduleScriptBase() {
                 "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN" to "${other.resolve("github.token")}",
                 "ANUBIS_STORE_PROJECT" to "anubis-check",
             ),
-            compose.env.filterKeys { it !in setOf("ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_EVIDENCE_URL") },
+            compose.env.filterKeys {
+                it !in setOf("ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_EVIDENCE_URL", "ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY")
+            },
         )
         assertEquals("network inspect anubis-check-toadie", calls()[1].line())
         assertTrue(calls()[0].args.contains("label=com.docker.compose.project=anubis-check"))
@@ -422,12 +426,12 @@ class ScheduleScriptTest : ScheduleScriptBase() {
         val on = schedule("status", extra = mapOf("STUB_REPORT_URL" to "https://anubis.localhost:8091"))
         assertEquals(0, on.code, on.err)
         assertTrue(on.out.contains("stub compose ps\n"), on.out)
-        assertTrue(on.out.contains("anubis 9.9.9\n"), on.out)
+        assertTrue(on.out.contains("anubis 9.9.9\nschedule: image 0123456789ab, git 2.43.0\n"), on.out)
         assertTrue(on.out.contains("evidence links: on (https://anubis.localhost:8091)\n"), on.out)
         assertTrue(on.out.contains("the runner's log line\n"), on.out)
         assertTrue(on.out.contains("Toadie report key: $key (present)\n"), on.out)
         assertTrue(on.out.contains("GitHub token: $token (present)\n"), on.out)
-        assertEquals(listOf("ps", "logs", "ps", "exec", "exec"), composeCalls().map { it.composeVerb() })
+        assertEquals(listOf("ps", "logs", "ps", "exec", "exec", "exec"), composeCalls().map { it.composeVerb() })
         assertEquals(listOf("ps", "--all"), composeCalls()[2].args.drop(5))
         assertEquals(listOf("logs", "--no-log-prefix", "anubis-runner"), composeCalls()[1].args.drop(5))
         assertTrue(on.out.startsWith("schedule: no run has finished in the log yet\n"), on.out)
@@ -436,6 +440,89 @@ class ScheduleScriptTest : ScheduleScriptBase() {
         val off = schedule("status")
         assertTrue(off.out.contains("evidence links: off\n"), off.out)
         assertTrue(off.out.contains("GitHub token: $token (missing)\n"), off.out)
+    }
+
+    @Test
+    fun `up and baseline label the image with the commit and whether the tree has changes, and the other commands pass unknown`() {
+        fun labels(command: String, vararg args: String, extra: Map<String, String> = emptyMap()): Pair<String, String> {
+            Files.deleteIfExists(callsFile)
+            assertEquals(0, schedule(command, *args, extra = extra).code, command)
+            val env = composeCalls().first { it.composeVerb() in setOf("up", "build") }.env
+            return env.getValue("ANUBIS_SCHEDULE_REVISION") to env.getValue("ANUBIS_SCHEDULE_DIRTY")
+        }
+        assertEquals(head to "false", labels("up"))
+        assertEquals(head to "true", labels("up", extra = mapOf("STUB_GIT_STATUS" to " M core/src/main/kotlin/Model.kt\n?? new.txt\n")))
+        assertEquals(head to "false", labels("baseline", "list"))
+        assertEquals(head to "true", labels("baseline", "list", extra = mapOf("STUB_GIT_STATUS" to "?? untracked.txt")))
+        val other = "f".repeat(64)
+        assertEquals(other to "false", labels("up", extra = mapOf("STUB_GIT_HEAD" to other)), "a SHA-256 repository's hash is a hash")
+
+        // What git does not answer plainly is unknown: a hash that is none, a git that fails, a status that fails, no git at all.
+        listOf("not a hash", "", "ABCDEF" + head.drop(6), head.dropLast(1)).forEach {
+            assertEquals("unknown" to "unknown", labels("up", extra = mapOf("STUB_GIT_HEAD" to it)), "[$it]")
+        }
+        assertEquals("unknown" to "unknown", labels("up", extra = mapOf("STUB_GIT_EXIT" to "128")))
+        assertEquals(head to "unknown", labels("up", extra = mapOf("STUB_GIT_STATUS_EXIT" to "128")))
+        // No git on the PATH at all: the tools `up` needs and the stub docker, nothing else.
+        val noGit = Files.createDirectories(tmp.resolve("no-git-bin"))
+        listOf("id", "dirname", "basename", "ls", "tr").forEach { tool ->
+            Files.createSymbolicLink(noGit.resolve(tool), listOf("/usr/bin", "/bin").map { Path.of("$it/$tool") }.first { it.exists() })
+        }
+        Files.createSymbolicLink(noGit.resolve("docker"), stubBin.resolve("docker"))
+        Files.deleteIfExists(callsFile)
+        assertEquals(0, schedule("up", path = "$noGit").code)
+        val env = composeCalls().first { it.composeVerb() == "up" }.env
+        assertEquals("unknown" to "unknown", env.getValue("ANUBIS_SCHEDULE_REVISION") to env.getValue("ANUBIS_SCHEDULE_DIRTY"))
+
+        // `down`, `status` and `run-now` build nothing and pass unknown, which compose needs set.
+        Files.deleteIfExists(callsFile)
+        listOf("down", "status", "run-now").forEach { assertEquals(0, schedule(it).code, it) }
+        composeCalls().forEach {
+            assertEquals("unknown" to "unknown", it.env.getValue("ANUBIS_SCHEDULE_REVISION") to it.env.getValue("ANUBIS_SCHEDULE_DIRTY"))
+        }
+    }
+
+    @Test
+    fun `status prints the image's commit, whether it was dirty, and the runner's git, and says unknown for what it cannot read`() {
+        fun line(extra: Map<String, String> = emptyMap()): String {
+            val result = schedule("status", extra = extra)
+            assertEquals(0, result.code, result.err)
+            return result.out.lines().single { it.startsWith("schedule: image ") }
+        }
+        assertEquals("schedule: image 0123456789ab, git 2.43.0", line())
+        assertEquals("schedule: image 0123456789ab (dirty), git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|true")))
+        assertEquals("schedule: image 0123456789ab (dirty unknown), git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|unknown")))
+        assertEquals("schedule: image 0123456789ab (dirty unknown), git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|")))
+        assertEquals("schedule: image 0123456789ab, git 2.56.1", line(mapOf("STUB_GIT_IN_RUNNER" to "git version 2.56.1 (Apple Git-154)")))
+        // A label that is not a hash is not shown; neither is a git line that is none.
+        val nothingRead = mapOf("STUB_IMAGE_LABELS" to "unknown|unknown", "STUB_GIT_IN_RUNNER" to "oops")
+        assertEquals("schedule: image unknown, git unknown", line(nothingRead))
+        assertEquals("schedule: image unknown, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "<script>|true")))
+        assertEquals("schedule: image unknown, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "|")))
+        assertEquals("schedule: image unknown, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "")))
+        // Docker failing at any step is unknown, and does not fail `status`.
+        assertEquals("schedule: image unknown, git 2.43.0", line(mapOf("STUB_IMAGE_ID" to "")))
+        assertEquals("schedule: image unknown, git 2.43.0", line(mapOf("STUB_IMAGE_ID_EXIT" to "1")))
+        assertEquals("schedule: image unknown, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS_EXIT" to "1")))
+        assertEquals("schedule: image 0123456789ab, git unknown", line(mapOf("STUB_GIT_IN_RUNNER_EXIT" to "1")))
+        val inspected = calls().first { it.first == "image" }
+        assertEquals(listOf("image", "inspect", "--format"), inspected.args.take(3))
+        assertEquals("sha256:image123", inspected.args.last())
+        assertTrue(calls().any { it.args == listOf("inspect", "--format", "{{.Image}}", "runner123") })
+    }
+
+    @Test
+    fun `a compose ps that fails is a runner that is not running, and does not fail status`() {
+        val result = schedule("status", extra = mapOf("STUB_PS_Q_EXIT" to "1"))
+        assertEquals(0, result.code, result.err)
+        assertTrue(result.out.startsWith("schedule: the runner is not running\n"), result.out)
+        assertFalse(result.out.contains("schedule: image"), result.out)
+        assertTrue(result.out.contains("Toadie report key: $key (present)\n"), result.out)
+    }
+
+    @Test
+    fun `a runner that is not running prints no image line`() {
+        assertFalse(schedule("status", extra = mapOf("STUB_RUNNING" to "0")).out.contains("schedule: image"))
     }
 
     @Test

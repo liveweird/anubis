@@ -12,15 +12,40 @@ The image is the Dockerfile's `runner` stage (the `:cli` distribution, git, and 
 "What the container is"). The loop waits `ANUBIS_DUE_FIRST_DELAY` seconds after the container starts (300), then runs `anubis run --due
 --known-older-than $ANUBIS_DUE_KNOWN_DAYS` every `ANUBIS_DUE_INTERVAL` seconds (3600). It prints a header and the exit code of every run to stdout: **Docker's json-file log is the
 only log** (three files of 10 MB), read with `scripts/schedule.sh status`. A run takes the lock `/tmp/anubis-due.lock`, so a second one
-(`run-now` during a scheduled run) is skipped, exit 75; a run is stopped after 3000 s (TERM, KILL 30 s later, exit 124) and the loop goes
+(`run-now` during a scheduled run) is skipped, exit 75 (a stale lock is taken over under a guard: below); a run is stopped after 3000 s (TERM, KILL 30 s later, exit 124) and the loop goes
 on. A stopped container (`docker stop`, a restart of the engine) ends a run in progress, releases the lock and logs `stopped`.
+
+**A stale lock is taken over under a guard (0.28.0).** The lock is a file holding its owner's pid, made whole and then hard-linked to its name (`ln` fails
+when the name exists), so it never exists without an owner. A lock whose process is gone (a SIGKILLed run) or that holds no pid is *stale*, and
+is taken over only under a second file, `<lock>.takeover`, taken the same atomic way (a hard link of the taker's own pid file): under it the taker
+reads the lock again and judges its holder again, and only a lock that is still the same dead holder's is removed and made again as the taker's own;
+a live holder, or a lock somebody made in between, is left alone and the run is skipped (75). A taker that cannot get the guard **does not wait**: a guard
+whose pid is alive is a takeover in progress (skipped, 75, `skipped: run N is taking over a stale lock`); a guard that is **gone or reads empty is no dead
+holder**, so `ln` is tried again (three times) and nothing is removed (an empty guard that stays gives `skipped: another run is taking over a stale lock`);
+only a guard that holds something and no live process (a taker SIGKILLed in the middle of a takeover) is removed, after being read once more, and taken.
+Under the guard a lock that **is no longer there is never removed**, only made with `ln` (a fresh run may have made it since the look; removing it would
+give two runs at once); only a lock that exists, is still the judged holder's and is no live process is removed. So two takers that find the same stale
+lock are told apart, and exactly one runs (no `flock`: the tests run the script on the Mac, which has none, so one portable implementation is what is
+tested). **What is left**, honestly: a stale *guard* that two other takers find in the same instant. Removing a guard is not atomic with the look at it
+nor with taking a new one, so the second taker can remove the first one's fresh guard, both take over under a guard each, and the second can remove the
+lock the first has just made: a duplicate run, the worst of it. It needs a SIGKILL in the middle of a takeover first, which needs a stale lock first. `ANUBIS_DUE_TAKEOVER_HOOK`
+is the tests' seam (a command run while the guard is held, at the stages `held` and `checked`); no shipped file sets it (`ComposeScheduleTest` pins that).
+A pid file that cannot be written is a skip (75) with `skipped: cannot write …`.
+
+**A git floor (0.28.0).** The loop (at its start) and `once` ask `git --version` before anything runs and **refuse a git older than 2.43.0**: one stderr line,
+`anubis-due: git 2.42.9 is older than the floor 2.43.0; refusing to run`, and **exit 78** (EX_CONFIG; 64 stays the bad setting). A git whose version is not
+read (none on the PATH, a failing one, a line that is not `git version X.Y[.Z]`) is refused too, with `anubis-due: cannot read git's version (git --version said: …)`.
+`git version 2.43.0` and Apple's `git version 2.39.5 (Apple Git-154)` are both read. 2.43.0 is Ubuntu noble's git, the oldest one the runner's commands
+were checked with. The floor is about **features, not CVEs**: Ubuntu backports security fixes without changing the upstream number, so the version says
+nothing about whether a fix is there. With `restart: unless-stopped` a refused container restarts and refuses again, in the log, until the image is
+rebuilt; `status` shows the git of the image (below).
 
 | Exit code of a run (`=== exit N`) | Meaning |
 |---|---|
 | 0 | every result passed (or nothing was due, or the sweep was not yet due: below) |
 | 1 | at least one result is `FAIL` |
 | 3 | no `FAIL`, at least one `ERROR`: something could not be measured, or the store did not answer (`anubis: store: <why>`) |
-| 75 | skipped: another run holds the lock |
+| 75 | skipped: another run holds the lock, or another is taking over a stale one |
 | 124 | the run took longer than 3000 s and was stopped |
 
 **The known pairs (the weekly sweep, M2-8, M5-2).** 6.8 skips a record that is fresh or waived, so its numbers would stop and it would go `STALE`
@@ -77,7 +102,7 @@ and in the `status` summary only (repeated time-outs make the app's runner STALE
 
 ```
 scripts/schedule.sh up [--evidence]   build the image, (re)create the runner, wait until it runs
-scripts/schedule.sh status            a summary line first, then state, CLI version, evidence setting, the last 40 log lines, the two files present or missing
+scripts/schedule.sh status            a summary line first, then state, CLI version, the image's commit and git, evidence setting, the last 40 log lines, the two files present or missing
 scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: anubis run --due ARGS…; the exit code is the run's
 scripts/schedule.sh baseline list|accept ARGS…   anubis baseline … in a one-off container (below); the exit code is the command's
 scripts/schedule.sh down              remove the runner, its image and the workspace volume
@@ -94,7 +119,13 @@ exited with something other than 0 and 1, otherwise `schedule: the last run exit
 and is no run; a log with none says `schedule: no run has finished in the log yet`; a log that cannot be read, `schedule: the log could not be read`; a
 stopped runner, `schedule: the runner is not running`). **It sees exit codes only**: a run with a FAIL result and a refused report exits 1, which the
 app counts as an error (the attempt's `trouble`) and this line cannot. The same failure is in the report app's overview (`app.md` "The runner's
-health"). `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
+health"). **The image line (0.28.0)**, one line after the CLI's version: `schedule: image <first 12 digits of the commit>[ (dirty)], git <version>`.
+`up` (and `baseline`, which builds too) passes the commit (`git rev-parse HEAD`) and whether the tree has changes (`git status --porcelain --untracked-files=normal`, with `GIT_OPTIONAL_LOCKS=0`, prints
+anything, an untracked file included) to the build as `ANUBIS_REVISION` and `ANUBIS_DIRTY`, which the Dockerfile's `runner` and `runtime` stages set
+as the labels `org.opencontainers.image.revision` and `ch.nokillswit.anubis.dirty` (`true`, `false` or `unknown`; CI passes `$GITHUB_SHA` and `false`).
+`status` reads them with `docker image inspect` of the image the running container uses, and the git inside it with `git --version` there; **what it
+cannot read is `unknown`** (no git on the host at build time, a failing docker call, a label that is no hash), a revision with no known dirty flag
+prints `(dirty unknown)`, and none of it fails `status`. `scripts/app.sh status` prints `app: image <revision>` the same way for the app's image. `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
 kept or reported). `down` removes only this project's runner, image and workspace volume; the store, its data, the report app and
 Toadie are never touched.
 
@@ -220,7 +251,18 @@ would close it (BACKLOG.md).
 - **Plain http to a single-label name.** The CLI takes a plain-http Toadie URL only from the environment, only for one single-label
   host (`toadie-app`); the bound on where that name may lead is the section above.
 - **The workspace volume** (`anubis-schedule_workspace`) holds the shallow snapshots of the repos a run reads; `down` removes it, and the
-  next run fetches again.
+  next run fetches again. **It is marked as Anubis's own (0.28.0):** the file `.anubis-workspace` in its root. The sweep that deletes snapshots and fetch
+  directories unused for 24 hours (and any other deletion of an entry of the root) runs only while the root holds that file, so a wrong `ANUBIS_WORKSPACE`
+  (a home directory, a project) can never have its files deleted. A root that is **new or empty** is marked by the first fetch. A workspace made **before the
+  marker** (the real volume was) is recognised **once**, by its layout: every entry must be something Anubis itself writes, a directory `<name>-<12 hex>`
+  that holds only directories `<commit>-<8 hex>.git` (or nothing), or a directory `fetch.<digits>` that is empty or holds only a bare repository's files
+  (what `git init --bare` and `git fetch` leave: `HEAD`, `config`, `objects`, `refs`, `FETCH_HEAD`, `shallow`, …); then the marker is written and the root is Anubis's from then on. **Any
+  other root is refused and left exactly as it is** (nothing is written to it or deleted from it): that repo's snapshot fails as an `ERROR` that names the
+  path and the marker (`the workspace … is not marked as Anubis's own and holds …`); to use such a directory deliberately, create the file yourself. A
+  marker that is a link or a directory is no marker. A local repo (`--repo <path>`) never touches the root. The sweep also checks the marker again at its start.
+- **The largest file a run may write** is 1 GiB (`ulimits: fsize` in the compose file, bytes; `ulimit -f` shows 512- or 1024-byte blocks): a fetch of a repo that is not
+  what it says cannot fill the volume with one file. Sized on 2026-12-09: the largest file in the real workspace was 10.7 MiB (216 files, 52 MB), so 4 times
+  it is 43 MiB and the floor of 1 GiB decides. A write over it is that repo's `ERROR`.
 - **A sweep by hand.** `run-now` is always `--due` and never sweeps (`once` knows no sweep); nothing of the runner's runs `--all` on demand. The sweep is
   the loop's, kept at most daily by `--since-last`; the plain `anubis run --all` (no flag) always sweeps, wherever the CLI runs.
 - **The tests** (`ScheduleScriptTest`, `ComposeScheduleTest`, `DueLoopTest`, `PrivateNetworkDnsTest`) never start a container: the first runs
