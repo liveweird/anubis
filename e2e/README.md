@@ -30,9 +30,9 @@ Every run starts from nothing and ends with nothing running:
    them at start).
 
 Teardown (and the start of the next run, which clears a crashed one) runs `app.sh down`, `store.sh down` and removes ONLY the volumes
-named `anubis-e2e_*` and `anubis-app-e2e_*` (the keystore volume included). The real store (`anubis`, 5441), the real app (8091),
-`~/.config/anubis`, Toadie and every other container, volume and port are never touched. The built image `anubis-app-e2e-app` stays
-for the next run's layer cache (`docker image rm anubis-app-e2e-app` removes it).
+named `anubis-e2e_*` and `anubis-app-e2e_*` (the keystore volume included) and the app image the suite built, `anubis-app-e2e-app`, by
+that exact name (the next run rebuilds it from Docker's layer cache). The real store (`anubis`, 5441), the real app (8091),
+`~/.config/anubis`, Toadie and every other container, volume, port and image (Postgres's included) are never touched.
 
 ## Scenarios and the same-commit rule
 

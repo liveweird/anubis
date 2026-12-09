@@ -34,7 +34,7 @@ class PackRoutesTest {
     }
 
     private suspend fun ApplicationTestBuilder.client(catalogue: PackCatalogue = PackCatalogue.builtIn()): HttpClient {
-        appOver(history, catalogue = catalogue)
+        appOver(history, sources = ReportSources(catalogue))
         return signedInClient()
     }
 

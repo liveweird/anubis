@@ -135,11 +135,11 @@ class DueLoopTest {
         val (code, text) = once()
         assertEquals(0, code, text)
         val lines = text.lines()
-        assertTrue(Regex("=== $stamp anubis run --due").matches(lines[0]), text)
+        assertTrue(Regex("=== $stamp anubis run --due ${settings()}").matches(lines[0]), text)
         assertEquals("the run's output", lines[1])
         assertEquals("=== exit 0", lines[2])
         assertEquals(
-            listOf("timeout -s TERM -k 30 3000 $app/bin/anubis run --due", "anubis run --due"),
+            listOf("timeout -s TERM -k 30 3000 $app/bin/anubis run --due ${settings()}", "anubis run --due ${settings()}"),
             callLines(),
         )
         assertFalse(lock.exists(), "the lock is given back")
@@ -168,22 +168,22 @@ class DueLoopTest {
         listOf("1", "0.5", "0.1", "30", "000.100", "123456789.123456789").forEach {
             assertEquals(0, once(env = mapOf("ANUBIS_DUE_MAX_SECONDS" to it)).first, it)
         }
-        assertEquals(emptyList(), callLines().filter { it == "anubis run --due" }.drop(7), "only the accepted runs ran")
+        assertEquals(emptyList(), callLines().filter { it == "anubis run --due ${settings()}" }.drop(7), "only the accepted runs ran")
     }
 
     @Test
     fun `the time limit is a setting`() {
         once(env = mapOf("ANUBIS_DUE_MAX_SECONDS" to "7"))
-        assertEquals("timeout -s TERM -k 30 7 $app/bin/anubis run --due", callLines().first())
+        assertEquals("timeout -s TERM -k 30 7 $app/bin/anubis run --due ${settings()}", callLines().first())
     }
 
     @Test
     fun `arguments go to the run and its exit code is the exit code`() {
         val (code, text) = once("--no-report-to-toadie", "--pack", "docs.v1", env = mapOf("STUB_EXIT" to "3"))
         assertEquals(3, code, text)
-        assertTrue(Regex("=== $stamp anubis run --due --no-report-to-toadie --pack docs.v1").containsMatchIn(text), text)
+        assertTrue(Regex("=== $stamp anubis run --due ${settings()} --no-report-to-toadie --pack docs.v1").containsMatchIn(text), text)
         assertTrue(text.trimEnd().endsWith("=== exit 3"), text)
-        assertEquals("anubis run --due --no-report-to-toadie --pack docs.v1", callLines().last())
+        assertEquals("anubis run --due ${settings()} --no-report-to-toadie --pack docs.v1", callLines().last())
         assertFalse(lock.exists())
     }
 
@@ -263,16 +263,16 @@ class DueLoopTest {
     fun `every run of the loop adds the known pairs older than the setting's days, and a run by hand only what it is given`() {
         val loop = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_INTERVAL" to "1"))
         await("a run") { loop.text().lines().any { it == "=== exit 0" } }
-        assertTrue(Regex("=== $stamp anubis run --due --known-older-than 7").containsMatchIn(loop.text()), loop.text())
-        assertEquals("timeout -s TERM -k 30 3000 $app/bin/anubis run --due --known-older-than 7", callLines().first())
-        assertEquals("anubis run --due --known-older-than 7", callLines()[1])
+        assertTrue(Regex("=== $stamp anubis run --due ${settings(1)} --known-older-than 7").containsMatchIn(loop.text()), loop.text())
+        assertEquals("timeout -s TERM -k 30 3000 $app/bin/anubis run --due ${settings(1)} --known-older-than 7", callLines().first())
+        assertEquals("anubis run --due ${settings(1)} --known-older-than 7", callLines()[1])
         loop.process.destroy()
         assertEquals(0, finish(loop))
 
         // The days are a setting, 0 meaning every known pair every run; leading zeros are no octal (012 is 12, not 10).
         listOf("0" to "0", "30" to "30", "012" to "12").forEach { (given, passed) ->
             val tuned = start(env = mapOf("ANUBIS_DUE_FIRST_DELAY" to "0", "ANUBIS_DUE_KNOWN_DAYS" to given))
-            await("a run with $given days") { callLines().any { it == "anubis run --due --known-older-than $passed" } }
+            await("a run with $given days") { callLines().any { it == "anubis run --due ${settings()} --known-older-than $passed" } }
             tuned.process.destroy()
             assertEquals(0, finish(tuned))
         }
@@ -281,12 +281,17 @@ class DueLoopTest {
         val before = callLines().size
         val (code, text) = once(env = mapOf("ANUBIS_DUE_KNOWN_DAYS" to "soon"))
         assertEquals(0, code, text)
-        assertEquals(listOf("anubis run --due"), callLines().drop(before).filterNot { it.startsWith("timeout ") })
+        assertEquals(listOf("anubis run --due ${settings()}"), callLines().drop(before).filterNot { it.startsWith("timeout ") })
         val (_, withArgs) = once("--known-older-than", "3")
-        assertTrue(Regex("=== $stamp anubis run --due --known-older-than 3").containsMatchIn(withArgs), withArgs)
+        assertTrue(Regex("=== $stamp anubis run --due ${settings()} --known-older-than 3").containsMatchIn(withArgs), withArgs)
     }
 
     private val sweepArgs = "run --all --since-last 24"
+
+    /** What the loop tells every due run to record with its attempt: the sweep setting and the interval (V6). */
+    private fun settings(interval: Int = 3600) = "--sweep-hours 24 --interval-seconds $interval"
+
+    private fun dueArgs(interval: Int = 3600) = "run --due ${settings(interval)} --known-older-than 7"
 
     @Test
     fun `after each due run the loop runs the daily sweep under the same lock, with its own header, time limit and exit line`() {
@@ -301,7 +306,7 @@ class DueLoopTest {
         val text = loop.text()
         assertEquals(
             listOf(
-                "=== anubis run --due --known-older-than 7", "=== exit 0",
+                "=== anubis run --due ${settings(100)} --known-older-than 7", "=== exit 0",
                 "=== anubis $sweepArgs", "=== exit 1",
             ),
             log(text).take(4),
@@ -310,7 +315,7 @@ class DueLoopTest {
         // The run's output sits between its header and its exit line, and each run is a launch of its own under the time limit.
         assertEquals(
             listOf(
-                "timeout -s TERM -k 30 7 $app/bin/anubis run --due --known-older-than 7", "anubis run --due --known-older-than 7",
+                "timeout -s TERM -k 30 7 $app/bin/anubis ${dueArgs(100)}", "anubis ${dueArgs(100)}",
                 "timeout -s TERM -k 30 7 $app/bin/anubis $sweepArgs", "anubis $sweepArgs",
             ),
             callLines(),
@@ -367,10 +372,25 @@ class DueLoopTest {
     }
 
     @Test
-    fun `a run by hand never sweeps, and does not look at the sweep's setting`() {
-        val (code, text) = once(env = mapOf("ANUBIS_SWEEP_HOURS" to "soon"))
+    fun `a run by hand never sweeps, tells the run the settings to record, and refuses a wrong one before anything runs`() {
+        val (code, text) = once(env = mapOf("ANUBIS_SWEEP_HOURS" to "off", "ANUBIS_DUE_INTERVAL" to "10800"))
         assertEquals(0, code, text)
-        assertEquals(listOf("anubis run --due"), callLines().filterNot { it.startsWith("timeout ") })
+        val byHand = listOf("anubis run --due --sweep-hours off --interval-seconds 10800")
+        assertEquals(byHand, callLines().filterNot { it.startsWith("timeout ") })
+
+        val (soon, soonText) = once(env = mapOf("ANUBIS_SWEEP_HOURS" to "soon"))
+        assertEquals(64, soon, soonText)
+        val (never, neverText) = once(env = mapOf("ANUBIS_DUE_INTERVAL" to "often"))
+        assertEquals(64, never, neverText)
+        assertEquals(1, callLines().filterNot { it.startsWith("timeout ") }.size, "the refused runs ran nothing")
+    }
+
+    @Test
+    fun `an interval of zero is told as one second, and a setting of the caller's own arguments wins`() {
+        val (_, zero) = once(env = mapOf("ANUBIS_DUE_INTERVAL" to "0"))
+        assertTrue(Regex("(?m)=== $stamp anubis run --due --sweep-hours 24 --interval-seconds 1$").containsMatchIn(zero), zero)
+        once("--interval-seconds", "5")
+        assertEquals("anubis run --due --sweep-hours 24 --interval-seconds 3600 --interval-seconds 5", callLines().last())
     }
 
     @Test
@@ -390,7 +410,7 @@ class DueLoopTest {
         await("the sweep to start") { started.exists() && started.readText().isNotBlank() }
         val sweepPid = started.readText().trim().toLong()
         assertTrue(lock.exists())
-        assertEquals(listOf("=== anubis run --due --known-older-than 7", "=== exit 0", "=== anubis $sweepArgs"), log(loop.text()))
+        assertEquals(listOf("=== anubis ${dueArgs()}", "=== exit 0", "=== anubis $sweepArgs"), log(loop.text()))
         loop.process.destroy()
         assertEquals(0, finish(loop), loop.text())
         assertTrue(loop.text().trimEnd().endsWith("stopped"), loop.text())

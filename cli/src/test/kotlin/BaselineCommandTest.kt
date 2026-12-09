@@ -21,6 +21,7 @@ import ch.nokillswit.anubis.model.Threshold
 import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
@@ -88,6 +89,8 @@ class BaselineCommandTest {
 
         override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int =
             error("a baseline command marks no pair")
+
+        override fun recordAttempt(attempt: RunAttempt) = error("a baseline command records no attempt")
 
         override fun forgetPairs(keys: Collection<PairKey>): Int = error("a baseline command forgets no pair")
     }

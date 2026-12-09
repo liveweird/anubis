@@ -32,7 +32,7 @@ describe("Changelog page", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Changelog" })).toBeInTheDocument();
     expect(document.title).toBe("Changelog · Anubis");
     // The newest entry's title is bold text: a plain-text run of its own (Markdown splits formatted text into nodes).
-    expect(screen.getByText(`Anubis ${APP_VERSION} — light and dark themes, and this changelog`)).toBeInTheDocument();
+    expect(screen.getByText(`Anubis ${APP_VERSION} — the runner's health on the overview`)).toBeInTheDocument();
     expect(screen.getByText(/^An account menu in the header holds the language, the theme and Sign out\./)).toBeInTheDocument();
   });
 
@@ -41,7 +41,7 @@ describe("Changelog page", () => {
     renderWithProviders(<Changelog />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Historia zmian" })).toBeInTheDocument();
-    expect(screen.getByText(`Anubis ${APP_VERSION} — jasny i ciemny motyw oraz ta historia zmian`)).toBeInTheDocument();
+    expect(screen.getByText(`Anubis ${APP_VERSION} — kondycja runnera w zestawieniu`)).toBeInTheDocument();
     expect(screen.queryByText(/An account menu in the header/)).not.toBeInTheDocument();
   });
 

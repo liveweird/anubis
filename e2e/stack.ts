@@ -24,6 +24,9 @@ export const APP_PASSWORD = "changeme";
 /** The app, single origin (the SPA and the API), on the host's loopback; the suite browses with `ignoreHTTPSErrors`. */
 export const BASE_URL = `https://127.0.0.1:${APP_PORT}`;
 
+/** The image the suite's app project builds: compose's `<project>-<service>` for the service `app` of `ops/app/compose.yaml`. */
+const OWN_IMAGE = `${APP_PROJECT}-app`;
+
 /** The volumes this suite may remove: the compose volumes of its own two projects, and nothing else. */
 const OWN_VOLUME = new RegExp(`^(${STORE_PROJECT}|${APP_PROJECT})_[A-Za-z0-9_.-]+$`);
 
@@ -73,6 +76,12 @@ function removeOwnVolumes(): void {
   }
 }
 
+/** Removes the app image the suite built (compose names it `<project>-<service>`): that exact name, and nothing else, if it is there. */
+function removeOwnImage(): void {
+  const present = execFileSync("docker", ["image", "ls", "--quiet", OWN_IMAGE], { env: stackEnv(), encoding: "utf8" }).trim() !== "";
+  if (present) run("docker", ["image", "rm", OWN_IMAGE]);
+}
+
 /** Waits until the app says it is ready: its store answers and the schema is the one it reads. */
 async function waitUntilReady(): Promise<void> {
   const client = await request.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: true });
@@ -106,8 +115,9 @@ function saveLogs(): void {
 }
 
 /**
- * Stops the suite's two projects and removes their volumes; every step is tried even when an earlier one fails, so a
- * stack a crashed run left behind is cleaned by the next one. The images stay (the next build reuses their layers).
+ * Stops the suite's two projects, removes their volumes and the app image the suite built; every step is tried even when an earlier one
+ * fails, so a stack a crashed run left behind is cleaned by the next one. The store's image is Postgres's own, shared with the real
+ * store, and is never touched; the app's image is `anubis-app-e2e-app`, named by the suite's own compose project, and nothing else.
  */
 export function stopStack(): void {
   const failures: string[] = [];
@@ -122,6 +132,7 @@ export function stopStack(): void {
   attempt("app down", () => run("scripts/app.sh", ["down"]));
   attempt("store down", () => run("scripts/store.sh", ["down"]));
   attempt("volumes", removeOwnVolumes);
+  attempt("app image", removeOwnImage);
   if (failures.length > 0) console.error(`[e2e] the stack was not removed completely:\n  ${failures.join("\n  ")}`);
 }
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: anubis-api
-  version: 0.25.0
+  version: 0.26.0
   description: |
     The read API of the Anubis report app: the runs Anubis kept in its history store and what each result was made of. It serves
     the report web app, is read-only, and is versioned by its `/api/v1` path prefix.
@@ -35,6 +35,8 @@ tags:
     description: The runs Anubis kept, newest first, and what each result of a run was.
   - name: results
     description: One kept result with what it was made of, its history (the same repo and pack over time), the overview of every pair and a pair's trend.
+  - name: runner
+    description: The hourly runner's health, judged from the attempts it records at the end of every due run and sweep.
   - name: packs
     description: The catalogue, a page per pack version (the page an ADR links), and which rules adopted it as Toadie's due work last showed.
 
@@ -322,6 +324,35 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1/runner:
+    get:
+      tags: [runner]
+      operationId: getRunner
+      summary: The runner's health
+      description: |
+        What the runner's recorded attempts (`anubis run --due` and `anubis run --all`, one row each, schema version 6) say, and the
+        app's judgement of them. Per kind of run: the newest attempt, how many of the newest attempts in a row were errors (an exit code
+        but 0, a pass, and 1, a normal `FAIL` verdict, or a run that had `trouble`) and the newest attempt that kept a run. `status` is
+        `FAILING` when a kind has 3 or more errors in a row; else `STALE` when the newest due attempt or the newest sweep attempt ended
+        more than L ago (an attempt is as old as the later of its start and its finish; L is twice the loop's interval, `intervalSeconds`,
+        at least 2 hours, so 2 hours at the default of 1) or the newest kept sweep ended more than N hours + L ago, N the sweep setting
+        (`sweepHours`: 24 when none is known, so 26 hours at the default interval); a sweep switched off (`sweepHours` 0) is not judged
+        at all. The two settings are the newest DUE attempt's that recorded them, so an older release's or a manual run's attempt does
+        not reset them; else `OK`; and `UNKNOWN` when no attempt
+        of either kind is recorded, which is also what a store older than version 6 (no V6 columns) answers, with `200` and
+        not an error. `reasons` says what is wrong, empty for `OK` and `UNKNOWN`; ages are told against `now`, the app's clock. A store
+        that cannot answer is a `503`.
+      responses:
+        '200':
+          description: The runner's health
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunnerHealth' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Unavailable' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -730,6 +761,92 @@ components:
         runId: { type: string, description: The run that kept the result. }
         at: { type: string, format: date-time, description: "When that run finished. RFC 3339, UTC." }
         result: { $ref: '#/components/schemas/ResultSummary' }
+    RunnerHealth:
+      type: object
+      required: [status, reasons, now, due, sweep, sweepHours, intervalSeconds]
+      properties:
+        status:
+          type: string
+          enum: [OK, STALE, FAILING, UNKNOWN]
+          description: The judgement (see the operation); `FAILING` outranks `STALE`.
+        reasons:
+          type: array
+          description: Everything wrong, due first; empty for `OK` and `UNKNOWN`.
+          items: { $ref: '#/components/schemas/RunnerReason' }
+        now: { type: string, format: date-time, description: "The app's clock when it judged. RFC 3339, UTC." }
+        due: { $ref: '#/components/schemas/RunnerKind' }
+        sweep: { $ref: '#/components/schemas/RunnerKind' }
+        sweepHours:
+          type: integer
+          nullable: true
+          description: "The sweep setting the judgement used: 0 switched off, N the hours between sweeps; null when no due attempt recorded one."
+        intervalSeconds:
+          type: integer
+          nullable: true
+          description: "The loop's interval between due runs the judgement used; null when no due attempt recorded one (2 hours is used)."
+    RunnerKind:
+      type: object
+      description: What the attempts of one kind of run (`DUE` or `SWEEP`) say.
+      required: [newest, consecutiveErrors, newestKept]
+      properties:
+        newest:
+          nullable: true
+          description: The newest attempt; null when there is none.
+          allOf: [{ $ref: '#/components/schemas/RunnerAttempt' }]
+        consecutiveErrors:
+          type: integer
+          minimum: 0
+          description: How many of the newest attempts in a row ended in an `ERROR` (read from at most the newest 100).
+        newestKept:
+          nullable: true
+          description: The newest attempt that kept a run; null when none did.
+          allOf: [{ $ref: '#/components/schemas/RunnerAttempt' }]
+    RunnerAttempt:
+      type: object
+      required: [startedAt, finishedAt, exitCode, results, runId, note, trouble, sweepHours, intervalSeconds]
+      properties:
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        exitCode: { type: integer, description: "What the command returned: 0 a pass, 1 a normal FAIL verdict, 3 an ERROR; any other is an ERROR too." }
+        results: { type: integer, minimum: 0, description: How many results the run produced (kept or not). }
+        runId: { type: string, nullable: true, description: The run the attempt kept; null when it kept none. }
+        note:
+          type: string
+          nullable: true
+          description: 'One short line of at most 200 characters ("nothing due", "sweep skipped: ...", "store: ...", "toadie: ...", "check error: ..."), never a secret.'
+        trouble: { type: boolean, description: "The run had trouble (a failed report, store or crash) whatever its exit code: a FAIL result hides it in exit 1." }
+        sweepHours:
+          type: integer
+          nullable: true
+          description: "The sweep setting the attempt ran under: 0 switched off, N the hours between sweeps; null when it is not known (an older row)."
+        intervalSeconds:
+          type: integer
+          nullable: true
+          description: "The loop's interval between due runs the attempt ran under; null when it is not known (an older row)."
+    RunnerReason:
+      type: object
+      required: [code, kind, at, count, note]
+      properties:
+        code:
+          type: string
+          enum: [NO_RECENT_ATTEMPT, NO_RECENT_KEPT_SWEEP, CONSECUTIVE_ERRORS]
+          description: No attempt of the kind for over 2 hours, no kept sweep for over its setting plus 2 hours (26 by default), or 3 or more errors in a row.
+        kind:
+          type: string
+          enum: [DUE, SWEEP]
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: For the two stale codes, when that attempt (or kept sweep) was last heard of (the later of its start and its finish); null for errors.
+        count:
+          type: integer
+          nullable: true
+          description: For `CONSECUTIVE_ERRORS`, how many; null otherwise.
+        note:
+          type: string
+          nullable: true
+          description: For `CONSECUTIVE_ERRORS`, the note of the newest attempt (null when it has none); null otherwise.
     PairTrend:
       type: object
       required: [repo, name, pack, items, page, pageSize, total]

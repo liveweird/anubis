@@ -25,6 +25,7 @@ import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
@@ -143,6 +144,15 @@ class StoreRunTest {
             pairs.mark(tried, reported, at)
 
         override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
+
+        /** The attempts recorded, in order; [attemptFailure] makes a record fail as a store that cannot answer does. */
+        val attempts = mutableListOf<RunAttempt>()
+        var attemptFailure: String? = null
+
+        override fun recordAttempt(attempt: RunAttempt) {
+            attemptFailure?.let { throw StoreException(it, IllegalStateException(it)) }
+            attempts += attempt
+        }
     }
 
     private var toadie = StubToadie(events)
@@ -546,7 +556,7 @@ class StoreRunTest {
         // reads any place (the catalog reads the token file's), so the flags of the two wrong ones do not hide them.
         val flagged = anubis(
             "run", "--due", "--toadie-url", "http://localhost:18081", "--store-url", "jdbc:postgresql://localhost:15441/anubis",
-            env = broken,
+            "--no-store", env = broken,
         )
         assertEquals(ExitCode.ERROR, flagged.code, flagged.err)
         assertEquals("anubis: invalid configuration: invalid ANUBIS_TOADIE_URL; invalid ANUBIS_STORE_URL\n", flagged.err)
@@ -614,7 +624,7 @@ class StoreRunTest {
     }
 
     @Test
-    fun `a due run without a ratchet only keeps, and one with nothing due never builds the store`() {
+    fun `a due run without a ratchet only keeps, and one with nothing due opens the store only to record its attempt`() {
         val stub = stub()
         toadie = StubToadie(events, mapOf("names.v1" to listOf(item("ADR-1", 21, abc))))
         val kept = anubis("run", "--due", "--pack", "names.v1")
@@ -627,8 +637,9 @@ class StoreRunTest {
         val nothing = anubis("run", "--due")
         assertEquals(ExitCode.OK, nothing.code, nothing.err)
         assertEquals("anubis: toadie: nothing is due for names.v1, ratchet.v1\n", nothing.err)
-        assertEquals(emptyList(), factoryCalls)
+        assertEquals(listOf(StoreUrl.DEFAULT), factoryCalls)
         assertEquals(1, stub.kept.size)
+        assertEquals(listOf(null, "nothing due"), stub.attempts.map { it.note })
     }
 
     @Test
@@ -665,6 +676,6 @@ class StoreRunTest {
     @Test
     fun `the production environment builds the store lazily with the built-in password`() {
         // Built, not connected: nothing listens on the port, and nothing may be asked of it here.
-        assertTrue(Environment.production().stacks.store(StoreUrl.DEFAULT) is PostgresStore)
+        assertTrue(Environment.production(emptyMap()).stacks.store(StoreUrl.DEFAULT) is PostgresStore)
     }
 }

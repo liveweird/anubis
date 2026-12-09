@@ -111,7 +111,11 @@ abstract class ScheduleScriptBase {
                     --images) echo "${'$'}{STUB_IMAGE-stub-runner-image}"; exit 0 ;;
                     printenv) echo "${'$'}{STUB_REPORT_URL-}"; exit 0 ;;
                     --version) echo "anubis 9.9.9"; exit 0 ;;
-                    logs) echo "the runner's log line"; exit 0 ;;
+                    logs)
+                      default_log="the runner's log line"
+                      printf '%s\n' "${'$'}{STUB_LOGS-${'$'}default_log}"
+                      exit "${'$'}{STUB_LOGS_EXIT:-0}"
+                      ;;
                     /app/anubis-due)
                       while [ "${'$'}1" != /app/anubis-due ]; do shift; done
                       shift

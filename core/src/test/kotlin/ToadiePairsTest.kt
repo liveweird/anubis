@@ -83,6 +83,9 @@ class ToadiePairsTest {
         // The one answered about the row, not the pair (a mode mismatch) is tried, and so is the accepted one.
         assertEquals(listOf(pair("ADR-1", 23), pair("ADR-3", 24)), summary.tried)
         assertTrue(summary.failed, "an unknown rule is a refusal")
+        // The failure is the line of the refusal, not of a skipped row that came before it.
+        assertEquals(summary.lines.first { ": refused, " in it }, summary.failure)
+        assertTrue(summary.lines.indexOf(summary.failure) >= 0)
     }
 
     @Test

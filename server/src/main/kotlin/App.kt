@@ -29,6 +29,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
+import java.time.Clock
 
 /**
  * The ceiling of every request body: a memory backstop, not a business rule. The API takes no body but the sign-in's few short
@@ -42,9 +43,15 @@ const val MAX_REQUEST_BODY_BYTES: Long = 16L * 1024
 data class HealthResponse(val status: String)
 
 /**
+ * What the routes read besides the store: the [catalogue], the packs this release ships (from the jar, no store: the catalogue pages
+ * need the store only for "adopted by"), and the [clock] the runner's health is judged against (a test pins it).
+ */
+class ReportSources(val catalogue: PackCatalogue = PackCatalogue.builtIn(), val clock: Clock = Clock.systemUTC())
+
+/**
  * The report app: the plugins every answer goes through, then the routes. [history] is the store's read side; every read goes
- * through a [HistoryReads] over it (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once). The other thing the routes read
- * is [catalogue], the packs this release ships (from the jar, no store): the catalogue pages need the store only for "adopted by".
+ * through a [HistoryReads] over it (on the IO dispatcher, at most [MAX_CONCURRENT_READS] at once). The other things the routes read
+ * are the [sources].
  * [signIn] is the one account and its sessions: every route but the probes and the sign-in itself is behind it. With [webStaticDir]
  * the built web app is served beside the API ([Spa]); without it there is no web app (local development uses Vite's server).
  * With [httpsOnly] the plain connector answers the liveness probe alone ([PlainConnectorGuard]).
@@ -54,7 +61,7 @@ fun Application.app(
     signIn: SignIn,
     webStaticDir: Path?,
     httpsOnly: Boolean = false,
-    catalogue: PackCatalogue = PackCatalogue.builtIn(),
+    sources: ReportSources = ReportSources(),
 ) {
     val reads = HistoryReads(history)
     install(RequestBodyLimit) {
@@ -113,7 +120,8 @@ fun Application.app(
             signOutRoute(signIn)
             runRoutes(reads)
             overviewRoutes(reads)
-            packRoutes(reads, catalogue)
+            packRoutes(reads, sources.catalogue)
+            runnerRoutes(reads, sources.clock)
         }
         // Last: the declared routes out-rank the web app's catch-all.
         webStaticDir?.let { Spa.mount(this, it) }

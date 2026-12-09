@@ -13,7 +13,7 @@
 #                              in one line and exits 0: so one sweep a day, tried again every hour until the store has it). Its own
 #                              header, time limit and `=== exit N`; neither run's exit code stops the other or the loop.
 #                              ANUBIS_SWEEP_HOURS=off turns the sweep off
-#   anubis-due once [ARGS...]  one run now, `anubis run --due ARGS...` (scripts/schedule.sh run-now); the exit code is the run's. No
+#   anubis-due once [ARGS...]  one run now, `anubis run --due [settings] ARGS...` (scripts/schedule.sh run-now); the exit code is the run's. No
 #                              --known-older-than of its own: the user's ARGS decide whether a manual run adds known pairs, and no sweep
 #
 # One run at a time (the due run and the sweep take the lock one after the other), also against a run started by hand with `once` (a
@@ -27,7 +27,9 @@
 # stops the loop and a run in progress cleanly: the lock is removed and the loop exits 0 (`once`: 143).
 # ANUBIS_DUE_TICK (a positive number, 30) is how often the loop looks at the clock (tests make it short). ANUBIS_DUE_KNOWN_DAYS (7) is a
 # whole number of days, 0 for every known pair at every run. ANUBIS_SWEEP_HOURS (24) is `off` or a whole number of hours, at least 1.
-# A setting that is no number is refused with exit 64, before anything runs; the loop reads these two, `once` neither.
+# A setting that is no number is refused with exit 64, before anything runs; the loop reads these two, `once` neither. Both read the
+# sweep setting and the interval (ANUBIS_SWEEP_HOURS, ANUBIS_DUE_INTERVAL: validated, the interval passed as at least 1) to tell the due run
+# what to record with its attempt (`--sweep-hours`, `--interval-seconds`, before the caller's own ARGS in `once`).
 #
 # Runs on bash 3.2 too (the tests run it on the Mac) and needs only `timeout`, `date`, `sleep`, `ln`, `mv` and `rm`.
 set -uo pipefail
@@ -112,7 +114,8 @@ run_locked() { # <anubis arguments...>
 
 # A run of `anubis run --due ARGS...`: the loop's, and the user's with `once`.
 run_once() {
-  run_locked run --due "$@"
+  # The settings the attempt records (V6): the sweep setting and the interval, before the caller's own ARGS (which may override them).
+  run_locked run --due --sweep-hours "$sweep_hours" --interval-seconds "$interval_seconds" "$@"
 }
 
 # A setting is digits (at most nine, so the arithmetic below cannot overflow); anything else is refused before the first wait.
@@ -162,8 +165,18 @@ positive_seconds() { # <variable name> <value>
   exit 64
 }
 
+# What a due run records of the loop's settings (`--sweep-hours`, `--interval-seconds`): the validated settings, the interval at least 1.
+settings_for_attempt() {
+  whole_hours_or_off ANUBIS_SWEEP_HOURS "$sweep_hours"
+  whole_seconds ANUBIS_DUE_INTERVAL "$interval"
+  interval_seconds=$((10#$interval))
+  [ "$interval_seconds" -ge 1 ] || interval_seconds=1
+}
+
+interval_seconds=1
 if [ "${1:-}" = once ]; then
   positive_seconds ANUBIS_DUE_MAX_SECONDS "$max_seconds"
+  settings_for_attempt
   shift
   stop_code=143
   trap stop TERM INT
@@ -180,6 +193,7 @@ whole_seconds ANUBIS_DUE_INTERVAL "$interval"
 whole_days ANUBIS_DUE_KNOWN_DAYS "$known_days"
 whole_hours_or_off ANUBIS_SWEEP_HOURS "$sweep_hours"
 positive_seconds ANUBIS_DUE_TICK "$tick"
+settings_for_attempt
 
 trap stop TERM INT
 echo "=== $(stamp) anubis-due started: the first run in ${first_delay}s, then every ${interval}s"

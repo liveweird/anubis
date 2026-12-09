@@ -1,6 +1,8 @@
 package ch.nokillswit.anubis.cli
 
 import ch.nokillswit.anubis.engine.Planner
+import ch.nokillswit.anubis.model.KnownPair
+import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.toadie.DueWork
 import ch.nokillswit.anubis.toadie.ReportSummary
 import java.time.Duration
@@ -30,9 +32,9 @@ internal class KnownPairs(
 
     /** [polled], its pairs remembered and, when asked, the stale known pairs of the packs that answered added to what is assessed. */
     fun join(polled: DueWork, planner: Planner): DueWork {
-        remembered = session.remember(polled.pairs(), now)
+        remembered = remember(polled.pairs())
         if (olderThanDays == null) return polled
-        val stale = session.stalePairs(now.minus(Duration.ofDays(olderThanDays.toLong())))
+        val stale = stalePairs(now.minus(Duration.ofDays(olderThanDays.toLong())))
         val joined = polled.withKnown(planner, stale)
         added = joined.added
         heldBack = joined.heldBack
@@ -47,8 +49,8 @@ internal class KnownPairs(
      * nothing: its pairs are neither marked nor forgotten, and the next run takes them again.
      */
     fun learn(summary: ReportSummary) {
-        session.mark(summary.tried, summary.accepted, now)
-        forgotten = session.forget(summary.gone)
+        mark(summary.tried, summary.accepted)
+        forgotten = forget(summary.gone)
     }
 
     /**
@@ -64,6 +66,20 @@ internal class KnownPairs(
         remembered + forgotten > 0 -> "known pairs: $remembered remembered, $forgotten forgotten"
         else -> null
     }
+
+    /** Remembers [pairs], the records 6.8 listed; how many were (0 for none, `--no-store` or a store that failed; none never opens it). */
+    private fun remember(pairs: List<KnownPair>): Int = session.withStore(pairs.isNotEmpty(), 0) { it.rememberPairs(pairs, now) }
+
+    /** The known pairs Toadie has given no row-level answer for since [cutoff], the longest-waiting first; none if the store is off. */
+    private fun stalePairs(cutoff: Instant): List<KnownPair> = session.withStore(true, emptyList()) { it.stalePairs(cutoff) }
+
+    /** Records that Toadie answered a row for each of [tried] and accepted one for each of [reported] (a subset of [tried]). */
+    private fun mark(tried: List<PairKey>, reported: List<PairKey>) {
+        session.withStore(tried.isNotEmpty(), 0) { it.markPairs(tried, reported, now) }
+    }
+
+    /** Forgets [keys] (6.9 said the pair no longer exists); how many were known, 0 when the store is off or failed. */
+    private fun forget(keys: List<PairKey>): Int = session.withStore(keys.isNotEmpty(), 0) { it.forgetPairs(keys) }
 
     private fun held() = if (heldBack > 0) "; $heldBack held back for the next run" else ""
 }

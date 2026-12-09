@@ -116,3 +116,23 @@ internal object InformationSchemaTables : Table("information_schema.tables") {
     val schema = text("table_schema")
     val name = text("table_name")
 }
+
+internal object InformationSchemaColumns : Table("information_schema.columns") {
+    val schema = text("table_schema")
+    val table = text("table_name")
+    val name = text("column_name")
+}
+
+internal object RunAttemptsTable : Table("run_attempts") {
+    val id = long("id")
+    val kind = text("kind")
+    val startedAt = long("started_at")
+    val finishedAt = long("finished_at")
+    val exitCode = integer("exit_code")
+    val results = integer("results")
+    val runId = text("run_id").nullable()
+    val note = text("note").nullable()
+    val trouble = bool("trouble")
+    val sweepHours = integer("sweep_hours").nullable()
+    val intervalSeconds = integer("interval_seconds").nullable()
+}

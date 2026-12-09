@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.26.0",
+    "2026-12-09",
+    [
+      "the runner's health on the overview",
+      "Every hourly run records its attempt in the store, including a run where nothing was due and one that failed, so the app knows when the runner last ran.",
+      "The overview shows a Runner line: when the last due run and the last sweep ran. It turns into a warning when the runner is late (no due run for two loop intervals, 2 hours by default, or no sweep kept that long past its own interval) or keeps failing (3 runs in a row with an error, even when a result also failed).",
+      "`scripts/schedule.sh status` starts with a summary: the last run's exit code, or a warning when the last 3 runs ended in an error.",
+      "A CI budget that names a step inside a job, such as `ci.server-tests`, now says that Anubis measures whole jobs only.",
+    ],
+    [
+      "kondycja runnera w zestawieniu",
+      "Każde cogodzinne uruchomienie zapisuje swoją próbę w magazynie, także takie, w którym nic nie było należne, i takie, które się nie powiodło, więc aplikacja wie, kiedy runner ostatnio działał.",
+      "Zestawienie pokazuje wiersz Runner: kiedy był ostatni przebieg należnych i ostatni przegląd. Zmienia się w ostrzeżenie, gdy runner się spóźnia (brak przebiegu należnych przez dwa interwały pętli, domyślnie 2 godziny, albo brak zapisanego przeglądu tak długo po jego terminie) albo stale kończy się błędem (3 uruchomienia z rzędu z błędem, nawet gdy jakiś wynik też nie przeszedł).",
+      "`scripts/schedule.sh status` zaczyna od podsumowania: kodu wyjścia ostatniego uruchomienia albo ostrzeżenia, gdy ostatnie 3 uruchomienia zakończyły się błędem.",
+      "Budżet CI, który nazywa krok wewnątrz zadania, na przykład `ci.server-tests`, mówi teraz, że Anubis mierzy tylko całe zadania.",
+    ],
+  ),
+  release(
     "0.25.0",
     "2026-12-08",
     [

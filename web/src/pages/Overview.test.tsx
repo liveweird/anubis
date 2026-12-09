@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { act, renderWithProviders, screen, within } from "../test/render";
-import { overview, overviewCell } from "../test/fixtures";
+import { overview, overviewCell, runnerHealth } from "../test/fixtures";
 import { answerBy, jsonResponse } from "../test/http";
 import i18n from "../i18n";
 import Overview from "./Overview";
@@ -66,8 +66,10 @@ describe("Overview", () => {
     await act(() => i18n.changeLanguage("en"));
   });
 
-  function serve(body: unknown = overview(cells)) {
-    fetchMock.mockImplementation(answerBy({ "/api/v1/overview": () => jsonResponse(200, body) }));
+  function serve(body: unknown = overview(cells), runner: unknown = runnerHealth()) {
+    fetchMock.mockImplementation(
+      answerBy({ "/api/v1/overview": () => jsonResponse(200, body), "/api/v1/runner": () => jsonResponse(200, runner) }),
+    );
   }
 
   test("says it is loading, titles the tab, then lays the pairs out as repos by packs", async () => {
@@ -87,6 +89,20 @@ describe("Overview", () => {
       "hammurabihttps://github.com/example/hammurabi",
       "toadiehttps://github.com/example/toadie",
     ]);
+  });
+
+  test("the runner's health is a line above the matrix, and a late runner an alert there", async () => {
+    serve();
+    const { unmount } = renderWithProviders(<Overview />);
+    const line = await screen.findByText("Runner: due run 12 minutes ago · sweep 3 hours ago (40 results)");
+    const table = await screen.findByRole("table", { name: "Latest results by repo and pack" });
+    expect(line.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+
+    serve(overview(cells), runnerHealth({ status: "STALE", reasons: [{ code: "NO_RECENT_ATTEMPT", kind: "DUE", at: "2026-12-08T07:00:00Z", count: null, note: null }] }));
+    renderOverview();
+    expect(await screen.findByText("The runner is late")).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Latest results by repo and pack" })).toBeInTheDocument();
   });
 
   test("a pack's column header links to the pack's catalogue page", async () => {
@@ -237,7 +253,8 @@ describe("Overview", () => {
 
   test("a store that cannot answer (503) is said so and can be tried again", async () => {
     let calls = 0;
-    fetchMock.mockImplementation(() => {
+    fetchMock.mockImplementation((url) => {
+      if (url === "/api/v1/runner") return Promise.resolve(jsonResponse(200, runnerHealth()));
       calls += 1;
       return Promise.resolve(calls === 1 ? jsonResponse(503, { status: 503 }) : jsonResponse(200, overview(cells)));
     });
@@ -254,6 +271,8 @@ describe("Overview", () => {
     renderOverview();
 
     expect(await screen.findByText("The report could not be loaded")).toBeInTheDocument();
+    // The runner's line fails on its own, and says so in one dimmed line.
+    expect(await screen.findByText("Runner: status unavailable")).toBeInTheDocument();
   });
 
   test("it speaks Polish when the language is", async () => {

@@ -26,7 +26,10 @@ import ch.nokillswit.anubis.store.KeptOverview
 import ch.nokillswit.anubis.store.KeptPairTrend
 import ch.nokillswit.anubis.store.PostgresHistory
 import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.AttemptFacts
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.RunnerAttempts
 import ch.nokillswit.anubis.store.StoreCalls
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreTimeouts
@@ -122,6 +125,91 @@ class PostgresHistoryTest {
         assertEquals(mapOf(docs to listOf("ADR-0031")), history.adoptions())
     }
 
+    private fun attempt(kind: RunKind, start: String, exitCode: Int = 0, kept: Pair<Int, String>? = null, note: String? = null) =
+        RunAttempt(kind, Instant.parse(start), Instant.parse(start).plusSeconds(2), exitCode, kept?.first ?: 0, kept?.second, note)
+
+    @Test
+    fun `a store that was never migrated, or is older than V6, has no attempts to read, which is not a failure`() {
+        assertEquals(RunnerAttempts.NONE, history.runnerAttempts())
+
+        // V5's schema: the store migrated, then V6's column gone as if it never came: the attempts are there, and unreadable as V6's.
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T10:00:00Z"))
+        exec("ALTER TABLE run_attempts DROP COLUMN interval_seconds")
+        assertEquals(RunnerAttempts.NONE, history.runnerAttempts())
+
+        // V4's schema: the V5 table gone as if it never came.
+        exec("DROP TABLE run_attempts")
+        assertEquals(RunnerAttempts.NONE, history.runnerAttempts())
+    }
+
+    @Test
+    fun `a run with trouble is an error whatever its exit code, so a FAIL with a refused report counts three times in a row`() {
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T07:00:00Z"))
+        listOf("08", "09", "10").forEach {
+            val refused = attempt(RunKind.DUE, "2026-12-08T$it:00:00Z", exitCode = 1, note = "toadie: refused")
+            store.recordAttempt(refused.copy(trouble = true, sweepHours = 24))
+        }
+        val facts = history.runnerAttempts().due
+        assertEquals(3, facts.consecutiveErrors)
+        assertEquals(24, facts.newest?.sweepHours)
+        assertEquals(true, facts.newest?.trouble)
+        assertEquals("toadie: refused", facts.newest?.note)
+    }
+
+    @Test
+    fun `the loop's settings are the newest due attempt that recorded them, which an older or manual run cannot reset`() {
+        assertEquals(null to null, history.runnerAttempts().let { it.sweepHours to it.intervalSeconds })
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T07:00:00Z").copy(sweepHours = 48, intervalSeconds = 7200))
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T08:00:00Z").copy(sweepHours = 24))
+        // The newest due attempts say nothing (a manual run, an older release): they leave the settings as they were.
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T09:00:00Z"))
+        store.recordAttempt(attempt(RunKind.SWEEP, "2026-12-08T09:30:00Z").copy(sweepHours = 1, intervalSeconds = 1))
+        val read = history.runnerAttempts()
+        assertEquals(24, read.sweepHours, "the newest due attempt that knew the sweep setting")
+        assertEquals(7200, read.intervalSeconds, "the newest due attempt that knew the interval")
+        assertEquals(null, read.due.newest?.sweepHours, "the newest attempt itself is as it was recorded")
+    }
+
+    @Test
+    fun `a migrated store with no attempt has none of either kind`() {
+        store.newestRunStart(RunKind.DUE)
+        assertEquals(RunnerAttempts(AttemptFacts.NONE, AttemptFacts.NONE), history.runnerAttempts())
+    }
+
+    @Test
+    fun `the runner's attempts are the newest of each kind, the errors in a row and the newest that kept a run`() {
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T06:00:00Z", exitCode = 3, note = "an old error"))
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T07:00:00Z", exitCode = 1, kept = 2 to "run-7"))
+        // Newest first from here: 124 and 3 are errors, 75 too (any exit but 0 and 1), and the exit 0 before them ends the row.
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T08:00:00Z"))
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T09:00:00Z", exitCode = 124, note = "stopped"))
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T10:00:00Z", exitCode = 3, note = "store: refused"))
+        store.recordAttempt(attempt(RunKind.SWEEP, "2026-12-08T09:30:00Z", kept = 40 to "sweep-1"))
+        store.recordAttempt(attempt(RunKind.SWEEP, "2026-12-08T10:30:00Z", note = "sweep skipped: the last kept sweep is 1 h old"))
+
+        val attempts = history.runnerAttempts()
+        assertEquals(attempt(RunKind.DUE, "2026-12-08T10:00:00Z", exitCode = 3, note = "store: refused"), attempts.due.newest)
+        assertEquals(2, attempts.due.consecutiveErrors)
+        assertEquals(attempt(RunKind.DUE, "2026-12-08T07:00:00Z", exitCode = 1, kept = 2 to "run-7"), attempts.due.newestKept)
+        val skipped = attempt(RunKind.SWEEP, "2026-12-08T10:30:00Z", note = "sweep skipped: the last kept sweep is 1 h old")
+        assertEquals(skipped, attempts.sweep.newest)
+        assertEquals(0, attempts.sweep.consecutiveErrors)
+        assertEquals(attempt(RunKind.SWEEP, "2026-12-08T09:30:00Z", kept = 40 to "sweep-1"), attempts.sweep.newestKept)
+    }
+
+    @Test
+    fun `a kind that never kept a run has none, and a row of errors is read from at most a hundred attempts`() {
+        repeat(AttemptFacts.ATTEMPTS_READ + 5) {
+            store.recordAttempt(attempt(RunKind.SWEEP, "2026-12-08T10:00:00Z", exitCode = 3).let { first ->
+                first.copy(startedAt = first.startedAt.plusSeconds(it.toLong()))
+            })
+        }
+        val sweep = history.runnerAttempts().sweep
+        assertNull(sweep.newestKept)
+        assertEquals(AttemptFacts.ATTEMPTS_READ, sweep.consecutiveErrors)
+        assertEquals(AttemptFacts.NONE, history.runnerAttempts().due)
+    }
+
     @Test
     fun `an empty schema history has no schema version either, and a migrated store is at the newest`() {
         exec("CREATE TABLE flyway_schema_history (version TEXT, success BOOLEAN NOT NULL)")
@@ -137,7 +225,7 @@ class PostgresHistoryTest {
             PostgresTestSupport.PASSWORD,
             user = PostgresTestSupport.USER,
         )
-        assertEquals(4, reader.schemaVersion())
+        assertEquals(6, reader.schemaVersion())
     }
 
     @Test
@@ -501,6 +589,7 @@ class PostgresHistoryTest {
         assertFailsWith<StoreException> { dead.overview(1) }
         assertFailsWith<StoreException> { dead.pairTrend(widgets, conv, 0, 1) }
         assertFailsWith<StoreException> { dead.adoptions() }
+        assertFailsWith<StoreException> { dead.runnerAttempts() }
         val wrong = PostgresHistory.connect(url, "not-the-password-1", user = PostgresTestSupport.USER)
         val refused = assertFailsWith<StoreException> { wrong.runs(0, 10) }
         assertTrue("not-the-password-1" !in refused.message.orEmpty() && PostgresTestSupport.PASSWORD !in refused.message.orEmpty())

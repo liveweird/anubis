@@ -88,6 +88,15 @@ tasks.processResources {
 }
 
 tasks.withType<Test> {
+    // A backstop (0.26.0): no test reaches a real stack by mistake. The places that default to a local service (the store on :5441, the
+    // user's Toadie on :8081) are set to an address nothing listens on, and the files (the Toadie key, the GitHub token, the workspace)
+    // to paths that do not exist; a test that means a place passes its own (`GuardedEnvironmentTest`, in each module). Defensive here: these tests read no place, but a future one must not reach a real stack either.
+    val never = layout.buildDirectory.dir("never-in-tests").get().asFile
+    environment("ANUBIS_STORE_URL", "jdbc:postgresql://127.0.0.1:9/never_in_tests")
+    environment("ANUBIS_TOADIE_URL", "http://127.0.0.1:9")
+    environment("ANUBIS_TOADIE_KEY_FILE", never.resolve("toadie-report.key").absolutePath)
+    environment("ANUBIS_GITHUB_TOKEN_FILE", never.resolve("github.token").absolutePath)
+    environment("ANUBIS_WORKSPACE", never.resolve("workspace").absolutePath)
     // The repo root, so tests that read repo files (AlwaysLoadedDocsBudgetTest) do not depend on the test cwd.
     systemProperty("repo.root", rootDir.absolutePath)
     // AlwaysLoadedDocsBudgetTest measures CLAUDE.md and the docs it imports: an edit to any of them alone must re-run the tests.

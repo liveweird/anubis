@@ -29,6 +29,7 @@ class RunRoutesTest {
         "/api/v1/results/7",
         "/api/v1/results/7/history",
         "/api/v1/overview",
+        "/api/v1/runner",
         "/api/v1/trend?repo=https%3A%2F%2Fgithub.com%2Facme%2Fwidgets&pack=docs.v1",
     )
 

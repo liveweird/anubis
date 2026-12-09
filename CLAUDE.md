@@ -10,8 +10,9 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.25.0** = the siblings' account menu (language, light/dark/system theme, sign-out), the `/changelog` page and
-the jade medallion logo. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
+**Current release: 0.26.0** = runner health: every `--due`/`--all` records its attempt (store V5 `run_attempts`), the overview's
+Runner line warns when the runner is late or failing, `schedule.sh status` leads with a summary. 0.25.0 was the account menu, theme
+and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
@@ -100,7 +101,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central and the npm registry: two fixed hosts, bounded, memoised, a request
   budget; Maven and semver ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
-  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `PairStatements`: the known pairs; the migrations are `resources/db/migration`,
+  Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); the migrations are `resources/db/migration`,
   the read role's SQL `ops/postgres/report-role.sql`). It knows nothing about the command line.
 - **`cli`** — the thin shell over `core` (clikt): `Main.kt` hands `run(args)`'s exit code to the OS; `Cli.kt` is the root
   command and the error-to-exit-code mapping, `RunCommand.kt` is `anubis run` (`--repo`, `--due`, `--known-older-than`, `--all`, `--report-url`), `Places.kt` the places (flag, else `ANUBIS_*`, else built-in), `TryCommand.kt`,
@@ -113,7 +114,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (`create(config, history)`, the plain connector on 127.0.0.1) and opens the SELECT-only history; `App.kt` installs the body
   limit, `no-store`, `SecurityHeaders.kt` (the CSP), JSON and StatusPages (every error an RFC 9457 `ProblemDetail`) and the routes:
   `GET /api/v1/health`, `/ready` (open) and the read API of `RunRoutes.kt` (`/runs`, `/runs/{runId}`, `/results/{id}`,
-  `/results/{id}/history`), of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) and of `PackRoutes.kt` (`/packs`, `/packs/{id}`: core's `PackCatalogue` + `History.adoptions()`) inside `protectedRoutes` (the bearer provider), with
+  `/results/{id}/history`), of `OverviewRoutes.kt` (`/overview`, `/trend?repo=&pack=`) and `RunnerRoutes.kt` (`/runner`: the runner's health) and of `PackRoutes.kt` (`/packs`, `/packs/{id}`: core's `PackCatalogue` + `History.adoptions()`) inside `protectedRoutes` (the bearer provider), with
   `RunDtos.kt`/`ResultDtos.kt`/`OverviewDtos.kt` and `Paging.kt`; every
   store read goes through `HistoryReads` (IO dispatcher, at most 4 at once). The sign-in (D2): ONE account from `ANUBIS_APP_EMAIL`
   and `ANUBIS_APP_PASSWORD` (at least 8 characters; the store role's password is `ANUBIS_REPORT_PASSWORD`; both are the committed local values

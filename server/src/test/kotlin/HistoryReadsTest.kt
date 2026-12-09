@@ -10,6 +10,7 @@ import ch.nokillswit.anubis.store.KeptPairTrend
 import ch.nokillswit.anubis.store.KeptRun
 import ch.nokillswit.anubis.store.KeptRuns
 import ch.nokillswit.anubis.store.StoreException
+import ch.nokillswit.anubis.store.RunnerAttempts
 import ch.nokillswit.anubis.store.TrendPoint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -52,6 +53,8 @@ class HistoryReadsTest {
         override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend = KeptPairTrend(emptyList(), 0)
 
         override fun adoptions(): Map<PackId, List<String>> = emptyMap()
+
+        override fun runnerAttempts(): RunnerAttempts = RunnerAttempts.NONE
     }
 
     @Test

@@ -25,6 +25,7 @@ import ch.nokillswit.anubis.store.KeptRunItem
 import ch.nokillswit.anubis.store.KeptRuns
 import ch.nokillswit.anubis.store.KeptThreshold
 import ch.nokillswit.anubis.store.RunKind
+import ch.nokillswit.anubis.store.RunnerAttempts
 import ch.nokillswit.anubis.store.ScorePoint
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.TrendPoint
@@ -49,6 +50,9 @@ class FakeHistory(
 
     /** The rules each pack is adopted by (the known pairs' distinct rules), packs in id order. */
     var adopted: Map<PackId, List<String>> = emptyMap()
+
+    /** The runner's attempts (V5), none until a test sets them. */
+    var attempts: RunnerAttempts = RunnerAttempts.NONE
 
     /** When set, every read throws a [StoreException] with this message. */
     var failure: String? = null
@@ -95,6 +99,8 @@ class FakeHistory(
         }
 
     override fun adoptions(): Map<PackId, List<String>> = data("adoptions") { adopted }
+
+    override fun runnerAttempts(): RunnerAttempts = data("runnerAttempts") { attempts }
 }
 
 object Samples {

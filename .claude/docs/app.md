@@ -43,7 +43,7 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
    its data and the keystore volume stay). The app has no state of its own.
 
 The first `up` of a store that was never migrated shows the app's `/api/v1/ready` as 503 until a run has been kept
-(`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 2 or newer (4 for the pack pages' "adopted by").
+(`anubis run --all`, `--due`): the app only reads, and it never migrates. The store's schema must be at version 2 or newer (4 for the pack pages' "adopted by", 6 for the runner's health line).
 
 ## The catalogue pages (M2-9b)
 
@@ -66,6 +66,40 @@ the store**: the catalogue is the jar's, and an ADR links the page, so when the 
 `known_pairs`) the routes still answer `200` with `adoptedBy` null, one `warn` line in the log (the request, never the store's words), and
 the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. (The other pages need only V2.) The older
 version's notice links the highest newer version that is not incubating, and none when there is no such version.
+
+## The runner's health (0.26.0)
+
+`GET /api/v1/runner` (inside `protectedRoutes`, read through `HistoryReads` like the rest, spec-first, `RunnerRoutes.kt`) judges the attempts the
+CLI records at the end of every `--due` run and sweep (`persistence.md` "Every attempt of the runner"; `schedule.md`). The answer is `status`
+(`OK`, `STALE`, `FAILING`, `UNKNOWN`), `reasons` (each a `code`: `NO_RECENT_ATTEMPT`, `NO_RECENT_KEPT_SWEEP` or `CONSECUTIVE_ERRORS`; the `kind`; `at`, the
+instant it was last heard of, for the first two; `count` and the newest attempt's `note` for the last), `now` (the server's clock: ages are told against it) and,
+per kind (`due`, `sweep`), the `newest` attempt (with its `trouble`, `sweepHours` and `intervalSeconds`), its `consecutiveErrors` and the `newestKept` one. **The thresholds are
+the server's** (the page words the reasons, it decides nothing). An attempt is as old as the LATER of its start and its finish (a sweep that has run for
+50 minutes is not late for it: its row is written when it ends). **The loop's two settings are the newest DUE attempt's that recorded each** (an older
+release's or a manual run's attempt resets nothing; the read side finds them, and the answer carries them as `sweepHours` and `intervalSeconds`):
+`sweepHours` (the loop's `ANUBIS_SWEEP_HOURS`) and `intervalSeconds` (`ANUBIS_DUE_INTERVAL`). The limit L for an attempt is twice the interval and at
+least 2 h (a 3 h interval: 6 h; unknown: 2 h). A sweep switched off (`sweepHours` 0) is not judged at all (no stale attempt, no stale kept sweep, no
+errors); N hours and a kept sweep is late after N h + L; unknown (an older row) and N is 24, so 26 h at the default.
+
+| Condition | Status |
+|---|---|
+| the newest due attempt, or (sweep on) the newest sweep attempt, ended MORE than L ago (2 h at the default hourly loop) | `STALE` |
+| (sweep on) the newest sweep attempt that kept a run ended MORE than N h + L ago (26 h by default) | `STALE` |
+| 3 or more attempts in a row, newest first, of one kind that were errors: an exit other than 0 and 1, or a run with `trouble` (a time-out never gets a row; a check that could not measure is trouble) | `FAILING` |
+| no attempt of either kind (a runner never run, or a store older than V6, which is served, never a 503) | `UNKNOWN` |
+| none of the above | `OK` |
+
+`FAILING` wins over `STALE`. A kind with no attempt is not judged (a due run that never ran does not fail the sweep, and the reverse). A sweep with
+attempts but no kept run is not judged by the kept age (a first day, or a store that never kept one: the limit L on its attempts still holds). With no
+row at all for L (the runner down, or its runs timing out: exit 124 writes no row) the reason says "no attempt recorded for N hours: the runner may be
+down or its runs may be timing out". A store that cannot answer is the usual 503.
+
+The SPA shows it as the **runner line** (`RunnerLine`) between the overview's title and its matrix: when `OK` one dimmed `status` line, `Runner: due run
+12 minutes ago · sweep 3 hours ago (40 results)` (the sweep part is the newest KEPT one, "no sweep kept yet" when there are attempts but none kept, and left out
+when none, and `sweep off` when the runner's sweep setting is off); `UNKNOWN` is `Runner: no run recorded yet`; `STALE` a yellow Mantine Alert (`role="status"`) and `FAILING` a red one (`role="alert"`), each with its
+reasons, e.g. `No due run has been recorded for 5 hours: the runner may be down or its runs may be timing out; see scripts/schedule.sh status.` or `The last 3 due runs ended in an error: store:
+connection refused`. The line's own query never takes the page down: while it loads it is absent and a failure is one dimmed `Runner: status
+unavailable`. Colours are Mantine's light variants and dimmed text (readable in both schemes, `tones.ts`). The e2e seed records a healthy runner.
 
 ## The theme and the changelog (0.25.0)
 

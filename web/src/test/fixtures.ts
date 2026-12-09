@@ -2,6 +2,7 @@
 
 import type { Overview, OverviewCell, PairTrend, ScorePoint } from "../api/overview";
 import type { PackDetail, PackList, PackSummary } from "../api/packs";
+import type { RunnerAttempt, RunnerHealth, RunnerKind } from "../api/runner";
 import type { History, ResultDetail, ResultSummary, Run, RunPage, RunSummary } from "../api/runs";
 
 export function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
@@ -164,6 +165,44 @@ export function packDetail(overrides: Partial<PackDetail> = {}): PackDetail {
     changelog: ["v1: initial (material)", "v1: available (non-material)"],
     adoptedBy: [],
     versions: [],
+    ...overrides,
+  };
+}
+
+/** One attempt of the runner, a due run that kept nothing unless a test says. */
+export function runnerAttempt(overrides: Partial<RunnerAttempt> = {}): RunnerAttempt {
+  return {
+    startedAt: "2026-12-08T11:48:00Z",
+    finishedAt: "2026-12-08T11:48:03Z",
+    exitCode: 0,
+    results: 0,
+    runId: null,
+    note: "nothing due",
+    trouble: false,
+    sweepHours: null,
+    intervalSeconds: null,
+    ...overrides,
+  };
+}
+
+/** What the attempts of one kind say: none at all unless a test gives them. */
+export function runnerKind(overrides: Partial<RunnerKind> = {}): RunnerKind {
+  return { newest: null, consecutiveErrors: 0, newestKept: null, ...overrides };
+}
+
+/** A healthy runner at 2026-12-08 12:00 UTC: a due run 12 minutes ago, a sweep attempt too, and the sweep kept 3 hours ago with 40 results. */
+export function runnerHealth(overrides: Partial<RunnerHealth> = {}): RunnerHealth {
+  return {
+    status: "OK",
+    reasons: [],
+    now: "2026-12-08T12:00:00Z",
+    due: runnerKind({ newest: runnerAttempt() }),
+    sweep: runnerKind({
+      newest: runnerAttempt({ note: "sweep skipped: the last kept sweep is 3 h old" }),
+      newestKept: runnerAttempt({ startedAt: "2026-12-08T09:00:00Z", finishedAt: "2026-12-08T09:04:00Z", results: 40, runId: "sweep-1", note: null }),
+    }),
+    sweepHours: 24,
+    intervalSeconds: 3600,
     ...overrides,
   };
 }

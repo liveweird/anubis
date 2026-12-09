@@ -9,6 +9,7 @@ import ch.nokillswit.anubis.store.KeptOverview
 import ch.nokillswit.anubis.store.KeptPairTrend
 import ch.nokillswit.anubis.store.KeptRun
 import ch.nokillswit.anubis.store.KeptRuns
+import ch.nokillswit.anubis.store.RunnerAttempts
 import ch.nokillswit.anubis.store.TrendPoint
 
 /** A history no route may read yet: the routes of this step touch nothing, so any read is a test failure. */
@@ -28,6 +29,8 @@ object UnreadHistory : History {
     override fun pairTrend(repo: RepoRef, pack: PackId, offset: Long, limit: Int): KeptPairTrend = unread()
 
     override fun adoptions(): Map<PackId, List<String>> = unread()
+
+    override fun runnerAttempts(): RunnerAttempts = unread()
 
     private fun unread(): Nothing = throw AssertionError("the history was read")
 }
