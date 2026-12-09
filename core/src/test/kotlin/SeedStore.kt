@@ -20,8 +20,10 @@ import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.StoreUrl
+import java.time.Duration
 import java.time.Instant
 import kotlin.system.exitProcess
 
@@ -64,8 +66,29 @@ fun main(args: Array<String>) {
         store.record(Run(RunId("e2e-run-${index + 1}"), "0.16.0", started, started.plusMillis(RUN_MILLIS), results), kind)
     }
     store.rememberPairs(seedPairs, first)
-    println("seeded $SEED_RUNS runs and ${seedPairs.size} known pairs")
+    seedAttempts(store, Instant.now())
+    println("seeded $SEED_RUNS runs, ${seedPairs.size} known pairs and the runner's attempts")
 }
+
+/**
+ * The runner's attempts (V5), told against [now] so that the overview's runner line is `OK` whenever the suite runs: the last due run
+ * 35 minutes ago with nothing due, the last sweep attempt 30 minutes ago skipped, and the sweep that kept `e2e-run-2` (four results)
+ * 3 hours ago. The seeded runs themselves are days old and fixed; the attempts are the only part of the seed that moves with the clock.
+ */
+private fun seedAttempts(store: PostgresStore, now: Instant) {
+    fun attempt(kind: RunKind, ago: Duration, results: Int, runId: String?, note: String?) {
+        val started = now.minus(ago)
+        val finished = started.plusMillis(RUN_MILLIS)
+        store.recordAttempt(RunAttempt(kind, started, finished, 0, results, runId, note, false, SWEEP_SETTING_HOURS, INTERVAL_SECONDS))
+    }
+    attempt(RunKind.SWEEP, Duration.ofHours(SWEEP_KEPT_HOURS), 4, "e2e-run-2", null)
+    attempt(RunKind.DUE, Duration.ofMinutes(DUE_MINUTES), 0, null, "nothing due")
+    attempt(RunKind.SWEEP, Duration.ofMinutes(SWEEP_MINUTES), 0, null, "sweep skipped: the last kept sweep is 3 h old")
+}
+
+private const val SWEEP_KEPT_HOURS = 3L
+private const val DUE_MINUTES = 35L
+private const val SWEEP_MINUTES = 30L
 
 private const val SEED_RUNS = 4
 private const val REAL_STORE_PORT = "5441"
@@ -74,6 +97,8 @@ private const val REAL_STORE_PORT = "5441"
 private const val PARTIAL_RUN = 3
 private const val SECONDS_PER_DAY = 86_400L
 private const val RUN_MILLIS = 9_250L
+private const val SWEEP_SETTING_HOURS = 24
+private const val INTERVAL_SECONDS = 3600
 
 private val widgets = RepoRef.of("https://github.com/acme/widgets")
 private val oddName = RepoRef.of("https://github.com/acme/odd name")

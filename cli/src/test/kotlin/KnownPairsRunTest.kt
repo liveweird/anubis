@@ -217,11 +217,12 @@ class KnownPairsRunTest {
         know(34, "https://github.com/liveweird/mno", days7.plusMillis(1))
         know(35, "https://github.com/liveweird/pqr", now.minus(Duration.ofDays(1)))
 
-        // Without the flag nothing is due, so nothing runs, the store is never built and there is no line.
+        // Without the flag nothing is due, so nothing runs and there is no line; the store is opened only to record the attempt.
         val idle = anubis("run", "--due")
         assertEquals("anubis: toadie: nothing is due for names.v1\n", idle.err)
-        assertEquals(emptyList(), factoryCalls)
+        assertEquals(listOf(StoreUrl.DEFAULT), factoryCalls)
         assertEquals(emptyList(), sent())
+        factoryCalls.clear()
 
         val result = anubis("run", "--due", "--known-older-than", "7")
         assertEquals(ExitCode.OK, result.code, result.err)

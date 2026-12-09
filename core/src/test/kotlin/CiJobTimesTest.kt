@@ -96,7 +96,7 @@ class CiJobTimesTest {
                 "$ciPath: job server: p90 10m00s of 4 run(s) is over the alarm 9m00s",
                 "$ciPath:7: job web has no timeout-minutes: GitHub's 360 minutes apply",
                 "$ciPath: job web: p90 2m10s of 4 run(s) is over the target 1m40s",
-                "$budgetsPath: budget ci.gone: no successful job of that name in the recent runs",
+                "$budgetsPath: budget ci.gone: no successful job of that name in the recent runs (a span inside a job is not measured)",
             ),
             outcome.findings.map { it.toString() },
         )

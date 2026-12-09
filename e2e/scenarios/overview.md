@@ -5,7 +5,8 @@
 - **Owns** (exclusive state): nothing, read-only. The newest seeded run, `e2e-run-4` (2026-12-04 10:00 UTC, a partial due run), keeps
   ONE result, `widgets/docs.v1` (score 25, down from 50); the other three pairs' latest results are run 3's (finished
   2026-12-03T10:00:09.250Z; run 4's finish is 2026-12-04T10:00:09.250Z): `odd name/tests.v1` Pass, 100, up from 75;
-  `odd name/conv.v1` Fail, 50, no change; `widgets/api.v1` Not applicable, no score (`core/src/test/kotlin/SeedStore.kt`).
+  `odd name/conv.v1` Fail, 50, no change; `widgets/api.v1` Not applicable, no score (`core/src/test/kotlin/SeedStore.kt`). The seed
+  also records the runner's attempts (V5) against the clock of the run, so the runner line is always well.
 
 ## Scenario: the overview shows the latest result of every repo and pack, whichever run kept it
 
@@ -18,6 +19,13 @@
      newest run); `widgets` x `api.v1` is Not applicable, "No score", no arrow, its `time` at 2026-12-03T10:00:09.250Z.
    - *Expected*: the four pairs nobody kept (`odd name` x `api.v1` and `docs.v1`, `widgets` x `conv.v1` and `tests.v1`) are a dash read
      as "No kept result", with no link and no `time`.
+
+## Scenario: the overview says the runner is well, in one line above the matrix
+
+1. The account opens `/`.
+   - *Expected*: a status line reads "Runner: due run N minutes ago · sweep N hours ago (4 results)" (the ages move with the clock, the unit with the wait) (the seed records its attempts
+     against the clock: a due run 35 minutes ago, a sweep attempt 30 minutes ago, the sweep that kept `e2e-run-2` 3 hours ago), it sits
+     above the matrix, and there is no alert on the page.
 
 ## Scenario: an overview cell opens its result's card in the run that kept it
 
@@ -57,6 +65,8 @@
 
 ## Not covered here (and why)
 
+- **A late or failing runner, an unknown one, the line while it loads or when its read fails**: pinned by `RunnerLine.test.tsx` and the
+  server's `RunnerRoutesTest` (the seed has one healthy runner, and its ages move with the clock).
 - **An empty store, a truncated overview, a pair with no kept result (404), a page past the end, the store being down**: pinned by
   `Overview.test.tsx`, `Trend.test.tsx` and the server's `OverviewRoutesTest`; the seed is four runs of four pairs.
 - **The relative age's wording**: it depends on the clock; the cell's `time[datetime]` is asserted instead, the phrase by

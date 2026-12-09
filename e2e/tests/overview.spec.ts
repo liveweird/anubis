@@ -61,6 +61,22 @@ test("the overview shows the latest result of every repo and pack, whichever run
   }
 });
 
+test("the overview says the runner is well, in one line above the matrix", async ({ page }) => {
+  await login(page, "/");
+  const matrix = page.getByRole("table", { name: "Latest results by repo and pack" });
+  await expect(matrix).toBeVisible();
+
+  // The seed (SeedStore.kt) records the attempts against the clock of the run: a due run 35 minutes ago, a sweep attempt 30 minutes ago
+  // and the sweep that kept e2e-run-2 (four results) 3 hours ago. The ages are never asserted exactly (the stack may wait a while before a spec runs): only that they are a span.
+  const line = page.getByRole("status").filter({ hasText: "Runner:" });
+  await expect(line).toHaveText(/^Runner: due run (\d+ (minutes?|hours?) ago|this minute) · sweep \d+ hours? ago \(4 results\)$/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const lineBox = await line.boundingBox();
+  const matrixBox = await matrix.boundingBox();
+  expect(lineBox?.y).toBeLessThan(matrixBox?.y ?? 0);
+});
+
 test("an overview cell opens its result's card in the run that kept it", async ({ page }) => {
   await login(page, "/");
   // The newest run's own result.

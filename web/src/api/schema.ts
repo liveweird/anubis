@@ -258,6 +258,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The runner's health
+         * @description What the runner's recorded attempts (`anubis run --due` and `anubis run --all`, one row each, schema version 6) say, and the
+         *     app's judgement of them. Per kind of run: the newest attempt, how many of the newest attempts in a row were errors (an exit code
+         *     but 0, a pass, and 1, a normal `FAIL` verdict, or a run that had `trouble`) and the newest attempt that kept a run. `status` is
+         *     `FAILING` when a kind has 3 or more errors in a row; else `STALE` when the newest due attempt or the newest sweep attempt ended
+         *     more than L ago (an attempt is as old as the later of its start and its finish; L is twice the loop's interval, `intervalSeconds`,
+         *     at least 2 hours, so 2 hours at the default of 1) or the newest kept sweep ended more than N hours + L ago, N the sweep setting
+         *     (`sweepHours`: 24 when none is known, so 26 hours at the default interval); a sweep switched off (`sweepHours` 0) is not judged
+         *     at all. The two settings are the newest DUE attempt's that recorded them, so an older release's or a manual run's attempt does
+         *     not reset them; else `OK`; and `UNKNOWN` when no attempt
+         *     of either kind is recorded, which is also what a store older than version 6 (no V6 columns) answers, with `200` and
+         *     not an error. `reasons` says what is wrong, empty for `OK` and `UNKNOWN`; ages are told against `now`, the app's clock. A store
+         *     that cannot answer is a `503`.
+         */
+        get: operations["getRunner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/packs": {
         parameters: {
             query?: never;
@@ -543,6 +574,73 @@ export interface components {
              */
             at: string;
             result: components["schemas"]["ResultSummary"];
+        };
+        RunnerHealth: {
+            /**
+             * @description The judgement (see the operation); `FAILING` outranks `STALE`.
+             * @enum {string}
+             */
+            status: "OK" | "STALE" | "FAILING" | "UNKNOWN";
+            /** @description Everything wrong, due first; empty for `OK` and `UNKNOWN`. */
+            reasons: components["schemas"]["RunnerReason"][];
+            /**
+             * Format: date-time
+             * @description The app's clock when it judged. RFC 3339, UTC.
+             */
+            now: string;
+            due: components["schemas"]["RunnerKind"];
+            sweep: components["schemas"]["RunnerKind"];
+            /** @description The sweep setting the judgement used: 0 switched off, N the hours between sweeps; null when no due attempt recorded one. */
+            sweepHours: number | null;
+            /** @description The loop's interval between due runs the judgement used; null when no due attempt recorded one (2 hours is used). */
+            intervalSeconds: number | null;
+        };
+        /** @description What the attempts of one kind of run (`DUE` or `SWEEP`) say. */
+        RunnerKind: {
+            /** @description The newest attempt; null when there is none. */
+            newest: components["schemas"]["RunnerAttempt"] | null;
+            /** @description How many of the newest attempts in a row ended in an `ERROR` (read from at most the newest 100). */
+            consecutiveErrors: number;
+            /** @description The newest attempt that kept a run; null when none did. */
+            newestKept: components["schemas"]["RunnerAttempt"] | null;
+        };
+        RunnerAttempt: {
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: string;
+            /** @description What the command returned: 0 a pass, 1 a normal FAIL verdict, 3 an ERROR; any other is an ERROR too. */
+            exitCode: number;
+            /** @description How many results the run produced (kept or not). */
+            results: number;
+            /** @description The run the attempt kept; null when it kept none. */
+            runId: string | null;
+            /** @description One short line of at most 200 characters ("nothing due", "sweep skipped: ...", "store: ...", "toadie: ...", "check error: ..."), never a secret. */
+            note: string | null;
+            /** @description The run had trouble (a failed report, store or crash) whatever its exit code: a FAIL result hides it in exit 1. */
+            trouble: boolean;
+            /** @description The sweep setting the attempt ran under: 0 switched off, N the hours between sweeps; null when it is not known (an older row). */
+            sweepHours: number | null;
+            /** @description The loop's interval between due runs the attempt ran under; null when it is not known (an older row). */
+            intervalSeconds: number | null;
+        };
+        RunnerReason: {
+            /**
+             * @description No attempt of the kind for over 2 hours, no kept sweep for over its setting plus 2 hours (26 by default), or 3 or more errors in a row.
+             * @enum {string}
+             */
+            code: "NO_RECENT_ATTEMPT" | "NO_RECENT_KEPT_SWEEP" | "CONSECUTIVE_ERRORS";
+            /** @enum {string} */
+            kind: "DUE" | "SWEEP";
+            /**
+             * Format: date-time
+             * @description For the two stale codes, when that attempt (or kept sweep) was last heard of (the later of its start and its finish); null for errors.
+             */
+            at: string | null;
+            /** @description For `CONSECUTIVE_ERRORS`, how many; null otherwise. */
+            count: number | null;
+            /** @description For `CONSECUTIVE_ERRORS`, the note of the newest attempt (null when it has none); null otherwise. */
+            note: string | null;
         };
         PairTrend: {
             /** @description The repo's address. */
@@ -1073,6 +1171,30 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runner's health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerHealth"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["Unavailable"];
         };

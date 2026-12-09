@@ -440,9 +440,9 @@ class ToadieTest {
 
         val clean = ToadieReport.report(toadie.client(), runOf("buildtime.v0" to Verdict.PASS), mapOf(key to listOf(Target("ADR-1", 23))))
         val pair = listOf(PairKey("ADR-1", PackId("buildtime.v0"), 23))
-        assertEquals(ReportSummary(1, emptyList(), false, tried = pair, accepted = pair), clean)
+        assertEquals(ReportSummary(1, emptyList(), null, tried = pair, accepted = pair), clean)
         val unrelated = ToadieReport.report(toadie.client(), runOf("tests.v1" to Verdict.PASS), mapOf(key to listOf(Target("ADR-1", 23))))
-        assertEquals(ReportSummary(0, emptyList(), false), unrelated)
+        assertEquals(ReportSummary(0, emptyList(), null), unrelated)
     }
 
     @Test
@@ -467,7 +467,7 @@ class ToadieTest {
             ReportSummary(
                 200,
                 listOf("250 row(s) not reported: Toadie answered 403 for /results"),
-                true,
+                "250 row(s) not reported: Toadie answered 403 for /results",
                 tried = accepted,
                 accepted = accepted,
             ),
@@ -542,7 +542,7 @@ class ToadieTest {
             address to PackId("buildtime.v0") to 90,
             "https://github.com/liveweird/other" to PackId("tests.v1") to 50,
         )
-        assertEquals(ReportSummary(2, emptyList(), false), ToadieReport.report(toadie.client(), run, targets, previous).withoutPairs())
+        assertEquals(ReportSummary(2, emptyList(), null), ToadieReport.report(toadie.client(), run, targets, previous).withoutPairs())
         val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
         assertTrue(""""message":"score 100 (+10 since last) · all 1 thresholds hold"""" in sent, sent)
         assertTrue(""""message":"score 100 · all 1 thresholds hold"""" in sent, sent)
@@ -581,7 +581,7 @@ class ToadieTest {
             hammurabi.address to PackId("buildtime.v0") to listOf(Target("ADR-1", 23)),
         )
         val summary = ToadieReport.report(toadie.client(), run, targets)
-        assertEquals(ReportSummary(3, emptyList(), false), summary.withoutPairs())
+        assertEquals(ReportSummary(3, emptyList(), null), summary.withoutPairs())
         val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
         val notApplicable = """"checkId":"web.v1","entity":{"id":23},"verdict":"NOT_APPLICABLE","checkedAt":1795900000000,""" +
             """"message":"no threshold applies · not applicable: e2e (needs react)"}"""
@@ -591,7 +591,7 @@ class ToadieTest {
             """"message":"score 100 · all 1 thresholds hold · not applicable: e2e (needs react)"}"""
         assertTrue(partly in sent, sent)
         val unrelated = ToadieReport.report(toadie.client(), Run(RunId("r"), "0.7.0", at, at, results.take(1)), emptyMap())
-        assertEquals(ReportSummary(0, emptyList(), false), unrelated)
+        assertEquals(ReportSummary(0, emptyList(), null), unrelated)
     }
 
     @Test
@@ -616,7 +616,7 @@ class ToadieTest {
         )
         val links = EvidenceLinks("https://anubis.localhost:8091")
         // FakeToadie judges the link as Toadie does: a row it would find INVALID would be refused here.
-        assertEquals(ReportSummary(2, emptyList(), false), ToadieReport.report(toadie.client(), run, targets, links = links).withoutPairs())
+        assertEquals(ReportSummary(2, emptyList(), null), ToadieReport.report(toadie.client(), run, targets, links = links).withoutPairs())
         val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
         val link = "https://anubis.localhost:8091/runs/anubis-20261207T100000Z-ab12cd#hammurabi/buildtime.v0"
         assertEquals(1, Regex("evidenceUrl").findAll(sent).count(), sent)

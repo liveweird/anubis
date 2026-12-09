@@ -46,6 +46,8 @@ class PostgresHistory private constructor(
 
     override fun adoptions(): Map<PackId, List<String>> = calls.call("read the adoptions", "", readOnly = true) { readAdoptions() }
 
+    override fun runnerAttempts(): RunnerAttempts = calls.call("read the runner's attempts", "", readOnly = true) { readRunnerAttempts() }
+
     companion object {
         /** The role `ops/postgres/report-role.sql` makes: it may read every table and change nothing. */
         const val REPORT_ROLE = "anubis_report"

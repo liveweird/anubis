@@ -427,9 +427,10 @@ class ScheduleScriptTest : ScheduleScriptBase() {
         assertTrue(on.out.contains("the runner's log line\n"), on.out)
         assertTrue(on.out.contains("Toadie report key: $key (present)\n"), on.out)
         assertTrue(on.out.contains("GitHub token: $token (present)\n"), on.out)
-        assertEquals(listOf("ps", "ps", "exec", "exec", "logs"), composeCalls().map { it.composeVerb() })
-        assertEquals(listOf("ps", "--all"), composeCalls().first().args.drop(5))
-        assertEquals(listOf("logs", "--no-log-prefix", "--tail", "40", "anubis-runner"), composeCalls().last().args.drop(5))
+        assertEquals(listOf("ps", "logs", "ps", "exec", "exec"), composeCalls().map { it.composeVerb() })
+        assertEquals(listOf("ps", "--all"), composeCalls()[2].args.drop(5))
+        assertEquals(listOf("logs", "--no-log-prefix", "anubis-runner"), composeCalls()[1].args.drop(5))
+        assertTrue(on.out.startsWith("schedule: no run has finished in the log yet\n"), on.out)
 
         Files.delete(token)
         val off = schedule("status")
@@ -443,6 +444,56 @@ class ScheduleScriptTest : ScheduleScriptBase() {
         assertEquals(0, result.code, result.err)
         assertEquals(listOf("ps", "ps"), composeCalls().map { it.composeVerb() })
         assertFalse(result.out.contains("evidence links"), result.out)
+        assertTrue(result.out.startsWith("schedule: the runner is not running\n"), result.out)
+    }
+
+    @Test
+    fun `status of a log it cannot read says so and still shows the rest`() {
+        val result = schedule("status", extra = mapOf("STUB_LOGS_EXIT" to "1"))
+        assertEquals(1, result.code, result.err)
+        assertTrue(result.out.startsWith("schedule: the log could not be read\n"), result.out)
+        assertTrue(result.out.contains("Toadie report key: $key (present)\n"), result.out)
+    }
+
+    private fun statusLine(logs: String): String {
+        val result = schedule("status", extra = mapOf("STUB_LOGS" to logs))
+        assertEquals(0, result.code, result.err)
+        return result.out.lines().first()
+    }
+
+    private val due = "=== 2026-12-09T10:00:00Z anubis run --due --known-older-than 7"
+    private val sweep = "=== 2026-12-09T10:00:05Z anubis run --all --since-last 24"
+
+    @Test
+    fun `status leads with the codes when the last runs all ended in an error, newest first`() {
+        val logs = "$due\nanubis: store: down\n=== exit 0\n$sweep\n=== exit 1\n$due\n=== exit 3\n$sweep\n=== exit 3\n$due\n=== exit 124"
+        assertEquals("schedule: the last 3 runs ended in an error (exit 124, 3, 3)", statusLine(logs))
+    }
+
+    @Test
+    fun `status leads with how the last run exited, and when it started, when it is not a run of errors`() {
+        assertEquals("schedule: the last run exited 0 at 2026-12-09T10:00:05Z", statusLine("$due\n=== exit 3\n$sweep\n=== exit 0"))
+        // One error is not yet a streak, and a FAIL (1) is a verdict, not an error.
+        assertEquals("schedule: the last run exited 3 at 2026-12-09T10:00:00Z", statusLine("$due\n=== exit 0\n$due\n=== exit 3"))
+        // Two errors are not yet a streak (the app says "failing" at three).
+        assertEquals(
+            "schedule: the last run exited 3 at 2026-12-09T10:00:00Z",
+            statusLine("$due\n=== exit 1\n$due\n=== exit 3\n$due\n=== exit 3"),
+        )
+        assertEquals(
+            "schedule: the last run exited 1 at 2026-12-09T10:00:00Z",
+            statusLine("$due\n=== exit 3\n$due\n=== exit 3\n$due\n=== exit 1"),
+        )
+    }
+
+    @Test
+    fun `status does not count a skipped run, and tells a run without a header by its code alone`() {
+        val skipped = "=== 2026-12-09T10:00:09Z skipped: run 12 is still going"
+        assertEquals(
+            "schedule: the last 3 runs ended in an error (exit 3, 3, 3)",
+            statusLine("$due\n=== exit 3\n$skipped\n$sweep\n=== exit 3\n$due\n=== exit 3"),
+        )
+        assertEquals("schedule: the last run exited 3", statusLine("anubis: something\n=== exit 3"))
     }
 
     @Test

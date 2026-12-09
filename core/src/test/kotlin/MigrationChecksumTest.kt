@@ -18,6 +18,8 @@ class MigrationChecksumTest {
         "V2__keep_detail.sql" to 1777546050,
         "V3__baseline_acceptances.sql" to 1400145739,
         "V4__known_pairs.sql" to 1555134615,
+        "V5__run_attempts.sql" to -1431881234,
+        "V6__attempt_trouble_and_sweep_setting.sql" to -1944628242,
     )
 
     @Test

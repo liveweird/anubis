@@ -67,11 +67,17 @@ as `anubis-store:5432` (the alias of `ops/postgres/compose.yaml`; the store's pa
 CLI) and Toadie as `http://toadie-app:8081`, plain http inside the host's Docker networks: the runner joins the store's network
 (`anubis_default`) and Toadie's (`toadie_default`), both **external**, and publishes no port.
 
+**Every attempt is recorded (0.26.0, V5 and V6).** At its end each `--due` run and each sweep, a skipped one and a nothing-due one included, writes one
+row to the store's `run_attempts` (`persistence.md` "Every attempt of the runner"), which the report app turns into the runner's health line. Two
+outcomes of the loop have no row, because the CLI never finished: 75 (skipped by the lock) and 124 (stopped by `timeout`); they are in the log
+and in the `status` summary only (repeated time-outs make the app's runner STALE). The due run of the loop is told the sweep setting
+(`--sweep-hours "$ANUBIS_SWEEP_HOURS"`) and the interval (`--interval-seconds`, at least 1), which the attempt records so the app does not call a switched-off or less frequent sweep, or a slower loop, late; `run-now` (`once`) passes both too and refuses a wrong setting with exit 64. A run that never opens the store (`--no-store`, a local `--repo` run) writes none either.
+
 ## The commands
 
 ```
 scripts/schedule.sh up [--evidence]   build the image, (re)create the runner, wait until it runs
-scripts/schedule.sh status            state, CLI version, evidence setting, the last 40 log lines, the two files present or missing
+scripts/schedule.sh status            a summary line first, then state, CLI version, evidence setting, the last 40 log lines, the two files present or missing
 scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: anubis run --due ARGS…; the exit code is the run's
 scripts/schedule.sh baseline list|accept ARGS…   anubis baseline … in a one-off container (below); the exit code is the command's
 scripts/schedule.sh down              remove the runner, its image and the workspace volume
@@ -82,7 +88,13 @@ key or token file (a file bind sees the new file only then), a changed setting, 
 store stack (the runner holds the old network until then; a runner that cannot restart says so in `docker ps`). `--evidence` puts
 `ANUBIS_REPORT_URL` (`https://anubis.localhost:8091`, the app's port) in the runner's environment, so the rows reported to Toadie carry
 links to the report app (`app.md` "Evidence links"); the setting lives in the container, so it is given at every `up`. `status` says
-whether it is on. `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
+whether it is on, and **leads with one line** worked out from the `=== exit N` lines of the end of the log (its last 2000 lines, streamed through `tail`; the runner must be running):
+`schedule: the last K runs ended in an error (exit 3, 3, 124)` when the newest K (three or more, as the app's "failing", due or sweep, newest first) all
+exited with something other than 0 and 1, otherwise `schedule: the last run exited N at <the run's start>` (a lock skip, 75, has no `=== exit` line
+and is no run; a log with none says `schedule: no run has finished in the log yet`; a log that cannot be read, `schedule: the log could not be read`; a
+stopped runner, `schedule: the runner is not running`). **It sees exit codes only**: a run with a FAIL result and a refused report exits 1, which the
+app counts as an error (the attempt's `trouble`) and this line cannot. The same failure is in the report app's overview (`app.md` "The runner's
+health"). `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
 kept or reported). `down` removes only this project's runner, image and workspace volume; the store, its data, the report app and
 Toadie are never touched.
 

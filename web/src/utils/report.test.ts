@@ -5,6 +5,7 @@ import {
   cardIdFromHash,
   cardPath,
   formatAge,
+  formatSpan,
   formatInstant,
   formatNumber,
   formatSigned,
@@ -115,6 +116,20 @@ describe("report rules", () => {
     expect(pageOf("abc")).toBe(1);
     expect(pageOf("0")).toBe(1);
     expect(pageOf("1.5")).toBe(1);
+  });
+});
+
+describe("formatSpan", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+
+  test("is the whole days, hours or minutes since the instant, in the reader's language", () => {
+    expect(formatSpan("2026-12-08T07:00:00Z", "en", now)).toBe("5 hours");
+    expect(formatSpan("2026-12-07T08:00:00Z", "en", now)).toBe("1 day");
+    expect(formatSpan("2026-12-05T08:00:00Z", "en", now)).toBe("3 days");
+    expect(formatSpan("2026-12-08T11:50:00Z", "en", now)).toBe("10 minutes");
+    expect(formatSpan("2026-12-08T11:59:50Z", "en", now)).toBe("0 minutes");
+    expect(formatSpan("2026-12-08T12:30:00Z", "en", now)).toBe("0 minutes");
+    expect(formatSpan("2026-12-08T07:00:00Z", "pl", now)).toBe("5 godzin");
   });
 });
 

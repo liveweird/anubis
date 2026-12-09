@@ -208,7 +208,9 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
   the verdict, score, the change since the last result, commit, each threshold with its margin, each measurement with a sparkline
   over the repo's earlier results, the checks and their first findings; EN and PL. **Later (none built):** search, statistics and the distribution across repos. The catalogue pages: built (M2-9b, 0.24.0, §10.2). The account menu (language, a light/dark/system theme, sign-out) and the
-  `/changelog` page of every release, in EN and PL, as the siblings have them: built (0.25.0).
+  `/changelog` page of every release, in EN and PL, as the siblings have them: built (0.25.0). The runner's health (0.26.0): every
+  `--due`/`--all` records its attempt (V5 `run_attempts`, 90 days), and the overview's Runner line turns into a warning when the
+  runner is late or keeps failing (`GET /api/v1/runner`).
 - Push triggers (a webhook on merge to re-assess one repo right away) when an hourly poll is too slow.
 - Many concurrent runs that need a queue.
 

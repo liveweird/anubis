@@ -44,6 +44,15 @@ dependencies {
 tasks.withType<Test> {
     // No ANUBIS_* variable of the machine that runs the build steers a test: `Environment.production` reads them (`Places`).
     environment = environment.filterKeys { !it.startsWith("ANUBIS_") }
+    // A backstop (0.26.0): no test reaches a real stack by mistake. The places that default to a local service (the store on :5441, the
+    // user's Toadie on :8081) are set to an address nothing listens on, and the files (the Toadie key, the GitHub token, the workspace)
+    // to paths that do not exist; a test that means a place passes its own (`GuardedEnvironmentTest`, in each module).
+    val never = layout.buildDirectory.dir("never-in-tests").get().asFile
+    environment("ANUBIS_STORE_URL", "jdbc:postgresql://127.0.0.1:9/never_in_tests")
+    environment("ANUBIS_TOADIE_URL", "http://127.0.0.1:9")
+    environment("ANUBIS_TOADIE_KEY_FILE", never.resolve("toadie-report.key").absolutePath)
+    environment("ANUBIS_GITHUB_TOKEN_FILE", never.resolve("github.token").absolutePath)
+    environment("ANUBIS_WORKSPACE", never.resolve("workspace").absolutePath)
     // The repo root, so tests that read repo files (CliTest reads the declared version) do not depend on the test cwd.
     systemProperty("repo.root", rootDir.absolutePath)
     inputs.file(rootDir.resolve("build.gradle.kts")).withPropertyName("rootBuildScript")

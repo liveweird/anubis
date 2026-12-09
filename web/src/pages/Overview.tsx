@@ -6,6 +6,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { getOverview, type OverviewCell } from "../api/overview";
 import { packPath } from "../authStore";
 import ProblemAlert from "../components/ProblemAlert";
+import RunnerLine from "../components/RunnerLine";
 import TrendArrow from "../components/TrendArrow";
 import VerdictBadge from "../components/VerdictBadge";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -135,6 +136,7 @@ export default function Overview() {
   return (
     <Stack>
       <Title order={1} size="h2">{t("overview.title")}</Title>
+      <RunnerLine />
       {body}
     </Stack>
   );

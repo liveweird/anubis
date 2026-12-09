@@ -54,6 +54,13 @@ interface History {
      * `rule` of the known pairs (V4) per pack, rules sorted, packs in id order. A pack no pair names is absent. Needs schema V4.
      */
     fun adoptions(): Map<PackId, List<String>>
+
+    /**
+     * What the runner's attempts (V5, 0.26.0) say for each kind of run: the newest attempt, how many of the newest in a row ended in an
+     * `ERROR` (any exit but 0 and 1) and the newest that kept a run. [RunnerAttempts.NONE] for a store with no attempt yet, and for one
+     * older than V5, which has no `run_attempts` table (not a failure: the runner's health is then unknown).
+     */
+    fun runnerAttempts(): RunnerAttempts
 }
 
 /** A page of runs: [items] newest first, and [total], how many runs were kept in all. */

@@ -2,11 +2,10 @@ package ch.nokillswit.anubis.cli
 
 import ch.nokillswit.anubis.engine.Plan
 import ch.nokillswit.anubis.model.Baselines
-import ch.nokillswit.anubis.model.KnownPair
-import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.Verdict
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
@@ -20,6 +19,8 @@ import java.time.Instant
  * (a `--due` with nothing due, without `--known-older-than`) never opens it. Trouble never stops a run: it is one `store:` note
  * through [note], after which the session leaves the store alone, and [trouble] makes the run an `ERROR` (unless it has a `FAIL`).
  *
+ * [onFailure] hears the first failure's words (the attempt's trouble); the note says it too.
+ *
  * @param enabled false for `--no-store`: nothing is read and nothing is kept, silently.
  */
 internal class StoreSession(
@@ -27,6 +28,7 @@ internal class StoreSession(
     private val url: StoreUrl,
     private val enabled: Boolean,
     private val note: (String) -> Unit,
+    private val onFailure: (String) -> Unit,
 ) {
     private sealed interface Access {
         data class Ready(val store: Store) : Access
@@ -40,10 +42,13 @@ internal class StoreSession(
 
     private var access: Access? = null
 
-    private var failed = false
+    private var opened: Store? = null
+
+    /** What the store said when it failed (the `store:` note's text), or null while it has not: the first failure of the run. */
+    private var failure: String? = null
 
     /** The `ERROR` a store that failed adds to the run's verdicts (none otherwise): the exit code is 3 unless a result is a `FAIL`. */
-    val trouble: List<Verdict> get() = listOfNotNull(Verdict.ERROR.takeIf { failed })
+    val trouble: List<Verdict> get() = listOfNotNull(Verdict.ERROR.takeIf { failure != null })
 
     /**
      * The accepted values of [plan]'s ratchets. A plan without one reads nothing. Where there is no store, the ratchets hold with
@@ -91,33 +96,10 @@ internal class StoreSession(
     fun newestRunStart(kind: RunKind): Instant? = withStore(true, null) { it.newestRunStart(kind) }
 
     /**
-     * Remembers [pairs], the records 6.8 listed at [at] (M2-8); how many were. No pairs, no store (`--no-store`), or a store that
-     * failed (the `store:` note says so) is 0, and an empty list never opens the store.
-     */
-    fun remember(pairs: List<KnownPair>, at: Instant): Int = withStore(pairs.isNotEmpty(), 0) { it.rememberPairs(pairs, at) }
-
-    /**
-     * The known pairs Toadie has given no row-level answer for since [cutoff] (never tried, or tried at it or earlier), the
-     * longest-waiting first; none when the store is off or failed. Only a `--known-older-than` run asks.
-     */
-    fun stalePairs(cutoff: Instant): List<KnownPair> = withStore(true, emptyList()) { it.stalePairs(cutoff) }
-
-    /**
-     * Records that Toadie answered a row for each of [tried] at [at] and accepted one for each of [reported] (a subset of [tried]);
-     * none and an unusable store change nothing.
-     */
-    fun mark(tried: List<PairKey>, reported: List<PairKey>, at: Instant) {
-        withStore(tried.isNotEmpty(), 0) { it.markPairs(tried, reported, at) }
-    }
-
-    /** Forgets [keys] (6.9 said the pair no longer exists); how many were known, 0 when the store is off or failed. */
-    fun forget(keys: List<PairKey>): Int = withStore(keys.isNotEmpty(), 0) { it.forgetPairs(keys) }
-
-    /**
      * Runs [call] on the store when there is [something] to do and a store to do it on; [none] when there is not, or when the store
      * fails (a [StoreException] is the one note and the one `ERROR`, as everywhere in this class).
      */
-    private fun <T> withStore(something: Boolean, none: T, call: (Store) -> T): T {
+    internal fun <T> withStore(something: Boolean, none: T, call: (Store) -> T): T {
         if (!something) return none
         return when (val current = access()) {
             is Access.Ready -> try {
@@ -130,13 +112,31 @@ internal class StoreSession(
         }
     }
 
+    /**
+     * Records [attempt], the run's one row in `run_attempts` (V5): after everything else, and even when the store failed during the
+     * run (one try, bounded like every store call). It never changes the run: a failure here is one `store:` note, unless the store
+     * had already failed and said so, and the exit code was settled before. Nothing is recorded for `--no-store`. A store that was
+     * never needed is opened here.
+     */
+    fun recordAttempt(attempt: RunAttempt) {
+        if (!enabled) return
+        try {
+            (opened ?: open()).recordAttempt(attempt)
+        } catch (e: StoreException) {
+            if (failure == null) note("store: ${e.message}")
+        }
+    }
+
     /** The store, opened on first need (or the reason there is none: `--no-store`), and the same one from then on. */
     private fun access(): Access = access
-        ?: (if (enabled) Access.Ready(stacks.store(url)) else Access.Without("the store is off (--no-store)")).also { access = it }
+        ?: (if (enabled) Access.Ready(open()) else Access.Without("the store is off (--no-store)")).also { access = it }
+
+    private fun open(): Store = stacks.store(url).also { opened = it }
 
     /** Says [why] once, marks the store unusable for the rest of the run and returns [why]. */
     private fun giveUp(why: String): String {
-        failed = true
+        failure = why
+        onFailure(why)
         access = Access.Without(why)
         note("store: $why")
         return why

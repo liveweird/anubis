@@ -73,6 +73,13 @@ interface Store {
      * longer exists); how many were known. No keys never connects.
      */
     fun forgetPairs(keys: Collection<PairKey>): Int
+
+    /**
+     * Records [attempt], one run of `anubis run --due` or `--all` (V5, 0.26.0), and in the same transaction deletes the attempts of
+     * its kind that started more than [RunAttempt.RETENTION] before it. Nothing here takes the keep lock: an attempt reads nothing a
+     * keep writes.
+     */
+    fun recordAttempt(attempt: RunAttempt)
 }
 
 /**

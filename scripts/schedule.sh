@@ -6,8 +6,9 @@
 #   scripts/schedule.sh up [--evidence]   build the runner image and (re)start the runner; --evidence puts links to the report app in
 #                                         the rows reported to Toadie (the setting lives in the runner's environment, so give it at
 #                                         every `up`)
-#   scripts/schedule.sh status            the runner's state, the CLI's version, the evidence setting, the end of its log, and whether
-#                                         the two files exist
+#   scripts/schedule.sh status            leads with one line from the log's `=== exit N` lines (the last K runs ended in an error, or
+#                                         how the last one exited), then the runner's state, the CLI's version, the evidence setting,
+#                                         the end of its log, and whether the two files exist
 #   scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: `anubis run --due ARGS…`; its exit code is this script's
 #   scripts/schedule.sh baseline list|accept ARGS…
 #                                         `anubis baseline list|accept ARGS…` (DESIGN.md Q15: re-accept a ratchet's baseline after a
@@ -290,11 +291,48 @@ up() {
   fi
 }
 
+# The summary `status` leads with, from the `=== STAMP anubis ...` headers and `=== exit N` lines of the loop's log (stdin): when the
+# newest three or more runs (due or sweep) all ended with something other than 0 or 1 (an ERROR, a time-out), it says how many and which
+# codes, newest first; otherwise it says how the last run exited. Three, as the report app's "failing". A skipped run (75, no `=== exit`
+# line) is no run. It sees exit codes only: a run with a FAIL result and a failed report exits 1, which the app counts (the attempts'
+# `trouble`) and this line cannot. bash 3.2 and BSD awk.
+run_summary() {
+  awk '
+    /^=== [0-9]/ { if ($3 == "anubis") stamp = $2; next }
+    /^=== exit [0-9]+$/ { n++; code[n] = $3; at[n] = stamp; stamp = "" }
+    END {
+      if (n == 0) { print "schedule: no run has finished in the log yet"; exit }
+      k = 0
+      for (i = n; i >= 1; i--) { if (code[i] == 0 || code[i] == 1) break; k++ }
+      if (k >= 3) {
+        list = ""
+        for (i = n; i > n - k; i--) list = list (list == "" ? "" : ", ") code[i]
+        print "schedule: the last " k " runs ended in an error (exit " list ")"
+      } else {
+        print "schedule: the last run exited " code[n] (at[n] != "" ? " at " at[n] : "")
+      }
+    }'
+}
+
 status() {
   need_docker
-  local state=0
-  compose ps --all || state=$?
+  local state=0 running=0 log=""
   if runner_running; then
+    running=1
+    # The end of the log, streamed through `tail` so no more than its last 2000 lines is ever held (Docker bounds the log itself: three
+    # files of 10 MB): the summary counts the headers and `=== exit` lines among them, and the last 40 are shown below.
+    if log="$(compose logs --no-log-prefix anubis-runner | tail -n 2000)"; then
+      printf '%s\n' "$log" | { grep -E '^=== ([0-9]{4}-.* anubis |exit [0-9]+$)' || true; } | run_summary
+    else
+      state=$?
+      log=""
+      echo "schedule: the log could not be read"
+    fi
+  else
+    echo "schedule: the runner is not running"
+  fi
+  compose ps --all || state=$?
+  if [ "$running" = 1 ]; then
     compose exec -T anubis-runner /app/bin/anubis --version || state=$?
     local links
     links="$(compose exec -T anubis-runner printenv ANUBIS_REPORT_URL || true)"
@@ -303,7 +341,7 @@ status() {
     else
       echo "evidence links: off"
     fi
-    compose logs --no-log-prefix --tail 40 anubis-runner || state=$?
+    [ -z "$log" ] || printf '%s\n' "$log" | tail -n 40
   fi
   local label file
   for label in "Toadie report key:$key_file" "GitHub token:$token_file"; do

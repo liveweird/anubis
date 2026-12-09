@@ -19,6 +19,7 @@ import ch.nokillswit.anubis.model.Severity
 import ch.nokillswit.anubis.store.KEEP_LOCK_KEY
 import ch.nokillswit.anubis.store.PostgresStore
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.StoreException
 import ch.nokillswit.anubis.store.StoreTimeouts
@@ -91,19 +92,21 @@ class PostgresStoreTest {
                 listOf("2", "keep detail", "true"),
                 listOf("3", "baseline acceptances", "true"),
                 listOf("4", "known pairs", "true"),
+                listOf("5", "run attempts", "true"),
+                listOf("6", "attempt trouble and sweep setting", "true"),
             ),
             query("SELECT version, description, CAST(success AS text) FROM flyway_schema_history ORDER BY installed_rank"),
         )
         assertEquals(
             listOf(
                 "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "known_pairs", "measurements",
-                "results", "runs", "thresholds",
+                "results", "run_attempts", "runs", "thresholds",
             ),
             query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1").map { it.single() },
         )
         // A second store on the same database finds it migrated and changes nothing.
         assertEquals(emptyMap(), PostgresStore.connect(url, PostgresTestSupport.PASSWORD).baselines(setOf(key())))
-        assertEquals(4, query("SELECT version FROM flyway_schema_history").size)
+        assertEquals(6, query("SELECT version FROM flyway_schema_history").size)
     }
 
     @Test
@@ -285,7 +288,7 @@ class PostgresStoreTest {
                 statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
             }
         }
-        assertEquals(listOf("1", "2", "3", "4"), rows("SELECT version FROM flyway_schema_history ORDER BY installed_rank"))
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), rows("SELECT version FROM flyway_schema_history ORDER BY installed_rank"))
         assertEquals(listOf("run-old", "run-new"), rows("SELECT run_id FROM results ORDER BY id"))
         // The old result has no detail rows; the new one has them.
         assertEquals(
@@ -382,6 +385,68 @@ class PostgresStoreTest {
         assertEquals(Instant.parse("2026-12-08T10:05:00.250Z"), store.newestRunStart(RunKind.SWEEP))
         assertEquals(Instant.parse("2026-12-08T11:00:00Z"), store.newestRunStart(RunKind.DUE))
         assertEquals(4, query("SELECT count(*) FROM runs").single().single()!!.toInt(), "a read keeps nothing")
+    }
+
+    private fun attempt(
+        kind: RunKind,
+        start: String,
+        exitCode: Int = 0,
+        kept: Pair<Int, String>? = null,
+        note: String? = null,
+    ) = RunAttempt(kind, Instant.parse(start), Instant.parse(start).plusMillis(1_500), exitCode, kept?.first ?: 0, kept?.second, note)
+
+    @Test
+    fun `an attempt reads back row for row, with or without a run and a note, its trouble and its sweep setting`() {
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T10:00:00Z", kept = 2 to "run-1").copy(sweepHours = 24, intervalSeconds = 3600))
+        store.recordAttempt(attempt(RunKind.SWEEP, "2026-12-08T10:05:00.250Z", exitCode = 3, note = "store: connection refused"))
+        val refused = attempt(RunKind.DUE, "2026-12-08T11:00:00Z", exitCode = 1, note = "toadie: refused")
+        store.recordAttempt(refused.copy(trouble = true, sweepHours = 0, intervalSeconds = 10_800))
+        assertEquals(
+            listOf(
+                listOf("DUE", "1796724000000", "1796724001500", "0", "2", "run-1", null, "false", "24", "3600"),
+                listOf("SWEEP", "1796724300250", "1796724301750", "3", "0", null, "store: connection refused", "false", null, null),
+                listOf("DUE", "1796727600000", "1796727601500", "1", "0", null, "toadie: refused", "true", "0", "10800"),
+            ),
+            query(
+                "SELECT kind, started_at, finished_at, exit_code, results, run_id, note, CAST(trouble AS text), sweep_hours, " +
+                    "interval_seconds FROM run_attempts ORDER BY id",
+            ),
+        )
+        assertEquals(0, query("SELECT count(*) FROM runs").single().single()!!.toInt(), "an attempt keeps no run")
+    }
+
+    /** When the attempts of [kind] started, oldest first. */
+    private fun startsOf(kind: RunKind): List<Instant> =
+        query("SELECT started_at FROM run_attempts WHERE kind = '${kind.name}' ORDER BY started_at")
+            .map { Instant.ofEpochMilli(it.single()!!.toLong()) }
+
+    @Test
+    fun `an insert deletes the attempts of its own kind older than 90 days, in the same transaction, and no other`() {
+        val old = Instant.parse("2026-08-01T10:00:00Z")
+        val edge = Instant.parse("2026-09-09T10:00:00Z")
+        store.recordAttempt(attempt(RunKind.DUE, "2026-08-01T10:00:00Z"))
+        store.recordAttempt(attempt(RunKind.DUE, "2026-09-09T09:59:59Z"))
+        store.recordAttempt(attempt(RunKind.DUE, "2026-09-09T10:00:00Z"))
+        store.recordAttempt(attempt(RunKind.SWEEP, "2026-08-01T10:00:00Z"))
+        assertEquals(4, query("SELECT count(*) FROM run_attempts").single().single()!!.toInt(), "nothing is old enough yet")
+
+        // 90 days before 2026-12-08T10:00:00Z is 2026-09-09T10:00:00Z: the row at that instant stays, the one a second before goes.
+        store.recordAttempt(attempt(RunKind.DUE, "2026-12-08T10:00:00Z"))
+        assertEquals(listOf(edge, Instant.parse("2026-12-08T10:00:00Z")), startsOf(RunKind.DUE))
+        assertEquals(listOf(old), startsOf(RunKind.SWEEP), "the sweep's old row is not a due run's to delete")
+
+        // The sweep's own next insert prunes the sweep's old row.
+        store.recordAttempt(attempt(RunKind.SWEEP, "2026-12-08T10:05:00Z"))
+        assertEquals(listOf(Instant.parse("2026-12-08T10:05:00Z")), startsOf(RunKind.SWEEP))
+    }
+
+    @Test
+    fun `an attempt that cannot be inserted is a StoreException and leaves no row, nor deletes any`() {
+        store.recordAttempt(attempt(RunKind.DUE, "2026-01-01T10:00:00Z"))
+        // A note over the column's own bound cannot be built; a database error is: the store refuses a NUL in text.
+        val refused = attempt(RunKind.DUE, "2026-12-08T10:00:00Z", note = "a\u0000b")
+        assertFailsWith<StoreException> { store.recordAttempt(refused) }
+        assertEquals(1, query("SELECT count(*) FROM run_attempts").single().single()!!.toInt(), "the old row stays: one transaction")
     }
 
     @Test

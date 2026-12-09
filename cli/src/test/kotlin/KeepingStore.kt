@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.store.AcceptanceOutcome
 import ch.nokillswit.anubis.store.BaselineAcceptance
 import ch.nokillswit.anubis.store.Recorded
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import ch.nokillswit.anubis.store.Store
 import ch.nokillswit.anubis.store.StoreException
@@ -70,6 +71,9 @@ class KnownPairsMemory {
 
 /** A store that knows no baseline and keeps every run it is given: what the CLI tests that care little about the store plug in. */
 class KeepingStore(val pairs: KnownPairsMemory = KnownPairsMemory()) : Store {
+    /** The attempts the runs recorded, in order. */
+    val attempts = mutableListOf<RunAttempt>()
+
     override fun newestRunStart(kind: RunKind): Instant? = null
 
     override fun baselines(keys: Set<BaselineKey>): Map<BaselineKey, Double> = emptyMap()
@@ -87,4 +91,8 @@ class KeepingStore(val pairs: KnownPairsMemory = KnownPairsMemory()) : Store {
     override fun markPairs(tried: Collection<PairKey>, reported: Collection<PairKey>, at: Instant): Int = pairs.mark(tried, reported, at)
 
     override fun forgetPairs(keys: Collection<PairKey>): Int = pairs.forget(keys)
+
+    override fun recordAttempt(attempt: RunAttempt) {
+        attempts += attempt
+    }
 }

@@ -94,7 +94,12 @@ class CiDurations(
         fun outcome(): CheckOutcome {
             val unmeasured = budgets?.ci.orEmpty().keys.filter { it !in measuredJobs }
             unmeasured.forEach {
-                findings += Finding(Budgets.PATH, null, Severity.LOW, "budget ci.$it: no successful job of that name in the recent runs")
+                findings += Finding(
+                    Budgets.PATH,
+                    null,
+                    Severity.LOW,
+                    "budget ci.$it: no successful job of that name in the recent runs (a span inside a job is not measured)",
+                )
             }
             if (budgets == null) {
                 findings += Finding(Budgets.PATH, null, Severity.HIGH, "no budget declared: the repo has no ${Budgets.PATH}")

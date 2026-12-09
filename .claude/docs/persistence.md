@@ -12,15 +12,15 @@ and Astrolabe with the user's OK (2026-12-07), cut down to what a batch job need
   anywhere. **An applied migration's bytes are immutable, comments included**: Flyway validates the stored checksums, so an edit
   makes every existing store refuse to open. `MigrationChecksumTest` pins each file's checksum; a new migration adds one line, a red
   pin means REVERT the edit (a clarification goes here), never update the value. Today: **V1** `runs`, `results`, `measurements`
-  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only; **V3** `baseline_acceptances` (below), creating only; **V4** `known_pairs` (below), creating only.
+  and `baselines`; **V2** `checks`, `thresholds` and `findings` (what a result was made of) and two indexes, creating only; **V3** `baseline_acceptances` (below), creating only; **V4** `known_pairs` (below), creating only; **V5** `run_attempts` (below), creating only (checksum -1431881234); **V6** three columns on it (below).
 - **Exposed on R2DBC** (`exposed-core`, `exposed-r2dbc`, `r2dbc-postgresql`, `r2dbc-pool`) does every read and write. The table
   objects in `StoreTables.kt` are query-only: they describe the schema, never create it. The write side's statements live in
-  `StoreStatements.kt` (the known pairs' in `PairStatements.kt`), the read side's in `HistoryStatements.kt` (runs, a run, the newest run of a kind), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
+  `StoreStatements.kt` (the known pairs' in `PairStatements.kt`, the attempts' in `AttemptStatements.kt`), the read side's in `HistoryStatements.kt` (runs, a run, the newest run of a kind), `DetailStatements.kt` (a result, a trend) and `OverviewStatements.kt` (the overview, a pair's
   trend);
   `StoreCalls.kt` is the connection and the bounds, `PostgresStore.kt` the write side's bridge (it also migrates) and
   `PostgresHistory.kt` the read side's.
 - A column that holds a Kotlin enum stores its **name**, with no `CHECK`: the enum is the whitelist. Times are epoch milliseconds,
-  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated); `baselines` holds the accepted value now, and `known_pairs` (V4) is the other mutable table: its rows are inserted, updated and deleted.
+  UTC. `runs`, `results`, `measurements`, `checks`, `thresholds`, `findings` and `baseline_acceptances` are append-only (inserted once, never updated); `baselines` holds the accepted value now, and `known_pairs` (V4) is the other mutable table: its rows are inserted, updated and deleted; `run_attempts` (V5) is inserted once and deleted when it is 90 days old.
 
 ## The detail of a result (V2, M3-2)
 
@@ -169,7 +169,38 @@ never declared; a pair 6.9 says is gone is forgotten and its rule leaves the pag
 existing `runs` table, no migration. `anubis run --all --since-last HOURS` asks it of `SWEEP` to make the sweep daily (`schedule.md`). The order is
 served by `runs (started_at DESC)` (V2) with the kind as a filter on it: the store holds one `--due` run an hour and one sweep a day, so the newest
 sweep is within the newest day's rows and an index on `(kind, started_at)` would buy nothing today (should the due runs ever be kept in the thousands
-between two sweeps, a `V5` creating it is the answer). A failure is the usual one-line `StoreException`, so a sweep that cannot read it does not run.
+between two sweeps, a later migration creating it is the answer). A failure is the usual one-line `StoreException`, so a sweep that cannot read it does not run.
+
+## Every attempt of the runner (V5, V6, 0.26.0)
+
+`run_attempts` records what each `anubis run --due` and `anubis run --all` did, kept run or not, so the app can say the runner is late or keeps
+failing (`app.md` "The runner's health"): `id` (identity), `kind` (`DUE` or `SWEEP`, the `RunKind` name), `started_at` and `finished_at` (epoch
+ms), `exit_code` (the run's: 0 PASS, 1 FAIL, 3 ERROR), `results` (how many results the run PRODUCED, kept or not; 0 for none), `run_id` (null when
+no run was kept: nothing due, a skipped sweep, a failed keep), `note` (one line of at most 200 characters, cut with an ellipsis, never between the
+halves of a surrogate pair: the FIRST trouble in time, or `nothing due`, or `sweep skipped: ...`, or for an exit 3 that only a check caused
+`check error: pack/check: why`, else null) and an index `(kind, started_at DESC)`. **V6** (V5 is applied on the user's store and is never edited)
+adds `trouble BOOLEAN NOT NULL DEFAULT false`, set when the run had trouble whatever it exited with (a store that failed, a Toadie report that
+failed or a row refused, a row or known pair that could not be assessed, a check that could not measure (an expired GitHub token must not
+hide behind another pair's FAIL), a crash): a run with a FAIL result and a refused report exits 1, and
+must not look like a good hour; and `sweep_hours INT NULL`, the sweep setting the attempt ran under (a sweep: its `--since-last`; a due run: the
+loop's `ANUBIS_SWEEP_HOURS`, passed as `--sweep-hours N|off`, which `ops/schedule/anubis-due` adds to its due run, rather than the CLI reading the
+environment itself, so the CLI stays a function of its flags; 0 is off, null is unknown, every V5 row); and `interval_seconds INT NULL`, the loop's
+`ANUBIS_DUE_INTERVAL`, passed as `--interval-seconds` (a run by hand, `once`, passes both too: validated like the loop's). **An error** is `exit_code NOT IN (0, 1)
+OR trouble` (`RunAttempt.isError`). **Written by the CLI at the end of a run, once** (`Store.recordAttempt`, `StoreSession.recordAttempt`, the
+run's `AttemptLog`): when the store is in use (never `--no-store`, never a local `--repo` run), a run that crashed after its start included (exit 3,
+"internal error: ..."; a failure to record it is added to the crash as suppressed and the crash goes on), a usage error not (nothing ran). It goes
+through the SAME `Stacks` as the run, never a default one. When the store failed earlier in the run the insert is tried ONCE anyway; if that
+fails too nothing more is printed and the exit code is unchanged (the run's own `store:` line already said it); an insert that fails alone prints
+one `anubis: store: ...` line, and the exit code stays the run's own. **Retention:** each insert deletes that kind's rows started more than 90 days
+before its own start, in the same transaction (no job). A run killed from outside (exit 124 by `timeout`) or skipped by the lock (75) writes no
+row: the CLI never finished or never ran; repeated time-outs therefore show as a STALE runner, not as errors.
+
+The report role reads it like any other table (default privileges, `report-role.sql` unchanged); `ReportRoleTest` reads it as the role and holds that
+it can neither INSERT nor DELETE and cannot use the identity's sequence. **The read side** is `History.runnerAttempts()`: per kind the newest attempt,
+the count of consecutive errors at the head (read over the newest 100) and the newest attempt that kept a run; and the loop's settings, the
+`sweep_hours` and the `interval_seconds` of the newest DUE attempt that recorded each (so an older release's or a manual run's attempt resets nothing). A store older than V6 (no table, or
+no `sweep_hours` column, found through `information_schema`) answers "none", so the app serves `UNKNOWN`, not a 503; a store that is down is the
+usual 503. Until the runner's next run migrates a V5 store to V6 the app says "unknown".
 
 ## Calls and bounds
 

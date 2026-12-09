@@ -203,7 +203,7 @@ class KnownPairsStoreTest {
         val upgraded = PostgresStore.connect(PostgresTestSupport.storeUrl(old), PostgresTestSupport.PASSWORD)
         assertEquals(1, upgraded.rememberPairs(listOf(pair()), seen))
         val versions = query("SELECT version FROM flyway_schema_history ORDER BY installed_rank", old)
-        assertEquals(listOf("1", "2", "3", "4"), versions.map { it[0] })
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), versions.map { it[0] })
         assertEquals(listOf(listOf("run-old")), query("SELECT run_id FROM results", old))
         assertEquals(listOf(listOf("because")), query("SELECT reason FROM baseline_acceptances", old))
         assertEquals(listOf(listOf("ADR-1", "21")), query("SELECT rule, entity_id FROM known_pairs", old))

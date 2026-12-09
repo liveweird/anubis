@@ -22,7 +22,7 @@ import java.time.Instant
 
 // The read side's listings (`History`): runs, a run and its results. A result's detail and trend are in `DetailStatements.kt`.
 
-private const val SCHEMA = "public"
+internal const val SCHEMA = "public"
 
 /**
  * The newest successfully applied migration's version, or `null` when the schema history is absent (never migrated) or empty;

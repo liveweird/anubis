@@ -39,7 +39,22 @@ class PostgresStore private constructor(
     private val password: String,
     private val timeouts: StoreTimeouts,
 ) : Store {
-    private val calls = StoreCalls(url, USER, password, timeouts) { migrate() }
+    private val calls = StoreCalls(url, USER, password, timeouts) {
+        // pgjdbc's defaults wait forever to connect, to log in and on every read; Flyway never retries (a run is not a service).
+        val jdbc = "${url.jdbc}?connectTimeout=${timeouts.connect.toSeconds()}&loginTimeout=${timeouts.connect.toSeconds()}" +
+            "&socketTimeout=${timeouts.statement.toSeconds()}"
+        Flyway.configure()
+            .dataSource(jdbc, USER, password)
+            .locations("classpath:db/migration")
+            // An older release (a runner image built before the migration may still be running) must keep working on a store a newer
+            // release migrated: it ignores the migrations it does not know. Flyway's default, pinned so a version bump cannot change
+            // it silently.
+            .ignoreMigrationPatterns("*:future")
+            .connectRetries(0)
+            .cleanDisabled(true)
+            .load()
+            .migrate()
+    }
 
     override fun baselines(keys: Set<BaselineKey>): Map<BaselineKey, Double> =
         if (keys.isEmpty()) emptyMap() else calls.call("read the baselines", "") { readBaselines(keys) }
@@ -72,21 +87,8 @@ class PostgresStore private constructor(
     override fun forgetPairs(keys: Collection<PairKey>): Int =
         if (keys.isEmpty()) 0 else calls.call("forget the known pairs", "") { deletePairs(keys) }
 
-    private fun migrate() {
-        // pgjdbc's defaults wait forever to connect, to log in and on every read; Flyway never retries (a run is not a service).
-        val jdbc = "${url.jdbc}?connectTimeout=${timeouts.connect.toSeconds()}&loginTimeout=${timeouts.connect.toSeconds()}" +
-            "&socketTimeout=${timeouts.statement.toSeconds()}"
-        Flyway.configure()
-            .dataSource(jdbc, USER, password)
-            .locations("classpath:db/migration")
-            // An older release (a runner image built before the migration may still be running) must keep working on a store a newer
-            // release migrated: it ignores the migrations it does not know. Flyway's default, pinned so a version bump cannot change
-            // it silently.
-            .ignoreMigrationPatterns("*:future")
-            .connectRetries(0)
-            .cleanDisabled(true)
-            .load()
-            .migrate()
+    override fun recordAttempt(attempt: RunAttempt) {
+        calls.call("record the attempt", "") { keepAttempt(attempt) }
     }
 
     companion object {

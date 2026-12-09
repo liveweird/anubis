@@ -11,16 +11,20 @@ import ch.nokillswit.anubis.model.ThresholdOutcome
  * they were in, and only for the batches Toadie answered (a request that failed as a whole answered no row): [tried] are the pairs
  * Toadie gave a row-level answer of any status but [gone], [accepted] the pairs it stored a row for (`ACCEPTED`, or a `DUPLICATE`
  * of one; they are in [tried] too), and [gone] the pairs whose row says the pair no longer exists (`NOT_IN_SCOPE`,
- * `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`: §7.2, the record is no longer Anubis's to assess).
+ * `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY`, `UNKNOWN_RULE`: §7.2, the record is no longer Anubis's to assess). [failure] is the line of the
+ * FIRST thing that went wrong (a row Toadie refused, or the request that failed as a whole), null when nothing did: [failed].
  */
 data class ReportSummary(
     val stored: Int,
     val lines: List<String>,
-    val failed: Boolean,
+    val failure: String?,
     val tried: List<PairKey> = emptyList(),
     val accepted: List<PairKey> = emptyList(),
     val gone: List<PairKey> = emptyList(),
-)
+) {
+    /** Whether any row went wrong: refused, or a request that failed as a whole. */
+    val failed: Boolean get() = failure != null
+}
 
 /**
  * Turns a run into 6.9 rows, one per (rule, entity) a result is due to, and reports them in batches of at most 200 under the
@@ -66,20 +70,21 @@ object ToadieReport {
             val outcomes = try {
                 toadie.report(run.id, batch.map { it.second })
             } catch (e: ToadieException) {
-                tally.lines += "${rows.size - sent} row(s) not reported: ${e.message}"
-                tally.failed = true
+                val line = "${rows.size - sent} row(s) not reported: ${e.message}"
+                tally.lines += line
+                tally.failure = tally.failure ?: line
                 break
             }
             sent += batch.size
             batch.zip(outcomes).forEach { (pair, outcome) -> tally.take(pair.first, pair.second, outcome) }
         }
-        return ReportSummary(tally.stored, tally.lines, tally.failed, tally.tried, tally.accepted, tally.gone)
+        return ReportSummary(tally.stored, tally.lines, tally.failure, tally.tried, tally.accepted, tally.gone)
     }
 
     /** What Toadie's answers add up to, row by row, over every batch of a report. */
     private class Tally {
         var stored = 0
-        var failed = false
+        var failure: String? = null
         val lines = mutableListOf<String>()
         val tried = mutableListOf<PairKey>()
         val accepted = mutableListOf<PairKey>()
@@ -92,10 +97,11 @@ object ToadieReport {
                 stored++
                 accepted += key
             } else {
-                lines += line(target, row, outcome)
+                val text = line(target, row, outcome)
+                lines += text
+                if (handling == RowStatus.Handling.REFUSED) failure = failure ?: text
             }
             if (outcome.status in PAIR_GONE) gone += key else tried += key
-            if (handling == RowStatus.Handling.REFUSED) failed = true
         }
     }
 

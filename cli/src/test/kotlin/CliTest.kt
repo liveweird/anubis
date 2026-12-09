@@ -384,7 +384,7 @@ class CliTest {
         val dir = Files.createTempDirectory("anubis-env")
         val absent = dir.resolve("absent.key")
         val production = productionWithToken(dir.resolve("absent.token"))
-        val noKey = anubis("run", "--due", "--pack", "buildtime.v0", "--toadie-key-file", "$absent", env = production)
+        val noKey = anubis("run", "--due", "--pack", "buildtime.v0", "--toadie-key-file", "$absent", "--no-store", env = production)
         assertEquals(ExitCode.ERROR, noKey.code)
         assertTrue(noKey.err.endsWith("anubis: there is no Toadie report key file at $absent\n"), noKey.err)
 

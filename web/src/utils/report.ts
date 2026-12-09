@@ -117,6 +117,22 @@ export function formatAge(iso: string, locale: string, now: number): string {
   return unit ? formatter.format(Math.trunc(seconds / unit[1]), unit[0]) : formatter.format(0, "minute");
 }
 
+const SPAN_UNITS: readonly (readonly [Intl.NumberFormatOptions["unit"], number])[] = [
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/**
+ * How long ago an instant was as a plain span ("5 hours", "2 days"), in whole units of the largest that fits; a span under a minute is
+ * "0 minutes". The caller supplies `now`, so a render never reads the clock.
+ */
+export function formatSpan(iso: string, locale: string, now: number): string {
+  const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  const [unit, size] = SPAN_UNITS.find(([, length]) => seconds >= length) ?? SPAN_UNITS[SPAN_UNITS.length - 1];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(Math.floor(seconds / size));
+}
+
 /** How old a kept result may be and still count as current: past it the overview dims its cell. */
 const STALE_AFTER_MS = 30 * 24 * 3600 * 1000;
 

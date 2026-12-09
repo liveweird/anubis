@@ -107,7 +107,8 @@ class BuildTimeTest {
                 ".github/workflows/e2e.yml: job e2e: median 8m20s of 1 run(s) is over the target 7m00s",
                 ".github/workflows/ci.yml: job server: median 9m40s of 3 run(s) is over the alarm 9m00s",
                 ".github/workflows/ci.yml: job web: median 1m50s of 3 run(s) is over the target 1m40s",
-                "scripts/timings/budgets.json: budget ci.server-tests: no successful job of that name in the recent runs",
+                "scripts/timings/budgets.json: budget ci.server-tests: no successful job of that name in the recent runs " +
+                    "(a span inside a job is not measured)",
             ),
             outcome.findings.map { it.toString() },
         )

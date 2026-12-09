@@ -20,6 +20,7 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   own: the keystore is the volume `anubis-app-e2e_tls`) and removes it again; it needs Docker, so `npm --prefix e2e test` is run by hand and by the nightly `e2e.yml`, and
   `scripts/gates.sh e2e` runs only its statics. A spec lands with its `e2e/scenarios/<name>.md` (`check:scenarios`); never against
   the real store or app (`.claude/docs/ci.md`, `e2e/README.md`).
+- **No test reaches a real stack**: every `Test` task sets the store and Toadie URLs to `127.0.0.1:9` and the key, token and workspace to missing paths (`GuardedEnvironmentTest`); a test of the production environment passes its own map.
 - **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the
   test's working directory. A test that reads a file declares it as a task input so an edit alone re-runs it.
 - **Error paths are tested, not excluded.** A defensive branch gets a test (pass the failing input in); a Kover exclusion is

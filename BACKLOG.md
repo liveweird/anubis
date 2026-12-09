@@ -49,7 +49,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **The runner in the nightly e2e** with a committed stub Toadie, so the loop, the networks and the file-mode handling are proven by CI and not only by a manual throwaway check.
 - [new] **A waived repo's numbers marked "waived"** (§7.2's last point) The known pairs keep measuring a waived record, but Anubis
   cannot read waivers (a `report` key cannot); the report could mark it from Toadie's 6.9 answer or a future contract field.
-- [new] **A failing run is visible only in `status`** The loop logs the exit code; nothing tells the user when runs keep ending in `ERROR` (a notification, or a check Toadie shows).
 - [new] **https to `toadie-app`** (R2, the user's choice 2026-12-08) The runner still sends Toadie's report key over plain http on
   Toadie's Docker network; asked of Toadie's session (through the user): TLS on that network with a self-signed `toadie-app` leaf
   that the runner pins (the user's file, mounted read-only). Then `ToadieUrl` takes https there and refuses plain http.
@@ -89,8 +88,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
-- [new] **The e2e teardown leaves its app image** `npm --prefix e2e test` removes its stores, volumes and networks but keeps the image
-  `anubis-app-e2e-app` (seen twice, 2026-12-08, removed by hand); the global teardown should remove it too.
 - [new] **The account menu holds radiogroups inside `role="menu"`** Ported from the siblings (Adder): the language and theme
   SegmentedControls sit in a Mantine `Menu.Dropdown`, which ARIA does not allow (axe would flag it), and Up/Down cannot move a segment;
   a family-wide fix (a popover instead of a menu) belongs with the siblings (0.25.0 review).

@@ -9,6 +9,7 @@ import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.store.PostgresHistory
 import ch.nokillswit.anubis.store.PostgresStore
+import ch.nokillswit.anubis.store.RunAttempt
 import ch.nokillswit.anubis.store.RunKind
 import java.io.File
 import java.sql.Connection
@@ -59,6 +60,7 @@ class ReportRoleTest {
         )
         val started = Instant.parse("2026-12-07T10:00:00Z")
         store.record(Run(RunId("run-1"), "0.16.0", started, started.plusSeconds(9), listOf(result)), RunKind.DUE)
+        store.recordAttempt(RunAttempt(RunKind.DUE, started, started.plusSeconds(9), 0, 1, "run-1", null))
     }
 
     private fun asReport() = PostgresHistory.connect(url, loginPassword)
@@ -66,8 +68,9 @@ class ReportRoleTest {
     /** Everything the report app reads, as the role. */
     private fun assertReads() {
         val history = asReport()
-        assertEquals(4, history.schemaVersion())
+        assertEquals(6, history.schemaVersion())
         assertEquals(1L, history.runs(0, 10).total)
+        assertEquals("run-1", assertNotNull(history.runnerAttempts().due.newest).runId)
         val result = assertNotNull(history.run(RunId("run-1"))).results.single()
         assertEquals(1, assertNotNull(history.result(result.id)).thresholds.size)
         assertEquals(listOf(result.id), history.trend(result.id, 5).map { it.resultId })
@@ -115,6 +118,9 @@ class ReportRoleTest {
             "DELETE FROM baselines",
             "DELETE FROM known_pairs",
             "UPDATE known_pairs SET last_reported_at = 0",
+            "INSERT INTO run_attempts (kind, started_at, finished_at, exit_code, results) VALUES ('DUE', 1, 2, 0, 0)",
+            "DELETE FROM run_attempts",
+            "SELECT nextval('run_attempts_id_seq')",
             "DELETE FROM measurements",
             "TRUNCATE results CASCADE",
             "UPDATE flyway_schema_history SET success = false",
@@ -158,7 +164,7 @@ class ReportRoleTest {
         assertEquals(
             listOf(
                 "baseline_acceptances", "baselines", "checks", "findings", "flyway_schema_history", "known_pairs", "measurements",
-                "results", "runs", "thresholds",
+                "results", "run_attempts", "runs", "thresholds",
             ),
             before.map { it.first() }.distinct(),
         )
