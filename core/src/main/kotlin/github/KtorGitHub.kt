@@ -20,23 +20,40 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A page of 100 jobs is a few hundred KB, a raw file a budgets file or a workflow: 16 MiB bounds any answer, counted after decoding. */
 private const val MAX_ANSWER_BYTES = 16 * 1024 * 1024
 
 /**
+ * The most requests one client sends to GitHub in its life, every call counted (a release by tag too). What a normal run asks, from
+ * the checks' code paths: per repo, the build-time checks ask the default branch (1), the budgets file (1), the runs of up to
+ * three workflows (3, or 6 when the two checks' windows differ) and the jobs of each of their newest 20 runs (at most 60), and
+ * the Dependabot check one list (1): about 75. `deps.v2` adds the Gradle releases (one list, shared by every repo through the
+ * run's memo) and one list per distinct action repository (shared too: about 15 for the family), plus one request per exact
+ * version outside the newest hundred releases (none today). Eight repos in one run are about 650 requests. 3,000 is more than four
+ * times that and below the 5,000 an hour a token may send, so a run that spends it ends with this error, not with GitHub's rate
+ * limit. The check that meets it is an `ERROR`.
+ */
+const val MAX_REQUESTS = 3_000
+
+/**
  * [GitHub] over its REST API with Ktor. Sends the token as `Authorization: Bearer`, when there is one, and only to [baseUrl]
  * (outside tests, always [API], through [connect]): the client follows no redirect, so the token cannot be carried to another
  * host. An answer is read as far as the bound of [maxAnswerBytes] decoded bytes (16 MiB outside tests); a longer one is a
- * [GitHubException]. The client is never closed: the CLI's process ends with its run (a long-lived poll, M1-5, must close it).
+ * [GitHubException]. A client sends at most [maxRequests] requests in its life (one client per process, so per run): the next one
+ * is a [GitHubException] and is never sent, so a repo's own text cannot make a run ask without end ([MAX_REQUESTS] says how many
+ * and why). The client is never closed: the CLI's process ends with its run (a long-lived poll, M1-5, must close it).
  */
 class KtorGitHub internal constructor(
     private val client: HttpClient,
     private val token: String?,
     private val baseUrl: String = API,
     private val maxAnswerBytes: Int = MAX_ANSWER_BYTES,
+    private val maxRequests: Int = MAX_REQUESTS,
 ) : GitHub {
     private val host = Url(baseUrl).host
+    private val spent = AtomicInteger()
 
     override fun defaultBranch(repo: GitHubRepo): String {
         val body = getOrNull("/repos/$repo") ?: throw GitHubException("GitHub has no repository $repo, or it is private")
@@ -92,6 +109,9 @@ class KtorGitHub internal constructor(
     /** The body of a GET, or null on a 404; any other refusal throws [GitHubException]. */
     private fun getOrNull(path: String, query: Map<String, String> = emptyMap(), accept: String = JSON): String? =
         runBlocking {
+            if (spent.incrementAndGet() > maxRequests) {
+                throw GitHubException("the budget of $maxRequests GitHub requests is used up (asking $host)")
+            }
             // Read inside execute: a saved response (client.get) holds the whole body in memory before any bound could apply.
             client.prepareRequest(baseUrl + path) {
                 query.forEach { (name, value) -> parameter(name, value) }

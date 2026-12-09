@@ -9,9 +9,14 @@ data class GitHubRepo(val owner: String, val name: String) {
     override fun toString(): String = "$owner/$name"
 
     companion object {
-        private val ADDRESS = Regex("^https://github\\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100})$")
+        // The name is never `.` or `..`: it enters an API path that carries the token, and a dot segment would climb out of it.
+        private val ADDRESS = Regex("^https://github\\.com/([A-Za-z0-9-]{1,39})/((?!\\.{1,2}$)[A-Za-z0-9._-]{1,100})$")
 
-        /** The repo at a canonical repo address (`RepoRef.address`), or null when it is not a github.com repository. */
+        /**
+         * The repo at a canonical repo address (`RepoRef.address`), or null when it is not a github.com repository. The one way to
+         * build a repo from text a repo holds: a name with anything but letters, digits, `.`, `_` and `-` (`%2e%2e`, `%2F`, `#`), or
+         * that is `.` or `..`, is null.
+         */
         fun of(address: String): GitHubRepo? = ADDRESS.matchEntire(address)?.let { GitHubRepo(it.groupValues[1], it.groupValues[2]) }
     }
 }

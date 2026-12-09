@@ -5,6 +5,7 @@ import ch.nokillswit.anubis.github.GitHubRepo
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.KtorGitHub
+import ch.nokillswit.anubis.github.MAX_REQUESTS
 import ch.nokillswit.anubis.github.PullRequest
 import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.github.WorkflowRun
@@ -57,6 +58,40 @@ class GitHubTest {
         assertNull(GitHubRepo.of("https://gitlab.com/liveweird/hammurabi"))
         assertNull(GitHubRepo.of("https://github.com/liveweird"))
         assertNull(GitHubRepo.of("/Users/me/Sources/hammurabi"))
+    }
+
+    @Test
+    fun `a name that could climb out of its path segment, or leave it, is no repo`() {
+        listOf(".", "..", "%2e%2e", "%2E%2E", "a%2Fb", "%2F", "a#b", "a?b=1", "a/b", "a b", "a\u0000b", "").forEach { name ->
+            assertNull(GitHubRepo.of("https://github.com/liveweird/$name"), name)
+        }
+        listOf("%2e", "a%2Fb", "x#y", "..").forEach { owner -> assertNull(GitHubRepo.of("https://github.com/$owner/repo"), owner) }
+        // Dots inside a name are a name: `.github`, `...`, `a.b`.
+        listOf(".github", "...", "a..b", "a.", "x_y-z").forEach { name ->
+            assertEquals(GitHubRepo("liveweird", name), GitHubRepo.of("https://github.com/liveweird/$name"), name)
+        }
+    }
+
+    @Test
+    fun `a client sends at most its budget of requests, a release by tag included, and the next is an error that is never sent`() {
+        val tags = (1..5).associate {
+            "/repos/liveweird/hammurabi/releases/tags/v1.0.$it" to """{"tag_name":"v1.0.$it","published_at":"2026-11-03T10:00:00Z"}"""
+        }
+        val engine = MockEngine { request ->
+            requests += request
+            tags[request.url.encodedPath]?.let { respond(it, HttpStatusCode.OK) } ?: respond("{}", HttpStatusCode.NotFound)
+        }
+        val client = KtorGitHub(HttpClient(engine), "t0ken", "https://api.test", maxRequests = 3)
+        val before = requests.size
+        assertNotNull(client.release(repo, "v1.0.1"))
+        assertNotNull(client.release(repo, "v1.0.2"))
+        assertNull(client.release(repo, "v1.0.9"))
+        assertEquals(3, requests.size - before)
+        val over = assertFailsWith<GitHubException> { client.release(repo, "v1.0.3") }
+        assertEquals("the budget of 3 GitHub requests is used up (asking api.test)", over.message)
+        assertFailsWith<GitHubException> { client.defaultBranch(repo) }
+        assertEquals(3, requests.size - before)
+        assertEquals(3_000, MAX_REQUESTS)
     }
 
     @Test
@@ -255,7 +290,7 @@ class GitHubTest {
         assertNull(gitHub().release(repo, "v6.3.1"))
         val draft = """{"tag_name":"v6.3.0","draft":true,"published_at":"2026-11-03T10:00:00Z"}"""
         assertNull(gitHub(answers = mapOf(path to draft)).release(repo, "v6.3.0"))
-        listOf("", ".", "..", "v1/../../x", "v1?x=1", "v 1", "a".repeat(101)).forEach { tag ->
+        listOf("", ".", "..", "v1/../../x", "v1?x=1", "v 1", "%2e%2e", "%2F", "v1%2Fv2", "v1#x", "a".repeat(101)).forEach { tag ->
             assertEquals(
                 "a release tag is one path segment of letters, digits, '.', '_' and '-'",
                 assertFailsWith<IllegalArgumentException> { gitHub().release(repo, tag) }.message,
