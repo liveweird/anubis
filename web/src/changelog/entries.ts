@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.29.0",
+    "2026-12-09",
+    [
+      "backups of the history store, and pruning old runs",
+      "`scripts/store.sh backup` dumps the store into a Docker volume of its own and keeps the newest 14; `backups` lists them, and `verify` proves one by restoring it into a scratch database.",
+      "`scripts/store.sh restore NAME --yes` puts one back, only while nothing else is connected and only a dump of the store's own schema version.",
+      "`anubis store prune --older-than DAYS` (by hand, a dry run unless `--yes`) deletes old runs, but keeps each repo and pack's newest result and its arrow, and every accepted baseline.",
+    ],
+    [
+      "kopie zapasowe magazynu historii i usuwanie starych uruchomień",
+      "`scripts/store.sh backup` zrzuca magazyn do osobnego wolumenu Dockera i trzyma 14 najnowszych kopii; `backups` je wypisuje, a `verify` sprawdza kopię, odtwarzając ją w bazie roboczej.",
+      "`scripts/store.sh restore NAZWA --yes` przywraca kopię, tylko gdy nic innego nie jest podłączone i tylko zrzut tej samej wersji schematu co magazyn.",
+      "`anubis store prune --older-than DNI` (ręcznie, na próbę bez `--yes`) usuwa stare uruchomienia, ale zachowuje najnowszy wynik każdego repozytorium i pakietu wraz ze strzałką oraz każdą przyjętą linię bazową.",
+    ],
+  ),
+  release(
     "0.28.0",
     "2026-12-09",
     [
