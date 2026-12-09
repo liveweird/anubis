@@ -1023,7 +1023,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     libyears, which `majors_behind` catches. A repo name is built through `GitHubRepo.of` only, which refuses `.` and `..` and anything
     but letters, digits, `.`, `_` and `-` (it enters an API path that carries the token); `Actions/Checkout` and `actions/checkout`
     are one repository (the memo and the cap). A repo with over 100 workflow files or actions of over 50 repositories, a workflow
-    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`, read by `ci-job-times` too) or with over 20 YAML aliases is an `ERROR`.
+    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`) or with over 20 YAML aliases is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases).
     The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
     build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
     Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for

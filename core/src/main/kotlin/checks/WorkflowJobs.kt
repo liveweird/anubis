@@ -13,18 +13,6 @@ import com.charleskorn.kaml.YamlScalar
 private const val EXPRESSION_START = "\${{"
 private val EXPRESSION = Regex("""\$\{\{.*?}}""")
 
-/**
- * Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. At most
- * [MAX_ALIASES] of them (kaml's own limit is 100): a workflow is read by checks that run on any repo, and a file of aliases of
- * aliases is the shape of a "billion laughs" document, which a repo's own text must not be able to send there.
- */
-internal val workflowYaml = Yaml(
-    configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = MAX_ALIASES)),
-)
-
-/** The most aliases a workflow file may have. */
-private const val MAX_ALIASES = 20u
-
 /** A workflow file that cannot be read as GitHub Actions: not YAML, or without jobs. One line, with the file. */
 class InvalidWorkflow(val reason: String, cause: Throwable? = null) : IllegalArgumentException(reason, cause)
 
@@ -81,6 +69,8 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
         private const val ANY = "\${{ any }}"
         private const val LOCAL = "./"
         private const val MERGED = "a merge key (<<) may bring in timeout-minutes, which is not followed"
+        /** Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. */
+        private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
 
         /**
          * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
@@ -90,7 +80,7 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
 
         private fun jobsOf(path: String, text: String, local: ((String) -> String?)?): List<WorkflowJob> {
             val root = try {
-                workflowYaml.parseToYamlNode(text)
+                yaml.parseToYamlNode(text)
             } catch (e: YamlException) {
                 refuse("$path is not valid YAML: ${e.oneLine()}", e)
             }

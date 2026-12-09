@@ -119,11 +119,22 @@ class ReleaseGapTest {
     }
 
     @Test
+    fun `a listing shorter than a page holds every release, so a tag it lacks is never asked for`() {
+        val github = FakeGitHub(releases = mapOf("actions/cache" to listOf(release("v4.2.1", 30), release("v4.0.0", 10))))
+        // A floating pin whose line has no release at all, below a newer major: an error, with no by-tag request.
+        val error = assertFailsWith<UnreadableManifest> { lookup(github, "v3", name = "cache") }
+        assertEquals("v3 of actions/cache is behind v4.2.1, but no release of its line gives a date", error.reason)
+        // An exact pin the complete listing lacks: unresolved, again with no by-tag request.
+        assertEquals(Lookup.Unresolved("actions/cache has no release for v4.1.0"), lookup(github, "v4.1.0", name = "cache"))
+        assertEquals(List(2) { "releases actions/cache limit 100" }, github.asked)
+    }
+
+    @Test
     fun `an exact pin matches a listed release of its own flavour only`() {
         val github = FakeGitHub(releases = mapOf("google/guava" to listOf(release("v33.8.0-jre", 20), release("v34.0.0-jre", 30))))
-        // `33.8.0` has no flavour: the `-jre` build of the same numbers is another release, and the tag is asked for.
+        // `33.8.0` has no flavour: the `-jre` build of the same numbers is another release (the listing is complete, so no tag is asked).
         assertEquals(Lookup.Unresolved("google/guava has no release for 33.8.0"), lookup(github, "33.8.0", "google", "guava"))
-        assertEquals("release google/guava v33.8.0", github.asked.last())
+        assertEquals(listOf("releases google/guava limit 100"), github.asked)
         assertEquals(Lookup.Behind("v34.0.0-jre", 10 * day, major = true), lookup(github, "33.8.0-jre", "google", "guava"))
     }
 

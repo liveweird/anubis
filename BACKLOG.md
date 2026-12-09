@@ -43,6 +43,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
+- [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; `actions-update-gap` reads them with 512 KiB
+  and 20. Tightening `ci-job-times` changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
 - [new] **Not measured by deps.v2 yet** Docker base images (a registry host: Docker Hub or the image's own, the user's OK first). Build-script
   constraints are dropped: a floor sits below the newest on purpose.
 - [new] **node-update-gap** yarn, pnpm and bun (`bun.lock`, text; `bun.lockb` is binary, never) under a NEW check id: `npm-update-gap` is

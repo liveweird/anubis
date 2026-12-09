@@ -37,12 +37,14 @@ internal class ReleaseGap(private val github: GitHub) {
     private fun compare(repo: GitHubRepo, releases: List<Release>, pin: Pin): Lookup {
         val listed = releases.mapNotNull { release -> versionOf(release.tag)?.let { Listed(it, release) } }
         val stable = listed.filter { !it.release.prerelease && !it.version.isPreRelease }
+        // Fewer than a page: the listing holds every release, so a tag it lacks is not asked for (it would be a wasted request).
+        val complete = releases.size < LIST
         val used = if (pin.exact) {
-            exact(repo, listed, pin.version)
+            exact(repo, listed, pin.version, complete)
         } else {
             stable.filter { startsWith(it.version, pin.version) }.maxByOrNull { it.version }
         }
-        if (used == null) return missing(repo, stable, pin)
+        if (used == null) return missing(repo, stable, pin, complete)
         val newest = stable.filter { it.version.competesWith(used.version) }.maxByOrNull { it.version }
         return if (newest == null || newest.version <= used.version) {
             Lookup.Current
@@ -57,15 +59,16 @@ internal class ReleaseGap(private val github: GitHub) {
      * (`@v2`) whose line is older than the newest [LIST] releases is not current just because the listing cannot place it: when the
      * newest release is above it, it is behind, a major if the newest is a new major, and dated by the release of its line that its
      * tag gives (`v2`, else `v2.0.0`: the line's first release, so the gap is the longest it can be). When no tag of the line gives a
-     * date the check is an error, never a pass on nothing.
+     * date, or the listing is [complete] and so holds no release of the line, the check is an error, never a pass on nothing.
      */
-    private fun missing(repo: GitHubRepo, stable: List<Listed>, pin: Pin): Lookup {
+    private fun missing(repo: GitHubRepo, stable: List<Listed>, pin: Pin, complete: Boolean): Lookup {
         val newest = stable.filter { it.version.competesWith(pin.version) }.maxByOrNull { it.version }
         return when {
             newest == null || newest.version <= pin.version || pin.exact -> Lookup.Unresolved("$repo has no release for ${pin.label}")
             else -> {
                 val behind = "${pin.label} of $repo is behind ${newest.release.tag}"
-                val line = lineRelease(repo, pin.version) ?: throw UnreadableManifest("$behind, but no release of its line gives a date")
+                val dated = if (complete) null else lineRelease(repo, pin.version)
+                val line = dated ?: throw UnreadableManifest("$behind, but no release of its line gives a date")
                 val major = newest.version.major > pin.version.major
                 UpdateGaps.behind(newest.release.tag, line.publishedAt, newest.release.publishedAt, major)
             }
@@ -76,10 +79,14 @@ internal class ReleaseGap(private val github: GitHub) {
     private fun lineRelease(repo: GitHubRepo, version: MavenVersion): Release? =
         listOfNotNull(tagOf(version, pad = false), tagOf(version)).distinct().firstNotNullOfOrNull { github.release(repo, it) }
 
-    /** The release that is exactly [version], flavour included: in the listing, else by its tag when the numbers alone give the tag. */
-    private fun exact(repo: GitHubRepo, listed: List<Listed>, version: MavenVersion): Listed? =
+    /**
+     * The release that is exactly [version], flavour included: in the listing, else, when the listing is not [complete], by its tag
+     * when the numbers alone give the tag.
+     */
+    private fun exact(repo: GitHubRepo, listed: List<Listed>, version: MavenVersion, complete: Boolean): Listed? =
         listed.firstOrNull { it.version.compareTo(version) == 0 && it.version.competesWith(version) }
-            ?: tagOf(version)?.let { tag -> github.release(repo, tag)?.let { release -> Listed(version, release) } }
+            ?: tagOf(version)?.takeUnless { complete }
+                ?.let { tag -> github.release(repo, tag)?.let { release -> Listed(version, release) } }
 
     /** Whether [version] begins with the numbers of [prefix] (`6.3.0` begins with `6`). */
     private fun startsWith(version: MavenVersion, prefix: MavenVersion): Boolean =

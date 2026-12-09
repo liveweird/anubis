@@ -2,6 +2,9 @@ package ch.nokillswit.anubis.checks
 
 import ch.nokillswit.anubis.model.oneLine
 import ch.nokillswit.anubis.registry.MavenVersion
+import com.charleskorn.kaml.AnchorsAndAliases
+import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlException
 import com.charleskorn.kaml.YamlList
 import com.charleskorn.kaml.YamlMap
@@ -29,6 +32,15 @@ internal data class Use(val value: String, val comment: String?, val path: Strin
  * the raw line has. A reference is classified by [target], never fetched.
  */
 internal object WorkflowUses {
+    /** The most aliases a workflow file may have here (kaml's own limit is 100; `ci-job-times`, a released check, keeps that). */
+    private const val MAX_ALIASES = 20u
+
+    /**
+     * Anchors and aliases are YAML a workflow may use: kaml resolves an alias to its node, copying it. At most [MAX_ALIASES], so a
+     * repo's own text cannot make this check copy a large node many times ("billion laughs" in a smaller form).
+     */
+    private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = MAX_ALIASES)))
+
     private const val LOCAL = "./"
     private const val DOCKER = "docker://"
     private const val EXPRESSION = "\${{"
@@ -48,7 +60,7 @@ internal object WorkflowUses {
     /** The `uses:` of the workflow at [path] with the YAML [text]; a file that is not YAML or has no jobs is [UnreadableManifest]. */
     fun parse(path: String, text: String): List<Use> {
         val root = try {
-            workflowYaml.parseToYamlNode(text)
+            yaml.parseToYamlNode(text)
         } catch (e: YamlException) {
             throw UnreadableManifest("$path is not valid YAML: ${e.oneLine()}", e)
         }

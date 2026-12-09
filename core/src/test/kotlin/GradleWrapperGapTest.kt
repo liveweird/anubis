@@ -78,10 +78,16 @@ class GradleWrapperGapTest {
 
     @Test
     fun `a wrapper whose release is not in the newest hundred is asked by tag, and one GitHub does not know is an error`() {
-        val unknown = GradleWrapperGap(gradle).run(wrapper(distribution("https://x.example/gradle-7.0-bin.zip")))
+        // A full page of releases: the listing may not hold them all, so the one it lacks is asked by its tag.
+        val page = FakeGitHub(releases = mapOf("gradle/gradle" to (1..100).map { release("v9.9.${100 - it}", 400L - it) }))
+        val unknown = GradleWrapperGap(page).run(wrapper(distribution("https://x.example/gradle-7.0-bin.zip")))
         assertEquals("gradle/wrapper/gradle-wrapper.properties:2: gradle/gradle has no release for 7.0", unknown.error)
         assertEquals(emptyList(), unknown.measurements)
-        assertEquals("release gradle/gradle v7.0.0", gradle.asked.last())
+        assertEquals("release gradle/gradle v7.0.0", page.asked.last())
+        // Fewer than a page: the listing holds every release, so nothing is asked by tag.
+        val short = GradleWrapperGap(gradle).run(wrapper(distribution("https://x.example/gradle-7.0-bin.zip")))
+        assertEquals("gradle/wrapper/gradle-wrapper.properties:2: gradle/gradle has no release for 7.0", short.error)
+        assertEquals(listOf("releases gradle/gradle limit 100"), gradle.asked)
         val none = GradleWrapperGap(FakeGitHub()).run(wrapper(distribution("https://x.example/gradle-8.5-bin.zip")))
         assertEquals("gradle/wrapper/gradle-wrapper.properties:2: GitHub has no repository gradle/gradle, or it is private", none.error)
         assertEquals(emptyList(), none.measurements)
