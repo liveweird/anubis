@@ -119,7 +119,7 @@ class AuthoringTest {
         val shipped = Path.of(System.getProperty("repo.root"), "packs")
         val result = anubis("validate", "--packs", "$shipped", env = productionWithToken(tmp.resolve("absent.token")))
         assertEquals(ExitCode.OK, result.code, result.out)
-        assertEquals("7 pack(s) in $shipped: valid; the material-change rule not checked (no --since)\n", result.out)
+        assertEquals("8 pack(s) in $shipped: valid; the material-change rule not checked (no --since)\n", result.out)
     }
 
     @Test
