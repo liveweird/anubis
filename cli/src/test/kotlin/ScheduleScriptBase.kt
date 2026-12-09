@@ -109,6 +109,10 @@ abstract class ScheduleScriptBase {
                     [ -z "${'$'}{STUB_IMAGE_ID-sha256:image123}" ] || echo "${'$'}{STUB_IMAGE_ID-sha256:image123}"
                     exit "${'$'}{STUB_IMAGE_ID_EXIT:-0}"
                     ;;
+                  *".Config.Env"*)
+                    printf '%b' "${'$'}{STUB_ENV-ANUBIS_TOADIE_URL=http://toadie-app:8081\nANUBIS_SWEEP_HOURS=24\n}"
+                    exit "${'$'}{STUB_ENV_EXIT:-0}"
+                    ;;
                   *) echo "${'$'}{STUB_TOADIE_NAMES-/toadie-app toadie-app app }" ;;
                 esac
                 ;;
@@ -128,6 +132,10 @@ abstract class ScheduleScriptBase {
                   case "${'$'}argument" in
                     ps)
                       case " ${'$'}* " in
+                        *" --status restarting "*)
+                          [ "${'$'}{STUB_RESTARTING-0}" != 1 ] || echo "runner123"
+                          exit "${'$'}{STUB_PS_Q_EXIT:-0}"
+                          ;;
                         *" -q "*)
                           [ "${'$'}{STUB_RUNNING-1}" != 1 ] || echo "runner123"
                           exit "${'$'}{STUB_PS_Q_EXIT:-0}"

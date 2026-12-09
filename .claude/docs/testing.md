@@ -16,10 +16,12 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   a probe of what the spec rightly does not declare (a 404, a 413) uses the plain `client`.
 - **The browser suite** (`e2e/`, from M3-2b): Playwright against the report app over https, on a store seeded by `./gradlew :core:seedStore`
   (`core/src/test/kotlin/SeedStore.kt`: four runs, two repos; the fourth a partial due run; four known pairs, for the catalogue pages' "adopted by"). Its global setup starts a throwaway stack of its own through
-  `scripts/store.sh` and `scripts/app.sh` (projects `anubis-e2e` and `anubis-app-e2e`, ports 25441 and 28091, no file of its
-  own: the keystore is the volume `anubis-app-e2e_tls`) and removes it again; it needs Docker, so `npm --prefix e2e test` is run by hand and by the nightly `e2e.yml`, and
+  `scripts/store.sh` and `scripts/app.sh` (projects `anubis-e2e` and `anubis-app-e2e`, ports 25441 and 28091; the keystore is the volume
+  `anubis-app-e2e_tls`) and removes it again; it needs Docker, so `npm --prefix e2e test` is run by hand and by the nightly `e2e.yml`, and
   `scripts/gates.sh e2e` runs only its statics. A spec lands with its `e2e/scenarios/<name>.md` (`check:scenarios`); never against
-  the real store or app (`.claude/docs/ci.md`, `e2e/README.md`).
+  the real store or app (`.claude/docs/ci.md`, `e2e/README.md`). **`runner.spec.ts`** runs the REAL runner container (`scripts/schedule.sh up`,
+  project `anubis-runner-e2e`) against a stub Toadie (`e2e/stub-toadie/`, answers from the contract fixtures) on a throwaway network, with
+  throwaway 0600 key and token files under `build/e2e-runner/`; it runs last (its own Playwright project) because it adds a run to the seeded store.
 - **No test reaches a real stack**: every `Test` task sets the store and Toadie URLs to `127.0.0.1:9` and the key, token and workspace to missing paths (`GuardedEnvironmentTest`); a test of the production environment passes its own map.
 - **Repo files** are read through the `repo.root` system property (set by both modules' `Test` tasks), never relative to the
   test's working directory. A test that reads a file declares it as a task input so an edit alone re-runs it.

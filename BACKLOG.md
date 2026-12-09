@@ -46,7 +46,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   anubis.localhost certificate in a Docker volume itself, no CA), optionally trusts that one certificate with the `security
   add-trusted-cert` line it prints, and signs in at `https://anubis.localhost:8091` as `admin@anubis.local` / `changeme`
   (`.claude/docs/app.md`).
-- [new] **The runner in the nightly e2e** with a committed stub Toadie, so the loop, the networks and the file-mode handling are proven by CI and not only by a manual throwaway check.
+- [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
+  fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the
+  runner image never sets, refused outside a throwaway) would give the run real verdicts.
+- [new] **`ANUBIS_SCHEDULE_SWEEP_HOURS` is read by compose alone** The nightly e2e's runner needs its daily sweep off (a sweep reads GitHub);
+  promote it to a checked setting of `scripts/schedule.sh` (with a test each) or keep it the test seam it is.
 - [new] **A waived repo's numbers marked "waived"** (§7.2's last point) The known pairs keep measuring a waived record, but Anubis
   cannot read waivers (a `report` key cannot); the report could mark it from Toadie's 6.9 answer or a future contract field.
 - [new] **https to `toadie-app`** (R2, the user's choice 2026-12-08) The runner still sends Toadie's report key over plain http on

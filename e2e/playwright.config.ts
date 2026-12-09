@@ -28,5 +28,11 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "off",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // Every spec but the runner's reads the seeded store as it was seeded.
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "**/runner.spec.ts" },
+    // The runner spec starts the real runner container, which ADDS a run, a known pair and an attempt to that store, so it runs only
+    // once the project above has finished (and not at all when one of its tests failed). `--no-deps` runs it alone.
+    { name: "runner", use: { ...devices["Desktop Chrome"] }, testMatch: "**/runner.spec.ts", dependencies: ["chromium"] },
+  ],
 });

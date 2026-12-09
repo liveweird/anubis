@@ -36,6 +36,11 @@ services:
       # The loop's timing (ops/schedule/anubis-due).
       ANUBIS_DUE_FIRST_DELAY: ${ANUBIS_SCHEDULE_FIRST_DELAY:?scripts/schedule.sh sets it}
       ANUBIS_DUE_INTERVAL: ${ANUBIS_SCHEDULE_INTERVAL:?scripts/schedule.sh sets it}
+      # The daily sweep's setting (24 hours; `off`, or a whole number of hours; the loop refuses anything else with exit 64). The ONE variable
+      # here that `scripts/schedule.sh` does not set: the sweep is the design, not a knob of `up`, so the script neither reads nor checks it,
+      # and compose takes it from the caller's environment, 24 when there is none. The browser suite's throwaway runner sets it to `off`:
+      # a sweep fetches the eight repos of targets.yaml from GitHub, which no test may do (`e2e/README.md`, "The runner").
+      ANUBIS_SWEEP_HOURS: ${ANUBIS_SCHEDULE_SWEEP_HOURS:-24}
     volumes:
       # The user's two files, read-only, nothing else of the host. A bind of a FILE: a replaced file (a new key) is seen only after
       # the next `scripts/schedule.sh up`.

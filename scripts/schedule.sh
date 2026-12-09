@@ -9,8 +9,10 @@
 #   scripts/schedule.sh status            leads with one line from the log's `=== exit N` lines (the last K runs ended in an error, or
 #                                         how the last one exited), then the runner's state, the CLI's version, `schedule: image
 #                                         <revision>[ (dirty)], git <version>` (the commit the image was built from, from its labels,
-#                                         and the git inside it; `unknown` for what cannot be read), the evidence setting, the end of
-#                                         its log, and whether the two files exist
+#                                         and the git inside it; `unknown` for what cannot be read), `schedule: sweep every 24 h` or
+#                                         `schedule: sweep off` (the container's ANUBIS_SWEEP_HOURS; `unknown` when unreadable), the
+#                                         evidence setting, the end of its log, and whether the two files exist. A runner that keeps
+#                                         restarting (a setting the loop refuses, exit 64) is said to be, with the end of its log
 #   scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: `anubis run --due ARGS…`; its exit code is this script's
 #   scripts/schedule.sh baseline list|accept ARGS…
 #                                         `anubis baseline list|accept ARGS…` (DESIGN.md Q15: re-accept a ratchet's baseline after a
@@ -375,11 +377,40 @@ image_line() { # <runner container id>
   echo "schedule: image $short$note, git $version"
 }
 
+# `schedule: sweep every 24 h` or `schedule: sweep off`: the daily sweep's setting the container was created with (`ANUBIS_SWEEP_HOURS` in its
+# environment, from `docker inspect`, so a restarting container has one too). `unknown` for anything else (no value, no answer, a value the
+# loop would refuse); the value itself is never shown, and nothing here fails `status`.
+sweep_line() { # <runner container id>
+  local env="" line value="" said=unknown
+  env="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$1" 2> /dev/null)" || env=""
+  while IFS= read -r line; do
+    case "$line" in
+      ANUBIS_SWEEP_HOURS=*) value="${line#ANUBIS_SWEEP_HOURS=}" ;;
+    esac
+  done <<< "$env"
+  case "$value" in
+    off) said="sweep off" ;;
+    '' | *[!0-9]* | ??????????*) ;;
+    *) [ "$((10#$value))" -lt 1 ] || said="sweep every $((10#$value)) h" ;;
+  esac
+  [ "$said" != unknown ] || said="sweep unknown"
+  echo "schedule: $said"
+}
+
 status() {
   need_docker
-  local state=0 running=0 log="" runner=""
+  local state=0 running=0 log="" runner="" restarting=""
   runner="$(compose ps --status running -q anubis-runner)" || runner=""
-  if [ -n "$runner" ]; then
+  if [ -z "$runner" ]; then
+    restarting="$(compose ps --status restarting -q anubis-runner)" || restarting=""
+  fi
+  if [ -n "$restarting" ]; then
+    # A container that exits at once and is started again (a setting the loop refuses, exit 64, or a crash): there is nothing to `exec` into,
+    # but its log has the reason, and its environment is still readable.
+    echo "schedule: the runner is restarting: it keeps exiting and being started again; the end of its log is below"
+    sweep_line "${restarting%%$'\n'*}"
+    compose logs --no-log-prefix anubis-runner | tail -n 40 || true
+  elif [ -n "$runner" ]; then
     running=1
     # The end of the log, streamed through `tail` so no more than its last 2000 lines is ever held (Docker bounds the log itself: three
     # files of 10 MB): the summary counts the headers and `=== exit` lines among them, and the last 40 are shown below.
@@ -397,6 +428,7 @@ status() {
   if [ "$running" = 1 ]; then
     compose exec -T anubis-runner /app/bin/anubis --version || state=$?
     image_line "${runner%%$'\n'*}"
+    sweep_line "${runner%%$'\n'*}"
     local links
     links="$(compose exec -T anubis-runner printenv ANUBIS_REPORT_URL || true)"
     if [ -n "$links" ]; then
