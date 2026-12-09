@@ -32,7 +32,8 @@ import ch.nokillswit.anubis.model.Severity
  * A pure function of the tree, over the same documents and the same bounds as [DocReferences] (more than [maxDocs] documents, one
  * over [maxBytes] or [maxTotalBytes] in all is an error, found on the listing before the first read, never a partial count). The
  * documents are read in batches of at most [batchBytes], each scanned and dropped before the next; what is kept between batches is
- * each document's anchors and the links it makes to another document's, which a second pass judges. A line over
+ * each document's anchors, and the links to the headings of a document not read yet, which a second pass judges (a link to a document
+ * already read, itself included, is judged at once). More than [maxLinks] of those waiting links is an error too. A line over
  * [Markdown.MAX_LINE_CHARS] characters is not scanned: a LOW finding per document says how many.
  *
  * Measurements: `anchors`, `broken_anchors`, `names`, `unresolved_names`, `dirs` and `missing_dirs`.
@@ -42,6 +43,7 @@ class DocTargets(
     private val maxBytes: Int = ManifestFiles.MAX_BYTES,
     private val maxTotalBytes: Long = DocReferences.MAX_TOTAL_BYTES,
     private val batchBytes: Long = ReadBounds.BATCH_BYTES,
+    private val maxLinks: Int = MAX_LINKS,
 ) : Check, ReadsRepo {
     override val id = ID
     override val kind = CheckKind.SCRIPT
@@ -56,7 +58,7 @@ class DocTargets(
     private fun measure(tree: RepoTree): CheckOutcome {
         val docs = tree.files.filter { it.path.endsWith(".md") && OwnFiles.isOwn(it.path) }
         refusal(docs)?.let { throw UnreadableManifest(it) }
-        val scan = DocTargetScan(tree, docs.mapTo(HashSet()) { it.path })
+        val scan = DocTargetScan(tree, docs.mapTo(HashSet()) { it.path }, maxLinks)
         SourceFiles.batches(docs, batchBytes).forEach { batch -> tree.read(batch).forEach { (path, text) -> scan.read(path, text) } }
         scan.judgeWaiting()
         return CheckOutcome(scan.measurements(), DocFindings.capped(scan.findings()), PROVENANCE)
@@ -75,6 +77,9 @@ class DocTargets(
 
     companion object {
         val ID = CheckId("doc-targets")
+
+        /** The most links to the headings of a document not read yet held until every document is: 200,000. */
+        const val MAX_LINKS = 200_000
         private val PROVENANCE = Provenance("repo-files", "doc-targets-1")
     }
 }
@@ -83,7 +88,7 @@ class DocTargets(
 private class CrossLink(val doc: String, val file: String, val link: FragmentLink)
 
 /** What the documents say so far: counts, findings, the anchors of every document read and the links waiting to be judged. */
-private class DocTargetScan(private val tree: RepoTree, private val docs: Set<String>) {
+private class DocTargetScan(private val tree: RepoTree, private val docs: Set<String>, private val maxLinks: Int) {
     private val paths = RepoPaths(tree.files, tree.links)
     private val names: Set<String> = (tree.files.map { it.path } + tree.links.keys).mapTo(HashSet()) { it.substringAfterLast('/') }
     private val extensions: Set<String> = tree.files
@@ -129,7 +134,15 @@ private class DocTargetScan(private val tree: RepoTree, private val docs: Set<St
         val file = if (link.path.isEmpty()) doc else paths.followAt(dir, link.path).file?.path
         if (file == null || file !in docs) return
         anchorCount++
-        waiting += CrossLink(doc, file, link)
+        val cross = CrossLink(doc, file, link)
+        if (anchors.containsKey(file)) {
+            judge(cross)
+        } else {
+            if (waiting.size >= maxLinks) {
+                throw UnreadableManifest("the Markdown files hold more than $maxLinks links to headings of documents read later")
+            }
+            waiting += cross
+        }
     }
 
     private fun directory(doc: String, dir: String, span: DocSpan) {

@@ -40,6 +40,8 @@ class DocAnchorsTest {
             "𝒜 beta" to "𝒜-beta",
             "Ⅷ 2024 plans" to "ⅷ-2024-plans",
             "🚀 Launch" to "-launch",
+            "x² y³ ¹ ½ ①" to "x-y---",
+            "Roman Ⅷ and ٣" to "roman-ⅷ-and-٣",
             "Selected logo — 22 November 2026" to "selected-logo--22-november-2026",
             "100% (done)" to "100-done",
             "" to "",
@@ -99,6 +101,61 @@ class DocAnchorsTest {
         val text = "Gap\n<!-- hidden\ncomment -->\n===\n\n    code\n===\n\n\tcode\n---\n\n2) item\n---\n\n" +
             "12 plain words\n---\n\nFence gap\n```\ncode\n```\n===\n"
         assertEquals(listOf("12 plain words"), headings(text))
+    }
+
+    @Test
+    fun `a code span is kept as written, whatever it holds`() {
+        val cases = mapOf(
+            "`Result<T>`" to "resultt",
+            "Use `Map<K, V>` here" to "use-mapk-v-here",
+            "`a &lt; b`" to "a-lt-b",
+            "`[x](y)` end" to "xy-end",
+            "`![i](u)` and `a]b`" to "iu-and-ab",
+            "`` a`b `` tail" to "ab-tail",
+            "` padded ` and `  ` blank" to "padded-and----blank",
+            "` unclosed and <b>x</b>" to "-unclosed-and-x",
+            "``` two ``` `one`" to "two-one",
+            "` lead` and `tail ` x" to "-lead-and-tail--x",
+            "`a``b`" to "ab",
+        )
+        cases.forEach { (heading, slug) -> assertEquals(slug, slugOf(heading), heading) }
+    }
+
+    @Test
+    fun `a heading inside a block quote or a list item is a heading, with the marker left out`() {
+        val text = listOf(
+            "> ## Note", ">> ### Deep", ">## Tight", "- ## Bullet", "* ## Star", "+ ## Plus", "1. ## Ordered", "12) ## Paren",
+            "> - ## Both", "- > ## Other way", "   > ## Three", "    > ## Four", "-## No gap", "10 ## No dot", "1234567890. ## Ten digits",
+            "1.## No space", "- plain item", "> plain quote", ">", "-\t## Tab bullet",
+        ).joinToString("\n")
+        assertEquals(
+            listOf("Note", "Deep", "Tight", "Bullet", "Star", "Plus", "Ordered", "Paren", "Both", "Other way", "Three", "Tab bullet"),
+            headings(text),
+        )
+        val anchors = anchors("> ## Note\n- ## A list heading\n")
+        assertTrue(anchors.has("note") && anchors.has("a-list-heading"))
+    }
+
+    @Test
+    fun `a setext heading of several lines is the whole paragraph, as github-slugger reads its line ends`() {
+        val text = "Foo\n  bar \nbaz\n===\n\nSecond\nparagraph\n---\n\nSingle\n===\n\nlost\n```\nx\n```\ncontinued\n---\n"
+        assertEquals(listOf("Foo\nbar\nbaz", "Second\nparagraph", "Single", "continued"), headings(text))
+        val doc = anchors("Foo\nbar\n===\n")
+        assertTrue(doc.has("foobar"), "github-slugger deletes the line end")
+        assertTrue(doc.has("foo-bar"), "and a reader who counts it as a space is accepted too")
+        assertFalse(doc.has("foo"))
+        val twice = anchors("Foo\nbar\n===\n\n# Foobar\n")
+        assertTrue(twice.has("foobar") && twice.has("foobar-1"))
+    }
+
+    @Test
+    fun `a front matter that opens the file is no heading, and one that does not is read`() {
+        assertEquals(listOf("Shown"), headings("---\ntitle: x\n# Hidden\n---\n# Shown\n"))
+        assertEquals(listOf("Shown"), headings("---\n# Hidden\n...\n# Shown\n"))
+        assertEquals(listOf("Open"), headings("---\n# Open\n"), "no closing line, no front matter")
+        assertEquals(listOf("H", "S"), headings("```\nx\n```\n---\n# H\n---\n# S\n"), "the file does not start with it")
+        assertEquals(listOf("Hidden?", "Not first"), headings("\n---\n# Hidden?\n---\n# Not first\n"))
+        assertEquals(emptyList(), Headings.of(emptyList()))
     }
 
     @Test

@@ -58,7 +58,8 @@ test("a pack's page has its description, its checks with their bounds, its chang
   const changelog = page.getByRole("region", { name: "Changelog" }).getByRole("listitem");
   await expect(changelog).toHaveCount(2);
   await expect(changelog.nth(1)).toContainText("(non-material)");
-  await expect(page.getByText("This version is not the newest of docs.")).toBeVisible();
+  // docs.v2 incubates, so the page names no newer version to move to (a successor must be available).
+  await expect(page.getByText("This version is not the newest of docs.")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "docs.v2" })).toBeVisible();
 
   // The newer version keeps docs.v1's bars and adds the anchors, the file names and AGENTS.md.

@@ -1064,12 +1064,15 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       installers (`configureAuthRoutes` 524 lines in Lettuce), React page components and a sample-data script (684 lines).
     - Not yet: cognitive complexity, nesting depth, file size, dead code, a parser-backed count (detekt's own). Why a limit of 360
       for TypeScript: a component's body is its markup; 100 would flag every page.
-  - **M2-6c built (0.34.0)**: `docs.v2`, `incubating` (docs.v1 stays `available` and is no longer the newest version of `docs`).
+  - **M2-6c built (0.34.0)**: `docs.v2`, `incubating` (docs.v1 stays `available` and is no longer the newest version of `docs`; the report app's page of docs.v1 shows no "not the
+    newest" notice while docs.v2 incubates, since it never sends a reader to an incubating successor).
     It keeps docs.v1's two checks and bars and adds two NEW checks (none is edited: a scanner that is still incubating inside
     `doc-references` could turn the available docs.v1 into an `ERROR`, and would share its cap of 50 findings), from the snapshot only:
     - `doc-targets`, over the same own `.md` documents and bounds as `doc-references`, read in batches like `suppressions`: links
       `file.md#anchor` and `#anchor` to a heading of an own Markdown document (`anchors`, `broken_anchors`; GitHub's slugs by
-      github-slugger's rule, repeats `-1`, `-2`, `id=` and `name=` attributes, and a lenient match: the fragment is percent-decoded and
+      github-slugger's rule, repeats `-1`, `-2`, `id=` and `name=` attributes, headings in block quotes and list items, a front
+      matter skipped, a code span kept as written, a multi-line setext heading read as `foobar` and `foo-bar`,
+      and a lenient match: the fragment is percent-decoded and
       lower-cased and `_` ignored; `#top`, `#L12`, links to what is not own Markdown, a missing file (`doc-references`' `broken_links`)
       and external links are not counted); bare file names in code spans (`Main.kt`, `Foo.kt:12`: one segment, not starting with a
       dot, a source extension (`SourceFiles.language`) that an own file has; `names`, and `unresolved_names` when no file or symlink
@@ -1081,7 +1084,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     - Thresholds (provisional; the pack is incubating until the user confirms them): `broken_anchors <= 0`; `unresolved_names` a
       ratchet (a repo's unresolved names mix noise, a `Foo.tsx` in a testing guide, with drift, so a bar of zero would cry wolf and
       a ratchet only stops them growing); no bar on `missing_dirs` (a `web/dist` the build makes is no drift);
-      `agents_md_bytes <= 32768`, Codex's default `project_doc_max_bytes` (36,000 was the other candidate). Measured 2026-12-09 (anchors,
+      `agents_md_bytes <= 32768`, Codex's default `project_doc_max_bytes` (36,000 was the other candidate); the measurement is the
+      root `AGENTS.md` alone, while Codex's limit covers the combined chain (the root, the nested files down to the working
+      directory and `AGENTS.override.md`), so a repo under the bar can still be cut off in a deep directory. Measured 2026-12-09 (anchors,
       broken, names, unresolved names, dirs, missing dirs; `AGENTS.md` bytes): Adder 12, 0, 421, 13, 61, 5; 2,463. Astrid 172, 4, 67, 5, 87,
       5; 1,663 (the four broken anchors are real: a heading that was renamed). Astrolabe 39, 0, 1029, 13, 82, 5; 2,488. Covenant 16, 0,
       168, 8, 55, 2; 23,838. Flow 30, 0, 700, 11, 69, 6; 2,449. Hammurabi 9, 0, 324, 15, 56, 5; 2,463. Lettuce 14, 0, 454, 7, 110, 7;

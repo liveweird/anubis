@@ -212,6 +212,21 @@ class DocTargetsTest {
     }
 
     @Test
+    fun `links to the headings of documents read later are held up to a bound, the rest are judged at once`() {
+        val files = mapOf(
+            "a.md" to "# A\n[x](#a) [y](#nope) [z](a.md#a)\n[1](b.md#x) [2](b.md#x) [3](b.md#nope)\n",
+            "b.md" to "# X\n[back](a.md#a) [self](#x)\n",
+        )
+        val same = mapOf("a.md" to "# A\n[x](#a) [y](#nope) [z](a.md#a)\n")
+        assertEquals(null, run(same, check = DocTargets(maxLinks = 0)).error, "the document itself is read, so nothing waits")
+        assertEquals(null, run(files, check = DocTargets(maxLinks = 3)).error)
+        val over = run(files, check = DocTargets(maxLinks = 2))
+        assertEquals("the Markdown files hold more than 2 links to headings of documents read later", over.error)
+        assertEquals(emptyList(), over.measurements)
+        assertEquals(counts(8, 2, 0, 0, 0, 0), measured(run(files)))
+    }
+
+    @Test
     fun `the batches the documents are read in change nothing, and two runs measure the same`() {
         val files = mapOf(
             "README.md" to "# A\n[x](docs/b.md#b) [y](docs/b.md#nope) `Gone.kt` `src/gone/`\n",

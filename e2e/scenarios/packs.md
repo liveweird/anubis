@@ -24,8 +24,8 @@
      description (the leading comment of its `pack.yaml`) is shown; "Adopted by" names "ADR-0007, ADR-0031".
    - *Expected*: the check `doc-references` measures `broken_refs`, applies to "Every repo." and has "broken_refs ≤ 0"; the check
      `always-loaded-docs` has "always_loaded_bytes ≤ 36,000" and "missing_imports ≤ 0".
-   - *Expected*: the changelog has two lines, the last ending "(non-material)"; a notice says "This version is not the newest of docs." and
-     "Other versions" links `docs.v2`.
+   - *Expected*: the changelog has two lines, the last ending "(non-material)"; no notice says "This version is not the newest of docs."
+     (the app skips an incubating successor) and "Other versions" links `docs.v2`.
 2. They open `/packs/docs.v2`.
    - *Expected*: `doc-references` has "broken_refs ≤ 0"; `doc-targets` has "broken_anchors ≤ 0" and "unresolved_names ratchet: never worse than
      the baseline"; `agents-md` has "agents_md_bytes ≤ 32,768".
