@@ -14,6 +14,10 @@ services:
       dockerfile: Dockerfile
       # The Dockerfile's `runner` stage: the :cli distribution, git and the loop.
       target: runner
+      # The commit and whether the tree had changes, which the image carries as labels (`scripts/schedule.sh status` prints them).
+      args:
+        ANUBIS_REVISION: ${ANUBIS_SCHEDULE_REVISION:?scripts/schedule.sh sets it}
+        ANUBIS_DIRTY: ${ANUBIS_SCHEDULE_DIRTY:?scripts/schedule.sh sets it}
     restart: unless-stopped
     # The loop's TERM stops a run in progress cleanly (releases the lock, exit 0); Docker's default 10 s is shorter than `timeout -k`.
     stop_grace_period: 30s
@@ -58,6 +62,16 @@ services:
     # Bounded: a run is a JVM (half of this is its heap) and a git process or two.
     mem_limit: 1g
     pids_limit: 256
+    # No process of the runner (git's fetch, the JVM) writes a file larger than 1 GiB (RLIMIT_FSIZE, in BYTES: measured 2026-12-09 with
+    # `docker run --ulimit fsize=1073741824`, where `/proc/self/limits` says 1073741824 bytes, dash's `ulimit -f` 2097152 blocks of 512
+    # and bash's 1048576 blocks of 1024). A fetch of a repo that is not what it says it is cannot fill the workspace volume with one
+    # file. Sized from the real workspace on 2026-12-09: the largest file it holds is 10.7 MiB (a pack of lettuce; 216 files, 52 MB in
+    # all), so 4 times that is 43 MiB and the floor of 1 GiB decides: a limit that stops a runaway, not one that sizes the repos. A
+    # write over it fails (EFBIG, or git's death by SIGXFSZ), which the run reports as that repo's ERROR. `ComposeScheduleTest` pins it.
+    ulimits:
+      fsize:
+        soft: 1073741824
+        hard: 1073741824
     # What bounds the path of a name to Toadie (`.claude/docs/schedule.md`, "What bounds the path to Toadie"): `dns_search: .` leaves
     # the container NO search list, so `toadie-app` is never retried as `toadie-app.<a domain of the host's network>`, which a resolver
     # outside could answer (measured 2026-12-08: with `search box` a lookup of `fritz` was answered as `fritz.box`, `ndots:0` or not).

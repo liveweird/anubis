@@ -716,6 +716,11 @@ Not before M5.
 - **The workspace fetches any https host** (M2-1, 2026-12-07): a repository address from Toadie's 6.8 (`entity.repository`) or
   `--repo` is fetched over https whatever its host, internal ones included; accepted because Toadie is the user's own stack.
   git runs hermetic (no inherited `GIT_*`, no user or system config, https only, no lazy fetch) and nothing is checked out.
+- **The workspace cleans only what it marked as its own** (0.28.0, audit L6): the sweep (snapshots and fetch directories unused for 24 hours) runs only in a
+  root that holds `.anubis-workspace`. A new or empty root is marked by the first fetch; a root from before the marker is adopted once when every entry is the
+  layout Anubis writes (`<name>-<12 hex>/<commit>-<8 hex>.git`, `fetch.<digits>`); any other root is refused untouched (that repo's `ERROR`, naming the path
+  and the marker), so a wrong `ANUBIS_WORKSPACE` cannot make a sweep delete a directory Anubis did not make. The runner also bounds the largest file a
+  process may write (`ulimits: fsize`, 1 GiB), and refuses a git older than 2.43.0 (`.claude/docs/schedule.md`).
 - **Hardening (0.13.0, 2026-12-07):** every HTTP answer Anubis reads is bounded (GitHub 16 MiB, Toadie 8 MiB and 64 KiB for an
   error body, the registries as in M2-3); GitHub's answers are memoised for a run (both `buildtime` packs share them); the text
   report rounds values to two decimals (JSON stays exact); a result names the commit it assessed when the repo's snapshot was
@@ -903,7 +908,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   from Toadie's real network, the store's, the real store project and the real key and token files (by path and by inode), and keeps
   the real key to Toadie's real network, URL and store unless told otherwise; `up` also needs a running container on Toadie's network
   that answers to the URL's host, and a plain-http Toadie name is held to private-network addresses by the client (`PrivateNetworkDns`).
-  `.claude/docs/schedule.md`. **Built (0.20.0).**
+  `.claude/docs/schedule.md`. **Built (0.20.0).** **Hardened (0.28.0):** a stale lock is taken over only under a takeover guard (a second hard-linked pid
+  file), a git older than 2.43.0 is refused with exit 78, the images carry their commit and dirty flag as labels (`status` prints them), the runner's
+  `fsize` is 1 GiB and the workspace is swept only when it is marked as Anubis's own.
 - **M1-3** The core model (C1–C8) and the CLI `run` with local output only.
 - **M1-3a** The manifest schemas and `anubis validate`, `anubis try` (§6.1).
   **Built (0.6.0)**: `buildtime.v0` moved from Kotlin to `packs/buildtime/v0/pack.yaml` (same checks and thresholds, so no

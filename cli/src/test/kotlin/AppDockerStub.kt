@@ -18,11 +18,17 @@ internal class AppDockerStub(root: Path) {
     /** What the stub's engine holds: a state file per thing that exists. */
     enum class Thing(val file: String) { VOLUME("volume"), IMAGE("image"), KEYSTORE("keystore") }
 
-    /** One call: the arguments after `docker`, and the variables the script gave it (`port=… store=… volume=… email=… pwlen=…`). */
+    /**
+     * One call: the arguments after `docker`, and the variables the script gave it
+     * (`port=… store=… volume=… email=… pwlen=… revision=… dirty=…`).
+     */
     data class Call(val args: List<String>, val env: String) {
         /** The call as one line, for a regular expression or a `startsWith`. */
         fun line(): String = args.joinToString(" ") + " | " + env
     }
+
+    /** The commit the stub `git` says the checkout is at (`STUB_GIT_HEAD` changes it); clean unless `STUB_GIT_STATUS` says not. */
+    val head = "0123456789abcdef0123456789abcdef01234567"
 
     val bin: Path = root.resolve("stub-bin")
     val stdinFile: Path = root.resolve("docker.stdin")
@@ -37,6 +43,9 @@ internal class AppDockerStub(root: Path) {
             Files.createDirectories(state)
             docker.writeText(script())
             docker.toFile().setExecutable(true)
+            val git = bin.resolve("git")
+            git.writeText(gitScript())
+            git.toFile().setExecutable(true)
         }
         return bin
     }
@@ -57,11 +66,22 @@ internal class AppDockerStub(root: Path) {
         emptyList()
     }
 
+    /** `git -C <root> rev-parse HEAD` and `status --porcelain`, as the script asks for them. */
+    private fun gitScript(): String = """
+        #!/bin/bash
+        case " ${'$'}* " in
+          *" rev-parse "*) echo "${'$'}{STUB_GIT_HEAD-$head}"; exit "${'$'}{STUB_GIT_EXIT:-0}" ;;
+          *" status "*) printf '%s' "${'$'}{STUB_GIT_STATUS-}"; exit 0 ;;
+        esac
+        exit 1
+    """.trimIndent() + "\n"
+
     private fun script(): String = """
         #!/bin/bash
         printf '%s\037' "${'$'}@" >> "$callsFile"
-        printf '\036port=%s store=%s volume=%s email=%s pwlen=%s\n' "${'$'}{ANUBIS_APP_PORT-}" "${'$'}{ANUBIS_STORE_PROJECT-}" \
-          "${'$'}{ANUBIS_APP_TLS_VOLUME-}" "${'$'}{ANUBIS_APP_EMAIL-}" "${'$'}{#ANUBIS_APP_PASSWORD}" >> "$callsFile"
+        printf '\036port=%s store=%s volume=%s email=%s pwlen=%s revision=%s dirty=%s\n' "${'$'}{ANUBIS_APP_PORT-}" "${'$'}{ANUBIS_STORE_PROJECT-}" \
+          "${'$'}{ANUBIS_APP_TLS_VOLUME-}" "${'$'}{ANUBIS_APP_EMAIL-}" "${'$'}{#ANUBIS_APP_PASSWORD}" "${'$'}{ANUBIS_APP_REVISION-}" \
+          "${'$'}{ANUBIS_APP_DIRTY-}" >> "$callsFile"
         case "${'$'}1" in
           ps)
             [ -z "${'$'}{STUB_STORE-abc123}" ] || echo "${'$'}{STUB_STORE-abc123}"
@@ -78,12 +98,26 @@ internal class AppDockerStub(root: Path) {
               create) : > "$state/volume"; echo "${'$'}3"; exit 0 ;;
             esac
             ;;
+          inspect)
+            [ -z "${'$'}{STUB_IMAGE_ID-sha256:appimage}" ] || echo "${'$'}{STUB_IMAGE_ID-sha256:appimage}"
+            exit "${'$'}{STUB_IMAGE_ID_EXIT:-0}"
+            ;;
           image)
+            case "${'$'}*" in
+              *--format*)
+                echo "${'$'}{STUB_IMAGE_LABELS-$head|false}"
+                exit "${'$'}{STUB_IMAGE_LABELS_EXIT:-0}"
+                ;;
+            esac
             [ -e "$state/image" ]; exit ${'$'}?
             ;;
           compose)
             for argument in "${'$'}@"; do
               [ "${'$'}argument" != build ] || : > "$state/image"
+              if [ "${'$'}argument" = -q ]; then
+                [ -z "${'$'}{STUB_APP_CONTAINER-appc1}" ] || echo "${'$'}{STUB_APP_CONTAINER-appc1}"
+                exit 0
+              fi
             done
             echo "stub docker output"
             exit "${'$'}{STUB_EXIT:-0}"

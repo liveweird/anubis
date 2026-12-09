@@ -80,6 +80,12 @@ COPY --from=cli /src/cli/build/install/anubis/ ./
 COPY --chmod=0755 ops/schedule/anubis-due /app/anubis-due
 # World-writable with the sticky bit: a new volume takes this owner and mode, so the runner's user (the host uid of the files it reads) can write it.
 RUN mkdir -p /var/lib/anubis/workspace && chmod 1777 /var/lib/anubis/workspace
+# What this image was built from (`scripts/schedule.sh up` and CI pass them; `status` prints them). After every RUN, so a new commit
+# changes the image's labels and no layer before them.
+ARG ANUBIS_REVISION=unknown
+ARG ANUBIS_DIRTY=unknown
+LABEL org.opencontainers.image.revision=$ANUBIS_REVISION \
+      ch.nokillswit.anubis.dirty=$ANUBIS_DIRTY
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC"
 USER 10001
 ENTRYPOINT ["/app/anubis-due"]
@@ -95,6 +101,11 @@ ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC"
 # /run/tls is the keystore volume's mount point, owned by that user and private: a volume that is empty takes this directory's owner and
 # mode at its first mount, so `scripts/app.sh` can fill it with keytool as the image's user.
 RUN mkdir -p /run/tls && chown 10001:10001 /run/tls && chmod 0700 /run/tls
+# What this image was built from (`scripts/app.sh up` and CI pass them): the same two labels as the runner's, after every RUN.
+ARG ANUBIS_REVISION=unknown
+ARG ANUBIS_DIRTY=unknown
+LABEL org.opencontainers.image.revision=$ANUBIS_REVISION \
+      ch.nokillswit.anubis.dirty=$ANUBIS_DIRTY
 USER 10001
 # The TLS connector's port (published on the host's loopback only, by the compose file) and the plain connector, which binds the
 # container's loopback and serves the health check alone.

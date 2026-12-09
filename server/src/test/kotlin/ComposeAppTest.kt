@@ -151,8 +151,30 @@ class ComposeAppTest {
 
     @Test
     fun `the app's compose file builds the runtime target`() {
-        assertEquals(listOf("context: ../..", "dockerfile: Dockerfile", "target: runtime"), block("build", 4).map { it.trim() })
+        assertEquals(
+            listOf(
+                "context: ../..", "dockerfile: Dockerfile", "target: runtime", "args:",
+                "ANUBIS_REVISION: \${ANUBIS_APP_REVISION:-unknown}", "ANUBIS_DIRTY: \${ANUBIS_APP_DIRTY:-unknown}",
+            ),
+            block("build", 4).map { it.trim() },
+        )
         assertTrue("runtime" in stages)
+    }
+
+    @Test
+    fun `both images carry the commit and the dirty flag as labels, set after every RUN so a new commit busts no layer`() {
+        listOf("runner", "runtime").forEach { name ->
+            val lines = stage(name)
+            val arguments = listOf("ARG ANUBIS_REVISION=unknown", "ARG ANUBIS_DIRTY=unknown")
+            arguments.forEach { assertTrue(it in lines, "$name has $it") }
+            val label = lines.indexOf("LABEL org.opencontainers.image.revision=\$ANUBIS_REVISION \\")
+            assertTrue(label >= 0, "$name labels the revision")
+            assertEquals("ch.nokillswit.anubis.dirty=\$ANUBIS_DIRTY", lines[label + 1].trim(), "$name labels the dirty flag")
+            assertEquals(2, lines.count { it.startsWith("ARG ") }, "$name declares the two arguments once")
+            val lastRun = lines.indexOfLast { it.startsWith("RUN ") }
+            assertTrue(lastRun < lines.indexOf(arguments[0]), "$name's arguments come after its last RUN")
+        }
+        assertTrue(stage("base").none { it.startsWith("ARG ") || it.startsWith("LABEL ") }, "the shared base carries neither")
     }
 
     @Test

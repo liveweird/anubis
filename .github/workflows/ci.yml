@@ -219,9 +219,11 @@ jobs:
           fi
       - name: Build the app image and the runner image
         if: ${{ steps.scope.outputs.build == 'true' }}
+        # The images' revision labels (`org.opencontainers.image.revision`, `ch.nokillswit.anubis.dirty`, which `scripts/schedule.sh status`
+        # prints for a local build): this commit, and never dirty, since CI builds a clean checkout.
         run: |
-          docker build --tag anubis-app:ci .
-          docker build --target runner --tag anubis-runner:ci .
+          docker build --build-arg ANUBIS_REVISION="$GITHUB_SHA" --build-arg ANUBIS_DIRTY=false --tag anubis-app:ci .
+          docker build --build-arg ANUBIS_REVISION="$GITHUB_SHA" --build-arg ANUBIS_DIRTY=false --target runner --tag anubis-runner:ci .
       # What the scripts rely on, proved on the built images: the pinned JRE has keytool (`scripts/app.sh cert` makes the keystore with
       # it), the runner has the CLI and git (the workspace's shallow snapshots) and its loop script starts. Each smoke is a one-off container
       # with no network.
@@ -232,6 +234,11 @@ jobs:
           docker run --rm --network none --entrypoint /app/bin/anubis anubis-runner:ci --version
           docker run --rm --network none --entrypoint git anubis-runner:ci --version
           docker run --rm --network none --entrypoint /app/anubis-due anubis-runner:ci once --help > /dev/null
+          # Both images carry the commit and the clean flag the build was given.
+          for image in anubis-app:ci anubis-runner:ci; do
+            labels="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image")"
+            [ "$labels" = "$GITHUB_SHA false" ] || { echo "$image carries the labels '$labels', not '$GITHUB_SHA false'"; exit 1; }
+          done
       # The images go to the scanner as tarballs (`docker save`), so the scanner container never gets the Docker socket, which is
       # root on the runner. HIGH/CRITICAL with a published fix fail the job; unfixed ones are reported nowhere on purpose (nothing to
       # act on). The digest-pinned scanner is the one the Gradle lockfile scan uses.

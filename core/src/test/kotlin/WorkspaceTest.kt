@@ -9,9 +9,12 @@ import ch.nokillswit.anubis.model.Trait
 import ch.nokillswit.anubis.workspace.DirectoryTree
 import ch.nokillswit.anubis.workspace.GitTree
 import ch.nokillswit.anubis.workspace.GitWorkspace
+import ch.nokillswit.anubis.workspace.WORKSPACE_MARKER
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -61,6 +64,17 @@ class WorkspaceTest {
     private fun Path.isDirectory() = Files.isDirectory(this)
 
     private fun commitRemote(): String = TestGit.commitAll(remote)
+
+    /** Marks the root as Anubis's own, as a sweep needs (a root that is new or only Anubis's layout is marked by the open itself). */
+    private fun mark() {
+        root.createDirectories()
+        root.resolve(WORKSPACE_MARKER).writeText("test\n")
+    }
+
+    /** Every file and directory under [dir], as relative paths with their content: what a refused root must still hold, unchanged. */
+    private fun snapshotOf(dir: Path): Map<String, String?> = Files.walk(dir).use { paths ->
+        paths.toList().associate { dir.relativize(it).toString() to if (Files.isRegularFile(it)) it.toFile().readText() else null }
+    }
 
     @Test
     fun `a remote repo is fetched once per commit and read from the object store`() {
@@ -149,6 +163,7 @@ class WorkspaceTest {
         val shortHash = root.resolve("name-0123").also { it.createDirectories() }
         listOf(staleFetch, staleSnapshot, other, shortHash).forEach { Files.setLastModifiedTime(it, stale) }
         listOf(freshFetch, freshSnapshot).forEach { Files.setLastModifiedTime(it, fresh) }
+        mark()
 
         workspace().open(repo)
 
@@ -170,12 +185,199 @@ class WorkspaceTest {
         val link = Files.createSymbolicLink(root.resolve("fetch.link"), outside)
         val staleFetch = root.resolve("fetch.stale").also { it.createDirectories() }
         Files.setLastModifiedTime(staleFetch, stale)
+        // A repo directory the sweep may not read: skipped, and the sweep goes on.
+        val unreadable = root.resolve("locked-0123456789ab").also { it.createDirectories() }
+        Files.setPosixFilePermissions(unreadable, emptySet())
+        mark()
 
         workspace().open(repo)
 
+        Files.setPosixFilePermissions(unreadable, PosixFilePermissions.fromString("rwx------"))
+        assertTrue(Files.exists(unreadable))
         assertEquals(false, Files.exists(staleFetch))
         assertTrue(Files.exists(file) && Files.isSymbolicLink(dangling) && Files.isSymbolicLink(link))
         assertEquals("keep", outside.resolve("keep.txt").toFile().readText())
+    }
+
+    private val commit40 = "0123456789abcdef0123456789abcdef01234567"
+
+    @Test
+    fun `a root that does not exist is made and marked as Anubis's own`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        assertEquals(false, Files.exists(root))
+
+        workspace().open(repo)
+
+        val marker = root.resolve(WORKSPACE_MARKER)
+        assertTrue(Files.isRegularFile(marker))
+        assertTrue(marker.toFile().readText().startsWith("Anubis's workspace: "), marker.toFile().readText())
+        assertEquals(1, snapshots().size)
+    }
+
+    @Test
+    fun `an empty root is marked, and a marker already there is kept as it is`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        root.createDirectories()
+        workspace().open(repo)
+        assertTrue(Files.isRegularFile(root.resolve(WORKSPACE_MARKER)))
+
+        root.resolve(WORKSPACE_MARKER).writeText("my own words\n")
+        workspace().open(repo)
+        assertEquals("my own words\n", root.resolve(WORKSPACE_MARKER).toFile().readText())
+    }
+
+    @Test
+    fun `a workspace made before the marker, every entry one Anubis writes, is adopted once and then swept`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        val stale = FileTime.from(start.minus(Duration.ofHours(48)))
+        val oldSnapshot = root.resolve("adder-0123456789ab/$commit40-01234567.git").also { it.createDirectories() }
+        val oldEmpty = root.resolve("gone-ba9876543210").also { it.createDirectories() }
+        val oldFetch = root.resolve("fetch.4723618262861397812").also { it.createDirectories() }
+        val sha256Snapshot = root.resolve("flow-0123456789ab/${"f".repeat(64)}-89abcdef.git").also { it.createDirectories() }
+        // A fetch that was cut short leaves what `git init --bare` and `git fetch` make.
+        val cutFetch = root.resolve("fetch.99").also { dir ->
+            listOf("objects", "refs", "hooks", "info").forEach { dir.resolve(it).createDirectories() }
+            listOf("HEAD", "config", "description", "FETCH_HEAD", "shallow.lock").forEach { dir.resolve(it).writeText("x") }
+        }
+        listOf(oldSnapshot, oldEmpty, oldFetch, cutFetch).forEach { Files.setLastModifiedTime(it, stale) }
+        assertEquals(false, Files.exists(root.resolve(WORKSPACE_MARKER)))
+
+        workspace().open(repo)
+
+        assertTrue(Files.isRegularFile(root.resolve(WORKSPACE_MARKER)), "adopted")
+        val left = listOf(oldSnapshot, oldEmpty, oldFetch, cutFetch).filter { Files.exists(it) }
+        assertEquals(emptyList(), left, "and swept, as a marked root is")
+        assertTrue(Files.exists(sha256Snapshot), "a fresh snapshot of the layout stays")
+    }
+
+    /** Roots that are not Anubis's, each made by a function: what a refused root may look like. */
+    private fun foreignRoots(): Map<String, (Path) -> Unit> = mapOf(
+        "a plain file" to { it.resolve("notes.txt").writeText("keep") },
+        "a directory of somebody's" to {
+            it.resolve("projects/app").createDirectories()
+            it.resolve("projects/app/a.kt").writeText("a")
+        },
+        "a hidden file" to { it.resolve(".DS_Store").writeText("x") },
+        "a repo directory that holds a file" to {
+            it.resolve("adder-0123456789ab").createDirectories()
+            it.resolve("adder-0123456789ab/readme.md").writeText("r")
+        },
+        "a repo directory that holds another directory" to { it.resolve("adder-0123456789ab/src.git").createDirectories() },
+        "a repo directory that is a file" to { it.resolve("adder-0123456789ab").writeText("x") },
+        "a fetch directory that is no fetch of ours" to { it.resolve("fetch.mine").createDirectories() },
+        "a fetch that is a file" to { it.resolve("fetch.123").writeText("x") },
+        "a fetch directory that holds somebody's files" to {
+            it.resolve("fetch.123/src").createDirectories()
+            it.resolve("fetch.123/src/a.kt").writeText("a")
+        },
+        "a link named like a repo directory" to {
+            val outside = tmp.resolve("outside-of-root").also { dir -> dir.createDirectories() }
+            outside.resolve("keep.txt").writeText("keep")
+            Files.createSymbolicLink(it.resolve("adder-0123456789ab"), outside)
+        },
+        "an Anubis snapshot beside a file" to {
+            it.resolve("adder-0123456789ab/$commit40-01234567.git").createDirectories()
+            it.resolve("notes.txt").writeText("keep")
+        },
+        "a marker that is a directory" to { it.resolve(WORKSPACE_MARKER).createDirectories() },
+        "a marker that is a link" to {
+            val target = tmp.resolve("marker-target").also { file -> file.writeText("untouched") }
+            Files.createSymbolicLink(it.resolve(WORKSPACE_MARKER), target)
+        },
+    )
+
+    /** Removes everything under [dir], entry by entry and never into a link (`File.deleteRecursively` walks into a linked directory). */
+    private fun clear(dir: Path) {
+        if (Files.exists(dir)) Files.walk(dir).use { paths -> paths.toList().reversed().forEach { Files.delete(it) } }
+    }
+
+    @Test
+    fun `a root that holds anything Anubis does not write is refused with its path and the marker, and not one file of it is touched`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        val stale = FileTime.from(start.minus(Duration.ofHours(48)))
+        foreignRoots().forEach { (name, make) ->
+            clear(root)
+            root.createDirectories()
+            make(root)
+            // Everything in it is old: a sweep would take all that it may.
+            Files.walk(root).use { paths -> paths.filter { !Files.isSymbolicLink(it) }.forEach { Files.setLastModifiedTime(it, stale) } }
+            val before = snapshotOf(root)
+
+            val failure = assertFailsWith<RepoUnreadable> { workspace().open(repo) }
+
+            val message = failure.message.orEmpty()
+            assertTrue(message.startsWith("kotlin-service: the workspace $root is not marked as Anubis's own"), "$name: $message")
+            assertTrue(WORKSPACE_MARKER in message, "$name: names the marker")
+            assertEquals(before, snapshotOf(root), "$name: not a file of it was touched, made or removed")
+            assertEquals(false, Files.isRegularFile(root.resolve(WORKSPACE_MARKER), LinkOption.NOFOLLOW_LINKS), name)
+        }
+        assertEquals("keep", tmp.resolve("outside-of-root/keep.txt").toFile().readText(), "nothing was followed out of the root")
+        assertEquals("untouched", tmp.resolve("marker-target").toFile().readText(), "the marker's link was not written through")
+    }
+
+    @Test
+    fun `a refused root fails the repo and the run goes on to the next one`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        root.createDirectories()
+        root.resolve("notes.txt").writeText("keep")
+        val workspace = workspace()
+        repeat(2) {
+            assertFailsWith<RepoUnreadable> { workspace.open(repo) }
+        }
+        assertEquals(listOf("notes.txt"), root.listDirectoryEntries().map { it.name })
+        // A local repo is no business of the root: it opens, and the foreign directory is not asked about.
+        val local = TestGit.copyFixture("kotlin-cli", tmp.resolve("local"))
+        TestGit.commitAll(local)
+        assertEquals(TestGit.commitAll(local), workspace.open(RepoRef.of(local.toString())).commit)
+        // Once the user marks it (the message says how), the root is theirs to give: a sweep then runs in it, as in any marked root.
+        mark()
+        assertTrue(workspace.open(repo).files.isNotEmpty())
+        assertEquals("keep", root.resolve("notes.txt").toFile().readText(), "a file of the user's is never swept")
+    }
+
+    @Test
+    fun `a root whose marker has gone since the open began is not swept`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        val stale = FileTime.from(start.minus(Duration.ofHours(48)))
+        mark()
+        val staleFetch = root.resolve("fetch.1").also { it.createDirectories() }
+        Files.setLastModifiedTime(staleFetch, stale)
+        // The marker is taken away between the claim and the sweep (here, while the remote's tip is asked).
+        val git = scriptedGit(
+            "unmarking-git",
+            "case \"\$3\" in ls-remote) rm -f \"\$2/$WORKSPACE_MARKER\";; esac; exec git \"\$@\"",
+        )
+
+        val tree = workspace(git = git).open(repo)
+
+        assertTrue(tree.files.isNotEmpty())
+        assertTrue(Files.exists(staleFetch), "no sweep ran in a root that does not hold its marker")
+    }
+
+    @Test
+    fun `a sweep never looks into a link or a plain file that is named like a repo directory`() {
+        TestGit.copyFixture("docs-only", remote)
+        commitRemote()
+        val stale = FileTime.from(start.minus(Duration.ofHours(48)))
+        val outside = tmp.resolve("outside").also { it.createDirectories() }
+        val foreignSnapshot = outside.resolve("foo.git").also { it.createDirectories() }
+        foreignSnapshot.resolve("keep.txt").writeText("keep")
+        listOf(outside, foreignSnapshot).forEach { Files.setLastModifiedTime(it, stale) }
+        mark()
+        val link = Files.createSymbolicLink(root.resolve("x-0123456789ab"), outside)
+        val plain = root.resolve("y-0123456789ab").also { it.writeText("a file") }
+
+        workspace().open(repo)
+
+        assertEquals("keep", foreignSnapshot.resolve("keep.txt").toFile().readText(), "the outside snapshot-like directory survives")
+        assertTrue(Files.isSymbolicLink(link) && Files.isDirectory(outside), "so do the link and its target")
+        assertTrue(Files.exists(plain))
     }
 
     @Test

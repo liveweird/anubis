@@ -8,8 +8,12 @@
 #   scripts/app.sh certificate         print the public certificate (PEM) on stdout and nothing else, for the trust command
 #   scripts/app.sh up                  give the store's SELECT-only role its fixed password, build the image, make the keystore when
 #                                      the volume has none, start the app and wait until it is healthy
-#   scripts/app.sh status              the container's state and whether the keystore volume exists
+#   scripts/app.sh status              the container's state, the commit its image was built from, and whether the keystore volume exists
 #   scripts/app.sh down                stop and remove the container (the store, its data and the keystore volume stay)
+#
+# The image carries the commit it was built from and whether the tree had changes, as labels (`org.opencontainers.image.revision`,
+# `ch.nokillswit.anubis.dirty`): `cert` and `up`, which build, read them from git (`unknown` when git cannot say), and `status` prints
+# the commit of the image the running container uses.
 #
 # The store must be running (`scripts/store.sh up`). The passwords are fixed local values, the family's way (Toadie, Flow, Lettuce,
 # Hammurabi): the report role's is `anubis_report` (the same literal as ops/app/compose.yaml's), the sign-in is admin@anubis.local
@@ -37,6 +41,10 @@ keystore=/run/tls/anubis.localhost.p12
 keystore_password=changeit
 compose_file="$root/ops/app/compose.yaml"
 role_sql="$root/ops/postgres/report-role.sql"
+# What the image is built from, for its labels (`source_state`); `unknown` for every command that does not build.
+revision=unknown
+dirty=unknown
+hash_pattern='^[0-9a-f]{40,64}$'
 # The shortest app password the server accepts (AppConfig.MIN_APP_PASSWORD_CHARS).
 min_app_password_chars=8
 # The fixed password of the store's SELECT-only role: the literal of ops/app/compose.yaml (ComposeAppTest holds the two together).
@@ -79,7 +87,24 @@ compose() {
     ANUBIS_APP_EMAIL="$email" \
     ANUBIS_STORE_PROJECT="$store_project" \
     ANUBIS_APP_TLS_VOLUME="$tls_volume" \
+    ANUBIS_APP_REVISION="$revision" \
+    ANUBIS_APP_DIRTY="$dirty" \
     docker compose -p "$project" -f "$compose_file" "$@"
+}
+
+# The commit of this checkout and whether its tree has changes, for the image's labels (the Dockerfile's `ANUBIS_REVISION` and
+# `ANUBIS_DIRTY`): `revision` is the full hash and `dirty` is true when `git status --porcelain` prints anything (an untracked file
+# counts), false when it prints nothing. Anything git does not answer plainly (no git, no checkout, a hash that is no hash) is `unknown`.
+source_state() {
+  local head changes
+  revision=unknown
+  dirty=unknown
+  command -v git > /dev/null 2>&1 || return 0
+  head="$(git -C "$root" rev-parse HEAD 2> /dev/null)" || return 0
+  [[ "$head" =~ $hash_pattern ]] || return 0
+  revision="$head"
+  changes="$(GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain --untracked-files=normal 2> /dev/null)" || return 0
+  if [ -n "$changes" ]; then dirty=true; else dirty=false; fi
 }
 
 # Runs keytool in a one-off container of the app's own image (the pinned JRE has keytool), on the keystore volume: no network, a
@@ -125,6 +150,7 @@ ensure_keystore() {
 
 cert() {
   need_docker
+  source_state
   compose build
   ensure_keystore
 }
@@ -171,6 +197,7 @@ up() {
   container="$(store_container)"
   [ -n "$container" ] || die "the store is not running (project $store_project): scripts/store.sh up"
   apply_role "$container"
+  source_state
   compose build
   ensure_keystore
   compose up -d --wait
@@ -183,10 +210,37 @@ up() {
   echo "app: the keystore is in the volume $tls_volume"
 }
 
+# `app: image <short revision>[ (dirty)]`: the commit the running container's image was built from, from the labels of the image it
+# runs (`docker image inspect`). What cannot be read is `unknown`; a label's raw value is never shown, and nothing here fails `status`.
+image_line() {
+  local container image="" labels="" short=unknown note="" label_revision label_dirty
+  container="$(compose ps --status running -q app 2> /dev/null)" || container=""
+  container="${container%%$'\n'*}"
+  if [ -n "$container" ]; then
+    image="$(docker inspect --format '{{.Image}}' "$container" 2> /dev/null)" || image=""
+  fi
+  if [ -n "$image" ]; then
+    labels="$(docker image inspect --format \
+      '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image" 2> /dev/null)" || labels=""
+  fi
+  label_revision="${labels%%|*}"
+  label_dirty="${labels#*|}"
+  if [[ "$label_revision" =~ $hash_pattern ]]; then
+    short="${label_revision:0:12}"
+    case "$label_dirty" in
+      true) note=" (dirty)" ;;
+      false) ;;
+      *) note=" (dirty unknown)" ;;
+    esac
+  fi
+  echo "app: image $short$note"
+}
+
 status() {
   need_docker
   local state=0
   compose ps || state=$?
+  image_line
   if docker volume inspect "$tls_volume" > /dev/null 2>&1; then
     echo "volume: $tls_volume (present)"
   else

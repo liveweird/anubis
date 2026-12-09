@@ -7,8 +7,10 @@
 #                                         the rows reported to Toadie (the setting lives in the runner's environment, so give it at
 #                                         every `up`)
 #   scripts/schedule.sh status            leads with one line from the log's `=== exit N` lines (the last K runs ended in an error, or
-#                                         how the last one exited), then the runner's state, the CLI's version, the evidence setting,
-#                                         the end of its log, and whether the two files exist
+#                                         how the last one exited), then the runner's state, the CLI's version, `schedule: image
+#                                         <revision>[ (dirty)], git <version>` (the commit the image was built from, from its labels,
+#                                         and the git inside it; `unknown` for what cannot be read), the evidence setting, the end of
+#                                         its log, and whether the two files exist
 #   scripts/schedule.sh run-now [ARGS…]   one run now inside the runner: `anubis run --due ARGS…`; its exit code is this script's
 #   scripts/schedule.sh baseline list|accept ARGS…
 #                                         `anubis baseline list|accept ARGS…` (DESIGN.md Q15: re-accept a ratchet's baseline after a
@@ -18,6 +20,9 @@
 #                                         exit code are this script's. It builds the image first (the layer cache makes that quick), so the
 #                                         CLI is this checkout's; it needs the store running, not the runner
 #   scripts/schedule.sh down              remove the runner, its image and its workspace volume (the store and Toadie are untouched)
+#
+# `up` and `baseline`, which build the image, pass the commit (`git rev-parse HEAD`) and whether the tree has changes (`git status
+# --porcelain` prints anything) as the build arguments ANUBIS_REVISION and ANUBIS_DIRTY: the image's labels (the Dockerfile).
 #
 # Needs the store (`scripts/store.sh up`) and Toadie's stack on its Docker network (`toadie_default`); the runner joins both
 # networks and publishes nothing. `up` always recreates the runner: run it again after a replaced key or token file, a changed
@@ -66,6 +71,11 @@ real_token_file="${HOME:-/nonexistent}/.config/anubis/github.token"
 allow_custom="${ANUBIS_SCHEDULE_ALLOW_CUSTOM:-}"
 # The evidence setting compose gets: set by `up --evidence` only (set and empty is off).
 evidence_url=""
+# What the image is built from, for its labels (`source_state`): the commit and whether the tree had changes. `up` and `baseline`, which
+# build, set them; every other command passes `unknown`, which compose needs set but no build of theirs uses.
+revision=unknown
+dirty=unknown
+hash_pattern='^[0-9a-f]{40,64}$'
 
 die() {
   echo "schedule: $*" >&2
@@ -235,8 +245,25 @@ compose() {
     ANUBIS_SCHEDULE_INTERVAL="$interval" \
     ANUBIS_SCHEDULE_HOST_TOADIE_KEY="$key_file" \
     ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN="$token_file" \
+    ANUBIS_SCHEDULE_REVISION="$revision" \
+    ANUBIS_SCHEDULE_DIRTY="$dirty" \
     ANUBIS_STORE_PROJECT="$store_project" \
     docker compose -p "$project" -f "$compose_file" "$@"
+}
+
+# The commit of this checkout and whether its tree has changes, for the image's labels (the Dockerfile's `ANUBIS_REVISION` and
+# `ANUBIS_DIRTY`): `revision` is the full hash and `dirty` is true when `git status --porcelain` prints anything (an untracked file
+# counts), false when it prints nothing. Anything git does not answer plainly (no git, no checkout, a hash that is no hash) is `unknown`.
+source_state() {
+  local head changes
+  revision=unknown
+  dirty=unknown
+  command -v git > /dev/null 2>&1 || return 0
+  head="$(git -C "$root" rev-parse HEAD 2> /dev/null)" || return 0
+  [[ "$head" =~ $hash_pattern ]] || return 0
+  revision="$head"
+  changes="$(GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain --untracked-files=normal 2> /dev/null)" || return 0
+  if [ -n "$changes" ]; then dirty=true; else dirty=false; fi
 }
 
 # The id of the running store container (the Postgres service of the store's compose project), or nothing.
@@ -282,6 +309,7 @@ up() {
   [ -n "$(store_container)" ] || die "the store is not running (project $store_project): scripts/store.sh up"
   docker network inspect "$toadie_network" > /dev/null 2>&1 || die "Toadie's network $toadie_network does not exist: is Toadie's stack up?"
   check_toadie_host
+  source_state
   compose up -d --build --wait --force-recreate
   echo "schedule: up (project $project): the first run in ${first_delay}s, then every ${interval}s"
   if [ -n "$evidence" ]; then
@@ -314,10 +342,39 @@ run_summary() {
     }'
 }
 
+# `schedule: image <short revision>[ (dirty)], git <version>`: the commit the running runner's image was built from (its labels, from
+# `docker image inspect` of the image the container runs) and the git inside it. What cannot be read is `unknown`; nothing here shows a
+# label's raw value, and nothing here fails `status`.
+image_line() { # <runner container id>
+  local image="" image_labels="" said="" short=unknown note="" version=unknown label_revision label_dirty
+  image="$(docker inspect --format '{{.Image}}' "$1" 2> /dev/null)" || image=""
+  if [ -n "$image" ]; then
+    image_labels="$(docker image inspect --format \
+      '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image" 2> /dev/null)" || image_labels=""
+  fi
+  label_revision="${image_labels%%|*}"
+  label_dirty="${image_labels#*|}"
+  if [[ "$label_revision" =~ $hash_pattern ]]; then
+    short="${label_revision:0:12}"
+    case "$label_dirty" in
+      true) note=" (dirty)" ;;
+      false) ;;
+      *) note=" (dirty unknown)" ;;
+    esac
+  fi
+  said="$(compose exec -T anubis-runner git --version 2> /dev/null)" || said=""
+  said="${said%%$'\n'*}"
+  if [[ "$said" =~ ^git\ version\ ([0-9][0-9A-Za-z.]{0,30})([^0-9A-Za-z.]|$) ]]; then
+    version="${BASH_REMATCH[1]}"
+  fi
+  echo "schedule: image $short$note, git $version"
+}
+
 status() {
   need_docker
-  local state=0 running=0 log=""
-  if runner_running; then
+  local state=0 running=0 log="" runner=""
+  runner="$(compose ps --status running -q anubis-runner)" || runner=""
+  if [ -n "$runner" ]; then
     running=1
     # The end of the log, streamed through `tail` so no more than its last 2000 lines is ever held (Docker bounds the log itself: three
     # files of 10 MB): the summary counts the headers and `=== exit` lines among them, and the last 40 are shown below.
@@ -334,6 +391,7 @@ status() {
   compose ps --all || state=$?
   if [ "$running" = 1 ]; then
     compose exec -T anubis-runner /app/bin/anubis --version || state=$?
+    image_line "${runner%%$'\n'*}"
     local links
     links="$(compose exec -T anubis-runner printenv ANUBIS_REPORT_URL || true)"
     if [ -n "$links" ]; then
@@ -376,6 +434,7 @@ baseline() {
   [ -n "$(store_container)" ] || die "the store is not running (project $store_project): scripts/store.sh up"
   docker network inspect "${store_project}_default" > /dev/null 2>&1 || die "the store's network ${store_project}_default does not exist: scripts/store.sh up"
   # The image the runner is built from, rebuilt so the CLI is this checkout's (build output to stderr: stdout is the command's).
+  source_state
   compose build anubis-runner >&2
   local image code=0
   image="$(compose config --images | head -n 1)"

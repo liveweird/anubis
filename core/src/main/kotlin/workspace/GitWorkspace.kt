@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.RepoUnreadable
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -28,9 +29,8 @@ private const val FETCH_SECONDS = 120L
 private const val RETENTION_HOURS = 24L
 private val RETENTION: Duration = Duration.ofHours(RETENTION_HOURS)
 
-/** A directory of fetches in progress; `.` keeps it apart from a repo's directory (`<name>-<12 hex>`). */
+/** A directory of fetches in progress; `.` keeps it apart from a repo's directory (`<name>-<12 hex>`, [REPO_DIR]). */
 private const val TEMP_PREFIX = "fetch."
-private val REPO_DIR = Regex("^.+-[0-9a-f]{12}$")
 private val COMMIT = Regex("^[0-9a-f]{40,64}$")
 private const val DIGEST_CHARS = 12
 private const val NONCE_CHARS = 8
@@ -45,7 +45,10 @@ private class Snapshot(val dir: Path, val commit: String)
  * `<root>/<name>-<hash12>/<sha>-<nonce>.git`; its files are read from the object store, never checked out. No lock: two runs
  * may fetch the same tip, and both snapshots are valid. Every open deletes snapshots and fetch directories not used for
  * 24 hours (a reuse counts as a use, and the snapshot an open is about to read is touched before the sweep, so a sweep never
- * takes it; the sweep is best effort, and a snapshot that vanishes anyway is fetched again). A local repo is read in place at
+ * takes it; the sweep is best effort, and a snapshot that vanishes anyway is fetched again). **Only in a root that is marked as
+ * Anubis's own** ([WORKSPACE_MARKER], [OwnedRoot]): a root that is new or empty is marked, a workspace made before the marker existed
+ * (every entry is one Anubis writes) is marked once, and any other root is refused, untouched, as that repo's [RepoUnreadable] (a
+ * wrong `ANUBIS_WORKSPACE` never has a file deleted). A local repo is read in place at
  * HEAD (uncommitted edits are not assessed); a local directory without `.git` is walked as files. Any git or IO failure is
  * [RepoUnreadable].
  *
@@ -81,12 +84,12 @@ class GitWorkspace(
     }
 
     private fun remote(repo: RepoRef): RepoTree {
-        Files.createDirectories(root)
+        val owned = OwnedRoot.claim(root)
         val url = remoteOf(repo)
         val repoDir = root.resolve("${repo.name}-${HexFormat.of().formatHex(sha256(repo.address)).take(DIGEST_CHARS)}")
         // The snapshot in use is chosen, and touched (so it is no longer stale), BEFORE the sweep: the sweep cannot take it.
         val reused = snapshotOf(repoDir, tip(url))
-        Sweep(root, clock.instant().minus(RETENTION)).run()
+        Sweep(owned, clock.instant().minus(RETENTION)).run()
         return reused?.let(::reuse) ?: treeOf(fetch(url, repoDir))
     }
 
@@ -134,6 +137,7 @@ class GitWorkspace(
             place(temp, repoDir, dir)
             return Snapshot(dir, commit)
         } finally {
+            // Only the directory this call made a moment ago, in a root already claimed as Anubis's: never an entry that was there.
             temp.toFile().deleteRecursively()
         }
     }
@@ -152,12 +156,14 @@ class GitWorkspace(
 }
 
 /**
- * Deletes what has not been used since [cutoff]: fetch directories, snapshots, and a repo directory left empty. Best effort: an
- * entry that is odd, unreadable, or already taken by another run's sweep is skipped, and never fails an open.
+ * Deletes what has not been used since [cutoff]: fetch directories, snapshots, and a repo directory left empty, in a root that holds
+ * its marker (checked again here: a root whose marker has gone since it was claimed is left alone). Best effort: an entry that is
+ * odd, unreadable, or already taken by another run's sweep is skipped, and never fails an open.
  */
-private class Sweep(private val root: Path, private val cutoff: Instant) {
+private class Sweep(private val owned: OwnedRoot, private val cutoff: Instant) {
     fun run() {
-        for (entry in root.listDirectoryEntries()) {
+        if (!owned.holdsMarker()) return
+        for (entry in owned.path.listDirectoryEntries()) {
             try {
                 expireIn(entry)
             } catch (_: IOException) {
@@ -167,6 +173,8 @@ private class Sweep(private val root: Path, private val cutoff: Instant) {
     }
 
     private fun expireIn(entry: Path) {
+        // Only a real directory is looked into: a link (to anybody's files) or a plain file is nobody's repo directory or fetch.
+        if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) return
         if (REPO_DIR.matches(entry.name)) {
             entry.listDirectoryEntries("*.git").forEach(::expire)
             if (entry.listDirectoryEntries().isEmpty()) Files.delete(entry)
