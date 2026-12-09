@@ -77,16 +77,22 @@ class GradleWrapperGapTest {
     }
 
     @Test
-    fun `a wrapper whose release is not in the newest hundred is asked by tag, and one GitHub does not know is unresolved`() {
+    fun `a wrapper whose release is not in the newest hundred is asked by tag, and one GitHub does not know is an error`() {
         val unknown = GradleWrapperGap(gradle).run(wrapper(distribution("https://x.example/gradle-7.0-bin.zip")))
-        assertEquals(listOf(0.0, 0.0, 0.0, 1.0, 1.0), unknown.measurements.map { it.value })
-        assertEquals(
-            listOf("gradle/wrapper/gradle-wrapper.properties:2: gradle 7.0: gradle/gradle has no release for 7.0"),
-            unknown.findings.map { it.toString() },
-        )
+        assertEquals("gradle/wrapper/gradle-wrapper.properties:2: gradle/gradle has no release for 7.0", unknown.error)
+        assertEquals(emptyList(), unknown.measurements)
         assertEquals("release gradle/gradle v7.0.0", gradle.asked.last())
         val none = GradleWrapperGap(FakeGitHub()).run(wrapper(distribution("https://x.example/gradle-8.5-bin.zip")))
-        assertEquals(1.0, measured(none).getValue("unresolved"))
+        assertEquals("gradle/wrapper/gradle-wrapper.properties:2: GitHub has no repository gradle/gradle, or it is private", none.error)
+        assertEquals(emptyList(), none.measurements)
+    }
+
+    @Test
+    fun `a distributionUrl set twice is an error, since the properties take the last and not the first`() {
+        val twice = "distributionUrl=https://x.example/gradle-9.9.3-bin.zip\ndistributionUrl=https://x.example/gradle-8.5-bin.zip\n"
+        val outcome = GradleWrapperGap(gradle).run(wrapper(twice))
+        assertEquals("gradle/wrapper/gradle-wrapper.properties:2: the distributionUrl is set twice (also on line 1)", outcome.error)
+        assertEquals(emptyList(), outcome.measurements)
     }
 
     @Test

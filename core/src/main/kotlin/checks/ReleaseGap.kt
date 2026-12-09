@@ -23,12 +23,9 @@ internal class ReleaseGap(private val github: GitHub) {
     /** One release of the listing with the version its tag names. */
     private data class Listed(val version: MavenVersion, val release: Release)
 
-    /**
-     * The lookup of [pin] against the releases of `owner/name`. The repo is built through [GitHubRepo.of] only, and `.` and `..` are
-     * refused as a name: the pair enters an API path that carries the token.
-     */
+    /** The lookup of [pin] against the releases of `owner/name`; the repo is built through [GitHubRepo.of] only (no `.` or `..`). */
     fun lookup(owner: String, name: String, pin: Pin): Lookup {
-        val repo = GitHubRepo.of("https://github.com/$owner/$name")?.takeUnless { it.name == "." || it.name == ".." }
+        val repo = GitHubRepo.of("https://github.com/$owner/$name")
         val releases = repo?.let { github.releases(it, LIST) }
         return when {
             repo == null -> Lookup.Unresolved("$owner/$name is not a GitHub repository name")
@@ -45,20 +42,43 @@ internal class ReleaseGap(private val github: GitHub) {
         } else {
             stable.filter { startsWith(it.version, pin.version) }.maxByOrNull { it.version }
         }
-        val newest = used?.let { found -> stable.filter { it.version.competesWith(found.version) }.maxByOrNull { it.version } }
+        if (used == null) return missing(repo, stable, pin)
+        val newest = stable.filter { it.version.competesWith(used.version) }.maxByOrNull { it.version }
+        return if (newest == null || newest.version <= used.version) {
+            Lookup.Current
+        } else {
+            val major = newest.version.major > used.version.major
+            UpdateGaps.behind(newest.release.tag, used.release.publishedAt, newest.release.publishedAt, major)
+        }
+    }
+
+    /**
+     * The lookup of a pin no release of the listing is at. An exact pin whose tag does not exist is unresolved. A floating pin
+     * (`@v2`) whose line is older than the newest [LIST] releases is not current just because the listing cannot place it: when the
+     * newest release is above it, it is behind, a major if the newest is a new major, and dated by the release of its line that its
+     * tag gives (`v2`, else `v2.0.0`: the line's first release, so the gap is the longest it can be). When no tag of the line gives a
+     * date the check is an error, never a pass on nothing.
+     */
+    private fun missing(repo: GitHubRepo, stable: List<Listed>, pin: Pin): Lookup {
+        val newest = stable.filter { it.version.competesWith(pin.version) }.maxByOrNull { it.version }
         return when {
-            used == null -> Lookup.Unresolved("$repo has no release for ${pin.label}")
-            newest == null || newest.version <= used.version -> Lookup.Current
+            newest == null || newest.version <= pin.version || pin.exact -> Lookup.Unresolved("$repo has no release for ${pin.label}")
             else -> {
-                val major = newest.version.major > used.version.major
-                UpdateGaps.behind(newest.release.tag, used.release.publishedAt, newest.release.publishedAt, major)
+                val behind = "${pin.label} of $repo is behind ${newest.release.tag}"
+                val line = lineRelease(repo, pin.version) ?: throw UnreadableManifest("$behind, but no release of its line gives a date")
+                val major = newest.version.major > pin.version.major
+                UpdateGaps.behind(newest.release.tag, line.publishedAt, newest.release.publishedAt, major)
             }
         }
     }
 
-    /** The release that is exactly [version]: in the listing, else by its tag when the numbers alone can rebuild the tag. */
+    /** The release of the pinned line that its tag names, asked by the tags rebuilt from the numbers (never the repo's text). */
+    private fun lineRelease(repo: GitHubRepo, version: MavenVersion): Release? =
+        listOfNotNull(tagOf(version, pad = false), tagOf(version)).distinct().firstNotNullOfOrNull { github.release(repo, it) }
+
+    /** The release that is exactly [version], flavour included: in the listing, else by its tag when the numbers alone give the tag. */
     private fun exact(repo: GitHubRepo, listed: List<Listed>, version: MavenVersion): Listed? =
-        listed.firstOrNull { it.version.compareTo(version) == 0 }
+        listed.firstOrNull { it.version.compareTo(version) == 0 && it.version.competesWith(version) }
             ?: tagOf(version)?.let { tag -> github.release(repo, tag)?.let { release -> Listed(version, release) } }
 
     /** Whether [version] begins with the numbers of [prefix] (`6.3.0` begins with `6`). */
@@ -76,12 +96,12 @@ internal class ReleaseGap(private val github: GitHub) {
         fun versionOf(tag: String): MavenVersion? = MavenVersion.parse(tag.removePrefix("v"))
 
         /**
-         * The tag of the release [version] names: `v` and its numbers, at least three (`8.5` is `v8.5.0`), as the repos this reads
-         * tag their releases. Null for a pre-release or a flavour (`1.2.3-jre`): the numbers alone do not say which release.
+         * The tag of the release [version] names: `v` and its numbers, at least three when [pad] (`8.5` is `v8.5.0`), as the repos
+         * this reads tag their releases. Null for a pre-release or a flavour (`1.2.3-jre`): the numbers alone do not say which release.
          */
-        fun tagOf(version: MavenVersion): String? {
+        fun tagOf(version: MavenVersion, pad: Boolean = true): String? {
             if (!NUMBERS.matches(version.raw)) return null
-            val padding = List(maxOf(0, PLAIN_NUMBERS - version.numbers.size)) { 0L }
+            val padding = if (pad) List(maxOf(0, PLAIN_NUMBERS - version.numbers.size)) { 0L } else emptyList()
             return "v" + (version.numbers + padding).joinToString(".")
         }
     }

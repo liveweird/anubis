@@ -109,6 +109,21 @@ class NpmLockSyncTest {
     }
 
     @Test
+    fun `a name in both dependencies and optionalDependencies is optional only, as npm writes the lockfile`() {
+        val files = mapOf(
+            "package.json" to manifest(mapOf("react" to "^19.2.0", "fsevents" to "2"), optional = mapOf("fsevents" to "2")),
+            "package-lock.json" to lock(mapOf("react" to "^19.2.0"), optional = mapOf("fsevents" to "2")),
+        )
+        val outcome = NpmLockSync().run(context(files))
+        assertEquals(mapOf("out_of_sync" to 0.0, "dependencies" to 2.0, "unlocked" to 0.0), measured(outcome))
+        assertEquals(emptyList(), outcome.findings)
+        // A lockfile that does still list the duplicate under dependencies is out of sync: npm would have dropped it.
+        val twice = lock(mapOf("react" to "^19.2.0", "fsevents" to "2"), optional = mapOf("fsevents" to "2"))
+        val stale = NpmLockSync().run(context(files + ("package-lock.json" to twice)))
+        assertEquals(listOf("package.json: fsevents (dependencies): the lockfile lists 2, package.json does not"), lines(stale))
+    }
+
+    @Test
     fun `a dependency moved from one section to another counts on both sides`() {
         val outcome = NpmLockSync().run(
             context(

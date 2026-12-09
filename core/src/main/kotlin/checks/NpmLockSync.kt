@@ -17,7 +17,8 @@ import ch.nokillswit.anubis.model.Severity
 /**
  * Whether each `package-lock.json` still records the ranges its `package.json` declares (DESIGN.md M2-3, `deps.v2`): the text of
  * every range in `dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies`, against the root entry of the
- * lockfile, both ways (a range only one of them has, or the two spell differently, is one out-of-sync entry). Stricter than
+ * lockfile, both ways (a range only one of them has, or the two spell differently, is one out-of-sync entry; a name in both
+ * `dependencies` and `optionalDependencies` counts as optional only, as npm writes it). Stricter than
  * `npm ci`, which accepts a range the lockfile's version still satisfies; no network. A `package.json` with no `package-lock.json`
  * beside it (another tool's lockfile, none) is not compared and counts in `unlocked`; a repo where none can be compared is an error.
  *
@@ -75,7 +76,7 @@ class NpmLockSync : Check, ReadsRepo {
     private fun compare(source: RepoSource, pkg: NpmPackage): Pair<List<Drift>, Int> {
         val manifestPath = inDir(pkg.dir, MANIFEST)
         val lockPath = inDir(pkg.dir, LOCKFILE)
-        val declared = NpmLock.manifestRanges(ManifestFiles.read(source.tree, manifestPath), manifestPath)
+        val declared = optionalDeduped(NpmLock.manifestRanges(ManifestFiles.read(source.tree, manifestPath), manifestPath))
         val recorded = NpmLock.rootRanges(ManifestFiles.read(source.tree, lockPath), lockPath)
         val drifts = NpmLock.SECTIONS.flatMap { section ->
             val asked = declared.getValue(section)
@@ -83,6 +84,15 @@ class NpmLockSync : Check, ReadsRepo {
             (asked.keys + kept.keys).sorted().mapNotNull { name -> drift(manifestPath, section, name, asked[name], kept[name]) }
         }
         return drifts to declared.values.sumOf { it.size }
+    }
+
+    /**
+     * A name in both `dependencies` and `optionalDependencies` is kept in the optional one only: npm drops it from `dependencies`
+     * before it writes the lockfile (`optionalDedupe` of `@npmcli/package-json`'s normalize), so the lockfile never lists it twice.
+     */
+    private fun optionalDeduped(ranges: Map<String, Map<String, String>>): Map<String, Map<String, String>> {
+        val optional = ranges.getValue("optionalDependencies").keys
+        return ranges + ("dependencies" to ranges.getValue("dependencies").filterKeys { it !in optional })
     }
 
     private fun drift(path: String, section: String, name: String, asked: String?, kept: String?): Drift? = when {

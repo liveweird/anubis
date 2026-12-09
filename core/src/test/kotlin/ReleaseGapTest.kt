@@ -3,11 +3,13 @@ package ch.nokillswit.anubis
 import ch.nokillswit.anubis.checks.Lookup
 import ch.nokillswit.anubis.checks.Pin
 import ch.nokillswit.anubis.checks.ReleaseGap
+import ch.nokillswit.anubis.checks.UnreadableManifest
 import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.registry.MavenVersion
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -60,7 +62,12 @@ class ReleaseGapTest {
         assertEquals(Lookup.Behind("v7.0.1", 10 * day, major = true), lookup(github, "v6"))
         assertEquals(Lookup.Current, lookup(github, "v7"))
         assertEquals(Lookup.Behind("v7.0.1", 20 * day, major = true), lookup(github, "v6.0", exact = false))
-        assertEquals(Lookup.Unresolved("actions/checkout has no release for v5"), lookup(github, "v5"))
+        // A line the listing does not hold, below the newest release, is behind and must be dated: no tag does here, so it is an error.
+        assertEquals(
+            "v5 of actions/checkout is behind v7.0.1, but no release of its line gives a date",
+            assertFailsWith<UnreadableManifest> { lookup(github, "v5") }.reason,
+        )
+        assertEquals(Lookup.Unresolved("actions/checkout has no release for v9"), lookup(github, "v9"))
     }
 
     @Test
@@ -80,6 +87,44 @@ class ReleaseGapTest {
         // A two-number pin is rebuilt with a patch of zero, and a release that is not there is unresolved, not an error.
         assertEquals(Lookup.Unresolved("actions/checkout has no release for 6.4"), lookup(github, "6.4", exact = true))
         assertEquals("release actions/checkout v6.4.0", github.asked.last())
+    }
+
+    @Test
+    fun `a floating pin whose line is older than the newest hundred is behind, never current`() {
+        val recent = (1..100).map { release("v9.0.${100 - it}", 500L - it) }
+        val older = listOf(release("v6.3.0", 40), release("v6", 20), release("v8.1.0", 30), release("v8.0.0", 15))
+        val github = FakeGitHub(releases = mapOf("actions/checkout" to recent + older))
+        // `@v6`: dated by the release the tag `v6` gives, and a new major is a major.
+        assertEquals(Lookup.Behind("v9.0.99", 479 * day, major = true), lookup(github, "v6"))
+        assertEquals(listOf("releases actions/checkout limit 100", "release actions/checkout v6"), github.asked)
+        // `@v8.0`: `v8.0` is no tag, `v8.0.0` is, and a newer major is above it.
+        assertEquals(Lookup.Behind("v9.0.99", 484 * day, major = true), lookup(github, "v8.0", exact = false))
+        assertEquals(listOf("release actions/checkout v8.0", "release actions/checkout v8.0.0"), github.asked.takeLast(2))
+        // A line above the newest release is no gap: it is unresolved, as before.
+        assertEquals(Lookup.Unresolved("actions/checkout has no release for v10"), lookup(github, "v10"))
+    }
+
+    @Test
+    fun `a floating pin behind in minor only is not a new major, and one no tag can date is an error`() {
+        val recent = (1..100).map { release("v9.1.${100 - it}", 500L - it) }
+        val github = FakeGitHub(releases = mapOf("actions/checkout" to recent + release("v9.0", 100)))
+        assertEquals(Lookup.Behind("v9.1.99", 399 * day, major = false), lookup(github, "v9.0", exact = false))
+        val none = FakeGitHub(releases = mapOf("actions/checkout" to recent))
+        val error = assertFailsWith<UnreadableManifest> { lookup(none, "v6") }
+        assertEquals("v6 of actions/checkout is behind v9.1.99, but no release of its line gives a date", error.reason)
+        assertEquals(
+            listOf("releases actions/checkout limit 100", "release actions/checkout v6", "release actions/checkout v6.0.0"),
+            none.asked,
+        )
+    }
+
+    @Test
+    fun `an exact pin matches a listed release of its own flavour only`() {
+        val github = FakeGitHub(releases = mapOf("google/guava" to listOf(release("v33.8.0-jre", 20), release("v34.0.0-jre", 30))))
+        // `33.8.0` has no flavour: the `-jre` build of the same numbers is another release, and the tag is asked for.
+        assertEquals(Lookup.Unresolved("google/guava has no release for 33.8.0"), lookup(github, "33.8.0", "google", "guava"))
+        assertEquals("release google/guava v33.8.0", github.asked.last())
+        assertEquals(Lookup.Behind("v34.0.0-jre", 10 * day, major = true), lookup(github, "33.8.0-jre", "google", "guava"))
     }
 
     @Test
@@ -110,7 +155,20 @@ class ReleaseGapTest {
         val unknown = Lookup.Unresolved("GitHub has no repository actions/nothing, or it is private")
         assertEquals(unknown, lookup(github, "v1.0.0", "actions", "nothing"))
         github.asked.clear()
-        listOf("." to ".", "actions" to "..", "actions" to ".", "a/b" to "c", "-" to "x y", "" to "x", "a" to "").forEach { (owner, name) ->
+        listOf(
+            "." to ".",
+            "actions" to "..",
+            "actions" to ".",
+            "actions" to "%2e%2e",
+            "actions" to "%2F",
+            "actions" to "a%2Fb",
+            "actions" to "name#frag",
+            "actions" to "name?x=1",
+            "a/b" to "c",
+            "-" to "x y",
+            "" to "x",
+            "a" to "",
+        ).forEach { (owner, name) ->
             val refused = Lookup.Unresolved("$owner/$name is not a GitHub repository name")
             assertEquals(refused, lookup(github, "v1.0.0", owner, name), "$owner/$name")
         }
