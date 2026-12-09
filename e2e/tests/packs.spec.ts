@@ -2,7 +2,7 @@ import { APP_PASSWORD } from "../stack.ts";
 import { accountButton, expect, login, submitSignIn, test } from "./helpers.ts";
 
 // What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, complexity.v1, conventions.v1, deps.v1,
-// docs.v1) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
+// docs.v1 and docs.v2) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
 // under ADR-0012; every other pack has none.
 
 test("the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them", async ({ page }) => {
@@ -20,9 +20,14 @@ test("the packs list groups the shipped pack versions by name, the newest first,
   await expect(buildtime.nth(2).getByRole("rowheader")).toHaveText("buildtime.v0");
   await expect(buildtime.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
 
-  const docs = page.getByRole("table", { name: "Versions of docs" }).getByRole("row").nth(1);
-  await expect(docs.getByRole("cell").nth(1)).toHaveText("docs");
-  await expect(docs.getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
+  const docs = page.getByRole("table", { name: "Versions of docs" }).getByRole("row");
+  await expect(docs).toHaveCount(3);
+  await expect(docs.nth(1).getByRole("rowheader")).toContainText("docs.v2");
+  await expect(docs.nth(1).getByRole("rowheader")).toContainText("newest");
+  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(docs.nth(2).getByRole("rowheader")).toHaveText("docs.v1");
+  await expect(docs.nth(2).getByRole("cell").nth(1)).toHaveText("docs");
+  await expect(docs.nth(2).getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
   const deps = page.getByRole("table", { name: "Versions of deps" }).getByRole("row").nth(1);
   await expect(deps.getByRole("cell").nth(2)).toHaveText("ADR-0012");
   // A pack no rule listed says so in words, not in a dash alone.
@@ -53,7 +58,16 @@ test("a pack's page has its description, its checks with their bounds, its chang
   const changelog = page.getByRole("region", { name: "Changelog" }).getByRole("listitem");
   await expect(changelog).toHaveCount(2);
   await expect(changelog.nth(1)).toContainText("(non-material)");
-  await expect(page.getByRole("region", { name: "Other versions" })).toContainText("This is the only version.");
+  // docs.v2 incubates, so the page names no newer version to move to (a successor must be available).
+  await expect(page.getByText("This version is not the newest of docs.")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "docs.v2" })).toBeVisible();
+
+  // The newer version keeps docs.v1's bars and adds the anchors, the file names and AGENTS.md.
+  await page.goto("/packs/docs.v2");
+  await expect(page.getByRole("region", { name: "doc-references" })).toContainText("broken_refs ≤ 0");
+  await expect(page.getByRole("region", { name: "doc-targets" })).toContainText("broken_anchors ≤ 0");
+  await expect(page.getByRole("region", { name: "doc-targets" })).toContainText("unresolved_names ratchet: never worse than the baseline");
+  await expect(page.getByRole("region", { name: "agents-md" })).toContainText("agents_md_bytes ≤ 32,768");
 
   // A bound that depends on the repo, and one that applies to some repos only.
   await page.goto("/packs/conventions.v1");

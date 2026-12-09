@@ -18,6 +18,7 @@ fetched: they are the canned ones of `core/src/test/kotlin/GoldenAnswers.kt`, th
 |---|---|
 | `docs-drift` | its docs point at 13 things, 4 of them broken (a link, two paths, a line past the end of a file); a `CLAUDE.md` imports a file that is not there |
 | `docs-only` | docs and no source, no `CLAUDE.md`, no CI: the checks that need a CI file or source answer with a finding or an error |
+| `docs-stale` | docs that went stale where `doc-references` cannot see it: six anchors, two of them broken (a heading that was renamed, `#usage-2` past the two `Usage` headings), a file name and a directory nothing has, and an `AGENTS.md` of 36,135 bytes; every reference `docs.v1` reads is true, so it passes |
 | `kotlin-cli` | a Gradle repo with no suppression, no npm and no Dependabot; one dependency (clikt) the canned Maven Central does not know, so it counts as unresolved |
 | `kotlin-service` | the repo that mostly keeps its bars: docs that are true, a budgets file, runs within it, dependencies a little behind, one Dependabot bump waiting 12 days; its job has no time-out |
 | `slow-ci` | a build job over its alarm (700, 650 and 720 s against 600), a time-out it uses 60% of, and a job whose time-out is an expression nobody can read |

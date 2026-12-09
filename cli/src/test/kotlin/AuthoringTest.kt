@@ -115,11 +115,11 @@ class AuthoringTest {
     }
 
     @Test
-    fun `validate passes the packs the repo ships, all six, against the production catalog`() {
+    fun `validate passes the packs the repo ships, all seven, against the production catalog`() {
         val shipped = Path.of(System.getProperty("repo.root"), "packs")
         val result = anubis("validate", "--packs", "$shipped", env = productionWithToken(tmp.resolve("absent.token")))
         assertEquals(ExitCode.OK, result.code, result.out)
-        assertEquals("6 pack(s) in $shipped: valid; the material-change rule not checked (no --since)\n", result.out)
+        assertEquals("7 pack(s) in $shipped: valid; the material-change rule not checked (no --since)\n", result.out)
     }
 
     @Test

@@ -40,6 +40,9 @@ class GoldensTest {
         "buildtime.v0 docs-only" to listOf(
             "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
+        "buildtime.v0 docs-stale" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
         "buildtime.v0 kotlin-cli" to listOf(
             "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
@@ -60,6 +63,10 @@ class GoldensTest {
             "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
         ),
         "buildtime.v1 docs-only" to listOf(
+            "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
+            "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
+        ),
+        "buildtime.v1 docs-stale" to listOf(
             "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
             "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
         ),
@@ -91,6 +98,10 @@ class GoldensTest {
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
         ),
+        "docs.v1 docs-stale" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
         "docs.v1 kotlin-cli" to listOf(
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 118",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
@@ -117,6 +128,9 @@ class GoldensTest {
         "conventions.v1 docs-only" to listOf(
             "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
         ),
+        "conventions.v1 docs-stale" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
         "conventions.v1 kotlin-cli" to listOf(
             "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
         ),
@@ -138,6 +152,11 @@ class GoldensTest {
             "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
         ),
         "deps.v1 docs-only" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "deps.v1 docs-stale" to listOf(
             "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
             "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
             "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",

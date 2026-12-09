@@ -1,0 +1,24 @@
+{
+    "check": "agents-md",
+    "repo": "docs-stale",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "agents-md-1"
+    },
+    "measurements": [
+        {
+            "name": "agents_md_bytes",
+            "value": 36135.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "nested_agents_md_bytes",
+            "value": 0.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": []
+}

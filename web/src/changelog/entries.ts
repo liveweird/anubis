@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.33.0",
+    "2026-12-09",
+    [
+      "docs.v2, an incubating pack",
+      "A link to a heading that no longer exists counts as broken. Headings get their anchors the way GitHub makes them, duplicates included.",
+      "A file named bare in backticks (`Main.kt`) that no file in the repo carries, and a directory the docs name that is gone, are listed; the bare names are ratcheted.",
+      "The root `AGENTS.md` is measured, with a bar of 32,768 bytes (where Codex stops reading by default).",
+      "docs.v2 keeps docs.v1's checks and bars; docs.v1 stays available and unchanged.",
+    ],
+    [
+      "docs.v2, pakiet w inkubacji",
+      "Link do nagłówka, którego już nie ma, liczy się jako zepsuty. Kotwice nagłówków powstają tak jak na GitHubie, także dla powtórzonych nagłówków.",
+      "Plik wymieniony samą nazwą w odwrotnych apostrofach (`Main.kt`), którego nie ma w repozytorium, i katalog, którego już nie ma, trafiają na listę; dla liczby nieznalezionych nazw obowiązuje zapadka.",
+      "Anubis mierzy główny `AGENTS.md` z progiem 32 768 bajtów (tyle domyślnie czyta Codex).",
+      "docs.v2 zachowuje sprawdzenia i progi docs.v1; docs.v1 pozostaje dostępny i bez zmian.",
+    ],
+  ),
+  release(
     "0.32.0",
     "2026-12-09",
     [

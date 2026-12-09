@@ -1,0 +1,31 @@
+{
+    "check": "agents-md",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "agents-md-1"
+    },
+    "measurements": [
+        {
+            "name": "agents_md_bytes",
+            "value": 0.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "nested_agents_md_bytes",
+            "value": 0.0,
+            "unit": "bytes",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "AGENTS.md",
+            "line": null,
+            "severity": "LOW",
+            "message": "the repo has no AGENTS.md"
+        }
+    ]
+}

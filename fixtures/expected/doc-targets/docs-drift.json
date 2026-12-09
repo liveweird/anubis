@@ -1,0 +1,61 @@
+{
+    "check": "doc-targets",
+    "repo": "docs-drift",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "doc-targets-1"
+    },
+    "measurements": [
+        {
+            "name": "anchors",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_anchors",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "names",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved_names",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dirs",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "missing_dirs",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".claude/docs/layout.md",
+            "line": 7,
+            "severity": "LOW",
+            "message": "`src/gone/` names no directory of the repo"
+        },
+        {
+            "path": ".claude/docs/layout.md",
+            "line": 7,
+            "severity": "LOW",
+            "message": "`src/main/nothing` names no directory of the repo"
+        }
+    ]
+}
