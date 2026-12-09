@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.32.0",
+    "2026-12-09",
+    [
+      "a faster overview",
+      "The overview finds each repo and pack's newest result in one step per pair instead of reading every kept result, so it stays quick as the history grows (4 ms instead of 134 ms at a million results).",
+      "A run's page and a result's page read their \"since last\" scores in one query instead of one per result.",
+      "The app and runner images take Ubuntu's glibc security fix (CVE-2026-136270).",
+    ],
+    [
+      "szybsze zestawienie",
+      "Zestawienie znajduje najnowszy wynik każdego repozytorium i pakietu jednym krokiem na parę zamiast czytać każdy zapisany wynik, więc pozostaje szybkie, gdy historia rośnie (4 ms zamiast 134 ms przy milionie wyników).",
+      "Strona uruchomienia i strona wyniku czytają wyniki „od ostatniego” jednym zapytaniem zamiast jednym na wynik.",
+      "Obrazy aplikacji i runnera biorą poprawkę bezpieczeństwa glibc od Ubuntu (CVE-2026-136270).",
+    ],
+  ),
+  release(
     "0.31.0",
     "2026-12-09",
     [

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: anubis-api
-  version: 0.31.0
+  version: 0.32.0
   description: |
     The read API of the Anubis report app: the runs Anubis kept in its history store and what each result was made of. It serves
     the report web app, is read-only, and is versioned by its `/api/v1` path prefix.

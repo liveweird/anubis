@@ -8,7 +8,7 @@ import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
  * The key of the transaction-scoped advisory lock every [keepRun] takes first: "anubis" in ASCII (0x616E75626973). Keeps are
  * serialised on it, so a keep reads its previous scores only after every earlier keep has committed, and the result ids, which a
  * sequence hands out at insert, are in the order the keeps' previous scores were read: what the read side derives for a result
- * (`lastScore` over the ids below it) equals the 6.9 delta. The lock is released at commit or rollback; a keep that waits on one
+ * (`previousScores` over the ids below it) equals the 6.9 delta. The lock is released at commit or rollback; a keep that waits on one
  * held for too long is bounded by the statement and call time-outs like any statement. Only a keep and an acceptance
  * ([acceptBaseline], which writes a baseline too) take this key.
  */

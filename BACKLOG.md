@@ -61,8 +61,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   the links are clickable there (until then Hammurabi shows only the host as text).
 - [new] **Build-time budgets for the new jobs** `scripts/timings/budgets.json` exists since 0.21.0 (`build`,
   `gradle-vulnerability-scan`); `web`, `e2e-static` and `images` get their rows at ten green master runs (nine on 2026-12-08).
-- [new] **A faster overview read when the store grows** The overview's DISTINCT ON reads the whole `results_repo_pack` index (linear
-  in kept results) and probes `lastScore` once per pair: a recursive loose index scan, or a `latest_results` table in a V3.
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
   Node 26.14.0 LTS (`mise.toml`, `.nvmrc`, the image, `@types/node` 26) on 2026-12-08, ahead of Hammurabi and Astrolabe; through the
   user, so the siblings can move too.

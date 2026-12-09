@@ -10,11 +10,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.wrapAsExpression
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
 import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
@@ -93,11 +96,36 @@ private suspend fun R2dbcTransaction.verdictCounts(runIds: List<String>): Map<St
 }
 
 /**
+ * The last time's score of each result of [ids] that has one: the score of the newest result of its (repo, pack) with a lower id and
+ * a score, which is [lastScore]'s rule over the results kept before it, as one statement with a probe of the index `results (repo,
+ * pack, id DESC)` per result (a correlated subquery, `LIMIT 1`) instead of one statement each.
+ */
+private suspend fun R2dbcTransaction.previousScores(ids: List<Long>): Map<Long, Int> {
+    val current = ResultsTable.alias("current_result")
+    val earlier = ResultsTable.alias("earlier_result")
+    val score = wrapAsExpression<Int>(
+        earlier.select(earlier[ResultsTable.score])
+            .where {
+                (earlier[ResultsTable.repo] eq current[ResultsTable.repo]) and
+                    (earlier[ResultsTable.pack] eq current[ResultsTable.pack]) and
+                    earlier[ResultsTable.score].isNotNull() and
+                    (earlier[ResultsTable.id] less current[ResultsTable.id])
+            }
+            .orderBy(earlier[ResultsTable.id], SortOrder.DESC)
+            .limit(1),
+    )
+    return current.select(current[ResultsTable.id], score).where { current[ResultsTable.id] inList ids }.toList()
+        .mapNotNull { row -> row[score]?.let { row[current[ResultsTable.id]].value to it } }
+        .toMap()
+}
+
+/**
  * The summaries of [rows] (rows of `results`): each with its threshold counts and the last time's score, which is [lastScore]
- * over the results kept before it, the rule the 6.9 message's delta uses.
+ * over the results kept before it, the rule the 6.9 message's delta uses, read for all of them in one statement ([previousScores]).
  */
 internal suspend fun R2dbcTransaction.summaries(rows: List<ResultRow>): List<KeptResultSummary> {
     val ids = rows.map { it[ResultsTable.id].value }
+    val previous = previousScores(ids)
     val perOutcome = ThresholdsTable.ordinal.count()
     val outcomes = ThresholdsTable.select(ThresholdsTable.resultId, ThresholdsTable.outcome, perOutcome)
         .where { ThresholdsTable.resultId inList ids }
@@ -114,7 +142,7 @@ internal suspend fun R2dbcTransaction.summaries(rows: List<ResultRow>): List<Kep
             pack = PackId(row[ResultsTable.pack]),
             verdict = Verdict.valueOf(row[ResultsTable.verdict]),
             score = row[ResultsTable.score],
-            previousScore = lastScore(row[ResultsTable.repo], row[ResultsTable.pack], before = id),
+            previousScore = previous[id],
             commit = row[ResultsTable.commitSha],
             thresholds = counts.values.sum(),
             breaking = counts.getOrDefault(ThresholdOutcome.BREAKS.name, 0),
