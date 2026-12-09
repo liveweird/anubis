@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.checks.CiJobTimes
 import ch.nokillswit.anubis.checks.DependabotBumps
 import ch.nokillswit.anubis.checks.DocReferences
+import ch.nokillswit.anubis.checks.DocTargets
 import ch.nokillswit.anubis.checks.GradleUpdateGap
 import ch.nokillswit.anubis.checks.KotlinFunctions
 import ch.nokillswit.anubis.checks.NpmUpdateGap
@@ -61,7 +62,7 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
         fun checks(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): List<Check> =
             listOf(
                 CiDurations(github), CiJobTimes(github), GradleUpdateGap(maven), NpmUpdateGap(npm), DependabotBumps(github, clock),
-                DocReferences(), AlwaysLoadedDocs(), AgentsMd(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
+                DocReferences(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
             )
     }
 }
