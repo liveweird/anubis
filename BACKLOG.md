@@ -23,8 +23,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   `.json`, `.sql` and the like (`gates.sh`, `compose.yaml`) are not read yet.
 - [new] **docs.v2: directories against `.gitignore`** a doc names `web/dist`, `web/.eslintcache` or `e2e/stack-logs/`, which the
   build or a run makes and git ignores: each is a LOW `missing_dirs` finding and no bar. Reading `.gitignore` would drop them.
-- [new] **Confirm docs.v2's bars** it is incubating: `broken_anchors <= 0`, the `unresolved_names` ratchet and
-  `agents_md_bytes <= 32768` (Toadie's 37,367 fails it) are provisional until the user confirms them.
 - [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
   is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
 - [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
@@ -45,7 +43,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   store exists.
 - [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; `actions-update-gap` reads them with 512 KiB
   and 20. Tightening `ci-job-times` changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
-- [new] **Not measured by deps.v2 yet** Docker base images (a registry host: Docker Hub or the image's own, the user's OK first). Build-script
+- [new] **Not measured by deps.v2 yet** Docker base images (a registry host: Docker Hub or the image's own; the user OK'd the host on 2026-12-11, next up). Build-script
   constraints are dropped: a floor sits below the newest on purpose.
 - [new] **node-update-gap** yarn, pnpm and bun (`bun.lock`, text; `bun.lockb` is binary, never) under a NEW check id: `npm-update-gap` is
   `deps.v1`'s and a change to it is material. Today their packages count as `unresolved`, and a repo with no `package-lock.json` at all is

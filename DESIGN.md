@@ -520,7 +520,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | Pack | Candidate checks | Main measurements |
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
-| `docs.v2` (**M2-6c built, 0.33.0, incubating**) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
+| `docs.v2` (**M2-6c built, 0.33.0, incubating**; **`available` since 0.35.0**, the user's bars, 2026-12-11) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
@@ -821,6 +821,10 @@ Not before M5.
   - **The overview** dims a (repo, pack) whose newest kept result is more than 30 days old.
   - **The runner reaches Toadie over https** (R2), not plain http. That needs Toadie to serve TLS on its Docker network, so it is asked of
     Toadie's session through the user. Until then the runner stays on `http://toadie-app:8081`.
+- **Confirmed by the user (2026-12-11):** `docs.v2`'s bars as provisionally chosen: `agents_md_bytes <= 32768` (Codex's default, not
+  36,000) and `unresolved_names` a ratchet (not no bar); `docs.v2` becomes `available` (0.35.0). `deps.v2` may read Docker base images from
+  a registry (Docker Hub or the image's own), a new outbound host. `deps.v2`'s other bars and `complexity.v1`'s p90 bar (30 or 35) stay
+  provisional.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -1112,8 +1116,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       installers (`configureAuthRoutes` 524 lines in Lettuce), React page components and a sample-data script (684 lines).
     - Not yet: cognitive complexity, nesting depth, file size, dead code, a parser-backed count (detekt's own). Why a limit of 360
       for TypeScript: a component's body is its markup; 100 would flag every page.
-  - **M2-6c built (0.33.0)**: `docs.v2`, `incubating` (docs.v1 stays `available` and is no longer the newest version of `docs`; the report app's page of docs.v1 shows no "not the
-    newest" notice while docs.v2 incubates, since it never sends a reader to an incubating successor).
+  - **M2-6c built (0.33.0)**: `docs.v2`, `incubating`, **`available` since 0.35.0** (the user's bars, 2026-12-11). docs.v1 stays `available` and is no longer the
+    newest version of `docs`; the report app's page of docs.v1 showed no "not the newest" notice while docs.v2 incubated (it never sends a reader to
+    an incubating successor), and names docs.v2 since it is available.
     It keeps docs.v1's two checks and bars and adds two NEW checks (none is edited: a scanner that is still incubating inside
     `doc-references` could turn the available docs.v1 into an `ERROR`, and would share its cap of 50 findings), from the snapshot only:
     - `doc-targets`, over the same own `.md` documents and bounds as `doc-references`, read in batches like `suppressions`: links
@@ -1129,7 +1134,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       baseline always holds, so it cannot be a check's only bar (`GoldensTest` asks for a repo that breaks one).
     - `agents-md`: the root `AGENTS.md` in bytes (a symlink is followed, as for `CLAUDE.md`) and the largest nested one. Codex does not
       expand `@path`, so `AGENTS.md` imports nothing and does not join the `CLAUDE.md` set.
-    - Thresholds (provisional; the pack is incubating until the user confirms them): `broken_anchors <= 0`; `unresolved_names` a
+    - Thresholds (confirmed by the user on 2026-12-11, as provisionally chosen): `broken_anchors <= 0`; `unresolved_names` a
       ratchet (a repo's unresolved names mix noise, a `Foo.tsx` in a testing guide, with drift, so a bar of zero would cry wolf and
       a ratchet only stops them growing); no bar on `missing_dirs` (a `web/dist` the build makes is no drift);
       `agents_md_bytes <= 32768`, Codex's default `project_doc_max_bytes` (36,000 was the other candidate); the measurement is the

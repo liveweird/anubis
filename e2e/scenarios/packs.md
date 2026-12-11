@@ -3,7 +3,7 @@
 - **Spec**: [tests/packs.spec.ts](../tests/packs.spec.ts)
 - **Actors**: the one account, signed in through the API (`login`), and a signed-out visitor who signs in through the form
 - **Owns** (exclusive state): nothing, read-only. The pages list the packs the app's release ships (`packs/`: `buildtime.v0`,
-  `buildtime.v1`, `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `deps.v2` (incubating), `docs.v1`, `docs.v2` (incubating)) and "adopted
+  `buildtime.v1`, `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `deps.v2` (incubating), `docs.v1`, `docs.v2`) and "adopted
   by" is read from the seeded known pairs (`core/src/test/kotlin/SeedStore.kt`): `docs.v1` under ADR-0007 and ADR-0031, `deps.v1` under ADR-0012,
   every other pack, `deps.v2` and `docs.v2` included, under none.
 
@@ -14,7 +14,7 @@
      "derived, never declared".
    - *Expected*: the group headings are buildtime, complexity, conventions, deps, docs. The table "Versions of buildtime" has two rows, `buildtime.v1`
      (marked "newest", Available) above `buildtime.v0`.
-   - *Expected*: the table "Versions of docs" has two rows, `docs.v2` (marked "newest", Incubating) above `docs.v1`; `docs.v1`'s row has the
+   - *Expected*: the table "Versions of docs" has two rows, `docs.v2` (marked "newest", Available) above `docs.v1`; `docs.v1`'s row has the
      dimension `docs` and "ADR-0007, ADR-0031"; `conventions.v1`'s is a dash read as "Not adopted as far as Toadie's due work shows".
    - *Expected*: the table "Versions of deps" has two rows, `deps.v2` (marked "newest", Incubating) above `deps.v1`, whose row has "ADR-0012".
 
@@ -25,14 +25,15 @@
      description (the leading comment of its `pack.yaml`) is shown; "Adopted by" names "ADR-0007, ADR-0031".
    - *Expected*: the check `doc-references` measures `broken_refs`, applies to "Every repo." and has "broken_refs ≤ 0"; the check
      `always-loaded-docs` has "always_loaded_bytes ≤ 36,000" and "missing_imports ≤ 0".
-   - *Expected*: the changelog has two lines, the last ending "(non-material)"; no notice says "This version is not the newest of docs."
-     (the app skips an incubating successor) and "Other versions" links `docs.v2`.
+   - *Expected*: the changelog has two lines, the last ending "(non-material)"; a notice says "This version is not the newest of docs."
+     (`docs.v2` is available) and "Other versions" links `docs.v2`.
 2. They open `/packs/docs.v2`.
    - *Expected*: `doc-references` has "broken_refs ≤ 0"; `doc-targets` has "broken_anchors ≤ 0" and "unresolved_names ratchet: never worse than
      the baseline"; `agents-md` has "agents_md_bytes ≤ 32,768".
 3. They open `/packs/conventions.v1`, `/packs/deps.v1` and `/packs/buildtime.v1`.
    - *Expected*: `conventions.v1`'s check `suppressions` has "count ratchet: never worse than the baseline" and "unjustified ≤ 0";
-     `deps.v1`'s `gradle-update-gap` applies to "Repos that have all of: gradle." and "Adopted by" names ADR-0012; `buildtime.v1` says
+     `deps.v1`'s `gradle-update-gap` applies to "Repos that have all of: gradle.", "Adopted by" names ADR-0012 and no notice says
+     "This version is not the newest of deps." (the app skips an incubating successor); `buildtime.v1` says
      "No ADR has adopted this pack, as far as Toadie's due work shows."
 
 ## Scenario: an older version names the newer one, and an id this release does not ship says so
