@@ -614,11 +614,11 @@ class ToadieTest {
             hammurabi.address to PackId("web.v1") to listOf(Target("ADR-2", 23)),
             hammurabi.address to PackId("buildtime.v0") to listOf(Target("ADR-1", 23)),
         )
-        val links = EvidenceLinks("https://anubis.localhost:8091")
+        val links = EvidenceLinks("https://anubis.localhost:8491")
         // FakeToadie judges the link as Toadie does: a row it would find INVALID would be refused here.
         assertEquals(ReportSummary(2, emptyList(), null), ToadieReport.report(toadie.client(), run, targets, links = links).withoutPairs())
         val sent = Json.parseToJsonElement(toadie.bodies.single()).toString()
-        val link = "https://anubis.localhost:8091/runs/anubis-20261207T100000Z-ab12cd#hammurabi/buildtime.v0"
+        val link = "https://anubis.localhost:8491/runs/anubis-20261207T100000Z-ab12cd#hammurabi/buildtime.v0"
         assertEquals(1, Regex("evidenceUrl").findAll(sent).count(), sent)
         assertTrue(""""verdict":"PASS","checkedAt":1795900000000,"evidenceUrl":"$link","message":""" in sent, sent)
 
@@ -640,7 +640,7 @@ class ToadieTest {
         )
         fun status(url: String?) =
             toadie.client().report(RunId("run-${url.hashCode()}"), listOf(fixtureRow.copy(evidenceUrl = url))).single().status
-        assertEquals(RowStatus.ACCEPTED, status("https://anubis.localhost:8091/runs/r#a/b.v1"))
+        assertEquals(RowStatus.ACCEPTED, status("https://anubis.localhost:8491/runs/r#a/b.v1"))
         assertEquals(RowStatus.ACCEPTED, status(null))
         listOf(
             "http://anubis.localhost/runs/r",

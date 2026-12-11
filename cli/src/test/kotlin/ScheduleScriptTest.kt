@@ -83,8 +83,8 @@ class ScheduleScriptTest : ScheduleScriptBase() {
     fun `up --evidence sets the report URL, which follows the app's port and which an override replaces`() {
         val plain = schedule("up", "--evidence")
         assertEquals(0, plain.code, plain.err)
-        assertEquals("https://anubis.localhost:8091", composeCalls().single().env.getValue("ANUBIS_SCHEDULE_EVIDENCE_URL"))
-        assertTrue(plain.out.contains("schedule: evidence links: on (https://anubis.localhost:8091)"), plain.out)
+        assertEquals("https://anubis.localhost:8491", composeCalls().single().env.getValue("ANUBIS_SCHEDULE_EVIDENCE_URL"))
+        assertTrue(plain.out.contains("schedule: evidence links: on (https://anubis.localhost:8491)"), plain.out)
 
         Files.delete(callsFile)
         schedule("up", "--evidence", extra = mapOf("ANUBIS_APP_PORT" to "28093"))
@@ -160,7 +160,7 @@ class ScheduleScriptTest : ScheduleScriptBase() {
 
     /** What `ReportUrl.parse` refuses (`ReportUrlTest`): the script refuses it too, before any docker call, and never shows it. */
     private val badReportUrls = listOf(
-        "https://localhost:8091", "https://127.0.0.1:8091", "https://anubis.8091", "https://user:pw@anubis.localhost",
+        "https://localhost:8491", "https://127.0.0.1:8491", "https://anubis.8491", "https://user:pw@anubis.localhost",
         "https://anubis.localhost/runs", "https://anubis.localhost?x=1", "https://anubis.localhost#x", "https://anubis.localhost:0",
         "https://anubis.localhost:65536", "https://anubis.localhost:123456", "https://anubis.localhost:", "https://anubis.localhost.",
         "https://.anubis.localhost", "https://anubis..localhost", "https://-anubis.localhost", "https://anubis-.localhost",
@@ -212,7 +212,7 @@ class ScheduleScriptTest : ScheduleScriptBase() {
                 "ANUBIS_SCHEDULE_TOADIE_KEY_FILE: ${bad.resolve("group.key")} can be reached by its group or others: chmod 600 it",
             ),
             Case(
-                mapOf("ANUBIS_SCHEDULE_REPORT_URL" to "http://anubis.localhost:8091"),
+                mapOf("ANUBIS_SCHEDULE_REPORT_URL" to "http://anubis.localhost:8491"),
                 "ANUBIS_SCHEDULE_REPORT_URL must start with https://",
                 listOf("up", "--evidence"),
             ),
@@ -429,11 +429,11 @@ class ScheduleScriptTest : ScheduleScriptBase() {
 
     @Test
     fun `status shows the runner, its version, the evidence setting, the end of its log and both files`() {
-        val on = schedule("status", extra = mapOf("STUB_REPORT_URL" to "https://anubis.localhost:8091"))
+        val on = schedule("status", extra = mapOf("STUB_REPORT_URL" to "https://anubis.localhost:8491"))
         assertEquals(0, on.code, on.err)
         assertTrue(on.out.contains("stub compose ps\n"), on.out)
         assertTrue(on.out.contains("anubis 9.9.9\nschedule: image 0123456789ab, git 2.43.0\n"), on.out)
-        assertTrue(on.out.contains("evidence links: on (https://anubis.localhost:8091)\n"), on.out)
+        assertTrue(on.out.contains("evidence links: on (https://anubis.localhost:8491)\n"), on.out)
         assertTrue(on.out.contains("the runner's log line\n"), on.out)
         assertTrue(on.out.contains("Toadie report key: $key (present)\n"), on.out)
         assertTrue(on.out.contains("GitHub token: $token (present)\n"), on.out)

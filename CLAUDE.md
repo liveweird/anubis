@@ -10,7 +10,7 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.35.0** = `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
+**Current release: 0.35.1** = the report app on `127.0.0.1:8491` (8091 is Astrolabe's e2e). 0.35.0 was `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
 the images' `org.opencontainers.image.version`. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
 (GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.33.0 was `docs.v2` (`doc-targets`, `agents-md`). 0.32.0 was a faster overview read. 0.31.0 was the real runner in the nightly e2e
 against a stub Toadie. 0.30.0 was the baseline acceptances in
@@ -63,7 +63,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
   (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
   `scripts/schedule.sh baseline list|accept ARGS…` re-accepts a ratchet's baseline in a one-off container on the store's network (Q15).
 - The store's care (`.claude/docs/persistence.md` "Backup and restore", "Retention"): `scripts/store.sh backup|backups|verify NAME|restore NAME [--yes]` (dumps in the Docker volume `<project>_backups`, all in containers; `restore` is the dangerous one: `--yes`, no other container on the store's network, only a dump of the store's own Flyway version); `anubis store prune --older-than DAYS [--yes]` (DAYS at least 30, a dry run without `--yes`; never automatic), run as `scripts/schedule.sh store-prune ARGS…`.
-- The report app's container (https on `127.0.0.1:8091`): `scripts/app.sh cert|certificate|up|status|down`, after
+- The report app's container (https on `127.0.0.1:8491`): `scripts/app.sh cert|certificate|up|status|down`, after
   `scripts/store.sh up` (`.claude/docs/app.md`; `cert` and `up` make a self-signed anubis.localhost keystore in the Docker volume `<project>_tls` with keytool in the app's own image, no CA,
   and write no file on the host, so a check uses a project of its own).
 - CI: `.github/workflows/ci.yml` re-runs the gates on push/PR, scans the lockfiles and, on master, builds and scans the app image

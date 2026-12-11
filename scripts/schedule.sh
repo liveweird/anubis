@@ -49,7 +49,7 @@
 # (toadie_default), ANUBIS_SCHEDULE_TOADIE_URL (http://toadie-app:8081), ANUBIS_SCHEDULE_TOADIE_KEY_FILE
 # (~/.config/anubis/toadie-report.key), ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE (~/.config/anubis/github.token),
 # ANUBIS_SCHEDULE_ALLOW_CUSTOM (1 lifts the fuse's second rule), ANUBIS_SCHEDULE_FIRST_DELAY (300) and ANUBIS_SCHEDULE_INTERVAL (3600, at least 60) in seconds, ANUBIS_SCHEDULE_REPORT_URL (the
-# evidence links' base, used with --evidence only: https://anubis.localhost:$ANUBIS_APP_PORT, 8091) and ANUBIS_STORE_PROJECT (anubis).
+# evidence links' base, used with --evidence only: https://anubis.localhost:$ANUBIS_APP_PORT, 8491) and ANUBIS_STORE_PROJECT (anubis).
 set -euo pipefail
 # Character ranges below mean ASCII ranges, whatever the user's locale.
 LC_COLLATE=C
@@ -63,7 +63,7 @@ key_file="${ANUBIS_SCHEDULE_TOADIE_KEY_FILE:-${HOME:-/nonexistent}/.config/anubi
 token_file="${ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE:-${HOME:-/nonexistent}/.config/anubis/github.token}"
 first_delay="${ANUBIS_SCHEDULE_FIRST_DELAY:-300}"
 interval="${ANUBIS_SCHEDULE_INTERVAL:-3600}"
-app_port="${ANUBIS_APP_PORT:-8091}"
+app_port="${ANUBIS_APP_PORT:-8491}"
 report_url="${ANUBIS_SCHEDULE_REPORT_URL:-https://anubis.localhost:$app_port}"
 # The store as the runner reaches it on the store's network: the alias of `ops/postgres/compose.yaml` (`ops/schedule/compose.yaml` says the same).
 store_url=jdbc:postgresql://anubis-store:5432/anubis

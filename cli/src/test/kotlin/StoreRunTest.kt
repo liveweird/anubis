@@ -433,13 +433,13 @@ class StoreRunTest {
             events,
             mapOf("names.v1" to listOf(item("ADR-1", 21, abc)), "ratchet.v1" to listOf(item("ADR-2", 21, abc))),
         )
-        val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "ratchet.v1", "--report-url", "https://anubis.localhost:8091/")
+        val result = anubis("run", "--due", "--pack", "names.v1", "--pack", "ratchet.v1", "--report-url", "https://anubis.localhost:8491/")
         assertEquals(ExitCode.OK, result.code, result.err)
         assertEquals("${keptNote}anubis: toadie: 2 result(s) stored\n${pairs(2)}", result.err)
         assertEquals(
             listOf(
-                "https://anubis.localhost:8091/runs/store-run#abc/names.v1",
-                "https://anubis.localhost:8091/runs/store-run#abc/ratchet.v1",
+                "https://anubis.localhost:8491/runs/store-run#abc/names.v1",
+                "https://anubis.localhost:8491/runs/store-run#abc/ratchet.v1",
             ),
             links(),
         )
@@ -447,7 +447,7 @@ class StoreRunTest {
 
     @Test
     fun `without a kept run there are no links, whether the store failed or is off, and no note about links`() {
-        val url = "https://anubis.localhost:8091"
+        val url = "https://anubis.localhost:8491"
         stub(keep = "the store at jdbc:postgresql://127.0.0.1:5441/anubis could not keep the run: connection refused")
         toadie = dueNames()
         val failed = anubis("run", "--due", "--pack", "names.v1", "--report-url", url)
@@ -485,7 +485,7 @@ class StoreRunTest {
     fun `a report URL that is wrong is one report note and an ERROR, never repeated, and the rows go without links`() {
         stub()
         toadie = dueNames()
-        val url = "http://user:hunter2@anubis.localhost:8091"
+        val url = "http://user:hunter2@anubis.localhost:8491"
         val result = anubis("run", "--due", "--pack", "names.v1", "--report-url", url)
         assertEquals(ExitCode.ERROR, result.code, result.err)
         assertEquals("${oneKeptNote}anubis: report: $refusal\nanubis: toadie: 2 result(s) stored\n${pairs(2)}", result.err)
@@ -501,7 +501,7 @@ class StoreRunTest {
     fun `a report URL that is wrong is a note and an ERROR even when the run was not kept, so a mistyped URL is found at once`() {
         stub()
         toadie = dueNames()
-        val unkept = anubis("run", "--due", "--pack", "names.v1", "--no-store", "--report-url", "https://anubis.8091")
+        val unkept = anubis("run", "--due", "--pack", "names.v1", "--no-store", "--report-url", "https://anubis.8491")
 
         assertEquals(ExitCode.ERROR, unkept.code, unkept.err)
         assertTrue("anubis: report: $refusal\n" in unkept.err, unkept.err)

@@ -33,7 +33,7 @@ Every run starts from nothing and ends with nothing running:
 Teardown (and the start of the next run, which clears a crashed one) runs `schedule.sh down` (the runner, below), `app.sh down`,
 `store.sh down` and removes ONLY the volumes named `anubis-e2e_*`, `anubis-app-e2e_*` and `anubis-runner-e2e_*` (the keystore volume
 included) and the images the suite built, `anubis-app-e2e-app` and `anubis-runner-e2e-anubis-runner`, by those exact names (the next run
-rebuilds them from Docker's layer cache). The real store (`anubis`, 5441), the real app (8091), the real runner (`anubis-schedule`),
+rebuilds them from Docker's layer cache). The real store (`anubis`, 5441), the real app (8491), the real runner (`anubis-schedule`),
 `~/.config/anubis`, Toadie and every other container, volume, network, port and image (Postgres's and the Dockerfile's base images
 included) are never touched.
 

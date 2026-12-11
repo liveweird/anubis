@@ -68,7 +68,7 @@ class AppScriptTest {
 
     private fun upCompose(project: String = "anubis-app", volume: String = "anubis-app_tls", passwordLength: Int = 0): Regex = Regex(
         """compose -p ${Regex.escape(project)} -f \S*/ops/app/compose\.yaml up -d --wait \| """ +
-            """port=8091 store=anubis volume=${Regex.escape(volume)} email=\S+ pwlen=$passwordLength """ +
+            """port=8491 store=anubis volume=${Regex.escape(volume)} email=\S+ pwlen=$passwordLength """ +
             """version=${Regex.escape(version)} revision=${docker.head} dirty=false""",
     )
 
@@ -104,7 +104,7 @@ class AppScriptTest {
         // The SQL: the role file, then the login with the fixed password; no log-quieting block, no environment read.
         val role = repo.resolve("ops/postgres/report-role.sql").readText()
         assertEquals(role + "ALTER ROLE anubis_report LOGIN PASSWORD 'anubis_report';\n", docker.stdinFile.readText())
-        assertTrue(result.out.contains("app: up on https://anubis.localhost:8091 (project anubis-app)"), result.out)
+        assertTrue(result.out.contains("app: up on https://anubis.localhost:8491 (project anubis-app)"), result.out)
         assertTrue(result.out.contains("app: sign in as admin@anubis.local with the default password, changeme"), result.out)
         assertTrue(result.out.contains("app: the keystore is in the volume anubis-app_tls"), result.out)
         assertTrue(result.out.contains("app: made the keystore in the volume anubis-app_tls"), result.out)

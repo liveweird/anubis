@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.35.0**: `anubis run` with six available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+Status: **0.35.1**: `anubis run` with six available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs), `docs.v2` (`docs.v1` plus the links to a heading, the bare file names and directories the docs name, and the size of
 `AGENTS.md`) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
@@ -72,8 +72,8 @@ subcommand removes it.
 The kept history is read in a report app (`server/` and `web/`): the overview (every repo × pack, the newest kept result of each
 with its trend arrow, and a trend page per pair), the runs list, and a run's report with each result's thresholds and
 margins, measurements with sparklines, findings and the change since the last run, in English and Polish. It is read-only (a
-SELECT-only database role), signs in one account, and serves https at `https://anubis.localhost:8091` from a self-signed certificate for that name only (no CA to install):
-`scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `anubis run --due --report-url https://anubis.localhost:8091` (or
+SELECT-only database role), signs in one account, and serves https at `https://anubis.localhost:8491` from a self-signed certificate for that name only (no CA to install):
+`scripts/app.sh cert|up|status|down` after `scripts/store.sh up`. `anubis run --due --report-url https://anubis.localhost:8491` (or
 `ANUBIS_REPORT_URL`) makes the reports carry a link to a result in it (off by default). Setup, files and checks: [`.claude/docs/app.md`](.claude/docs/app.md).
 
 ## Build

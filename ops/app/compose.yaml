@@ -1,4 +1,4 @@
-# The report app (M3-2b, `.claude/docs/app.md`): one service, the image of the repo's Dockerfile, https on 127.0.0.1:8091. Started by
+# The report app (M3-2b, `.claude/docs/app.md`): one service, the image of the repo's Dockerfile, https on 127.0.0.1:8491. Started by
 # `scripts/app.sh up`, which sets every ${...} below that has no default (the keystore volume's name); never run it by hand. The
 # compose PROJECT (`anubis-app`) is given with -p.
 #
@@ -40,7 +40,7 @@ services:
       WEB_STATIC_DIR: /app/web
     ports:
       # The ONLY published port: https, on the host's loopback. The plain connector is never published; the store is not either.
-      - "127.0.0.1:${ANUBIS_APP_PORT:-8091}:8443"
+      - "127.0.0.1:${ANUBIS_APP_PORT:-8491}:8443"
     volumes:
       # The keystore: a volume `scripts/app.sh` makes and fills with keytool in a one-off container of this image (so it belongs to the
       # image's user 10001, which runs this container). Read-only here; the app never writes it.

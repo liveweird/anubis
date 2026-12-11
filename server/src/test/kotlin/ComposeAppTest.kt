@@ -181,7 +181,7 @@ class ComposeAppTest {
 
     @Test
     fun `the compose file publishes the https connector on the host's loopback and nothing else`() {
-        assertEquals(listOf("- \"127.0.0.1:\${ANUBIS_APP_PORT:-8091}:8443\""), block("ports", 4).map { it.trim() })
+        assertEquals(listOf("- \"127.0.0.1:\${ANUBIS_APP_PORT:-8491}:8443\""), block("ports", 4).map { it.trim() })
         val text = compose.joinToString("\n")
         listOf("expose:", "network_mode", "privileged", "pid:", "ipc:", "devices:").forEach {
             assertFalse(it in text, "the compose file has no $it")
