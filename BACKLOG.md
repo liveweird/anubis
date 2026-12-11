@@ -43,8 +43,23 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   store exists.
 - [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; `actions-update-gap` reads them with 512 KiB
   and 20. Tightening `ci-job-times` changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
-- [new] **Not measured by deps.v2 yet** Docker base images (a registry host: Docker Hub or the image's own; the user OK'd the host on 2026-12-11, next up). Build-script
-  constraints are dropped: a floor sits below the newest on purpose.
+- [new] **Not measured by deps.v2 yet** Build-script constraints are dropped: a floor sits below the newest on purpose.
+- [new] **compose-image-gap** The `image:` of a compose file (`ops/*/compose.yaml`, ...) is a base image too, and Dependabot's `docker-compose`
+  ecosystem keeps it; a check of its own (`compose-image-gap`) over the same Docker Hub client and tag ordering as `base-image-gap`.
+- [new] **base-image-gap: other registries** Only Docker Hub is asked (three fixed hosts); `ghcr.io`, `quay.io`, `public.ecr.aws`, a private
+  registry are `unresolved` and never fetched. Each is a new outbound host, so each needs the user's OK; none of the family's Dockerfiles uses one.
+- [new] **base-image-gap: the digest against its tag** A digest is never resolved: the tag beside it gives the version, and a digest that is
+  no longer the tag's (a re-push, a wrong one) passes. Reading the tag's manifest digest from Docker Hub (`hub.docker.com` carries it) would
+  verify it, as the SHA of an action could be verified against its comment.
+- [new] **base-image-gap: `COPY --from=image` and `# syntax=` images** A `COPY --from=<image>` and a `# syntax=docker/dockerfile:1` parser
+  directive name an image too; neither is read. `RUN --mount=from=<image>` likewise.
+- [new] **base-image-gap: paging** The tag list is asked whole; a repository whose list has a next page (`Link`) is `unresolved`. No official
+  image of the family is near it (`library/node` is 9,433 names in one answer); paging with `n` and `last` would need the `Link` followed, and the
+  rule that no URL comes from an answer reconsidered.
+- [new] **base-image-gap: lines no longer rebuilt** The highest version of a flavour reads current even when its line is no longer rebuilt
+  (a tag nobody pushes to any more), a flavour that names an OS release (`-noble`, `-trixie`) competes only with itself, so a move to the next
+  release is not seen, and the gap is of push dates, not release dates. A "line is end of life" signal (Docker Hub's deprecation, or a table) would
+  catch the first two.
 - [new] **node-update-gap** yarn, pnpm and bun (`bun.lock`, text; `bun.lockb` is binary, never) under a NEW check id: `npm-update-gap` is
   `deps.v1`'s and a change to it is material. Today their packages count as `unresolved`, and a repo with no `package-lock.json` at all is
   `ERROR`. The family has `package-lock.json` only (19 `package.json`), so this waits for a repo that needs it.
@@ -59,7 +74,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   documented requirement). Before the token is widened (`Actions: read` for M2-4b, say), the answers for private repositories must be dropped
   first (a `private` flag on the answer, or a check of the repository's visibility), and the DESIGN M2-3b note updated.
 - [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
-  sync; all eight siblings pass on 2026-12-09), then the pack is `available` and an ADR may adopt it.
+  sync, Docker base image libyears <= 1 and none without a digest; all eight siblings pass on 2026-12-09 and 2026-12-11, and Anubis itself), then
+  the pack is `available` and an ADR may adopt it.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the

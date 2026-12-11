@@ -424,7 +424,8 @@ changelog:
 The traits (M2-1) say what a repo **is**, never which tool or artifact a check needs (a missing report is the check's `FAIL` or
 `ERROR`, as a missing budget is for `buildtime.v0`, Q12): `kotlin`, `typescript`, `javascript`, `python` (files of that
 language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor` in the catalog or a Gradle build), `react`,
-`vite` (a `package.json` dependency). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
+`vite` (a `package.json` dependency), `docker` (a Dockerfile of the repo's own: `Dockerfile`, `Containerfile`,
+`Dockerfile.<x>` or `<x>.dockerfile`, in any case, never `*.dockerignore`). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
 is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
 
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
@@ -524,7 +525,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
-| `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases) and `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked |
+| `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases), `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`) and `base-image-gap` (the base images of the repo's own Dockerfiles against Docker Hub's tags; joined the incubating pack in place) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked; base images without a digest |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
@@ -823,7 +824,10 @@ Not before M5.
     Toadie's session through the user. Until then the runner stays on `http://toadie-app:8081`.
 - **Confirmed by the user (2026-12-11):** `docs.v2`'s bars as provisionally chosen: `agents_md_bytes <= 32768` (Codex's default, not
   36,000) and `unresolved_names` a ratchet (not no bar); `docs.v2` becomes `available` (0.35.0). `deps.v2` may read Docker base images from
-  a registry (Docker Hub or the image's own), a new outbound host. `deps.v2`'s other bars and `complexity.v1`'s p90 bar (30 or 35) stay
+  a registry (Docker Hub or the image's own), a new outbound host; decided the same day: Docker Hub only, its three fixed hosts
+  (`registry-1.docker.io` for tag names, `auth.docker.io` for the anonymous token the list requires, `hub.docker.com` for a tag's last
+  push), every other registry `unresolved` and never fetched; the provisional bars are `libyears <= 1` and `unpinned <= 0`, no bar on
+  `majors_behind`. `deps.v2`'s other bars and `complexity.v1`'s p90 bar (30 or 35) stay
   provisional.
 
 ### Answered by the Hammurabi session (2026-12-06)
@@ -1006,8 +1010,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
     16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
     thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
-- **M2-3b** `deps.v2` (**built, 0.34.0**, `incubating`): what `deps.v1` left out, as a new pack version (a new check set is material, §5.3);
-  `deps.v1` stays as it is, and so do its three checks and bars, which `deps.v2` repeats.
+- **M2-3b** `deps.v2` (**built, 0.34.0**, `incubating`; `base-image-gap` added to it in place, as an incubating pack may change): what
+  `deps.v1` left out, as a new pack version (a new check set is material, §5.3); `deps.v1` stays as it is, and so do its three checks and
+  bars, which `deps.v2` repeats.
   - `gradle-wrapper-gap` (`appliesTo: gradle`): the version in the `distributionUrl` of the root
     `gradle/wrapper/gradle-wrapper.properties` (read as text, never fetched) against the releases of `gradle/gradle`. A repo with no
     wrapper, a `distributionUrl` set twice (Java properties take the last), a URL that names no orderable version, or a version
@@ -1020,7 +1025,40 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     release above it, it is behind (a new major counts in `majors_behind`), dated by the release its tag gives (`v2`, else `v2.0.0`,
     the line's first release, so the longest the gap can be), and an `ERROR` when no tag gives a date. An exact version matches a
     listed release of its own flavour only.
-  - Both read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
+  - `base-image-gap` (new trait `docker`: a Dockerfile of the repo's own; `appliesTo: docker`): the `FROM` of every `Dockerfile`,
+    `Containerfile`, `Dockerfile.<x>` and `<x>.dockerfile` of the repo's own (`OwnFiles`; never `*.dockerignore`; at most 100 files of
+    512 KiB, 20 distinct references) against the tags of the image on Docker Hub, read as text, never run: instruction names in any
+    case, comment lines dropped, `\` continuations joined, heredoc bodies skipped (an SQL `FROM users` in one is not an image), the
+    `ARG`s before the first `FROM` substituted (`$X`, `${X}`, `${X:-d}`; no default is `unresolved`), `--platform=` skipped, an earlier
+    stage's name and `scratch` no image. A digest is never resolved or dated: the tag beside it gives the version (as an action's SHA
+    takes its version from its comment), and the gap of a reference is **the time between the last pushes of its tag and of the
+    newest tag above it**. Push dates, not release dates (the measurement keeps the name `libyears`): the registry gives no date
+    without a manifest read, which spends the pull allowance, so a date comes from `hub.docker.com`. The newest above is the
+    later-pushed of the newest of the tag's own major line and the newest overall (`21.0.13_9-jdk-noble` against the highest noble
+    tag, `26.0.2.1_1`, last pushed before it, would read 0; its own line's `21.0.13.1_2` pushed 14 days after it gives 14).
+    Tags are ordered by `ImageTag`, composed over `MavenVersion` (whose grammar is untouched: `deps.v1` orders by it): `v?`, numbers,
+    an optional `_build` (`21.0.13.1_2` is above `21.0.13_9`), an optional qualifier; only tags of the same flavour (`-alpine`,
+    `-jdk-noble`), the same `v` prefix and the same numbering compete, and a pre-release never competes with a release. A tag with no
+    build stands for every longer tag that begins with its numbers (`24-alpine` holds `24.24.0-alpine`), so those are not above it;
+    of equal versions the most specific wins (`19.0-alpine` over `19-alpine`). `unresolved`: a tag that names no version
+    (`latest`, `lts-alpine`, `8u472-b08-jdk`), a digest with no tag, a tag the list does not hold, a list over one page, a tag with no
+    push date, an `ARG` with no default, and any registry other than Docker Hub (`ghcr.io`, `quay.io`, `localhost:5000`: never
+    fetched). A repo with no Dockerfile, or whose references none can be placed, is an `ERROR`; only stages and `scratch` is zeros; a
+    Dockerfile with no `FROM` is a skipped file (one unresolved). Measures the five of `deps.v1` over the distinct references, plus
+    **`unpinned`**: the references with no `sha256` digest, each a finding.
+  - **Docker Hub** is three fixed https hosts, all constants (no URL is built from a repo's text or from an answer: not the token
+    service's realm, a `Link` or a `Location`; a reference's host is only compared): `registry-1.docker.io` lists a repository's tag
+    names in one answer (`library/node` is 9,433 names, 157 KB), given an anonymous bearer token from `auth.docker.io` (300 s; kept
+    in memory, asked per list, sent to the registry host only, its characters checked before it enters a header, never logged);
+    `hub.docker.com` answers one tag in 1.4 to 5.5 KB with its `tag_last_pushed` (else `last_updated`). Namespace, name and tag pass
+    strict grammars before they enter a path. Bounds after decoding: token 64 KiB, list 4 MiB, tag 256 KiB. The list is asked whole:
+    an answer with a `Link` to a next page is not complete, so that image is `unresolved` (no paging). A 401, 403 or 404 on the list
+    is no such public repository (the token is issued even for one that does not exist, and its list answers 401), `unresolved`; a
+    429, a 5xx, a time-out or a spent budget is an `ERROR`. Its own budget, 300 requests a run (`KtorDockerHub.MAX_REQUESTS`), so an
+    incubating check never spends the released checks' 1,000.
+  - Known limits (BACKLOG.md): the highest version of a flavour reads current even when its line is no longer rebuilt; a flavour that
+    names an OS release (`-noble`) competes only with itself; a stale digest passes (the tag beside it is what is read).
+  - Both GitHub checks read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
     bound), memoised per run, and `/releases/tags/{tag}` for an exact release outside the newest hundred, the tag rebuilt from the
     parsed numbers, never from the repo's text. **The newest release is the highest version among the non-prerelease ones, never
     the latest date** (`actions/checkout` v7.0.1 and a v2.8.0 backport were published on one day); a same-day backport adds no
@@ -1046,13 +1084,21 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     actions libyears over the actions used; ranges compared, all in sync): Lettuce 0.27, 0.32 over 5, 58; Toadie 0, 0 over 4, 62;
     Covenant 0.11, 0.23 over 5, 85; Flow 0.11, 0.18 over 5, 58; Astrolabe 0, 0 over 7, 62; Astrid 0.11, 0.18 over 4, 48; Adder
     0.05, 0.15 over 5, 58; Hammurabi 0.11, 0.18 over 5, 57; no majors behind and nothing unresolved anywhere, so all eight pass.
-    The user confirms the bars before the pack is `available`.
-  - Left out, on purpose: build-script constraints (a floor sits below the newest on purpose), Docker base images (a new host,
-    the user's OK), yarn, pnpm and bun (a new check id, `node-update-gap`: `npm-update-gap` is `deps.v1`'s), whether a lockfile's
+    The user confirms the bars before the pack is `available`. `base-image-gap` adds `libyears <= 1` and `unpinned <= 0` (no bar on
+    `majors_behind`; the user's choice, 2026-12-11, still provisional). Measured 2026-12-11 on the live hosts, with this check
+    (libyears over the distinct base images, unresolved, unpinned): Anubis 0.01, 0, 0; Toadie 0, 0, 0; Hammurabi 0.21, 0, 0; Covenant
+    0.64, 0, 0; Flow 0.08, 0, 0; Astrolabe 0.08, 0, 0; Astrid 0.21, 0, 0; Adder 0.15, 0, 0; Lettuce 0, 1, 0 (its `e2e/visual/Dockerfile`
+    takes its image from a build argument with no default); all nine pass. Lettuce's `node:24-alpine` and Temurin `21-jdk`/`21-jre`
+    are floating tags, read as of today's pushes.
+  - Left out, on purpose: build-script constraints (a floor sits below the newest on purpose), yarn, pnpm and bun (a new check id, `node-update-gap`: `npm-update-gap` is `deps.v1`'s), whether a lockfile's
     version satisfies the range, the SHA against its comment, composite and tag-only actions (BACKLOG.md).
   - Fixtures: no new repo. `kotlin-service` gains a wrapper at 9.9.3 and a SHA-pinned `setup-java`; `neglected` a wrapper at 7.6, an
     old SHA-pinned `setup-java`, a floating `actions/cache@v3`, a SHA with no comment, and a `typescript` range its lockfile does
-    not record; the canned releases (with a later-dated backport and a release candidate) are `GoldenAnswers`'.
+    not record; the canned releases (with a later-dated backport and a release candidate) are `GoldenAnswers`'. For `base-image-gap`,
+    `kotlin-service` gains a `Dockerfile` that keeps the bars (all digest-pinned: an `ARG` with a default, `--platform`, a stage
+    reference, one tag 90 days behind its line, one newest of its line under a higher line with an older push) and `neglected` one
+    that breaks both (an old exact tag and a floating tag with no digest, `latest`, a `ghcr.io` reference, an `ARG` with no
+    default); Docker Hub's canned answers are `GoldenAnswers.images()`.
 - **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`; **`available` since 0.21.0** (the user's bars, 2026-12-08):
   - `ci-job-times`: per job of `ci.yml`, `e2e.yml`, `quality.yml` (as v0), the median and the nearest-rank p90 of the newest 20
     successful default-branch runs (latest attempt, queue time excluded); the p90 against the repo's own `alarm` and against

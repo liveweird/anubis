@@ -6,6 +6,8 @@ import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.PullRequest
 import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.github.WorkflowRun
+import ch.nokillswit.anubis.registry.HubImage
+import ch.nokillswit.anubis.registry.ImageRegistry
 import ch.nokillswit.anubis.registry.MavenModule
 import ch.nokillswit.anubis.registry.MavenRepository
 import ch.nokillswit.anubis.registry.NpmPackument
@@ -109,6 +111,31 @@ internal object GoldenAnswers {
             "@playwright/test" to NpmPackument("1.60.0", releases("1.60.0" to 0)),
             "typescript" to NpmPackument("6.0.0", releases("4.9.5" to -3 * YEAR, "6.0.0" to 0)),
             "vite" to NpmPackument("8.0.0", releases("8.0.0" to 0)),
+        ),
+    )
+
+    private fun daysAgo(days: Long): Instant = now.minus(Duration.ofDays(days))
+
+    /**
+     * Docker Hub's tags of the base images the fixture repos build from, each with its last push, at round numbers of days before
+     * [now]. Node: an exact line (24.22.3, its newest 24.24.0 ninety days after it) under a higher line (26.15.0) pushed before it;
+     * an older line (20.19.5) far behind; the floating tags of both; another flavour, a flavourless tag, a pre-release (never
+     * measured against a flavoured tag), a name that is no version and `latest`. Temurin: the 21 line is rebuilt after the highest
+     * line's last push (26.0.2.1_1), for the JDK and the JRE.
+     */
+    fun images(): ImageRegistry = FakeImageRegistry(
+        mapOf(
+            HubImage("library", "node") to mapOf(
+                "20.5.0-alpine" to daysAgo(800), "20.19.5-alpine" to daysAgo(400), "24.22.3-alpine" to daysAgo(100),
+                "24.24.0-alpine" to daysAgo(10), "24-alpine" to daysAgo(10), "26.15.0-alpine" to daysAgo(20), "26-alpine" to daysAgo(20),
+                "24.24.0-slim" to daysAgo(10), "24.24.0" to daysAgo(10), "27.0.0-rc.1" to daysAgo(2), "lts-alpine" to daysAgo(10),
+                "latest" to daysAgo(1),
+            ),
+            HubImage("library", "eclipse-temurin") to mapOf(
+                "21.0.12_8-jdk-noble" to daysAgo(74), "21.0.13_9-jdk-noble" to daysAgo(44), "21.0.13.1_2-jdk-noble" to daysAgo(30),
+                "26.0.2.1_1-jdk-noble" to daysAgo(60), "21.0.13.1_2-jre-noble" to daysAgo(30), "26.0.2.1_1-jre-noble" to daysAgo(60),
+                "21-jre-noble" to daysAgo(30), "8u472-b08-jdk" to daysAgo(300),
+            ),
         ),
     )
 }

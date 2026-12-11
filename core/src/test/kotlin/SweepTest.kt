@@ -37,7 +37,7 @@ class SweepTest {
     private val opens = mutableMapOf<String, Int>()
 
     private fun sweep(): Run {
-        val catalog = Catalog.builtIn(github(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(github(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val packIds = catalog.packs.filter { it.status != PackStatus.DEPRECATED }.map { it.id }
         val plan = Planner(catalog).plan(fixtures.map { RepoRef.of("https://github.com/liveweird/$it") }, packIds)
         val workspace = Workspace { repo ->

@@ -10,7 +10,7 @@ updated.
   is reviewed.
 
 GitHub's answers (the budgets file, the CI runs, the open Dependabot pull requests, the releases of Gradle and of the actions) and the
-registries' (Maven Central, npm) are not fetched: they are the canned ones of `core/src/test/kotlin/GoldenAnswers.kt`, the one place they
+registries' (Maven Central, npm, Docker Hub) are not fetched: they are the canned ones of `core/src/test/kotlin/GoldenAnswers.kt`, the one place they
 live, with a fixed clock.
 
 ## The repos
@@ -21,9 +21,9 @@ live, with a fixed clock.
 | `docs-only` | docs and no source, no `CLAUDE.md`, no CI: the checks that need a CI file or source answer with a finding or an error |
 | `docs-stale` | docs that went stale where `doc-references` cannot see it: six anchors, two of them broken (a heading that was renamed, `#usage-2` past the two `Usage` headings), a file name and a directory nothing has, and an `AGENTS.md` of 36,135 bytes; every reference `docs.v1` reads is true, so it passes |
 | `kotlin-cli` | a Gradle repo with no suppression, no npm and no Dependabot; one dependency (clikt) the canned Maven Central does not know, so it counts as unresolved |
-| `kotlin-service` | the repo that mostly keeps its bars: docs that are true, a budgets file, runs within it, dependencies a little behind, one Dependabot bump waiting 12 days, a Gradle wrapper and its actions a little behind (a SHA-pinned action with its version comment), a lockfile that records its ranges; its job has no time-out |
+| `kotlin-service` | the repo that mostly keeps its bars: docs that are true, a budgets file, runs within it, dependencies a little behind, one Dependabot bump waiting 12 days, a Gradle wrapper and its actions a little behind (a SHA-pinned action with its version comment), a lockfile that records its ranges, a Dockerfile whose base images are all pinned by digest and a little behind (an `ARG` default, `--platform`, a stage reference); its job has no time-out |
 | `slow-ci` | a build job over its alarm (700, 650 and 720 s against 600), a time-out it uses 60% of, and a job whose time-out is an expression nobody can read |
-| `neglected` | Gradle and npm pins years behind the registries, a Dependabot bump waiting 45 days, no budgets file and no time-out; a Kotlin function of 108 lines and 36 decision points and a TypeScript one of 56 decision points; a Gradle wrapper at 7.6, a SHA-pinned action years old, a floating `actions/cache@v3`, an action pinned by a SHA with no version comment, and a `typescript` range in its package manifest that its lockfile does not record |
+| `neglected` | Gradle and npm pins years behind the registries, a Dependabot bump waiting 45 days, no budgets file and no time-out; a Kotlin function of 108 lines and 36 decision points and a TypeScript one of 56 decision points; a Gradle wrapper at 7.6, a SHA-pinned action years old, a floating `actions/cache@v3`, an action pinned by a SHA with no version comment, and a `typescript` range in its package manifest that its lockfile does not record; a Dockerfile whose base images are years behind or have no digest (an old exact tag, a floating one, `latest`), one of another registry and one from an `ARG` with no default |
 | `suppressed` | twelve suppressions in Kotlin and TypeScript, half of them without a comment that says why |
 
 ## What each check has

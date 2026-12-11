@@ -30,14 +30,15 @@ class DocsPackTest {
     private val clock = Clock.fixed(Instant.parse("2026-12-07T12:00:00Z"), ZoneOffset.UTC)
 
     private fun assess(fixture: String, workspace: Workspace = Workspace { DirectoryTree(TestGit.fixture(fixture)) }): PackResult {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val plan = Planner(catalog).plan(listOf(RepoRef.of("https://github.com/liveweird/$fixture")), listOf(PackId("docs.v1")))
         return Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }.run(plan).results.single()
     }
 
     @Test
     fun `the pack is available and holds references to zero breaks and the always-loaded set to its budget`() {
-        val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("docs.v1"))!!
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
+        val pack = catalog.pack(PackId("docs.v1"))!!
         assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("docs", pack.dimension)
         assertEquals(listOf(DocReferences.ID, AlwaysLoadedDocs.ID), pack.checks)

@@ -95,7 +95,7 @@ internal object Goldens {
 
     /** The built-in packs and checks, with the canned answers for [repo]. */
     fun catalog(repo: String): Catalog =
-        Catalog.builtIn(GoldenAnswers.github(repo), GoldenAnswers.maven(), GoldenAnswers.npm(), GoldenAnswers.clock)
+        Catalog.builtIn(GoldenAnswers.github(repo), GoldenAnswers.maven(), GoldenAnswers.npm(), GoldenAnswers.images(), GoldenAnswers.clock)
 
     /** What the check of [pair] measures on its repo, as `anubis try <check> --repo <fixture>` runs it. */
     fun measure(pair: GoldenPair): CheckOutcome {

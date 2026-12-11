@@ -1,11 +1,13 @@
 # deps.v2 (DESIGN.md M2-3): everything deps.v1 decides, unchanged (how far behind the newest releases a repo's Gradle and npm
 # dependencies are, how long its oldest Dependabot bump has waited), plus what deps.v1 left out: how far behind the Gradle
 # wrapper is (against gradle/gradle's releases on GitHub), how far behind the GitHub Actions the workflows use are (against each
-# action's releases; @v6 is the newest 6.x, a SHA takes its version from its comment) and whether each package-lock.json still
-# records the ranges of the package.json beside it. No new host: the releases come from api.github.com, the lock sync reads the
-# repo only. The three new bars are provisional (measured on the eight sibling repos, DESIGN.md M2-3) and the pack is incubating:
-# it may change freely, no ADR can adopt it, and `--due` skips it, until the user confirms them. A change to the checks or
-# thresholds is material: it ships as deps.v3 (DESIGN.md §5.3).
+# action's releases; @v6 is the newest 6.x, a SHA takes its version from its comment), whether each package-lock.json still
+# records the ranges of the package.json beside it, and how far behind the Docker base images of the repo's own Dockerfiles are
+# (against the tags of each image on Docker Hub; a digest is never dated, the tag beside it gives the version, and the gap is of
+# push dates). The releases come from api.github.com, the lock sync reads the repo only, and Docker Hub is asked at its three
+# fixed hosts (registry-1.docker.io, auth.docker.io, hub.docker.com), no other registry. The new bars are provisional (measured on
+# the sibling repos, DESIGN.md M2-3) and the pack is incubating: it may change freely, no ADR can adopt it, and `--due` skips it,
+# until the user confirms them. A change to the checks or thresholds is material: it ships as deps.v3 (DESIGN.md §5.3).
 id: deps.v2
 dimension: dependencies
 status: incubating
@@ -35,5 +37,11 @@ checks:
     appliesTo: [npm]
     thresholds:
       - { measurement: out_of_sync, max: 0 }
+  - id: base-image-gap
+    appliesTo: [docker]
+    thresholds:
+      - { measurement: libyears, max: 1 }
+      - { measurement: unpinned, max: 0 }
 changelog:
   - "v2: the Gradle wrapper's gap, the GitHub Actions' gaps and whether each package-lock.json records its package.json's ranges; deps.v1's three checks and bars unchanged; provisional bars (material)"
+  - "v2: the Docker base images' gaps against Docker Hub, and no base image without a digest; provisional bars (material)"

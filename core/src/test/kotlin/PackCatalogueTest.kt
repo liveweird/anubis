@@ -130,7 +130,7 @@ class PackCatalogueTest {
 
     @Test
     fun `what the checks measure is what the checks declare, without a client that could reach anything`() {
-        val built = Catalog.checks(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), Clock.systemUTC())
+        val built = Catalog.checks(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), Clock.systemUTC())
         assertEquals(built.associate { it.id to it.measures }, Catalog.measures())
         val refused = assertFailsWith<UnsupportedOperationException> { refusing<GitHub>().defaultBranch(GitHubRepo("acme", "widgets")) }
         assertEquals("GitHub.defaultBranch is not available here", refused.message)

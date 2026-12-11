@@ -3,6 +3,7 @@ package ch.nokillswit.anubis.engine
 import ch.nokillswit.anubis.checks.ActionsUpdateGap
 import ch.nokillswit.anubis.checks.AgentsMd
 import ch.nokillswit.anubis.checks.AlwaysLoadedDocs
+import ch.nokillswit.anubis.checks.BaseImageGap
 import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.checks.CiJobTimes
 import ch.nokillswit.anubis.checks.DependabotBumps
@@ -21,6 +22,7 @@ import ch.nokillswit.anubis.model.Check
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.Pack
 import ch.nokillswit.anubis.model.PackId
+import ch.nokillswit.anubis.registry.ImageRegistry
 import ch.nokillswit.anubis.registry.MavenRepository
 import ch.nokillswit.anubis.registry.NpmRegistry
 import java.lang.reflect.Proxy
@@ -51,22 +53,22 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
 
     companion object {
         /** The packs and checks Anubis ships, with the clients their checks read through and the clock they age things by. */
-        fun builtIn(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): Catalog =
-            Catalog(PackManifests.builtIn(), checks(github, maven, npm, clock))
+        fun builtIn(github: GitHub, maven: MavenRepository, npm: NpmRegistry, images: ImageRegistry, clock: Clock): Catalog =
+            Catalog(PackManifests.builtIn(), checks(github, maven, npm, images, clock))
 
         /**
          * What each check Anubis ships measures, for a reader that never runs one (the report app's catalogue pages): the checks are
          * built over clients that refuse every call, so nothing here can reach GitHub or a registry.
          */
         fun measures(): Map<CheckId, Set<String>> =
-            checks(refusing(), refusing(), refusing(), Clock.systemUTC()).associate { it.id to it.measures }
+            checks(refusing(), refusing(), refusing(), refusing(), Clock.systemUTC()).associate { it.id to it.measures }
 
         /** The checks Anubis ships. */
-        fun checks(github: GitHub, maven: MavenRepository, npm: NpmRegistry, clock: Clock): List<Check> =
+        fun checks(github: GitHub, maven: MavenRepository, npm: NpmRegistry, images: ImageRegistry, clock: Clock): List<Check> =
             listOf(
                 CiDurations(github), CiJobTimes(github), GradleUpdateGap(maven), NpmUpdateGap(npm), DependabotBumps(github, clock),
                 DocReferences(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
-                GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(),
+                GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(), BaseImageGap(images),
             )
     }
 }

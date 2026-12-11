@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.github.MemoGitHub
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.registry.KtorDockerHub
 import ch.nokillswit.anubis.registry.KtorMavenCentral
 import ch.nokillswit.anubis.registry.KtorNpmRegistry
 import ch.nokillswit.anubis.registry.RequestBudget
@@ -92,7 +93,9 @@ class Environment(
                     val budget = RequestBudget()
                     // One memo for the process, so one for the run: buildtime.v0 and buildtime.v1 ask GitHub the same questions.
                     val github = MemoGitHub(KtorGitHub.connect(token))
-                    Catalog.builtIn(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), clock)
+                    // Docker Hub has a budget of its own: an incubating check never spends what the released ones may.
+                    val images = KtorDockerHub.connect(RequestBudget(KtorDockerHub.MAX_REQUESTS))
+                    Catalog.builtIn(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), images, clock)
                 },
                 runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
                 clock = clock,

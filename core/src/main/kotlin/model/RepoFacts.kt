@@ -14,6 +14,7 @@ enum class Trait(val id: String) {
     KTOR("ktor"),
     REACT("react"),
     VITE("vite"),
+    DOCKER("docker"),
     ;
 
     companion object {
@@ -110,6 +111,8 @@ data class RepoFacts(
     val e2e: List<String>,
     val docs: DocsFacts,
     val ci: CiFacts,
+    /** The repo's own Dockerfiles (`Dockerfile`, `Containerfile`, `Dockerfile.<x>`, `<x>.dockerfile`), sorted. */
+    val dockerfiles: List<String>,
 )
 
 /** Where a repo's tree and facts come from: the tree read once, the facts detected once. Both throw [RepoUnreadable]. */

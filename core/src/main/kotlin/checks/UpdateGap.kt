@@ -45,9 +45,15 @@ internal data class Found(val declared: Declared, val lookup: Lookup)
 
 /**
  * What a check gathered: the dependencies it looked up ([found]) and the manifests it could not measure ([skipped]), which
- * count as unresolved dependencies without being looked up.
+ * count as unresolved dependencies without being looked up. A check that measures more than the shared five adds its own
+ * [extraMeasurements] and [extraFindings], which the outcome carries after the shared ones.
  */
-internal data class Gathered(val found: List<Found>, val skipped: List<Skipped> = emptyList())
+internal data class Gathered(
+    val found: List<Found>,
+    val skipped: List<Skipped> = emptyList(),
+    val extraMeasurements: List<Measurement> = emptyList(),
+    val extraFindings: List<Finding> = emptyList(),
+)
 
 /** [count] direct dependencies of the manifest at [path] that were not measured, and the [reason] why. */
 internal data class Skipped(val path: String, val count: Int, val reason: String)
@@ -94,14 +100,15 @@ internal object UpdateGaps {
         val libyears = gaps.sumOf { it.second.seconds }.toDouble() / YEAR
         val largest = gaps.sortedWith(compareByDescending<Pair<Declared, Lookup.Behind>> { it.second.seconds }.thenBy { it.first.label })
         val notMeasured = gathered.skipped.sumOf { it.count }
-        val findings = largest.take(TOP).map { (declared, gap) -> gapFinding(declared, gap) } + unresolvedFindings(gathered, unresolved)
+        val findings = largest.take(TOP).map { (declared, gap) -> gapFinding(declared, gap) } +
+            unresolvedFindings(gathered, unresolved) + gathered.extraFindings
         val measurements = listOf(
             Measurement("libyears", libyears, "years", Direction.LOWER_IS_BETTER),
             count("majors_behind", gaps.count { it.second.major }),
             count("outdated", gaps.size),
             count("dependencies", found.size + notMeasured),
             count("unresolved", unresolved.size + notMeasured),
-        )
+        ) + gathered.extraMeasurements
         return CheckOutcome(measurements, findings, provenance)
     }
 
@@ -122,7 +129,8 @@ internal object UpdateGaps {
 
     private fun dependencies(count: Int) = if (count == 1) "dependency" else "dependencies"
 
-    private fun count(name: String, value: Int) = Measurement(name, value.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
+    /** A count measurement, lower is better: the shared ones, and a check's own. */
+    fun count(name: String, value: Int) = Measurement(name, value.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
 
     private fun gapFinding(declared: Declared, gap: Lookup.Behind): Finding {
         val major = if (gap.major) ", a new major version" else ""

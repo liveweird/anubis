@@ -33,7 +33,7 @@ class DocsV2PackTest {
     private val pack = PackId("docs.v2")
 
     private fun assess(fixture: String, baselines: Baselines = Baselines.NONE): PackResult {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val plan = Planner(catalog).plan(listOf(RepoRef.of("https://github.com/liveweird/$fixture")), listOf(pack))
         val workspace = Workspace { DirectoryTree(TestGit.fixture(fixture)) }
         val assessor = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }
@@ -52,7 +52,7 @@ class DocsV2PackTest {
 
     @Test
     fun `the pack is available, keeps docs-v1's bars and adds those of the anchors, the names and AGENTS-md`() {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val found = catalog.pack(pack)!!
         assertEquals(PackStatus.AVAILABLE, found.status)
         assertEquals("docs", found.dimension)

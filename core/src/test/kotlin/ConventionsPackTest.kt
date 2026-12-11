@@ -36,7 +36,7 @@ class ConventionsPackTest {
         workspace: Workspace = Workspace { DirectoryTree(TestGit.fixture(fixture)) },
         baselines: Baselines = Baselines.NONE,
     ): PackResult {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val plan = Planner(catalog).plan(listOf(RepoRef.of("https://github.com/liveweird/$fixture")), listOf(PackId("conventions.v1")))
         val assessor = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }
         return assessor.run(plan, baselines).results.single()
@@ -65,7 +65,8 @@ class ConventionsPackTest {
 
     @Test
     fun `the pack is available, holds the suppressions without a reason to zero, and ratchets their count`() {
-        val pack = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock).pack(PackId("conventions.v1"))!!
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
+        val pack = catalog.pack(PackId("conventions.v1"))!!
         assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("conventions", pack.dimension)
         assertEquals(listOf(Suppressions.ID), pack.checks)

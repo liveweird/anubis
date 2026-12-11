@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.ActionsUpdateGap
+import ch.nokillswit.anubis.checks.BaseImageGap
 import ch.nokillswit.anubis.checks.DependabotBumps
 import ch.nokillswit.anubis.checks.GradleUpdateGap
 import ch.nokillswit.anubis.checks.GradleWrapperGap
@@ -23,7 +24,7 @@ import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** `deps.v2` as the engine runs it: the six checks through the planner and the assessor, over the fixture repos. */
+/** `deps.v2` as the engine runs it: the seven checks through the planner and the assessor, over the fixture repos. */
 class DepsV2PackTest {
     private val v1 = PackId("deps.v1")
     private val v2 = PackId("deps.v2")
@@ -40,13 +41,16 @@ class DepsV2PackTest {
         result.thresholds.map { "${it.threshold}: ${it.outcome}" + (it.value?.let { value -> " at ${value.plain()}" } ?: "") }
 
     @Test
-    fun `the pack is incubating, keeps deps-v1's checks and bars, and adds the wrapper's, the actions' and the lock's`() {
+    fun `the pack is incubating, keeps deps-v1's checks and bars, and adds the wrapper's, the actions', the lock's and the images'`() {
         val catalog = Goldens.catalog("kotlin-service")
         val pack = catalog.pack(v2)!!
         assertEquals(PackStatus.INCUBATING, pack.status)
         assertEquals("dependencies", pack.dimension)
         assertEquals(
-            listOf(GradleUpdateGap.ID, NpmUpdateGap.ID, DependabotBumps.ID, GradleWrapperGap.ID, ActionsUpdateGap.ID, NpmLockSync.ID),
+            listOf(
+                GradleUpdateGap.ID, NpmUpdateGap.ID, DependabotBumps.ID, GradleWrapperGap.ID, ActionsUpdateGap.ID, NpmLockSync.ID,
+                BaseImageGap.ID,
+            ),
             pack.checks,
         )
         val first = catalog.pack(v1)!!
@@ -54,21 +58,21 @@ class DepsV2PackTest {
         assertEquals(
             listOf(
                 "gradle-wrapper-gap.libyears <= 1", "actions-update-gap.libyears <= 1", "actions-update-gap.majors_behind <= 1",
-                "npm-lock-sync.out_of_sync <= 0",
+                "npm-lock-sync.out_of_sync <= 0", "base-image-gap.libyears <= 1", "base-image-gap.unpinned <= 0",
             ),
             pack.thresholds.drop(first.thresholds.size).map { it.toString() },
         )
         assertEquals(
             mapOf(
                 GradleUpdateGap.ID to setOf(Trait.GRADLE), NpmUpdateGap.ID to setOf(Trait.NPM), GradleWrapperGap.ID to setOf(Trait.GRADLE),
-                NpmLockSync.ID to setOf(Trait.NPM),
+                NpmLockSync.ID to setOf(Trait.NPM), BaseImageGap.ID to setOf(Trait.DOCKER),
             ),
             pack.appliesTo,
         )
     }
 
     @Test
-    fun `a repo that keeps its wrapper, its actions and its lockfile fresh enough passes`() {
+    fun `a repo that keeps its wrapper, its actions, its lockfile and its base images fresh enough passes`() {
         val result = assess("kotlin-service")
         assertEquals(Verdict.PASS, result.verdict, result.toString())
         assertEquals(
@@ -77,14 +81,15 @@ class DepsV2PackTest {
                 "npm-update-gap.libyears <= 6: HOLDS at 2", "npm-update-gap.majors_behind <= 5: HOLDS at 1",
                 "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 12", "gradle-wrapper-gap.libyears <= 1: HOLDS at 0.25",
                 "actions-update-gap.libyears <= 1: HOLDS at 0.5", "actions-update-gap.majors_behind <= 1: HOLDS at 1",
-                "npm-lock-sync.out_of_sync <= 0: HOLDS at 0",
+                "npm-lock-sync.out_of_sync <= 0: HOLDS at 0", "base-image-gap.libyears <= 1: HOLDS at 0.28473648186173856",
+                "base-image-gap.unpinned <= 0: HOLDS at 0",
             ),
             decided(result),
         )
     }
 
     @Test
-    fun `a neglected repo breaks the wrapper, the actions and the lock bars as well as the old ones`() {
+    fun `a neglected repo breaks the wrapper, the actions, the lock and the base image bars as well as the old ones`() {
         val result = assess("neglected")
         assertEquals(Verdict.FAIL, result.verdict, result.toString())
         assertEquals(
@@ -93,14 +98,15 @@ class DepsV2PackTest {
                 "npm-update-gap.libyears <= 6: BREAKS at 9", "npm-update-gap.majors_behind <= 5: HOLDS at 2",
                 "dependabot-bumps.oldest_bump_days <= 30: BREAKS at 45", "gradle-wrapper-gap.libyears <= 1: BREAKS at 3.25",
                 "actions-update-gap.libyears <= 1: BREAKS at 7", "actions-update-gap.majors_behind <= 1: BREAKS at 3",
-                "npm-lock-sync.out_of_sync <= 0: BREAKS at 1",
+                "npm-lock-sync.out_of_sync <= 0: BREAKS at 1", "base-image-gap.libyears <= 1: BREAKS at 2.135523613963039",
+                "base-image-gap.unpinned <= 0: BREAKS at 4",
             ),
             decided(result),
         )
     }
 
     @Test
-    fun `a repo with no wrapper, or no workflow, is an error, as nothing measured is never a pass`() {
+    fun `a repo with no wrapper, or no workflow, is an error, as nothing measured is never a pass, and no Dockerfile owes no image`() {
         val noWrapper = assess("kotlin-cli")
         assertEquals(Verdict.ERROR, noWrapper.verdict, noWrapper.toString())
         assertEquals(
@@ -109,7 +115,8 @@ class DepsV2PackTest {
                 "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
                 "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0", "gradle-wrapper-gap.libyears <= 1: UNMEASURED",
                 "actions-update-gap.libyears <= 1: UNMEASURED", "actions-update-gap.majors_behind <= 1: UNMEASURED",
-                "npm-lock-sync.out_of_sync <= 0: NOT_APPLICABLE",
+                "npm-lock-sync.out_of_sync <= 0: NOT_APPLICABLE", "base-image-gap.libyears <= 1: NOT_APPLICABLE",
+                "base-image-gap.unpinned <= 0: NOT_APPLICABLE",
             ),
             decided(noWrapper),
         )

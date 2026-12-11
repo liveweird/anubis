@@ -32,7 +32,7 @@ class ComplexityPackTest {
     private val pack = PackId("complexity.v1")
 
     private fun assess(fixture: String, baselines: Baselines = Baselines.NONE): PackResult {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val plan = Planner(catalog).plan(listOf(RepoRef.of("https://github.com/liveweird/$fixture")), listOf(pack))
         val workspace = Workspace { DirectoryTree(TestGit.fixture(fixture)) }
         val assessor = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }
@@ -49,7 +49,7 @@ class ComplexityPackTest {
 
     @Test
     fun `the pack is incubating, bounds the functions' size and ratchets the long and complex ones`() {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
+        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
         val found = catalog.pack(pack)!!
         assertEquals(PackStatus.INCUBATING, found.status)
         assertEquals("complexity", found.dimension)

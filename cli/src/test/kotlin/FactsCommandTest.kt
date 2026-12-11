@@ -55,7 +55,7 @@ class FactsCommandTest {
         assertEquals(
             """
             kotlin-service  facts
-              traits    gradle, kotlin, ktor, npm, react, typescript, vite
+              traits    docker, gradle, kotlin, ktor, npm, react, typescript, vite
               languages kotlin 1, typescript 2
               gradle    modules .; version catalog gradle/libs.versions.toml
               npm       web (lockfile package-lock.json, 5 dependencies)
@@ -63,6 +63,7 @@ class FactsCommandTest {
               e2e       web
               docs      CLAUDE.md yes, README.md yes, .claude/docs .claude/docs/testing.md, 4 markdown file(s)
               ci        workflows .github/workflows/ci.yml; budgets yes; dependabot yes
+              docker    Dockerfile
 
             """.trimIndent(),
             result.out,
@@ -84,6 +85,7 @@ class FactsCommandTest {
               e2e       none
               docs      CLAUDE.md no, README.md yes, .claude/docs none, 3 markdown file(s)
               ci        workflows none; budgets no; dependabot no
+              docker    none
 
             """.trimIndent(),
             result.out,
