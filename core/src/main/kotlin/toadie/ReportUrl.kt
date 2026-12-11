@@ -11,7 +11,7 @@ import java.net.URISyntaxException
  * `ANUBIS_REPORT_URL`.
  * What goes into a row must pass Toadie's own test for an evidence link and Hammurabi's rule for showing one (an https URL whose
  * host is a DNS name with a dot, ASCII only, no credentials), so the base is held to the stricter of the two, and to what
- * `java.net.URI` calls a host (the last label starts with a letter: never an address, never `anubis.8091`).
+ * `java.net.URI` calls a host (the last label starts with a letter: never an address, never `anubis.8491`).
  */
 object ReportUrl {
     /** The longest `evidenceUrl` Toadie accepts. */
@@ -41,7 +41,7 @@ object ReportUrl {
 
     /**
      * The host `java.net.URI` finds in [base], or null: Toadie reads an `evidenceUrl` with it, and `java.net.URI` takes an
-     * authority whose last label starts with a digit (`anubis.8091`) for a registry name, which has no host, so every link on such
+     * authority whose last label starts with a digit (`anubis.8491`) for a registry name, which has no host, so every link on such
      * a base would be refused as `INVALID`.
      */
     private fun javaHost(base: String): String? = try {

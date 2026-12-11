@@ -8,7 +8,7 @@ import { request } from "@playwright/test";
 /**
  * The stack the suite runs against, started by global-setup.ts and removed again by its teardown: a store project `anubis-e2e` on
  * 25441 and an app project `anubis-app-e2e` on 28091, both made by the repo's own scripts (`scripts/store.sh`, `scripts/app.sh`)
- * through their override variables, so nothing here touches the real store (`anubis`, 5441), the real app (`anubis-app`, 8091),
+ * through their override variables, so nothing here touches the real store (`anubis`, 5441), the real app (`anubis-app`, 8491),
  * `~/.config/anubis`, Toadie (:8081) or any other container, volume or port. The keystore is a volume of the app's project
  * (`anubis-app-e2e_tls`), removed with the others.
  *

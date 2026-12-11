@@ -1,7 +1,7 @@
 # The report app: running it
 
 The report app (`server/` and `web/`, DESIGN.md §4.3) runs in a container of its own, next to the store, with https on
-`https://anubis.localhost:8091`. Everything is started by `scripts/app.sh`; `ops/app/compose.yaml` is never run by hand.
+`https://anubis.localhost:8491`. Everything is started by `scripts/app.sh`; `ops/app/compose.yaml` is never run by hand.
 
 ## Optional setup (the user's, once per machine)
 
@@ -37,7 +37,7 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
    over one `docker exec -i … psql -1` fed on stdin; a checkout without that file is refused up front); builds the image; makes the
    keystore in the volume when it has none; starts the app, waiting until it is healthy. It then prints the URL, the sign-in email and
    whether the password is the default or the caller's own (never the caller's value). No file is made or read.
-3. Sign in at `https://anubis.localhost:8091` as `admin@anubis.local` with `changeme` (`ANUBIS_APP_EMAIL` and `ANUBIS_APP_PASSWORD`
+3. Sign in at `https://anubis.localhost:8491` as `admin@anubis.local` with `changeme` (`ANUBIS_APP_EMAIL` and `ANUBIS_APP_PASSWORD`
    change them; see "Overrides"). The app logs one warning at start while the account has the default password.
 4. `scripts/app.sh status` (the container, `app: image [<version> ]<revision>[ (dirty)]`: the release (`version = "x.y.z"` of the root `build.gradle.kts`) and the
    commit the image was built from, which `cert` and `up` pass to the build as the image's labels `org.opencontainers.image.version` (it
@@ -52,7 +52,7 @@ The first `up` of a store that was never migrated shows the app's `/api/v1/ready
 
 The report app has a page per pack version, behind the same sign-in (the page an ADR links, DESIGN.md §5.5, §6.1, Q5): `/packs` (every
 version this release ships, grouped by name, the newest first, with its status, dimension and "adopted by") and `/packs/<id>` (for example
-`https://anubis.localhost:8091/packs/docs.v1`: the id, status and dimension, the description, "adopted by", each check with what it
+`https://anubis.localhost:8491/packs/docs.v1`: the id, status and dimension, the description, "adopted by", each check with what it
 measures, where it applies (`appliesTo`: the traits a repo must have) and the pack's bounds on it (`≤`, `≥`, or the ratchet), the changelog,
 the other versions). A signed-out visitor to either lands on it after signing in (the sign-in keeps the address, query and fragment). The
 overview's pack column headers link to their page, and the navigation has "Packs".
@@ -154,7 +154,7 @@ exact version.
 
 The report role's password (`anubis_report`) and the sign-in (`admin@anubis.local` / `changeme`) are **committed local values**, as in
 Toadie, Flow, Lettuce and Hammurabi (0.20.0, the user's decision; DESIGN.md "Fixed local credentials"). They are in
-`ops/app/compose.yaml`, and `docker inspect` shows them; nothing is secret about them. **The boundary is that the app (`:8091`) and the
+`ops/app/compose.yaml`, and `docker inspect` shows them; nothing is secret about them. **The boundary is that the app (`:8491`) and the
 store (`:5441`) are published on this machine's loopback only** (`127.0.0.1:…`, pinned by `ComposeAppTest` and `StoreComposeTest`):
 do not widen either binding, and know that a running container keeps its old binding until it is recreated (`scripts/app.sh up`
 after a change). **"This machine's loopback" is this Mac and every container on its engine**, not only the user's own processes: a
@@ -189,7 +189,7 @@ it. `.dockerignore` keeps `cli/src/` but not its tests, and `ops/` but not `ops/
 - runs as the **image's user 10001** (no `user:` in the compose file; nothing is mounted from the host and the keystore volume belongs to
   that user); the image is root-owned and read-only to it; `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, 512m memory, `pids_limit: 256`, and a json-file log of at
   most three files of 10 MB;
-- publishes **only the https connector, on the host's loopback**: `127.0.0.1:${ANUBIS_APP_PORT:-8091}:8443`. The app binds
+- publishes **only the https connector, on the host's loopback**: `127.0.0.1:${ANUBIS_APP_PORT:-8491}:8443`. The app binds
   `0.0.0.0` inside the container (`ANUBIS_APP_TLS_HOST`) because the published port reaches its own interface; the plain connector (8080)
   is on the container's loopback, never published, and with https on it serves **`GET /api/v1/health` only**: every other request on it
   (any method, any other path, the web app, the API) is a 404 problem (`PlainConnectorGuard`, told apart by the connection's scheme).
@@ -208,13 +208,13 @@ once, restart: `scripts/app.sh down && scripts/app.sh up`.
 
 ## Evidence links
 
-A `--due` run is given the app's URL, `--report-url https://anubis.localhost:8091` or `ANUBIS_REPORT_URL`, and its reports to Toadie then carry
+A `--due` run is given the app's URL, `--report-url https://anubis.localhost:8491` or `ANUBIS_REPORT_URL`, and its reports to Toadie then carry
 a link to each result's page in the app; without it (the default) there are no links, silently. A wrong URL is one `report:` note and an
 `ERROR`, never a lost report. The switch for the hourly runner is `scripts/schedule.sh up --evidence` (`schedule.md`): it puts the URL (`https://anubis.localhost:$ANUBIS_APP_PORT`) in the runner's `ANUBIS_REPORT_URL`, so give it at every `up`. A link opens only after the app is up and the browser trusts its certificate (or you accept the warning). **A link to a run `anubis store prune` removed is a 404 problem in the app** (the run's page is gone with its results): the prune keeps each pair's newest result's run, so the link of the latest report of a pair opens, an older one may not (`persistence.md` "Retention of old runs").
 
 ## Overrides, and a throwaway for a live check
 
-`ANUBIS_APP_PROJECT` (the compose project, default `anubis-app`), `ANUBIS_APP_PORT` (8091), `ANUBIS_STORE_PROJECT` (the store's, default
+`ANUBIS_APP_PROJECT` (the compose project, default `anubis-app`), `ANUBIS_APP_PORT` (8491), `ANUBIS_STORE_PROJECT` (the store's, default
 `anubis`), `ANUBIS_APP_EMAIL` (default `admin@anubis.local`), `ANUBIS_APP_PASSWORD` (default `changeme`; at least 8 characters, shorter or only whitespace
 (as the app reads it, blank) is refused before anything runs, and never shown) (the keystore's volume and the image's name follow `ANUBIS_APP_PROJECT`). **The email and the password are read by compose from the environment
 of the `up` that starts the container and are not remembered**: give them at every `up`, or the container goes back to the defaults

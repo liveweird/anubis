@@ -202,7 +202,7 @@ The re-check flag already exists in Toadie, so the poll gives the "run now" butt
   Playwright, the Dockerfile and the gates). The batch job writes the store; the app only reads it, as a Postgres role that holds
   `SELECT` and nothing else, through a read API of its own (`server/`, spec-first in `documentation.yaml`). It is **one container,
   one account**: the family's sign-in shape (opaque tokens in memory, refresh rotation, lockout, rate limits; no users table, no
-  database write) and https by the app itself from a self-signed keystore (no CA; in a Docker volume since 0.20.0), at `https://anubis.localhost:8091`
+  database write) and https by the app itself from a self-signed keystore (no CA; in a Docker volume since 0.20.0), at `https://anubis.localhost:8491`
   (`.claude/docs/app.md`). **What it shows today:** the cross-repo overview at `/` (M3-3, 0.18.0: repos × packs, each cell the newest kept result of its
   pair, whichever run kept it, with its verdict, score, age and the arrow since the previous kept score) and a pair's trend page (its
   scores charted, its results listed newest first), the runs list (newest first, paged) and one run's report, a card per result with
@@ -569,7 +569,7 @@ with `security-auditor` until then.
   the run's page in the report app and the card `id="<repo name>/<pack id>"` on it; the run id is percent-encoded as a path
   segment, the repo name as a URI component. The value is the app's https URL: a DNS host with a dot, an optional
   port, ASCII, no credentials, path, query or fragment (what Toadie accepts and Hammurabi shows), whose last label starts with a
-  letter and which `java.net.URI` reads as a host (`https://anubis.8091` is not one: Toadie would refuse every row). Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
+  letter and which `java.net.URI` reads as a host (`https://anubis.8491` is not one: Toadie would refuse every row). Rows carry it only for a `--due` run that reports and that the store **kept** (a link to a run nobody can open would
   mislead), never on a `NOT_APPLICABLE` row. No URL: no links, silently. A URL that is wrong: one `report:` note (it never repeats the value), an `ERROR`
   (a `FAIL` outranks it), the rows go without links. `--all` reports nothing and `--repo` keeps nothing, so neither has one.
   **Limitation:** the fragment names a repo and pack, not a result, so two results of one run with the same repo name and pack (a
@@ -717,7 +717,7 @@ Not before M5.
   (2026-12-07) Hammurabi's full stack, Exposed on R2DBC with Flyway over pgjdbc, at Astrolabe's pins.
 - **Q5** (2026-12-06; answered as built, M3-2b, 2026-12-08): a **dedicated read-only Anubis app** (§4.3), ported from the family's
   foundation, linkable from Toadie and Hammurabi. Its evidence links meet 6.9's https rule with **https on loopback and a local
-  certificate**: the app serves https itself from a keystore at `https://anubis.localhost:8091` (a name with a dot, as
+  certificate**: the app serves https itself from a keystore at `https://anubis.localhost:8491` (a name with a dot, as
   Hammurabi's `TOADIE_EVIDENCE_HOSTS` needs; `*.localhost` resolves to loopback by itself), no contract change. Its sign-in is the
   family's, with **one account** (D2 of the 0.17.0 plan). Since 0.18.1 that keystore holds a self-signed certificate for
   `anubis.localhost` only (`scripts/app.sh cert`, keytool), never a certificate authority; the user trusts that one certificate
@@ -760,7 +760,7 @@ Not before M5.
   `ANUBIS_APP_PASSWORD` (at least 8 characters; since 0.20.0 a fixed local value, see the note below; until then a `0600` file of at least
   24 characters), opaque random tokens kept in memory (a restart signs everyone out), access 900 s, refresh
   3600 s rotating with a 60 s replay grace, lockout after 5 failures for 15 minutes; no users table, no JWT, no bcrypt, no dev
-  bypass; (3) https is the app's own, from a PKCS#12 keystore (a self-signed `anubis.localhost` leaf since 0.18.1), on `anubis.localhost:8091` (container 8443, published on the
+  bypass; (3) https is the app's own, from a PKCS#12 keystore (a self-signed `anubis.localhost` leaf since 0.18.1), on `anubis.localhost:8491` (container 8443, published on the
   host's loopback only; the plain connector serves only `GET /api/v1/health`); (4) evidence links are **off until a run is given the app's URL** (`--report-url` or `ANUBIS_REPORT_URL`; until 0.20.0 the file
   `~/.config/anubis/report.url`, made by `scripts/app.sh evidence on`), so no row carries a link to an app that is not up; (5) the
   pages are in English and Polish; (6) the app has its own compose project (`anubis-app`) on the store's network, started by
@@ -774,7 +774,7 @@ Not before M5.
 - **Fixed local credentials, like the siblings'** (2026-12-08, the user's decision, 0.20.0): the report role's password
   (`anubis_report`) and the sign-in (`admin@anubis.local` / `changeme`) are committed values in `ops/app/compose.yaml`, as Toadie, Flow,
   Lettuce and Hammurabi commit theirs; no password file is made or read, `scripts/app.sh` writes nothing on the host. The boundary is
-  the loopback publishing of `:8091` and `:5441`, which is **this Mac and every container on its engine** (a container reaches the Mac's
+  the loopback publishing of `:8491` and `:5441`, which is **this Mac and every container on its engine** (a container reaches the Mac's
   loopback through `host.docker.internal`), not only the user's own processes. Unchanged: the lockout, the rate limits, the cross-site guard, the sessions and https.
   Changed: the app reads `ANUBIS_APP_PASSWORD` and `ANUBIS_REPORT_PASSWORD` as values (the `_FILE` names are not read), the minimum is 8
   characters instead of 24, and the app warns once at start while the account has the default password. An own password is exported

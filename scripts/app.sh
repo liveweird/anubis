@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The report app's container (DESIGN.md §4.3, M3-2b; `.claude/docs/app.md`): the service of `ops/app/compose.yaml`, https on
-# 127.0.0.1:8091, joined to the store's network.
+# 127.0.0.1:8491, joined to the store's network.
 #
 #   scripts/app.sh cert                make the https keystore in the Docker volume <project>_tls: a self-signed certificate for
 #                                      anubis.localhost only, made by keytool in a one-off container of the app's own image (no JDK on
@@ -23,7 +23,7 @@
 # ANUBIS_APP_PASSWORD (at least 8 characters) sets a password of your own: compose reads it from the environment, so it is NOT
 # remembered: give it at every `up` (the script never prints its value). The database sees a password only on the stdin of
 # `docker exec -i`. The keystore's password is the fixed `changeit`: it guards a file inside a volume, no secret of the app.
-# Overrides: ANUBIS_APP_PROJECT (the compose project, default anubis-app; the volume and the image follow it), ANUBIS_APP_PORT (8091),
+# Overrides: ANUBIS_APP_PROJECT (the compose project, default anubis-app; the volume and the image follow it), ANUBIS_APP_PORT (8491),
 # ANUBIS_STORE_PROJECT (the store's project, default anubis), ANUBIS_APP_EMAIL (the sign-in email, default admin@anubis.local) and
 # ANUBIS_APP_PASSWORD (a throwaway of a live check uses its own project, port and store project).
 set -euo pipefail
@@ -31,7 +31,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 project="${ANUBIS_APP_PROJECT:-anubis-app}"
 store_project="${ANUBIS_STORE_PROJECT:-anubis}"
-port="${ANUBIS_APP_PORT:-8091}"
+port="${ANUBIS_APP_PORT:-8491}"
 email="${ANUBIS_APP_EMAIL:-admin@anubis.local}"
 # Compose's name for the service's image (<project>-<service>), and the keystore's volume: external to compose, so `down` can never
 # remove a certificate the user trusted.

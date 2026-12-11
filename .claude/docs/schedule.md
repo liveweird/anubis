@@ -112,7 +112,7 @@ scripts/schedule.sh down              remove the runner, its image and the works
 `up` needs the store (`scripts/store.sh up`) and Toadie's stack up. It **always recreates** the runner, so run it again after a replaced
 key or token file (a file bind sees the new file only then), a changed setting, `--evidence` given or dropped, or a re-created Toadie or
 store stack (the runner holds the old network until then; a runner that cannot restart says so in `docker ps`). `--evidence` puts
-`ANUBIS_REPORT_URL` (`https://anubis.localhost:8091`, the app's port) in the runner's environment, so the rows reported to Toadie carry
+`ANUBIS_REPORT_URL` (`https://anubis.localhost:8491`, the app's port) in the runner's environment, so the rows reported to Toadie carry
 links to the report app (`app.md` "Evidence links"); the setting lives in the container, so it is given at every `up`. `status` says
 whether it is on, and **leads with one line** worked out from the `=== exit N` lines of the end of the log (its last 2000 lines, streamed through `tail`; the runner must be running):
 `schedule: the last K runs ended in an error (exit 3, 3, 124)` when the newest K (three or more, as the app's "failing", due or sweep, newest first) all
@@ -180,7 +180,7 @@ All environment variables of the script; none is remembered.
 | `ANUBIS_SCHEDULE_ALLOW_CUSTOM` | unset; `1` lifts the fuse's second rule only (below) |
 | `ANUBIS_SCHEDULE_FIRST_DELAY`, `ANUBIS_SCHEDULE_INTERVAL` | `300`, `3600` seconds (digits; the interval at least 60) |
 | `ANUBIS_SCHEDULE_SWEEP_HOURS` | `24`; read by **compose only** (the script neither sets nor checks it; the loop refuses what is not `off` or a whole number of hours, exit 64): the browser suite's runner sets `off` |
-| `ANUBIS_SCHEDULE_REPORT_URL` (with `--evidence` only) | `https://anubis.localhost:${ANUBIS_APP_PORT:-8091}`; the CLI's rule (`ReportUrl.parse`): https, a DNS name with a dot (no address), an optional port, no credentials, path, query or fragment |
+| `ANUBIS_SCHEDULE_REPORT_URL` (with `--evidence` only) | `https://anubis.localhost:${ANUBIS_APP_PORT:-8491}`; the CLI's rule (`ReportUrl.parse`): https, a DNS name with a dot (no address), an optional port, no credentials, path, query or fragment |
 | `ANUBIS_STORE_PROJECT` | `anubis` |
 
 `baseline` checks the settings' shape like every subcommand, but reads no file and no setting but the two project names matter to it.

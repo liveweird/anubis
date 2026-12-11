@@ -28,8 +28,8 @@ class ReportUrlTest {
     @Test
     fun `an https URL with a DNS host that has a dot and an optional port is the base, normalised`() {
         mapOf(
-            "https://anubis.localhost:8091" to "https://anubis.localhost:8091",
-            "https://anubis.localhost:8091/" to "https://anubis.localhost:8091",
+            "https://anubis.localhost:8491" to "https://anubis.localhost:8491",
+            "https://anubis.localhost:8491/" to "https://anubis.localhost:8491",
             "  https://Anubis.Example.COM/\n" to "https://anubis.example.com",
             "HTTPS://report.example.com:0443" to "https://report.example.com:443",
             "https://a-b.c1.example.com:65535" to "https://a-b.c1.example.com:65535",
@@ -40,12 +40,12 @@ class ReportUrlTest {
     @Test
     fun `anything else is refused with a message that never repeats the value`() {
         listOf(
-            "http://anubis.localhost:8091",
-            "anubis.localhost:8091",
-            "https://localhost:8091",
-            "https://127.0.0.1:8091",
+            "http://anubis.localhost:8491",
+            "anubis.localhost:8491",
+            "https://localhost:8491",
+            "https://127.0.0.1:8491",
             "https://0x7f.1",
-            "https://[::1]:8091",
+            "https://[::1]:8491",
             "https://user:secret@anubis.localhost",
             "https://@anubis.localhost",
             "https://anubis.localhost/report",
@@ -89,23 +89,23 @@ class ReportUrlTest {
 
     @Test
     fun `the link is the run's page and the card of the repo and pack on it`() {
-        val links = EvidenceLinks("https://anubis.localhost:8091/")
+        val links = EvidenceLinks("https://anubis.localhost:8491/")
         assertEquals(
-            "https://anubis.localhost:8091/runs/anubis-20261207T100000Z-ab12cd#hammurabi/buildtime.v0",
+            "https://anubis.localhost:8491/runs/anubis-20261207T100000Z-ab12cd#hammurabi/buildtime.v0",
             links.of(RunId("anubis-20261207T100000Z-ab12cd"), result),
         )
     }
 
     @Test
     fun `an odd run id is a path segment and an odd repo name a URI component, so nothing breaks out of its place`() {
-        val links = EvidenceLinks("https://anubis.localhost:8091")
+        val links = EvidenceLinks("https://anubis.localhost:8491")
         assertEquals(
-            "https://anubis.localhost:8091/runs/a%2Fb%3Fc%23d%25e%5Cf%22%3Cg%3E.~_-#hammurabi/buildtime.v0",
+            "https://anubis.localhost:8491/runs/a%2Fb%3Fc%23d%25e%5Cf%22%3Cg%3E.~_-#hammurabi/buildtime.v0",
             links.of(RunId("a/b?c#d%e\\f\"<g>.~_-"), result),
         )
         val odd = result.copy(repo = RepoRef("my repo#?\u00fc&=+", "/src/x"))
         assertEquals(
-            "https://anubis.localhost:8091/runs/r#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0",
+            "https://anubis.localhost:8491/runs/r#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0",
             links.of(RunId("r"), odd),
         )
     }
@@ -115,8 +115,8 @@ class ReportUrlTest {
     fun `the shared vector, an odd repo name and a run id with a slash, is this exact link`() {
         val odd = result.copy(repo = RepoRef("my repo#?\u00fc&=+", "/src/x"))
         assertEquals(
-            "https://anubis.localhost:8091/runs/a%2Fb#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0",
-            EvidenceLinks("https://anubis.localhost:8091").of(RunId("a/b"), odd),
+            "https://anubis.localhost:8491/runs/a%2Fb#my%20repo%23%3F%C3%BC%26%3D%2B/buildtime.v0",
+            EvidenceLinks("https://anubis.localhost:8491").of(RunId("a/b"), odd),
         )
     }
 
@@ -128,16 +128,16 @@ class ReportUrlTest {
             rules = mapOf("ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23))),
         )
         val bases = listOf(
-            "https://anubis.localhost:8091",
+            "https://anubis.localhost:8491",
             "https://Anubis.Example.COM/",
             "https://a.b",
             "https://a-b.c1.example.com:65535",
             "https://example.com1",
             "https://anubis.localhost1.x-1",
             "https://${"a".repeat(63)}.${"b".repeat(63)}.com:443",
-            "https://anubis.8091",
+            "https://anubis.8491",
             "https://a.1b",
-            "https://anubis.localhost.8091",
+            "https://anubis.localhost.8491",
             "https://1.2.3.4",
             "https://0x7f.1",
         )
@@ -163,7 +163,7 @@ class ReportUrlTest {
 
     @Test
     fun `a result that does not apply has no link, and neither has one longer than Toadie accepts`() {
-        val links = EvidenceLinks("https://anubis.localhost:8091")
+        val links = EvidenceLinks("https://anubis.localhost:8491")
         val none = result.copy(verdict = Verdict.NOT_APPLICABLE)
         assertNull(links.of(RunId("r"), none))
         assertNotNull(links.of(RunId("r"), result.copy(verdict = Verdict.ERROR)))
@@ -172,6 +172,6 @@ class ReportUrlTest {
 
     @Test
     fun `a base that is not valid is no EvidenceLinks`() {
-        assertFailsWith<IllegalArgumentException> { EvidenceLinks("http://anubis.localhost:8091") }
+        assertFailsWith<IllegalArgumentException> { EvidenceLinks("http://anubis.localhost:8491") }
     }
 }

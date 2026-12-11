@@ -72,7 +72,7 @@ class ComposeScheduleTest {
         assertEquals("/run/secrets/github.token", off.gitHubTokenFile.toString())
         assertEquals("/var/lib/anubis/workspace", off.workspace.toString())
         assertNull(off.reportUrl, "set and empty is links off")
-        assertEquals("https://anubis.localhost:8091", Places.fromEnv(resolved("https://anubis.localhost:8091")).reportUrl)
+        assertEquals("https://anubis.localhost:8491", Places.fromEnv(resolved("https://anubis.localhost:8491")).reportUrl)
         val delays = resolved("")
         assertEquals("300", delays.getValue("ANUBIS_DUE_FIRST_DELAY"))
         assertEquals("3600", delays.getValue("ANUBIS_DUE_INTERVAL"))

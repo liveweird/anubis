@@ -27,6 +27,20 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.35.1",
+    "2026-12-11",
+    [
+      "The report app moves to port 8491",
+      "The app is now at `https://anubis.localhost:8491`: port 8091 belongs to another project's test stack on the same machine.",
+      "Nothing else changes: the same sign-in, the same certificate, the same data.",
+    ],
+    [
+      "Aplikacja raportowa przenosi się na port 8491",
+      "Aplikacja jest teraz pod adresem `https://anubis.localhost:8491`: port 8091 należy do stosu testowego innego projektu na tej samej maszynie.",
+      "Nic poza tym się nie zmienia: to samo logowanie, ten sam certyfikat, te same dane.",
+    ],
+  ),
+  release(
     "0.35.0",
     "2026-12-11",
     [
