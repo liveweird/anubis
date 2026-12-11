@@ -45,7 +45,9 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await page.getByRole("link", { name: "docs.v1", exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
   await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
-  await expect(page.getByText("Available", { exact: true })).toBeVisible();
+  // The page's own status comes first; "Other versions" lists docs.v2 with its status too, Available since 0.35.0.
+  await expect(page.getByText("Available", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Available", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Dimension: docs")).toBeVisible();
   await expect(page.getByText("the Markdown a repo keeps tells the truth about its files")).toBeVisible();
 

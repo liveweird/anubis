@@ -11,8 +11,8 @@
 // row's index and entity. A request is judged by the contract's bounds (6.9: 1-200 rows, a printable runId, the four verdicts, a numeric
 // `checkedAt`) and by the key: every call needs `Authorization: Bearer <the content of STUB_KEY_FILE>`, else it is a 401 problem document.
 //
-// Two packs are answered 403 (the report key is "not bound" to them), which is also the real Toadie's state for the packs no ADR has
-// adopted: the seed of the e2e store remembers known pairs of those two packs, whose repos are GitHub's and would be fetched over the
+// Three packs are answered 403 (the report key is "not bound" to them), which is also the real Toadie's state for the packs no ADR has
+// adopted: the seed of the e2e store remembers known pairs of two of them (docs.v1, deps.v1), whose repos are GitHub's and would be fetched over the
 // network, and a runner told 403 for a pack adds none of its known pairs.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const fixture = (name) => JSON.parse(readFileSync(`${CONTRACT}/${name}`, "utf8")
 
 /** The one pack with work due, the repo it is due for (an address no resolver answers: the runner can read nothing there, offline), and who is due. */
 const DUE_PACK = "conventions.v1";
-const UNBOUND = new Set(["docs.v1", "deps.v1"]);
+const UNBOUND = new Set(["docs.v1", "docs.v2", "deps.v1"]);
 const REPOSITORY = "https://e2e-fixture.invalid/acme/e2e-fixture";
 const DUE_ENTITIES = [
   { rule: "ADR-9001", id: 901 },

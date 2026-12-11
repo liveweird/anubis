@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.34.0**: `anubis run` with six available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+Status: **0.35.0**: `anubis run` with six available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs), `docs.v2` (`docs.v1` plus the links to a heading, the bare file names and directories the docs name, and the size of
 `AGENTS.md`) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count

@@ -8,7 +8,7 @@
 #                                         every `up`)
 #   scripts/schedule.sh status            leads with one line from the log's `=== exit N` lines (the last K runs ended in an error, or
 #                                         how the last one exited), then the runner's state, the CLI's version, `schedule: image
-#                                         <revision>[ (dirty)], git <version>` (the commit the image was built from, from its labels,
+#                                         [<release> ]<revision>[ (dirty)], git <version>` (the release and commit of the image, its labels,
 #                                         and the git inside it; `unknown` for what cannot be read), `schedule: sweep every 24 h` or
 #                                         `schedule: sweep off` (the container's ANUBIS_SWEEP_HOURS; `unknown` when unreadable), the
 #                                         evidence setting, the end of its log, and whether the two files exist. A runner that keeps

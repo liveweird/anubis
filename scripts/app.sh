@@ -8,7 +8,7 @@
 #   scripts/app.sh certificate         print the public certificate (PEM) on stdout and nothing else, for the trust command
 #   scripts/app.sh up                  give the store's SELECT-only role its fixed password, build the image, make the keystore when
 #                                      the volume has none, start the app and wait until it is healthy
-#   scripts/app.sh status              the container's state, the commit its image was built from, and whether the keystore volume exists
+#   scripts/app.sh status              the container's state, the release and commit of its image, and whether the keystore volume exists
 #   scripts/app.sh down                stop and remove the container (the store, its data and the keystore volume stay)
 #
 # The image carries the release and the commit it was built from and whether the tree had changes, as labels
