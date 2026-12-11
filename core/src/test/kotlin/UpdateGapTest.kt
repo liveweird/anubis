@@ -1,10 +1,16 @@
 package ch.nokillswit.anubis
 
+import ch.nokillswit.anubis.checks.Declared
+import ch.nokillswit.anubis.checks.Found
+import ch.nokillswit.anubis.checks.Gathered
 import ch.nokillswit.anubis.checks.GradleUpdateGap
+import ch.nokillswit.anubis.checks.Lookup
 import ch.nokillswit.anubis.checks.NpmUpdateGap
+import ch.nokillswit.anubis.checks.UpdateGaps
 import ch.nokillswit.anubis.engine.LazyRepoSource
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.RepoRef
 import ch.nokillswit.anubis.model.Severity
@@ -492,5 +498,19 @@ class UpdateGapTest {
         assertEquals(13.0, measured(outcome).getValue("dependencies"))
         assertEquals(11, outcome.findings.size)
         assertEquals("zz/package.json: and 3 more unresolved", outcome.findings.last().toString())
+    }
+
+    @Test
+    fun `a check's own measurements and findings follow the shared ones, and the shared ones are the same without them`() {
+        val provenance = Provenance("test", "1")
+        val found = listOf(Found(Declared("a", "1.0", "x", 1), Lookup.Unresolved("why")))
+        val plain = UpdateGaps.run(provenance) { Gathered(found) }
+        assertEquals(listOf("libyears", "majors_behind", "outdated", "dependencies", "unresolved"), plain.measurements.map { it.name })
+        val extra = Finding("y", 2, Severity.LOW, "own")
+        val more = UpdateGaps.run(provenance) {
+            Gathered(found, extraMeasurements = listOf(UpdateGaps.count("own", 3)), extraFindings = listOf(extra))
+        }
+        assertEquals(plain.measurements + UpdateGaps.count("own", 3), more.measurements)
+        assertEquals(plain.findings + extra, more.findings)
     }
 }

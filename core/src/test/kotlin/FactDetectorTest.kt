@@ -28,13 +28,13 @@ class FactDetectorTest {
     private val noDocs = DocsFacts(claudeMd = false, readme = false, claudeDocs = emptyList(), markdownFiles = 0)
     private val noCi = CiFacts(emptyList(), budgets = false, dependabot = false)
     private val emptyFacts =
-        RepoFacts(emptySet(), emptyMap(), GradleFacts(emptyList(), null), emptyList(), emptyList(), emptyList(), noDocs, noCi)
+        RepoFacts(emptySet(), emptyMap(), GradleFacts(emptyList(), null), emptyList(), emptyList(), emptyList(), noDocs, noCi, emptyList())
 
     @Test
     fun `the facts of the kotlin-service fixture are the golden ones`() {
         assertEquals(
             RepoFacts(
-                traits = setOf(Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE),
+                traits = setOf(Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE, Trait.DOCKER),
                 languages = mapOf(Trait.KOTLIN to 1, Trait.TYPESCRIPT to 2),
                 gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
                 npm = listOf(
@@ -44,6 +44,7 @@ class FactDetectorTest {
                 e2e = listOf("web"),
                 docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = listOf(".claude/docs/testing.md"), markdownFiles = 4),
                 ci = CiFacts(listOf(".github/workflows/ci.yml"), budgets = true, dependabot = true),
+                dockerfiles = listOf("Dockerfile"),
             ),
             fixtureFacts("kotlin-service"),
         )
@@ -61,6 +62,7 @@ class FactDetectorTest {
                 e2e = emptyList(),
                 docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = emptyList(), markdownFiles = 2),
                 ci = noCi,
+                dockerfiles = emptyList(),
             ),
             fixtureFacts("kotlin-cli"),
         )
@@ -78,6 +80,7 @@ class FactDetectorTest {
                 e2e = emptyList(),
                 docs = DocsFacts(claudeMd = false, readme = true, claudeDocs = emptyList(), markdownFiles = 3),
                 ci = noCi,
+                dockerfiles = emptyList(),
             ),
             fixtureFacts("docs-only"),
         )
@@ -319,6 +322,28 @@ class FactDetectorTest {
     }
 
     @Test
+    fun `a Dockerfile is a file named as one in any case, of the repo's own, and gives the docker trait`() {
+        val found = facts(
+            "Dockerfile" to "", "dockerfile" to "", "Containerfile" to "", "e2e/visual/Dockerfile" to "", "ops/app/Dockerfile.dev" to "",
+            "docker/app.dockerfile" to "", "docker/Web.Dockerfile" to "", "ops/Dockerfile.dockerignore" to "", ".dockerignore" to "",
+            "app.dockerignore" to "", "Dockerfiles" to "", "Dockerfile-dev" to "", "docs/dockerfile-notes.md" to "",
+            "my.dockerfile.txt" to "", "docs/dockerfile.md" to "", "Dockerfile.txt" to "", "notes/Dockerfile.README.markdown" to "",
+            "sample-data/x/Dockerfile" to "", "fixtures/repos/a/Dockerfile" to "", "node_modules/p/Dockerfile" to "",
+            "src/test/resources/Dockerfile" to "",
+        )
+        assertEquals(
+            listOf(
+                "Containerfile", "Dockerfile", "dockerfile", "docker/Web.Dockerfile", "docker/app.dockerfile", "e2e/visual/Dockerfile",
+                "ops/app/Dockerfile.dev",
+            ).sorted(),
+            found.dockerfiles,
+        )
+        assertEquals(setOf(Trait.DOCKER), found.traits)
+        assertEquals(emptyList(), facts("Dockerfile.dockerignore" to "", "x.dockerignore" to "", "README.md" to "").dockerfiles)
+        assertEquals(emptySet(), facts("README.md" to "").traits)
+    }
+
+    @Test
     fun `the facts do not depend on the order a tree lists its files in`() {
         val tree = object : RepoTree {
             override val commit: String? = null
@@ -383,7 +408,7 @@ class FactDetectorTest {
     fun `a trait is named by its id`() {
         Trait.entries.forEach { assertEquals(it, Trait.of(it.id)) }
         assertEquals(
-            listOf("kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite"),
+            listOf("kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite", "docker"),
             Trait.entries.map { it.id },
         )
         assertNull(Trait.of("kover"))

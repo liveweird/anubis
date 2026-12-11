@@ -26,6 +26,7 @@ object FactsReport {
         )
         val ci = facts.ci
         row("ci", "workflows ${list(ci.workflows)}; budgets ${yesNo(ci.budgets)}; dependabot ${yesNo(ci.dependabot)}")
+        row("docker", list(facts.dockerfiles))
     }
 
     private fun StringBuilder.row(label: String, text: String) {

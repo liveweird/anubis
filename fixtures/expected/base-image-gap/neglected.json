@@ -1,0 +1,103 @@
+{
+    "check": "base-image-gap",
+    "repo": "neglected",
+    "error": null,
+    "provenance": {
+        "source": "docker-hub",
+        "version": "registry-v2"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 2.135523613963039,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 5.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unpinned",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "Dockerfile",
+            "line": 5,
+            "severity": "MEDIUM",
+            "message": "node 20.5.0-alpine -> 26.15.0-alpine: 2.1 year(s) behind, a new major version"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 8,
+            "severity": "MEDIUM",
+            "message": "eclipse-temurin 21-jre-noble -> 26.0.2.1_1-jre-noble: 0 day(s) behind, a new major version"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 11,
+            "severity": "LOW",
+            "message": "node latest: the tag latest names no version this check can order"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 14,
+            "severity": "LOW",
+            "message": "ghcr.io/example/runtime:1.4.2: a registry other than Docker Hub (ghcr.io) is not measured"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 16,
+            "severity": "LOW",
+            "message": "$BASE: the build argument BASE has no default"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 5,
+            "severity": "LOW",
+            "message": "node:20.5.0-alpine has no sha256 digest: its tag can move"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 8,
+            "severity": "LOW",
+            "message": "eclipse-temurin:21-jre-noble has no sha256 digest: its tag can move"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 11,
+            "severity": "LOW",
+            "message": "node:latest has no sha256 digest: its tag can move"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 14,
+            "severity": "LOW",
+            "message": "ghcr.io/example/runtime:1.4.2 has no sha256 digest: its tag can move"
+        }
+    ]
+}

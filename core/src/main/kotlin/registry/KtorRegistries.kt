@@ -1,24 +1,14 @@
 package ch.nokillswit.anubis.registry
 
 import ch.nokillswit.anubis.github.KtorGitHub
-import ch.nokillswit.anubis.http.boundedText
 import io.ktor.client.HttpClient
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareRequest
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.Url
-import io.ktor.http.isSuccess
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.IOException
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -31,9 +21,6 @@ private const val MAX_METADATA_BYTES = 2 * 1024 * 1024
 private const val MAX_PACKUMENT_BYTES = 64 * 1024 * 1024
 
 private const val MAX_NAME_LENGTH = 214
-private const val USER_AGENT = "anubis"
-
-private val RETRY_AFTER = Regex("^[0-9]{1,6}$")
 
 private val GROUP = Regex("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$")
 private val ARTIFACT = Regex("^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -42,63 +29,9 @@ private val NPM_NAME = Regex("^(@[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z
 private val VERSIONS_BLOCK = Regex("<versions>(.*?)</versions>", RegexOption.DOT_MATCHES_ALL)
 private val VERSION_TAG = Regex("<version>\\s*([^<\\s]+)\\s*</version>")
 
-/** What a client asked once, answered or failed: both are remembered for the life of the client (one question, one request). */
-private class Memo<T> {
-    private val answers = HashMap<String, Result<T>>()
-
-    fun of(key: String, ask: () -> T): T = answers.getOrPut(key) {
-        try {
-            Result.success(ask())
-        } catch (e: RegistryException) {
-            Result.failure(e)
-        }
-    }.getOrThrow()
-}
-
-/**
- * One request to a public registry at a time: counted against the shared [RequestBudget] before it is sent, sent with no
- * redirect followed and no retry (the client's flags), and answered as the registry clients read every answer: 2xx is read by
- * the caller, 404 is `null`, anything else (a 3xx, a 429, a 5xx) is a [RegistryException] naming the host and the status.
- */
-private class RegistryCall(private val client: HttpClient, private val budget: RequestBudget, baseUrl: String) {
-    private val base = baseUrl.trimEnd('/')
-    private val host = Url(baseUrl).host
-
-    /** The result of [read] on a 2xx answer to [path], or null on a 404; [RegistryException] on anything else or no answer. */
-    fun <T> request(path: String, head: Boolean, accept: String, read: suspend (HttpResponse) -> T): T? {
-        budget.spend(host)
-        return runBlocking {
-            try {
-                client.prepareRequest(base + path) {
-                    method = if (head) HttpMethod.Head else HttpMethod.Get
-                    header(HttpHeaders.Accept, accept)
-                    header(HttpHeaders.UserAgent, USER_AGENT)
-                }.execute { response -> answer(response, read) }
-            } catch (e: IOException) {
-                // Connection refused, a time-out (Ktor's are IOExceptions too): the host, never the path.
-                throw RegistryException("$host could not be reached (${e.javaClass.simpleName})", e)
-            }
-        }
-    }
-
-    private suspend fun <T> answer(response: HttpResponse, read: suspend (HttpResponse) -> T): T? = when {
-        response.status.isSuccess() -> read(response)
-        response.status == HttpStatusCode.NotFound -> null
-        response.status == HttpStatusCode.TooManyRequests -> {
-            val wait = response.headers[HttpHeaders.RetryAfter]?.takeIf { RETRY_AFTER.matches(it) }
-            throw RegistryException("$host answered 429, it is rate limiting${wait?.let { " (retry after $it s)" }.orEmpty()}")
-        }
-        else -> throw RegistryException(
-            "$host answered ${response.status.value}, which is not read (no redirect is followed, no retry made)",
-        )
-    }
-}
-
-/** The body as text; [AnswerOverBound] when it is longer than [max] bytes (decoded: a gzip bomb is as large as it unpacks to). */
-private suspend fun HttpResponse.boundedAnswer(max: Int): String = boundedText(max) ?: throw AnswerOverBound(max)
-
+/** The length first: the grammar's regex recurses once per separator, so it only ever sees a name that fits the bound. */
 private val MavenModule.isSafe: Boolean
-    get() = GROUP.matches(group) && ARTIFACT.matches(artifact) && group.length <= MAX_NAME_LENGTH && artifact.length <= MAX_NAME_LENGTH
+    get() = group.length <= MAX_NAME_LENGTH && artifact.length <= MAX_NAME_LENGTH && GROUP.matches(group) && ARTIFACT.matches(artifact)
 
 /**
  * [MavenRepository] over Maven Central's repository layout: the versions from `maven-metadata.xml`, a version's release time

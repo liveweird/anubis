@@ -1,11 +1,14 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.registry.AnswerOverBound
+import ch.nokillswit.anubis.registry.HubImage
+import ch.nokillswit.anubis.registry.ImageRegistry
 import ch.nokillswit.anubis.registry.MavenModule
 import ch.nokillswit.anubis.registry.MavenRepository
 import ch.nokillswit.anubis.registry.NpmPackument
 import ch.nokillswit.anubis.registry.NpmRegistry
 import ch.nokillswit.anubis.registry.RegistryException
+import ch.nokillswit.anubis.registry.TagList
 import java.time.Instant
 
 /**
@@ -49,5 +52,32 @@ class FakeNpmRegistry(
         if (name in failing) throw RegistryException("registry.npmjs.org answered 503 for $name")
         if (name in overBound) throw AnswerOverBound(64 * 1024 * 1024)
         return packuments[name]
+    }
+}
+
+/**
+ * Docker Hub in memory: the last push of every tag of each image (null: the tag is listed and has no date). An image in
+ * [incomplete] lists with a next page, one in [failing] answers with a [RegistryException] as a 5xx would, one in [overBound]
+ * has a list over the 4 MiB bound; every question asked is kept in [asked].
+ */
+class FakeImageRegistry(
+    private val images: Map<HubImage, Map<String, Instant?>> = emptyMap(),
+    private val incomplete: Set<HubImage> = emptySet(),
+    private val failing: Set<HubImage> = emptySet(),
+    private val overBound: Set<HubImage> = emptySet(),
+) : ImageRegistry {
+    val asked = mutableListOf<String>()
+
+    override fun tags(image: HubImage): TagList? {
+        asked += "tags $image"
+        if (image in failing) throw RegistryException("registry-1.docker.io answered 503 for $image")
+        if (image in overBound) throw AnswerOverBound(4 * 1024 * 1024)
+        return images[image]?.let { TagList(it.keys.toList(), image !in incomplete) }
+    }
+
+    override fun pushedAt(image: HubImage, tag: String): Instant? {
+        asked += "pushedAt $image:$tag"
+        if (image in failing) throw RegistryException("hub.docker.com answered 503 for $image")
+        return images[image]?.get(tag)
     }
 }

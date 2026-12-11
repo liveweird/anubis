@@ -55,7 +55,27 @@ interface NpmRegistry {
     fun packument(name: String): NpmPackument?
 }
 
-/** The number of requests a run may send to the registries in all; one is shared by both clients of a run. */
+/** A repository of Docker Hub: its [namespace] (`library` for an official image) and [name]. */
+data class HubImage(val namespace: String, val name: String) {
+    override fun toString(): String = "$namespace/$name"
+}
+
+/** The tag names of one repository, as one answer lists them; [complete] is false when the registry says there is a next page. */
+data class TagList(val names: List<String>, val complete: Boolean)
+
+/** Docker Hub, as far as the base-image check reads it. Every call blocks and may throw [RegistryException]. */
+interface ImageRegistry {
+    /**
+     * Every tag name of [image], or null when there is no such public repository (or the name is not one);
+     * [AnswerOverBound] when the list is longer than the bound.
+     */
+    fun tags(image: HubImage): TagList?
+
+    /** When [tag] of [image] was last pushed, or null when there is no such tag (or the name is not one). */
+    fun pushedAt(image: HubImage, tag: String): Instant?
+}
+
+/** The number of requests a run may send to the registries in all; one is shared by the clients of a run that are given it. */
 class RequestBudget(private val max: Int = DEFAULT_MAX) {
     private val spent = AtomicInteger()
 

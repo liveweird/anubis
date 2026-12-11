@@ -33,8 +33,11 @@ internal sealed interface Lookup {
     /** It is at the newest version, or above it. */
     data object Current : Lookup
 
-    /** A newer version is out: [seconds] is the whole seconds between the two releases, [major] whether it is a new major. */
-    data class Behind(val newest: String, val seconds: Long, val major: Boolean) : Lookup
+    /**
+     * A newer version is out: [seconds] is the whole seconds between the two releases, [major] whether a new major is out. When
+     * [newest] is itself in the used version's major line while a higher major exists, [newerMajor] names that higher one.
+     */
+    data class Behind(val newest: String, val seconds: Long, val major: Boolean, val newerMajor: String? = null) : Lookup
 
     /** The registry cannot tell: no such module, no date, a version it does not order. */
     data class Unresolved(val reason: String) : Lookup
@@ -45,9 +48,15 @@ internal data class Found(val declared: Declared, val lookup: Lookup)
 
 /**
  * What a check gathered: the dependencies it looked up ([found]) and the manifests it could not measure ([skipped]), which
- * count as unresolved dependencies without being looked up.
+ * count as unresolved dependencies without being looked up. A check that measures more than the shared five adds its own
+ * [extraMeasurements] and [extraFindings], which the outcome carries after the shared ones.
  */
-internal data class Gathered(val found: List<Found>, val skipped: List<Skipped> = emptyList())
+internal data class Gathered(
+    val found: List<Found>,
+    val skipped: List<Skipped> = emptyList(),
+    val extraMeasurements: List<Measurement> = emptyList(),
+    val extraFindings: List<Finding> = emptyList(),
+)
 
 /** [count] direct dependencies of the manifest at [path] that were not measured, and the [reason] why. */
 internal data class Skipped(val path: String, val count: Int, val reason: String)
@@ -77,8 +86,8 @@ internal object UpdateGaps {
     }
 
     /** The lookup of a dependency whose release dates are known; a gap is never negative. */
-    fun behind(newest: String, usedAt: Instant, newestAt: Instant, major: Boolean): Lookup =
-        Lookup.Behind(newest, Duration.between(usedAt, newestAt).seconds.coerceAtLeast(0), major)
+    fun behind(newest: String, usedAt: Instant, newestAt: Instant, major: Boolean, newerMajor: String? = null): Lookup =
+        Lookup.Behind(newest, Duration.between(usedAt, newestAt).seconds.coerceAtLeast(0), major, newerMajor)
 
     /** The lookup of [ask], or an unresolved one when a registry's answer was over its bound: one dependency's loss, not the run's. */
     fun resolving(ask: () -> Lookup): Lookup = try {
@@ -94,14 +103,15 @@ internal object UpdateGaps {
         val libyears = gaps.sumOf { it.second.seconds }.toDouble() / YEAR
         val largest = gaps.sortedWith(compareByDescending<Pair<Declared, Lookup.Behind>> { it.second.seconds }.thenBy { it.first.label })
         val notMeasured = gathered.skipped.sumOf { it.count }
-        val findings = largest.take(TOP).map { (declared, gap) -> gapFinding(declared, gap) } + unresolvedFindings(gathered, unresolved)
+        val findings = largest.take(TOP).map { (declared, gap) -> gapFinding(declared, gap) } +
+            unresolvedFindings(gathered, unresolved) + gathered.extraFindings
         val measurements = listOf(
             Measurement("libyears", libyears, "years", Direction.LOWER_IS_BETTER),
             count("majors_behind", gaps.count { it.second.major }),
             count("outdated", gaps.size),
             count("dependencies", found.size + notMeasured),
             count("unresolved", unresolved.size + notMeasured),
-        )
+        ) + gathered.extraMeasurements
         return CheckOutcome(measurements, findings, provenance)
     }
 
@@ -122,14 +132,21 @@ internal object UpdateGaps {
 
     private fun dependencies(count: Int) = if (count == 1) "dependency" else "dependencies"
 
-    private fun count(name: String, value: Int) = Measurement(name, value.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
+    /** A count measurement, lower is better: the shared ones, and a check's own. */
+    fun count(name: String, value: Int) = Measurement(name, value.toDouble(), COUNT, Direction.LOWER_IS_BETTER)
 
     private fun gapFinding(declared: Declared, gap: Lookup.Behind): Finding {
-        val major = if (gap.major) ", a new major version" else ""
+        // The target is a new major itself, or it is in the line and a higher major is only named beside it (severity by the target).
+        val newMajor = gap.major && gap.newerMajor == null
+        val major = when {
+            newMajor -> ", a new major version"
+            gap.newerMajor != null -> "; ${gap.newerMajor} is a new major"
+            else -> ""
+        }
         return Finding(
             declared.path,
             declared.line,
-            if (gap.major) Severity.MEDIUM else Severity.LOW,
+            if (newMajor) Severity.MEDIUM else Severity.LOW,
             "${declared.label} -> ${gap.newest}: ${span(gap.seconds)} behind$major",
         )
     }

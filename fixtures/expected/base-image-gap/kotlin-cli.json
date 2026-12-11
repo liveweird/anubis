@@ -1,0 +1,11 @@
+{
+    "check": "base-image-gap",
+    "repo": "kotlin-cli",
+    "error": "the repo has no Dockerfile",
+    "provenance": {
+        "source": "docker-hub",
+        "version": "registry-v2"
+    },
+    "measurements": [],
+    "findings": []
+}

@@ -194,7 +194,7 @@ class ManifestTest {
     fun `the repo's own packs are valid against the checks Anubis ships`() {
         val packs = PackManifests.fromDirectory(File(System.getProperty("repo.root"), "packs").toPath())
         assertEquals(PackManifests.builtIn(), packs.packs)
-        val checks = Catalog.checks(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), Clock.systemUTC())
+        val checks = Catalog.checks(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), Clock.systemUTC())
         assertEquals(emptyList(), PackValidator.problems(packs, checks))
     }
 

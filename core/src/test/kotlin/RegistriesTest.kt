@@ -176,6 +176,9 @@ class RegistriesTest {
             MavenModule("io.netty", "a b"),
             MavenModule("a".repeat(215), "c"),
             MavenModule("io.netty", "a".repeat(215)),
+            // A long name of many segments is refused by its length before the grammar's pattern sees it (it would overflow the stack).
+            MavenModule("a.".repeat(200_000) + "a", "c"),
+            MavenModule("io.netty", "a-".repeat(200_000) + "a"),
         )
         bad.forEach { module ->
             assertNull(maven.versions(module), "$module")

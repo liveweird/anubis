@@ -69,6 +69,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
         val gradle = gradle()
         val npm = npm()
         val dependencies = npm.flatMap { it.dependencies }.toSet()
+        val dockerfiles = paths.filter { isDockerfile(nameOf(it)) }.sorted()
         val traits = buildSet {
             addAll(languages.keys)
             if (files.any { nameOf(it.path) in GRADLE_FILES }) add(Trait.GRADLE)
@@ -76,6 +77,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             if (hasKtor(gradle)) add(Trait.KTOR)
             if ("react" in dependencies) add(Trait.REACT)
             if ("vite" in dependencies) add(Trait.VITE)
+            if (dockerfiles.isNotEmpty()) add(Trait.DOCKER)
         }
         return RepoFacts(
             traits = traits.toSortedSet(),
@@ -86,6 +88,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             e2e = files.filter { E2E_CONFIG.matches(nameOf(it.path)) }.map { dirOf(it.path) }.distinct().sorted(),
             docs = docs(),
             ci = ci(),
+            dockerfiles = dockerfiles,
         )
     }
 
@@ -147,6 +150,20 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
     }
 
 }
+
+/**
+ * Whether a file named [name] is a Dockerfile, in any case: `Dockerfile`, `Containerfile`, `Dockerfile.<x>` or `<x>.dockerfile`.
+ * `<x>.dockerignore` (which BuildKit reads beside a Dockerfile) is never one, nor is a document about one (`dockerfile.md`,
+ * `Dockerfile.txt`).
+ */
+private fun isDockerfile(name: String): Boolean {
+    val lower = name.lowercase()
+    return !lower.endsWith(".dockerignore") && DOC_SUFFIXES.none { lower.endsWith(it) } &&
+        (lower == "dockerfile" || lower == "containerfile" || lower.startsWith("dockerfile.") || lower.endsWith(".dockerfile"))
+}
+
+/** The endings of a document, never a Dockerfile even when its name starts with `Dockerfile.`. */
+private val DOC_SUFFIXES = listOf(".md", ".markdown", ".txt", ".rst", ".adoc")
 
 private fun isSpecCandidate(path: String): Boolean {
     val lower = path.lowercase()

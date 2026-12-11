@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.36.0",
+    "2026-12-11",
+    [
+      "deps.v2 measures Docker base images",
+      "Every `FROM` of a repo's own Dockerfiles is measured against Docker Hub: how long ago a newer tag of the same flavour was pushed, and whether the image is pinned by a digest.",
+      "Only Docker Hub is asked, at three fixed addresses, within 300 requests a run; an image from another registry is counted as unresolved and never fetched.",
+      "The provisional bars: at most a year behind, and no base image without a digest. deps.v2 stays incubating until they are confirmed.",
+      "A repo without a Dockerfile of its own is not applicable; all nine of the family's repos pass.",
+    ],
+    [
+      "deps.v2 mierzy obrazy bazowe Dockera",
+      "Każde `FROM` we własnych Dockerfile'ach repozytorium jest mierzone względem Docker Huba: jak dawno temu wypchnięto nowszy tag tego samego wariantu i czy obraz jest przypięty skrótem (digest).",
+      "Anubis pyta tylko Docker Huba, pod trzema stałymi adresami, w budżecie 300 zapytań na przebieg; obraz z innego rejestru liczy się jako nierozpoznany i nie jest pobierany.",
+      "Progi tymczasowe: najwyżej rok w tyle i żadnego obrazu bazowego bez skrótu. deps.v2 pozostaje w inkubacji, dopóki nie zostaną potwierdzone.",
+      "Repozytorium bez własnego Dockerfile'a nie podlega pomiarowi; wszystkie dziewięć repozytoriów rodziny przechodzi.",
+    ],
+  ),
+  release(
     "0.35.1",
     "2026-12-11",
     [

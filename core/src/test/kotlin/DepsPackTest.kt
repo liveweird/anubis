@@ -31,7 +31,7 @@ class DepsPackTest {
     private fun repo(name: String) = RepoRef.of("https://github.com/liveweird/$name")
 
     private fun assess(fixture: String, pulls: List<PullRequest> = emptyList()): PackResult {
-        val catalog = Catalog.builtIn(FakeGitHub(pulls = pulls), maven, npm, clock)
+        val catalog = Catalog.builtIn(FakeGitHub(pulls = pulls), maven, npm, FakeImageRegistry(), clock)
         val workspace = Workspace { DirectoryTree(TestGit.fixture(fixture)) }
         val plan = Planner(catalog).plan(listOf(repo(fixture)), listOf(PackId("deps.v1")))
         val run = Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }.run(plan)
@@ -40,7 +40,7 @@ class DepsPackTest {
 
     @Test
     fun `the pack is available, so a rule may adopt it, and lists the three checks`() {
-        val pack = Catalog.builtIn(FakeGitHub(), maven, npm, clock).pack(PackId("deps.v1"))!!
+        val pack = Catalog.builtIn(FakeGitHub(), maven, npm, FakeImageRegistry(), clock).pack(PackId("deps.v1"))!!
         assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("dependencies", pack.dimension)
         assertEquals(listOf("gradle-update-gap", "npm-update-gap", "dependabot-bumps"), pack.checks.map { it.value })

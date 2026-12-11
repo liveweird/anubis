@@ -1,0 +1,67 @@
+{
+    "check": "base-image-gap",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "docker-hub",
+        "version": "registry-v2"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 0.28473648186173856,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unpinned",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "Dockerfile",
+            "line": 4,
+            "severity": "LOW",
+            "message": "node 24.22.3-alpine -> 24.24.0-alpine: 90 day(s) behind; 26.15.0-alpine is a new major"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 8,
+            "severity": "LOW",
+            "message": "eclipse-temurin 21.0.13_9-jdk-noble -> 21.0.13.1_2-jdk-noble: 14 day(s) behind; 26.0.2.1_1-jdk-noble is a new major"
+        },
+        {
+            "path": "Dockerfile",
+            "line": 16,
+            "severity": "MEDIUM",
+            "message": "eclipse-temurin 21.0.13.1_2-jre-noble -> 26.0.2.1_1-jre-noble: 0 day(s) behind, a new major version"
+        }
+    ]
+}

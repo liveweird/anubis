@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.github.MemoGitHub
 import ch.nokillswit.anubis.model.RunId
+import ch.nokillswit.anubis.registry.KtorDockerHub
 import ch.nokillswit.anubis.registry.KtorMavenCentral
 import ch.nokillswit.anubis.registry.KtorNpmRegistry
 import ch.nokillswit.anubis.registry.RequestBudget
@@ -77,8 +78,9 @@ class Environment(
         val DEFAULT_WORKSPACE: Path = Path.of(System.getProperty("user.home"), ".local", "share", "anubis", "workspace")
 
         /**
-         * The real one: the built-in catalog over the GitHub API (each question asked once per process) and the two public
-         * registries (one request budget between them), the default check time-out, the system clock, random run ids.
+         * The real one: the built-in catalog over the GitHub API (each question asked once per process) and three public
+         * registries (Maven Central and the npm registry share one request budget; Docker Hub has a budget of its own, 300 a run),
+         * the default check time-out, the system clock, random run ids.
          */
         fun production(env: Map<String, String> = System.getenv()): Environment {
             // Read on first use, so `--help`, `--version` and a command that needs no place never see a wrong environment.
@@ -92,7 +94,9 @@ class Environment(
                     val budget = RequestBudget()
                     // One memo for the process, so one for the run: buildtime.v0 and buildtime.v1 ask GitHub the same questions.
                     val github = MemoGitHub(KtorGitHub.connect(token))
-                    Catalog.builtIn(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), clock)
+                    // Docker Hub has a budget of its own: an incubating check never spends what the released ones may.
+                    val images = KtorDockerHub.connect(RequestBudget(KtorDockerHub.MAX_REQUESTS))
+                    Catalog.builtIn(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), images, clock)
                 },
                 runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
                 clock = clock,

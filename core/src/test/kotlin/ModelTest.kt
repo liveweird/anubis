@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ModelTest {
     private fun refused(block: () -> Unit): String = assertFailsWith<IllegalArgumentException> { block() }.message.orEmpty()
@@ -130,5 +131,18 @@ class ModelTest {
         listOf("", "x".repeat(129), "a b", "ä", "tab\t").forEach {
             assertEquals("a run id is 1–128 printable ASCII characters, no space", refused { RunId(it) })
         }
+    }
+
+    @Test
+    fun `a message is cut before its characters are made plain, so that a huge one costs the limit, not its length`() {
+        val huge = "x".repeat(20_000_000) + "\u0000"
+        val started = System.nanoTime()
+        val message = Finding("a", 1, Severity.LOW, huge).message
+        val millis = (System.nanoTime() - started) / 1_000_000
+        assertEquals("x".repeat(499) + "…", message)
+        // Mapping all 20 million characters takes seconds; the margin keeps a loaded CI runner from failing the cut.
+        assertTrue(millis < 2000, "$millis ms")
+        // A control character before the cut is a space and one after it is gone with the rest.
+        assertEquals("a b" + "x".repeat(496) + "…", Finding("p", 1, Severity.LOW, "a\u0000b" + "x".repeat(600) + "\u0007").message)
     }
 }

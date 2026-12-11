@@ -14,6 +14,9 @@ object ManifestFiles {
     /** The largest workflow file read: the family's are under 20 KB, and a YAML parser's cost grows with the text it is given. */
     const val MAX_WORKFLOW_BYTES = 512 * 1024
 
+    /** The largest Dockerfile read: the family's are under 5 KB, and its reader is linear in the text it is given. */
+    const val MAX_DOCKERFILE_BYTES = 512 * 1024
+
     /** The text of the file at [path] in [tree]; [UnreadableManifest] when it is absent, over [maxBytes] or cannot be read. */
     fun read(tree: RepoTree, path: String, maxBytes: Int = MAX_BYTES): String {
         val file = tree.files.firstOrNull { it.path == path } ?: refuse("$path is not in the repo")
