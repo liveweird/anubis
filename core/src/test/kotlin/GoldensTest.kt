@@ -122,6 +122,46 @@ class GoldensTest {
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
         ),
+        "docs.v2 docs-drift" to listOf(
+            "FAIL", "doc-references.broken_refs <= 0: BREAKS at 4", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 484",
+            "always-loaded-docs.missing_imports <= 0: BREAKS at 1", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 docs-only" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 docs-stale" to listOf(
+            "FAIL", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: BREAKS at 2",
+            "doc-targets.unresolved_names ratchet: HOLDS at 1", "agents-md.agents_md_bytes <= 32768: BREAKS at 36135",
+        ),
+        "docs.v2 kotlin-cli" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 118",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 kotlin-service" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 107",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 neglected" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 slow-ci" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 suppressed" to listOf(
+            "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
         "conventions.v1 docs-drift" to listOf(
             "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
         ),

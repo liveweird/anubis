@@ -219,11 +219,15 @@ jobs:
           fi
       - name: Build the app image and the runner image
         if: ${{ steps.scope.outputs.build == 'true' }}
-        # The images' revision labels (`org.opencontainers.image.revision`, `ch.nokillswit.anubis.dirty`, which `scripts/schedule.sh status`
-        # prints for a local build): this commit, and never dirty, since CI builds a clean checkout.
+        # The images' labels (`org.opencontainers.image.version`, `org.opencontainers.image.revision`, `ch.nokillswit.anubis.dirty`, which
+        # `scripts/schedule.sh status` prints for a local build): the release of build.gradle.kts (the one source, as for the scripts), this
+        # commit, and never dirty, since CI builds a clean checkout.
         run: |
-          docker build --build-arg ANUBIS_REVISION="$GITHUB_SHA" --build-arg ANUBIS_DIRTY=false --tag anubis-app:ci .
-          docker build --build-arg ANUBIS_REVISION="$GITHUB_SHA" --build-arg ANUBIS_DIRTY=false --target runner --tag anubis-runner:ci .
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts | head -n 1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "no version in build.gradle.kts"; exit 1; }
+          echo "ANUBIS_VERSION=$version" >> "$GITHUB_ENV"
+          docker build --build-arg ANUBIS_VERSION="$version" --build-arg ANUBIS_REVISION="$GITHUB_SHA" --build-arg ANUBIS_DIRTY=false --tag anubis-app:ci .
+          docker build --build-arg ANUBIS_VERSION="$version" --build-arg ANUBIS_REVISION="$GITHUB_SHA" --build-arg ANUBIS_DIRTY=false --target runner --tag anubis-runner:ci .
       # What the scripts rely on, proved on the built images: the pinned JRE has keytool (`scripts/app.sh cert` makes the keystore with
       # it), the runner has the CLI and git (the workspace's shallow snapshots) and its loop script starts. Each smoke is a one-off container
       # with no network.
@@ -234,10 +238,10 @@ jobs:
           docker run --rm --network none --entrypoint /app/bin/anubis anubis-runner:ci --version
           docker run --rm --network none --entrypoint git anubis-runner:ci --version
           docker run --rm --network none --entrypoint /app/anubis-due anubis-runner:ci once --help > /dev/null
-          # Both images carry the commit and the clean flag the build was given.
+          # Both images carry the release, the commit and the clean flag the build was given (not the Ubuntu base's own version label).
           for image in anubis-app:ci anubis-runner:ci; do
-            labels="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image")"
-            [ "$labels" = "$GITHUB_SHA false" ] || { echo "$image carries the labels '$labels', not '$GITHUB_SHA false'"; exit 1; }
+            labels="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image")"
+            [ "$labels" = "$ANUBIS_VERSION $GITHUB_SHA false" ] || { echo "$image carries the labels '$labels', not '$ANUBIS_VERSION $GITHUB_SHA false'"; exit 1; }
           done
       # The images go to the scanner as tarballs (`docker save`), so the scanner container never gets the Docker socket, which is
       # root on the runner. HIGH/CRITICAL with a published fix fail the job; unfixed ones are reported nowhere on purpose (nothing to

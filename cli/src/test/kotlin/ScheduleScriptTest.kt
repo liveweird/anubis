@@ -67,6 +67,7 @@ class ScheduleScriptTest : ScheduleScriptBase() {
                 "ANUBIS_SCHEDULE_INTERVAL" to "3600",
                 "ANUBIS_SCHEDULE_HOST_TOADIE_KEY" to "$key",
                 "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN" to "$token",
+                "ANUBIS_SCHEDULE_VERSION" to version,
                 "ANUBIS_SCHEDULE_REVISION" to head,
                 "ANUBIS_SCHEDULE_DIRTY" to "false",
                 "ANUBIS_STORE_PROJECT" to "anubis",
@@ -144,7 +145,10 @@ class ScheduleScriptTest : ScheduleScriptBase() {
                 "ANUBIS_STORE_PROJECT" to "anubis-check",
             ),
             compose.env.filterKeys {
-                it !in setOf("ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_EVIDENCE_URL", "ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY")
+                it !in setOf(
+                    "ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_EVIDENCE_URL", "ANUBIS_SCHEDULE_VERSION", "ANUBIS_SCHEDULE_REVISION",
+                    "ANUBIS_SCHEDULE_DIRTY",
+                )
             },
         )
         assertEquals("network inspect anubis-check-toadie", calls()[1].line())
@@ -476,6 +480,9 @@ class ScheduleScriptTest : ScheduleScriptBase() {
         val env = composeCalls().first { it.composeVerb() == "up" }.env
         assertEquals("unknown" to "unknown", env.getValue("ANUBIS_SCHEDULE_REVISION") to env.getValue("ANUBIS_SCHEDULE_DIRTY"))
 
+        // The release is the build script's, whatever git says, and every command passes it (`down`, `status` and `run-now` build nothing).
+        assertEquals(version, composeCalls().first { it.composeVerb() == "up" }.env.getValue("ANUBIS_SCHEDULE_VERSION"))
+
         // `down`, `status` and `run-now` build nothing and pass unknown, which compose needs set.
         Files.deleteIfExists(callsFile)
         listOf("down", "status", "run-now").forEach { assertEquals(0, schedule(it).code, it) }
@@ -492,6 +499,14 @@ class ScheduleScriptTest : ScheduleScriptBase() {
             return result.out.lines().single { it.startsWith("schedule: image ") }
         }
         assertEquals("schedule: image 0123456789ab, git 2.43.0", line())
+        assertEquals("schedule: image $version 0123456789ab, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|false|$version")))
+        val prerelease = mapOf("STUB_IMAGE_LABELS" to "$head|true|1.2.3-rc.1")
+        assertEquals("schedule: image 1.2.3-rc.1 0123456789ab (dirty), git 2.43.0", line(prerelease))
+        assertEquals("schedule: image $version unknown, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "unknown|unknown|$version")))
+        // The Ubuntu base image's own version label (or any raw value that is no release) is not shown.
+        assertEquals("schedule: image 0123456789ab, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|false|24.04")))
+        assertEquals("schedule: image 0123456789ab, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|false|<b>")))
+        assertEquals("schedule: image 0123456789ab, git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|false|")))
         assertEquals("schedule: image 0123456789ab (dirty), git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|true")))
         assertEquals("schedule: image 0123456789ab (dirty unknown), git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|unknown")))
         assertEquals("schedule: image 0123456789ab (dirty unknown), git 2.43.0", line(mapOf("STUB_IMAGE_LABELS" to "$head|")))

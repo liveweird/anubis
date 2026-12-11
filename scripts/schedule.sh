@@ -8,7 +8,7 @@
 #                                         every `up`)
 #   scripts/schedule.sh status            leads with one line from the log's `=== exit N` lines (the last K runs ended in an error, or
 #                                         how the last one exited), then the runner's state, the CLI's version, `schedule: image
-#                                         <revision>[ (dirty)], git <version>` (the commit the image was built from, from its labels,
+#                                         [<release> ]<revision>[ (dirty)], git <version>` (the release and commit of the image, its labels,
 #                                         and the git inside it; `unknown` for what cannot be read), `schedule: sweep every 24 h` or
 #                                         `schedule: sweep off` (the container's ANUBIS_SWEEP_HOURS; `unknown` when unreadable), the
 #                                         evidence setting, the end of its log, and whether the two files exist. A runner that keeps
@@ -27,8 +27,9 @@
 #                                         same fuse. Never automatic: nothing in the runner calls it
 #   scripts/schedule.sh down              remove the runner, its image and its workspace volume (the store and Toadie are untouched)
 #
-# `up` and `baseline`, which build the image, pass the commit (`git rev-parse HEAD`) and whether the tree has changes (`git status
-# --porcelain` prints anything) as the build arguments ANUBIS_REVISION and ANUBIS_DIRTY: the image's labels (the Dockerfile).
+# `up` and `baseline`, which build the image, pass the release (`version = "x.y.z"` in build.gradle.kts), the commit (`git rev-parse HEAD`)
+# and whether the tree has changes (`git status --porcelain` prints anything) as the build arguments ANUBIS_VERSION, ANUBIS_REVISION and
+# ANUBIS_DIRTY: the image's labels (the Dockerfile).
 #
 # Needs the store (`scripts/store.sh up`) and Toadie's stack on its Docker network (`toadie_default`); the runner joins both
 # networks and publishes nothing. `up` always recreates the runner: run it again after a replaced key or token file, a changed
@@ -83,6 +84,9 @@ evidence_url=""
 revision=unknown
 dirty=unknown
 hash_pattern='^[0-9a-f]{40,64}$'
+# The release (`read_version`), for the image's version label; a release is `x.y.z`, with a pre-release suffix at most.
+version=unknown
+version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]{1,30})?$'
 
 die() {
   echo "schedule: $*" >&2
@@ -252,11 +256,31 @@ compose() {
     ANUBIS_SCHEDULE_INTERVAL="$interval" \
     ANUBIS_SCHEDULE_HOST_TOADIE_KEY="$key_file" \
     ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN="$token_file" \
+    ANUBIS_SCHEDULE_VERSION="$version" \
     ANUBIS_SCHEDULE_REVISION="$revision" \
     ANUBIS_SCHEDULE_DIRTY="$dirty" \
     ANUBIS_STORE_PROJECT="$store_project" \
     docker compose -p "$project" -f "$compose_file" "$@"
 }
+
+# The release this checkout is, for the image's `org.opencontainers.image.version` label (the Dockerfile's `ANUBIS_VERSION`): the root
+# `build.gradle.kts`'s `version = "x.y.z"` line, the one source of the version. Read for every command (a file, no git, no docker), so a
+# `status` or `down` passes the real one too; `unknown` when the file or the line is not there or is no version.
+read_version() {
+  local line
+  version=unknown
+  [ -r "$root/build.gradle.kts" ] || return 0
+  # Plain bash (no sed or head): the first `version = "…"` line decides.
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ ^version\ =\ \"([^\"]+)\"$ ]]; then
+      line="${BASH_REMATCH[1]}"
+      if [[ "$line" =~ $version_pattern ]]; then version="$line"; fi
+      return 0
+    fi
+  done < "$root/build.gradle.kts"
+  return 0
+}
+read_version
 
 # The commit of this checkout and whether its tree has changes, for the image's labels (the Dockerfile's `ANUBIS_REVISION` and
 # `ANUBIS_DIRTY`): `revision` is the full hash and `dirty` is true when `git status --porcelain` prints anything (an untracked file
@@ -349,18 +373,26 @@ run_summary() {
     }'
 }
 
-# `schedule: image <short revision>[ (dirty)], git <version>`: the commit the running runner's image was built from (its labels, from
+# `schedule: image [<version> ]<short revision>[ (dirty)], git <version>`: the release (when the image has a version label that is one) and
+# the commit the running runner's image was built from (its labels, from
 # `docker image inspect` of the image the container runs) and the git inside it. What cannot be read is `unknown`; nothing here shows a
 # label's raw value, and nothing here fails `status`.
 image_line() { # <runner container id>
-  local image="" image_labels="" said="" short=unknown note="" version=unknown label_revision label_dirty
+  local image="" image_labels="" said="" short=unknown note="" vnote="" git_version=unknown label_revision label_dirty label_version
   image="$(docker inspect --format '{{.Image}}' "$1" 2> /dev/null)" || image=""
   if [ -n "$image" ]; then
     image_labels="$(docker image inspect --format \
-      '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image" 2> /dev/null)" || image_labels=""
+      '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "ch.nokillswit.anubis.dirty"}}|{{index .Config.Labels "org.opencontainers.image.version"}}' "$image" 2> /dev/null)" || image_labels=""
   fi
   label_revision="${image_labels%%|*}"
   label_dirty="${image_labels#*|}"
+  label_version=""
+  # The version is the third field; a value with two fields only (an image built before the label) has none.
+  if [[ "$label_dirty" == *"|"* ]]; then
+    label_version="${label_dirty#*|}"
+    label_dirty="${label_dirty%%|*}"
+  fi
+  if [[ "$label_version" =~ $version_pattern ]]; then vnote="$label_version "; fi
   if [[ "$label_revision" =~ $hash_pattern ]]; then
     short="${label_revision:0:12}"
     case "$label_dirty" in
@@ -372,9 +404,9 @@ image_line() { # <runner container id>
   said="$(compose exec -T anubis-runner git --version 2> /dev/null)" || said=""
   said="${said%%$'\n'*}"
   if [[ "$said" =~ ^git\ version\ ([0-9][0-9A-Za-z.]{0,30})([^0-9A-Za-z.]|$) ]]; then
-    version="${BASH_REMATCH[1]}"
+    git_version="${BASH_REMATCH[1]}"
   fi
-  echo "schedule: image $short$note, git $version"
+  echo "schedule: image $vnote$short$note, git $git_version"
 }
 
 # `schedule: sweep every 24 h` or `schedule: sweep off`: the daily sweep's setting the container was created with (`ANUBIS_SWEEP_HOURS` in its

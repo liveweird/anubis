@@ -51,10 +51,10 @@ class DocsV2PackTest {
     )
 
     @Test
-    fun `the pack is incubating, keeps docs-v1's bars and adds none for anchors, names and AGENTS-md`() {
+    fun `the pack is available, keeps docs-v1's bars and adds those of the anchors, the names and AGENTS-md`() {
         val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), clock)
         val found = catalog.pack(pack)!!
-        assertEquals(PackStatus.INCUBATING, found.status)
+        assertEquals(PackStatus.AVAILABLE, found.status)
         assertEquals("docs", found.dimension)
         assertEquals(listOf(DocReferences.ID, AlwaysLoadedDocs.ID, DocTargets.ID, AgentsMd.ID), found.checks)
         assertEquals(

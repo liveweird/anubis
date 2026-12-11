@@ -11,7 +11,7 @@
 The stub answers from the contract fixtures (`core/src/test/resources/conformance-contract/v1/`, mounted read-only): 6.8 for
 `conventions.v1` lists two records (ADR-9001, entity 901, and ADR-9002, entity 902) of `https://e2e-fixture.invalid/acme/e2e-fixture`, a host
 no resolver answers (a runner's git speaks https only and a test reaches no GitHub, so nothing of the repo can be read: both thresholds are
-unmeasured and the result is an `ERROR`); `docs.v1` and `deps.v1` are answered 403 (the key is not bound to them, which also keeps the seed's
+unmeasured and the result is an `ERROR`); `docs.v1`, `docs.v2` and `deps.v1` are answered 403 (the key is not bound to them, which also keeps the seed's
 known pairs of those two packs, whose repos are GitHub's, out of the run); the other two packs have nothing due. The key is a random
 throwaway file, mode 0600, that the runner mounts read-only and the stub reads from the same file; the GitHub token is a dummy one, 0600.
 The loop starts its run at once (`ANUBIS_SCHEDULE_FIRST_DELAY=0`) and the next one is an hour away; its daily sweep is off
@@ -24,8 +24,8 @@ run, and it fetches the eight repos of `targets.yaml` from GitHub.
    - *Expected*: 401 (the stub enforces the key).
 2. The spec waits (up to 120 s) until the stub has received a 6.9 report.
    - *Expected*: the only call the stub turned away is that keyless one (the mounted key is the one it reads); it was polled once for each of the five packs that
-     are not incubating (`buildtime.v0`, `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v1`; not `complexity.v1`), answered 403 for
-     `deps.v1` and `docs.v1` and with two items for `conventions.v1`.
+     are not incubating (`buildtime.v0`, `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v1`, `docs.v2`; not `complexity.v1` or `deps.v2`),
+     answered 403 for `deps.v1`, `docs.v1` and `docs.v2` and with two items for `conventions.v1`.
    - *Expected*: exactly one report, of a run id `anubis-<UTC stamp>-<6 hex>`, with two rows, `ADR-9001` and `ADR-9002` of `conventions.v1`
      by entity id 901 and 902, each an `ERROR` checked within the last ten minutes with a message that says the thresholds were not
      measured; the stub answered both `ACCEPTED`.

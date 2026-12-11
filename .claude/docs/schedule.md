@@ -120,13 +120,13 @@ exited with something other than 0 and 1, otherwise `schedule: the last run exit
 and is no run; a log with none says `schedule: no run has finished in the log yet`; a log that cannot be read, `schedule: the log could not be read`; a
 stopped runner, `schedule: the runner is not running`). **It sees exit codes only**: a run with a FAIL result and a refused report exits 1, which the
 app counts as an error (the attempt's `trouble`) and this line cannot. The same failure is in the report app's overview (`app.md` "The runner's
-health"). **The image line (0.28.0)**, one line after the CLI's version: `schedule: image <first 12 digits of the commit>[ (dirty)], git <version>`. **The sweep line (after the image line)**: `schedule: sweep every 24 h` or `schedule: sweep off`, from `ANUBIS_SWEEP_HOURS` in the container's environment (`docker inspect`); `schedule: sweep unknown` for no value, a value the loop would refuse or no answer, and it never fails `status`.
-`up` (and `baseline`, which builds too) passes the commit (`git rev-parse HEAD`) and whether the tree has changes (`git status --porcelain --untracked-files=normal`, with `GIT_OPTIONAL_LOCKS=0`, prints
-anything, an untracked file included) to the build as `ANUBIS_REVISION` and `ANUBIS_DIRTY`, which the Dockerfile's `runner` and `runtime` stages set
-as the labels `org.opencontainers.image.revision` and `ch.nokillswit.anubis.dirty` (`true`, `false` or `unknown`; CI passes `$GITHUB_SHA` and `false`).
+health"). **The image line (0.28.0)**, one line after the CLI's version: `schedule: image [<release> ]<first 12 digits of the commit>[ (dirty)], git <version>` (the release is the image's version label, shown only when it is one). **The sweep line (after the image line)**: `schedule: sweep every 24 h` or `schedule: sweep off`, from `ANUBIS_SWEEP_HOURS` in the container's environment (`docker inspect`); `schedule: sweep unknown` for no value, a value the loop would refuse or no answer, and it never fails `status`.
+`up` (and `baseline`, which builds too) passes the release (`version = "x.y.z"` of the root `build.gradle.kts`, `ANUBIS_VERSION`), the commit (`git rev-parse HEAD`) and whether the tree has changes (`git status --porcelain --untracked-files=normal`, with `GIT_OPTIONAL_LOCKS=0`, prints
+anything, an untracked file included) to the build as `ANUBIS_VERSION`, `ANUBIS_REVISION` and `ANUBIS_DIRTY`, which the Dockerfile's `runner` and `runtime` stages set
+as the labels `org.opencontainers.image.version` (which replaces the Ubuntu base image's own, `24.04`), `org.opencontainers.image.revision` and `ch.nokillswit.anubis.dirty` (`true`, `false` or `unknown`; CI passes the release it reads from `build.gradle.kts`, `$GITHUB_SHA` and `false`).
 `status` reads them with `docker image inspect` of the image the running container uses, and the git inside it with `git --version` there; **what it
 cannot read is `unknown`** (no git on the host at build time, a failing docker call, a label that is no hash), a revision with no known dirty flag
-prints `(dirty unknown)`, and none of it fails `status`. `scripts/app.sh status` prints `app: image <revision>` the same way for the app's image. `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
+prints `(dirty unknown)`, and none of it fails `status`. `scripts/app.sh status` prints `app: image [<release> ]<revision>` the same way for the app's image. `run-now --no-store --no-report-to-toadie` is the dry run (the key, the network and the token are used; nothing is
 kept or reported). `down` removes only this project's runner, image and workspace volume; the store, its data, the report app and
 Toadie are never touched.
 

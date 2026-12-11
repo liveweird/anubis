@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.35.0",
+    "2026-12-11",
+    [
+      "docs.v2 is available",
+      "docs.v2's bars are confirmed: no broken link to a heading, unresolved bare file names never more than the accepted baseline, and the root `AGENTS.md` within 32,768 bytes. An ADR may now adopt it; docs.v1 stays available.",
+      "docs.v1's page now names docs.v2 as the newer version.",
+      "The brand teal is one shade darker in the light theme, so the Sign in button, every filled button and every link reach AA contrast (5.0:1); light and dark now use the same teal.",
+      "The app's and the runner's images carry Anubis's release as their version label, and `status` shows it.",
+    ],
+    [
+      "docs.v2 jest dostępny",
+      "Progi docs.v2 są potwierdzone: żadnego zepsutego odnośnika do nagłówka, nierozpoznanych nazw plików nigdy więcej niż w zaakceptowanej linii bazowej, a główny `AGENTS.md` mieści się w 32 768 bajtach. ADR może go teraz przyjąć; docs.v1 pozostaje dostępny.",
+      "Strona docs.v1 wskazuje teraz docs.v2 jako nowszą wersję.",
+      "Turkus marki jest o odcień ciemniejszy w jasnym motywie, więc przycisk Zaloguj się, każdy wypełniony przycisk i każdy link mają kontrast AA (5,0:1); jasny i ciemny motyw używają teraz tego samego turkusu.",
+      "Obrazy aplikacji i runnera noszą wersję Anubisa w etykiecie wersji, a `status` ją pokazuje.",
+    ],
+  ),
+  release(
     "0.34.0",
     "2026-12-09",
     [

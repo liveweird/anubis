@@ -20,7 +20,7 @@ internal class AppDockerStub(root: Path) {
 
     /**
      * One call: the arguments after `docker`, and the variables the script gave it
-     * (`port=… store=… volume=… email=… pwlen=… revision=… dirty=…`).
+     * (`port=… store=… volume=… email=… pwlen=… version=… revision=… dirty=…`).
      */
     data class Call(val args: List<String>, val env: String) {
         /** The call as one line, for a regular expression or a `startsWith`. */
@@ -79,9 +79,9 @@ internal class AppDockerStub(root: Path) {
     private fun script(): String = """
         #!/bin/bash
         printf '%s\037' "${'$'}@" >> "$callsFile"
-        printf '\036port=%s store=%s volume=%s email=%s pwlen=%s revision=%s dirty=%s\n' "${'$'}{ANUBIS_APP_PORT-}" "${'$'}{ANUBIS_STORE_PROJECT-}" \
-          "${'$'}{ANUBIS_APP_TLS_VOLUME-}" "${'$'}{ANUBIS_APP_EMAIL-}" "${'$'}{#ANUBIS_APP_PASSWORD}" "${'$'}{ANUBIS_APP_REVISION-}" \
-          "${'$'}{ANUBIS_APP_DIRTY-}" >> "$callsFile"
+        printf '\036port=%s store=%s volume=%s email=%s pwlen=%s version=%s revision=%s dirty=%s\n' "${'$'}{ANUBIS_APP_PORT-}" "${'$'}{ANUBIS_STORE_PROJECT-}" \
+          "${'$'}{ANUBIS_APP_TLS_VOLUME-}" "${'$'}{ANUBIS_APP_EMAIL-}" "${'$'}{#ANUBIS_APP_PASSWORD}" "${'$'}{ANUBIS_APP_VERSION-}" \
+          "${'$'}{ANUBIS_APP_REVISION-}" "${'$'}{ANUBIS_APP_DIRTY-}" >> "$callsFile"
         case "${'$'}1" in
           ps)
             [ -z "${'$'}{STUB_STORE-abc123}" ] || echo "${'$'}{STUB_STORE-abc123}"

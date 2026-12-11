@@ -12,7 +12,7 @@ import { expect, login, test } from "./helpers.ts";
 // Toadie's; the other two packs have nothing due, and the incubating complexity.v1 is not polled. The daily sweep is switched off
 // (stack.ts): it would fetch the eight repos of targets.yaml from GitHub.
 const RUN_ID = /^anubis-\d{8}T\d{6}Z-[0-9a-f]{6}$/;
-const PACKS_POLLED = ["buildtime.v0", "buildtime.v1", "conventions.v1", "deps.v1", "docs.v1"];
+const PACKS_POLLED = ["buildtime.v0", "buildtime.v1", "conventions.v1", "deps.v1", "docs.v1", "docs.v2"];
 
 interface Row {
   rule: string;
@@ -62,9 +62,9 @@ test("the runner container polls Toadie with the key it mounts and reports its d
 
   // The key (a throwaway file the stub reads too) was accepted on every call: the only call turned away is beforeAll's keyless one.
   expect(seen.rejected).toEqual([{ method: "GET", path: "/integration/conformance/v1/due" }]);
-  // Every pack that is not incubating was polled once; the two the key is not bound to were answered 403, conventions.v1 had two records due.
+  // Every pack that is not incubating was polled once; the three the key is not bound to were answered 403, conventions.v1 had two records due.
   expect(seen.polls.map((poll) => poll.checkId).sort()).toEqual(PACKS_POLLED);
-  expect(seen.polls.filter((poll) => poll.status === 403).map((poll) => poll.checkId).sort()).toEqual(["deps.v1", "docs.v1"]);
+  expect(seen.polls.filter((poll) => poll.status === 403).map((poll) => poll.checkId).sort()).toEqual(["deps.v1", "docs.v1", "docs.v2"]);
   expect(seen.polls.find((poll) => poll.checkId === "conventions.v1")?.items).toBe(2);
 
   // One report of one run: a row per record due, by the entity's id, as 6.9 says, and Toadie stored both.

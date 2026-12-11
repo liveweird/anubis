@@ -24,7 +24,7 @@ test("the packs list groups the shipped pack versions by name, the newest first,
   await expect(docs).toHaveCount(3);
   await expect(docs.nth(1).getByRole("rowheader")).toContainText("docs.v2");
   await expect(docs.nth(1).getByRole("rowheader")).toContainText("newest");
-  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
   await expect(docs.nth(2).getByRole("rowheader")).toHaveText("docs.v1");
   await expect(docs.nth(2).getByRole("cell").nth(1)).toHaveText("docs");
   await expect(docs.nth(2).getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
@@ -45,7 +45,9 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await page.getByRole("link", { name: "docs.v1", exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
   await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
-  await expect(page.getByText("Available", { exact: true })).toBeVisible();
+  // The page's own status comes first; "Other versions" lists docs.v2 with its status too, Available since 0.35.0.
+  await expect(page.getByText("Available", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Available", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Dimension: docs")).toBeVisible();
   await expect(page.getByText("the Markdown a repo keeps tells the truth about its files")).toBeVisible();
 
@@ -63,8 +65,8 @@ test("a pack's page has its description, its checks with their bounds, its chang
   const changelog = page.getByRole("region", { name: "Changelog" }).getByRole("listitem");
   await expect(changelog).toHaveCount(2);
   await expect(changelog.nth(1)).toContainText("(non-material)");
-  // docs.v2 incubates, so the page names no newer version to move to (a successor must be available).
-  await expect(page.getByText("This version is not the newest of docs.")).toHaveCount(0);
+  // docs.v2 is available, so the page names it as the newer version to move to.
+  await expect(page.getByText("This version is not the newest of docs.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "docs.v2" })).toBeVisible();
 
   // The newer version keeps docs.v1's bars and adds the anchors, the file names and AGENTS.md.
@@ -81,6 +83,8 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await page.goto("/packs/deps.v1");
   await expect(page.getByRole("region", { name: "gradle-update-gap" })).toContainText("Repos that have all of: gradle.");
   await expect(page.getByRole("region", { name: "Adopted by" })).toContainText("ADR-0012");
+  // deps.v2 incubates, so deps.v1's page names no newer version to move to (a successor must be available).
+  await expect(page.getByText("This version is not the newest of deps.")).toHaveCount(0);
   await page.goto("/packs/buildtime.v1");
   await expect(page.getByRole("region", { name: "Adopted by" })).toContainText("No ADR has adopted this pack, as far as Toadie's due work shows.");
 });

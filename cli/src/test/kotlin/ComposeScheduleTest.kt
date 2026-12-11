@@ -143,15 +143,18 @@ class ComposeScheduleTest {
     }
 
     @Test
-    fun `the image is built with the commit and the dirty flag the script sets`() {
+    fun `the image is built with the release, the commit and the dirty flag the script sets`() {
         assertEquals(
             listOf(
+                "ANUBIS_VERSION: \${ANUBIS_SCHEDULE_VERSION:?scripts/schedule.sh sets it}",
                 "ANUBIS_REVISION: \${ANUBIS_SCHEDULE_REVISION:?scripts/schedule.sh sets it}",
                 "ANUBIS_DIRTY: \${ANUBIS_SCHEDULE_DIRTY:?scripts/schedule.sh sets it}",
             ),
             block("args", 6).map { it.trim() },
         )
-        listOf("ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY").forEach { assertTrue(it in scriptSets(), "the script sets $it") }
+        listOf("ANUBIS_SCHEDULE_VERSION", "ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY").forEach {
+            assertTrue(it in scriptSets(), "the script sets $it")
+        }
     }
 
     @Test
