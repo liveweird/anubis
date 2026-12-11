@@ -16,7 +16,8 @@ internal sealed interface ImageReference {
 
 /**
  * An image reference (`[host/]path[:tag][@digest]`) read as text and classified, never fetched (DESIGN.md M2-3b). Only a missing
- * host, `docker.io` and `index.docker.io` mean Docker Hub; any other host (`ghcr.io`, `localhost:5000`) is [ImageReference.Elsewhere],
+ * host, `docker.io` and `index.docker.io` (in any case: a registry name is case-insensitive) mean Docker Hub; any other host
+ * (`ghcr.io`, `localhost:5000`) is [ImageReference.Elsewhere],
  * so the repo's text cannot steer a request to another registry. A bare name is an official image (`node` is `library/node`);
  * a reference with no tag and no digest is `latest`.
  */
@@ -51,7 +52,7 @@ internal object ImageReferences {
 
     /** Why a reference is not a repository of Docker Hub at a tag, or null when it is one. */
     private fun rejection(parts: Parts): String? = when {
-        parts.host != null && parts.host !in DOCKER_HUB_HOSTS -> elsewhere(parts.host)
+        parts.host != null && parts.host.lowercase() !in DOCKER_HUB_HOSTS -> elsewhere(parts.host)
         parts.tag == null && parts.digest != null -> "a digest with no tag names no version"
         parts.repository.size > NAMESPACED -> "the reference is not a Docker Hub repository name"
         else -> null

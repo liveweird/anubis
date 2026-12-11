@@ -78,8 +78,9 @@ class Environment(
         val DEFAULT_WORKSPACE: Path = Path.of(System.getProperty("user.home"), ".local", "share", "anubis", "workspace")
 
         /**
-         * The real one: the built-in catalog over the GitHub API (each question asked once per process) and the two public
-         * registries (one request budget between them), the default check time-out, the system clock, random run ids.
+         * The real one: the built-in catalog over the GitHub API (each question asked once per process) and three public
+         * registries (Maven Central and the npm registry share one request budget; Docker Hub has a budget of its own, 300 a run),
+         * the default check time-out, the system clock, random run ids.
          */
         fun production(env: Map<String, String> = System.getenv()): Environment {
             // Read on first use, so `--help`, `--version` and a command that needs no place never see a wrong environment.

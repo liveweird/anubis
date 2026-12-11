@@ -46,6 +46,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Not measured by deps.v2 yet** Build-script constraints are dropped: a floor sits below the newest on purpose.
 - [new] **compose-image-gap** The `image:` of a compose file (`ops/*/compose.yaml`, ...) is a base image too, and Dependabot's `docker-compose`
   ecosystem keeps it; a check of its own (`compose-image-gap`) over the same Docker Hub client and tag ordering as `base-image-gap`.
+- [new] **base-image-gap: a bar on `unresolved`** `unpinned` counts placed references only: an image behind an `ARG` with no default (Lettuce's
+  `e2e/visual/Dockerfile`), over 1 KiB, empty or on another registry is `unresolved`, which `deps.v2` puts no bar on, so it is neither pinned nor
+  unpinned. The user's decision (2026-12-11): no bar while `deps.v2` incubates; decided with its other bars (the item below).
 - [new] **base-image-gap: other registries** Only Docker Hub is asked (three fixed hosts); `ghcr.io`, `quay.io`, `public.ecr.aws`, a private
   registry are `unresolved` and never fetched. Each is a new outbound host, so each needs the user's OK; none of the family's Dockerfiles uses one.
 - [new] **base-image-gap: the digest against its tag** A digest is never resolved: the tag beside it gives the version, and a digest that is
@@ -74,8 +77,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   documented requirement). Before the token is widened (`Actions: read` for M2-4b, say), the answers for private repositories must be dropped
   first (a `private` flag on the answer, or a check of the repository's visibility), and the DESIGN M2-3b note updated.
 - [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
-  sync, Docker base image libyears <= 1 and none without a digest; all eight siblings pass on 2026-12-09 and 2026-12-11, and Anubis itself), then
-  the pack is `available` and an ADR may adopt it.
+  sync, Docker base image libyears <= 1 and none without a digest; all eight siblings pass on 2026-12-09 and 2026-12-11, and Anubis itself) and
+  whether `base-image-gap`'s `unresolved` gets a bar, then the pack is `available` and an ADR may adopt it.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the

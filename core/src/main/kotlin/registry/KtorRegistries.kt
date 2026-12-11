@@ -29,8 +29,9 @@ private val NPM_NAME = Regex("^(@[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z
 private val VERSIONS_BLOCK = Regex("<versions>(.*?)</versions>", RegexOption.DOT_MATCHES_ALL)
 private val VERSION_TAG = Regex("<version>\\s*([^<\\s]+)\\s*</version>")
 
+/** The length first: the grammar's regex recurses once per separator, so it only ever sees a name that fits the bound. */
 private val MavenModule.isSafe: Boolean
-    get() = GROUP.matches(group) && ARTIFACT.matches(artifact) && group.length <= MAX_NAME_LENGTH && artifact.length <= MAX_NAME_LENGTH
+    get() = group.length <= MAX_NAME_LENGTH && artifact.length <= MAX_NAME_LENGTH && GROUP.matches(group) && ARTIFACT.matches(artifact)
 
 /**
  * [MavenRepository] over Maven Central's repository layout: the versions from `maven-metadata.xml`, a version's release time

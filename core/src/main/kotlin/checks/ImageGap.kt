@@ -34,18 +34,25 @@ internal class ImageGap(private val images: ImageRegistry) {
         return if (newer == null) Lookup.Current else dated(image, used, newer)
     }
 
-    /** The gap from [used] to the later-pushed of the [newer] tags; unresolved when a tag it needs has no push date. */
+    /**
+     * The gap from [used] to the later-pushed of the [newer] tags; unresolved at the first tag it needs that has no push date,
+     * with the others not asked after it (each date is a request of Docker Hub's own budget).
+     */
     private fun dated(image: HubImage, used: ImageTag, newer: NewerTags): Lookup {
-        val tags = listOfNotNull(used, newer.newest, newer.inLine)
-        val pushes = tags.associateWith { pushed(image, it) }
-        val missing = tags.firstOrNull { pushes[it] == null }
-        val dates = pushes.mapNotNull { (tag, at) -> at?.let { tag to it } }.toMap()
+        val dates = HashMap<ImageTag, Instant>()
+        val missing = listOfNotNull(used, newer.newest, newer.inLine).firstOrNull { tag ->
+            pushed(image, tag)?.also { dates[tag] = it } == null
+        }
         return if (missing != null) noDate(image, missing) else gap(used, newer, dates)
     }
 
+    /** The target is the line's newest when it was pushed after the newest overall; a higher major then rides beside it, named. */
     private fun gap(used: ImageTag, newer: NewerTags, dates: Map<ImageTag, Instant>): Lookup {
-        val target = newer.inLine?.takeIf { dates.getValue(it) > dates.getValue(newer.newest) } ?: newer.newest
-        return UpdateGaps.behind(target.raw, dates.getValue(used), dates.getValue(target), newer.newest.major > used.major)
+        val newMajor = newer.newest.major > used.major
+        val inLine = newer.inLine?.takeIf { dates.getValue(it) > dates.getValue(newer.newest) }
+        val target = inLine ?: newer.newest
+        val named = newer.newest.raw.takeIf { newMajor && inLine != null }
+        return UpdateGaps.behind(target.raw, dates.getValue(used), dates.getValue(target), newMajor, newerMajor = named)
     }
 
     private fun pushed(image: HubImage, tag: ImageTag): Instant? = images.pushedAt(image, tag.raw)

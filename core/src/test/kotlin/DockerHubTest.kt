@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis
 
+import ch.nokillswit.anubis.registry.Access
 import ch.nokillswit.anubis.registry.AnswerOverBound
 import ch.nokillswit.anubis.registry.DockerHubBounds
 import ch.nokillswit.anubis.registry.DockerHubHosts
@@ -8,6 +9,8 @@ import ch.nokillswit.anubis.registry.KtorDockerHub
 import ch.nokillswit.anubis.registry.RegistryException
 import ch.nokillswit.anubis.registry.RequestBudget
 import ch.nokillswit.anubis.registry.TagList
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -19,7 +22,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -237,6 +243,9 @@ class DockerHubTest {
             HubImage("library", "a?b"),
             HubImage("library", "a".repeat(256)),
             HubImage("a".repeat(256), "node"),
+            // A long name of many separators is refused by its length before the grammar's pattern sees it (it would overflow the stack).
+            HubImage("library", "a-".repeat(200_000) + "a"),
+            HubImage("a-".repeat(200_000) + "a", "node"),
         )
         bad.forEach { image ->
             assertNull(registry.tags(image), "$image")
@@ -279,5 +288,52 @@ class DockerHubTest {
         assertEquals("https://auth.docker.io", KtorDockerHub.AUTH)
         assertEquals("https://hub.docker.com", KtorDockerHub.HUB)
         assertEquals(300, KtorDockerHub.MAX_REQUESTS)
+    }
+
+    @Test
+    fun `the production client follows no redirect, so a bearer token is never carried to where a registry points`() {
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val elsewhere = AtomicInteger()
+        val bearers = mutableListOf<String?>()
+        server.createContext("/token") { exchange -> answer(exchange, 200, tokenAnswer) }
+        server.createContext("/v2/library/node/tags/list") { exchange ->
+            bearers += exchange.requestHeaders.getFirst("Authorization")
+            exchange.responseHeaders.add("Location", "/elsewhere")
+            answer(exchange, 302, "")
+        }
+        server.createContext("/elsewhere") { exchange ->
+            elsewhere.incrementAndGet()
+            answer(exchange, 200, list)
+        }
+        server.start()
+        val client = KtorDockerHub.httpClient()
+        try {
+            val local = "http://127.0.0.1:${server.address.port}"
+            val registry = KtorDockerHub(client, RequestBudget(), DockerHubHosts(local, local, local))
+            assertEquals(
+                "127.0.0.1 answered 302, which is not read (no redirect is followed, no retry made)",
+                refusal { registry.tags(node) },
+            )
+            assertEquals(listOf<String?>("Bearer $token"), bearers)
+            assertEquals(0, elsewhere.get())
+        } finally {
+            client.close()
+            server.stop(0)
+        }
+    }
+
+    private fun answer(exchange: HttpExchange, status: Int, body: String) {
+        val bytes = body.toByteArray()
+        exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
+    @Test
+    fun `a bearer token is never printed, whatever shows the access that carries it`() {
+        val access = Access("secret-token-value")
+        assertTrue("secret-token-value" !in access.toString(), access.toString())
+        assertEquals("Access(bearer=***, missing=[404 Not Found])", access.toString())
+        assertEquals("Access(bearer=none, missing=[404 Not Found])", Access().toString())
+        assertTrue("secret-token-value" !in listOf(access).toString())
     }
 }

@@ -48,14 +48,14 @@
         {
             "path": "Dockerfile",
             "line": 4,
-            "severity": "MEDIUM",
-            "message": "node 24.22.3-alpine -> 24.24.0-alpine: 90 day(s) behind, a new major version"
+            "severity": "LOW",
+            "message": "node 24.22.3-alpine -> 24.24.0-alpine: 90 day(s) behind; 26.15.0-alpine is a new major"
         },
         {
             "path": "Dockerfile",
             "line": 8,
-            "severity": "MEDIUM",
-            "message": "eclipse-temurin 21.0.13_9-jdk-noble -> 21.0.13.1_2-jdk-noble: 14 day(s) behind, a new major version"
+            "severity": "LOW",
+            "message": "eclipse-temurin 21.0.13_9-jdk-noble -> 21.0.13.1_2-jdk-noble: 14 day(s) behind; 26.0.2.1_1-jdk-noble is a new major"
         },
         {
             "path": "Dockerfile",

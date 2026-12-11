@@ -75,8 +75,9 @@ class BaseImageGapTest {
         assertTrue(outcome.measurements.map { it.name }.containsAll(check.measures))
         assertEquals(
             listOf(
-                "Dockerfile:2: node 24.22.3-alpine -> 24.24.0-alpine: 30 day(s) behind, a new major version",
-                "Dockerfile:4: eclipse-temurin 21.0.13_9-jdk-noble -> 21.0.13.1_2-jdk-noble: 14 day(s) behind, a new major version",
+                "Dockerfile:2: node 24.22.3-alpine -> 24.24.0-alpine: 30 day(s) behind; 26.15.0-alpine is a new major",
+                "Dockerfile:4: eclipse-temurin 21.0.13_9-jdk-noble -> 21.0.13.1_2-jdk-noble: 14 day(s) behind; " +
+                    "26.0.2.1_1-jdk-noble is a new major",
                 "Dockerfile:2: node:24.22.3-alpine has no sha256 digest: its tag can move",
             ),
             lines(outcome),
@@ -84,7 +85,8 @@ class BaseImageGapTest {
         assertEquals(Provenance("docker-hub", "registry-v2"), outcome.provenance)
         assertEquals("base-image-gap", check.id.value)
         assertEquals(BaseImageGap.ID, check.id)
-        assertEquals(listOf(Severity.MEDIUM, Severity.MEDIUM, Severity.LOW), outcome.findings.map { it.severity })
+        // The target is in the line, a higher major only named beside it: the severity is the line's.
+        assertEquals(listOf(Severity.LOW, Severity.LOW, Severity.LOW), outcome.findings.map { it.severity })
         assertEquals(setOf("tags library/node", "tags library/eclipse-temurin"), registry.asked.filter { it.startsWith("tags") }.toSet())
     }
 
@@ -170,7 +172,7 @@ class BaseImageGapTest {
         val images = { count: Int -> mapOf("Dockerfile" to (1..count).joinToString("\n") { "FROM node:26.$it.0-alpine@$digest" }) }
         assertEquals(20, BaseImageGap.MAX_REFERENCES)
         assertEquals(null, check.run(context(images(20))).error)
-        assertEquals("the Dockerfiles name 21 distinct images: over the 20 read", check.run(context(images(21))).error)
+        assertEquals("the Dockerfiles name more than 20 distinct images: over the 20 read", check.run(context(images(21))).error)
         val line = "FROM node:26.15.0-alpine@$digest\n"
         val atBound = line + "#".repeat(ManifestFiles.MAX_DOCKERFILE_BYTES - line.length)
         assertEquals(null, check.run(context(mapOf("Dockerfile" to atBound))).error)
@@ -191,5 +193,70 @@ class BaseImageGapTest {
         val big = BaseImageGap(FakeImageRegistry(mapOf(node to pushed("1.0" to 0)), overBound = setOf(node)))
         val oneLoss = big.run(context(mapOf("Dockerfile" to "FROM node:1.0@$digest\nFROM ghcr.io/a/b:1@$digest\n")))
         assertEquals("none of its 2 base images can be placed", oneLoss.error)
+    }
+
+    @Test
+    fun `a gap whose target is a new major itself is worded and weighed as one`() {
+        val outcome = BaseImageGap(hub()).run(context(mapOf("Dockerfile" to "FROM node:24.24.0-alpine@$digest\n")))
+        assertEquals(listOf("Dockerfile:1: node 24.24.0-alpine -> 26.15.0-alpine: 0 day(s) behind, a new major version"), lines(outcome))
+        assertEquals(listOf(Severity.MEDIUM), outcome.findings.map { it.severity })
+        assertEquals(1.0, measured(outcome).getValue("majors_behind"))
+    }
+
+    @Test
+    fun `two references that differ only in their digest are one dependency, unpinned when either is`() {
+        val other = "sha256:${"cd".repeat(32)}"
+        val outcome = BaseImageGap(hub()).run(
+            context(
+                mapOf(
+                    "Dockerfile" to "FROM node:24.22.3-alpine@$digest\nFROM docker.io/library/node:24.22.3-alpine@$other\n" +
+                        "FROM Docker.IO/library/node:24.22.3-alpine\nFROM node:26.15.0-alpine@$digest\n",
+                    "ops/Dockerfile" to "FROM node:26.15.0-alpine@$other\nFROM ghcr.io/o/a:1@$digest\nFROM ghcr.io/o/a:1\n",
+                ),
+            ),
+        )
+        assertEquals(
+            mapOf(
+                "libyears" to 30 * day / year, "majors_behind" to 1.0, "outdated" to 1.0, "dependencies" to 3.0, "unresolved" to 1.0,
+                "unpinned" to 2.0,
+            ),
+            measured(outcome),
+        )
+        assertEquals(
+            listOf(
+                "Dockerfile:1: node 24.22.3-alpine -> 24.24.0-alpine: 30 day(s) behind; 26.15.0-alpine is a new major",
+                "ops/Dockerfile:2: ghcr.io/o/a:1@$digest: a registry other than Docker Hub (ghcr.io) is not measured",
+                "Dockerfile:3: Docker.IO/library/node:24.22.3-alpine has no sha256 digest: its tag can move",
+                "ops/Dockerfile:3: ghcr.io/o/a:1 has no sha256 digest: its tag can move",
+            ),
+            lines(outcome),
+        )
+    }
+
+    @Test
+    fun `a Dockerfile BuildKit would not read is one skipped file and names no image`() {
+        val outcome = BaseImageGap(hub()).run(
+            context(
+                mapOf(
+                    "Dockerfile" to "FROM node:26.15.0-alpine@$digest\n",
+                    "ops/Dockerfile" to "FROM node:24.22.3-alpine\nRUN cat <<EOF\nnever closed\n",
+                ),
+            ),
+        )
+        assertEquals(1.0, measured(outcome).getValue("unresolved"))
+        assertEquals(2.0, measured(outcome).getValue("dependencies"))
+        assertEquals(
+            listOf("ops/Dockerfile: the Dockerfile cannot be read (a heredoc is never closed): 1 dependency not measured"),
+            lines(outcome),
+        )
+    }
+
+    @Test
+    fun `the 21st distinct image is refused before the rest of the files are read`() {
+        val twentyOne = (1..21).joinToString("\n") { "FROM node:26.$it.0-alpine@$digest" }
+        val huge = "#".repeat(ManifestFiles.MAX_DOCKERFILE_BYTES + 1)
+        val outcome = BaseImageGap(hub()).run(context(mapOf("a/Dockerfile" to twentyOne, "b/Dockerfile" to huge)))
+        assertEquals("the Dockerfiles name more than 20 distinct images: over the 20 read", outcome.error)
+        assertEquals(emptyList(), outcome.measurements)
     }
 }

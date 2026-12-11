@@ -56,4 +56,15 @@ class ImageReferencesTest {
             ImageReferences.parse("docker.io/a/b/c:1"),
         )
     }
+
+    @Test
+    fun `a registry host is compared in any case, a repository name is not`() {
+        assertEquals(hub("library", "node", "24"), ImageReferences.parse("Docker.IO/library/node:24"))
+        assertEquals(hub("library", "node", "24"), ImageReferences.parse("INDEX.DOCKER.IO/node:24"))
+        assertEquals(hub("wiremock", "wiremock", "3", pinned = true), ImageReferences.parse("Docker.Io/wiremock/wiremock:3@$digest"))
+        assertEquals(
+            ImageReference.Elsewhere("a registry other than Docker Hub (Docker.IO.evil.test) is not measured", pinned = false),
+            ImageReferences.parse("Docker.IO.evil.test/library/node:24"),
+        )
+    }
 }

@@ -78,14 +78,16 @@ internal class RegistryCall(private val client: HttpClient, private val budget: 
             "$host answered ${response.status.value}, which is not read (no redirect is followed, no retry made)",
         )
     }
-
 }
 
 /**
  * What a request may carry and what it reads as "no such thing": a [bearer] token, sent as the `Authorization` header to the one
  * host the call was built for and never named in a message, and the statuses that are [missing] (a 404 unless said otherwise).
  */
-internal data class Access(val bearer: String? = null, val missing: Set<HttpStatusCode> = setOf(HttpStatusCode.NotFound))
+internal data class Access(val bearer: String? = null, val missing: Set<HttpStatusCode> = setOf(HttpStatusCode.NotFound)) {
+    /** Never the token: a call that is logged or put in a message must not carry it. */
+    override fun toString(): String = "Access(bearer=${if (bearer == null) "none" else "***"}, missing=$missing)"
+}
 
 /** The body as text; [AnswerOverBound] when it is longer than [max] bytes (decoded: a gzip bomb is as large as it unpacks to). */
 internal suspend fun HttpResponse.boundedAnswer(max: Int): String = boundedText(max) ?: throw AnswerOverBound(max)

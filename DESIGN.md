@@ -824,11 +824,11 @@ Not before M5.
     Toadie's session through the user. Until then the runner stays on `http://toadie-app:8081`.
 - **Confirmed by the user (2026-12-11):** `docs.v2`'s bars as provisionally chosen: `agents_md_bytes <= 32768` (Codex's default, not
   36,000) and `unresolved_names` a ratchet (not no bar); `docs.v2` becomes `available` (0.35.0). `deps.v2` may read Docker base images from
-  a registry (Docker Hub or the image's own), a new outbound host; decided the same day: Docker Hub only, its three fixed hosts
+  a registry (Docker Hub or the image's own), a new outbound host; taken by Anubis's session the same day, within that OK: Docker Hub only, its three fixed hosts
   (`registry-1.docker.io` for tag names, `auth.docker.io` for the anonymous token the list requires, `hub.docker.com` for a tag's last
   push), every other registry `unresolved` and never fetched; the provisional bars are `libyears <= 1` and `unpinned <= 0`, no bar on
-  `majors_behind`. `deps.v2`'s other bars and `complexity.v1`'s p90 bar (30 or 35) stay
-  provisional.
+  `majors_behind` (provisional, for the user to confirm). `base-image-gap`'s `unresolved` gets no bar while `deps.v2` incubates (the user,
+  2026-12-11); it is decided with the pack's other bars. `deps.v2`'s other bars and `complexity.v1`'s p90 bar (30 or 35) stay provisional.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -1027,15 +1027,28 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     listed release of its own flavour only.
   - `base-image-gap` (new trait `docker`: a Dockerfile of the repo's own; `appliesTo: docker`): the `FROM` of every `Dockerfile`,
     `Containerfile`, `Dockerfile.<x>` and `<x>.dockerfile` of the repo's own (`OwnFiles`; never `*.dockerignore`; at most 100 files of
-    512 KiB, 20 distinct references) against the tags of the image on Docker Hub, read as text, never run: instruction names in any
-    case, comment lines dropped, `\` continuations joined, heredoc bodies skipped (an SQL `FROM users` in one is not an image), the
-    `ARG`s before the first `FROM` substituted (`$X`, `${X}`, `${X:-d}`; no default is `unresolved`), `--platform=` skipped, an earlier
-    stage's name and `scratch` no image. A digest is never resolved or dated: the tag beside it gives the version (as an action's SHA
+    512 KiB, 20 distinct references) against the tags of the image on Docker Hub, read as text, never run, the way BuildKit reads it
+    (`DockerfileText`): a leading U+FEFF dropped, `\r\n` a line end and a lone `\r` plain whitespace, the `# escape=` directive at the
+    top of the file (backslash or backtick; any other value makes the file unreadable), instruction names in any case, comment lines
+    dropped, continuations joined with nothing between, and heredocs: a `RUN`, `COPY` or `ADD` (after `ONBUILD`, not in JSON form)
+    opens one for each word outside quotes that is `<<WORD` or `<<-WORD` (any non-space word, quotes stripped, a file descriptor in
+    front allowed), its body up to the closing line is no instruction (an SQL `FROM users` in one is not an image) and a heredoc
+    never closed makes the FILE unreadable (one skipped file, one unresolved, no image of it counted). The `ARG`s before the first
+    `FROM` are substituted (`$X`, `${X}`, `${X:-d}`, `${X-d}`; a default is expanded against the arguments declared before it; no
+    default is `unresolved`, and an empty or partly empty reference too), and an earlier stage's name and `scratch` are told AFTER
+    the substitution (`FROM build_${TARGET}`, `ARG BASE=scratch` / `FROM $BASE`), as BuildKit does; `--platform=` skipped. Bounded
+    and linear: a `FROM` word or an `ARG` value over 1 KiB is unresolved before any pattern runs, a substitution stops once its result
+    passes 1 KiB, and the scanner has no backtracking; the references are kept distinct as the files are read, and the 21st is
+    refused before the rest is read. Two references to one image and tag that differ only in their digest are one dependency (one
+    set of libyears), unpinned when either is. A digest is never resolved or dated: the tag beside it gives the version (as an action's SHA
     takes its version from its comment), and the gap of a reference is **the time between the last pushes of its tag and of the
     newest tag above it**. Push dates, not release dates (the measurement keeps the name `libyears`): the registry gives no date
     without a manifest read, which spends the pull allowance, so a date comes from `hub.docker.com`. The newest above is the
     later-pushed of the newest of the tag's own major line and the newest overall (`21.0.13_9-jdk-noble` against the highest noble
-    tag, `26.0.2.1_1`, last pushed before it, would read 0; its own line's `21.0.13.1_2` pushed 14 days after it gives 14).
+    tag, `26.0.2.1_1`, last pushed before it, would read 0; its own line's `21.0.13.1_2` pushed 14 days after it gives 14). A higher
+    major is counted in `majors_behind` either way, but the finding names the tag it measures to and weighs by it: a target in the
+    used tag's own line is `node 24.22.3-alpine -> 24.24.0-alpine: 90 day(s) behind; 26.15.0-alpine is a new major` (low), a target
+    that is itself the new major says `, a new major version` (medium).
     Tags are ordered by `ImageTag`, composed over `MavenVersion` (whose grammar is untouched: `deps.v1` orders by it): `v?`, numbers,
     an optional `_build` (`21.0.13.1_2` is above `21.0.13_9`), an optional qualifier; only tags of the same flavour (`-alpine`,
     `-jdk-noble`), the same `v` prefix and the same numbering compete, and a pre-release never competes with a release. A tag with no
@@ -1054,10 +1067,16 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     strict grammars before they enter a path. Bounds after decoding: token 64 KiB, list 4 MiB, tag 256 KiB. The list is asked whole:
     an answer with a `Link` to a next page is not complete, so that image is `unresolved` (no paging). A 401, 403 or 404 on the list
     is no such public repository (the token is issued even for one that does not exist, and its list answers 401), `unresolved`; a
-    429, a 5xx, a time-out or a spent budget is an `ERROR`. Its own budget, 300 requests a run (`KtorDockerHub.MAX_REQUESTS`), so an
+    429, a 5xx, a time-out or a spent budget is an `ERROR`; so is a 200 answer for a tag that is no JSON or carries no usable push
+    time (a 404 for the tag is "no push date", `unresolved`), while an answer over a bound is `unresolved` for that image only. Its own budget, 300 requests a run (`KtorDockerHub.MAX_REQUESTS`), so an
     incubating check never spends the released checks' 1,000.
   - Known limits (BACKLOG.md): the highest version of a flavour reads current even when its line is no longer rebuilt; a flavour that
-    names an OS release (`-noble`) competes only with itself; a stale digest passes (the tag beside it is what is read).
+    names an OS release (`-noble`) competes only with itself; a stale digest passes (the tag beside it is what is read);
+    **`unpinned` counts placed references only**: an image behind an `ARG` with no default (or over 1 KiB, or empty) is `unresolved`,
+    which has no bar in `deps.v2`, so such an image is neither pinned nor unpinned (whether `unresolved` gets a bar is the user's
+    decision); the reader follows BuildKit for the lines, the escape directive and heredocs, but not for a `FROM` word's quotes and
+    escapes (`FROM "node:24"`), a default inside a default (`${A:-${B}}`), the JSON form of `RUN` told by its closing `]` only, and the
+    other parser directives (`syntax`, `check`), which are not read.
   - Both GitHub checks read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
     bound), memoised per run, and `/releases/tags/{tag}` for an exact release outside the newest hundred, the tag rebuilt from the
     parsed numbers, never from the repo's text. **The newest release is the highest version among the non-prerelease ones, never
@@ -1085,7 +1104,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Covenant 0.11, 0.23 over 5, 85; Flow 0.11, 0.18 over 5, 58; Astrolabe 0, 0 over 7, 62; Astrid 0.11, 0.18 over 4, 48; Adder
     0.05, 0.15 over 5, 58; Hammurabi 0.11, 0.18 over 5, 57; no majors behind and nothing unresolved anywhere, so all eight pass.
     The user confirms the bars before the pack is `available`. `base-image-gap` adds `libyears <= 1` and `unpinned <= 0` (no bar on
-    `majors_behind`; the user's choice, 2026-12-11, still provisional). Measured 2026-12-11 on the live hosts, with this check
+    `majors_behind`; provisional, for the user to confirm; no bar on `unresolved` while the pack incubates, the user's call of 2026-12-11). Measured 2026-12-11 on the live hosts, with this check
     (libyears over the distinct base images, unresolved, unpinned): Anubis 0.01, 0, 0; Toadie 0, 0, 0; Hammurabi 0.21, 0, 0; Covenant
     0.64, 0, 0; Flow 0.08, 0, 0; Astrolabe 0.08, 0, 0; Astrid 0.21, 0, 0; Adder 0.15, 0, 0; Lettuce 0, 1, 0 (its `e2e/visual/Dockerfile`
     takes its image from a build argument with no default); all nine pass. Lettuce's `node:24-alpine` and Temurin `21-jdk`/`21-jre`

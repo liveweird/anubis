@@ -28,7 +28,10 @@ class ImageGapTest {
         )
         val registry = FakeImageRegistry(mapOf(node to tags))
         // The line was rebuilt after the higher line's newest: its push dates the gap, and a new major is still above.
-        assertEquals(Lookup.Behind("24.24.0-alpine", 30 * day, major = true), ImageGap(registry).lookup(node, used))
+        assertEquals(
+            Lookup.Behind("24.24.0-alpine", 30 * day, major = true, newerMajor = "26.15.0-alpine"),
+            ImageGap(registry).lookup(node, used),
+        )
         val later = FakeImageRegistry(mapOf(node to tags + pushed("26.15.0-alpine" to 50)))
         assertEquals(Lookup.Behind("26.15.0-alpine", 50 * day, major = true), ImageGap(later).lookup(node, used))
         val sameLine = FakeImageRegistry(mapOf(node to pushed(used to 0, "24.24.0-alpine" to 30, "24.23.0-alpine" to 20)))
@@ -46,7 +49,7 @@ class ImageGapTest {
             ),
         )
         val gap = ImageGap(registry).lookup(temurin, "21.0.13_9-jdk-noble")
-        assertEquals(Lookup.Behind("21.0.13.1_2-jdk-noble", 14 * day, major = true), gap)
+        assertEquals(Lookup.Behind("21.0.13.1_2-jdk-noble", 14 * day, major = true, newerMajor = "26.0.2.1_1-jdk-noble"), gap)
     }
 
     @Test
@@ -91,5 +94,16 @@ class ImageGapTest {
         val registry = FakeImageRegistry(mapOf(node to pushed("1.0" to 0)), overBound = setOf(node), failing = setOf(temurin))
         assertEquals(Lookup.Unresolved("the answer is over the 4 MiB bound"), ImageGap(registry).lookup(node, "1.0"))
         assertFailsWith<RegistryException> { ImageGap(registry).lookup(temurin, "21") }
+    }
+
+    @Test
+    fun `once the used tag has no push date, no other date is asked for`() {
+        val registry = FakeImageRegistry(mapOf(node to pushed("1.0" to null, "2.0" to 1, "1.1" to 2)))
+        assertEquals(Lookup.Unresolved("Docker Hub has no push date for library/node:1.0"), ImageGap(registry).lookup(node, "1.0"))
+        assertEquals(listOf("tags library/node", "pushedAt library/node:1.0"), registry.asked)
+        // Nor after the newest tag has none: the one of the line is not asked.
+        val newest = FakeImageRegistry(mapOf(node to pushed("1.0" to 0, "3.0" to null, "1.1" to 2)))
+        ImageGap(newest).lookup(node, "1.0")
+        assertEquals(listOf("tags library/node", "pushedAt library/node:1.0", "pushedAt library/node:3.0"), newest.asked)
     }
 }

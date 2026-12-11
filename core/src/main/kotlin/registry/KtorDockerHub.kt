@@ -39,8 +39,9 @@ private val TOKEN_CHARS = Regex("^[A-Za-z0-9._~+/=-]+$")
 /** The statuses of a list that mean "no such public repository": Hub answers 401 for a repository that does not exist. */
 private val NO_SUCH_REPOSITORY = setOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NotFound)
 
+/** The length first: the grammar's regex recurses once per separator, so it only ever sees a name that fits the bound. */
 private val HubImage.isSafe: Boolean
-    get() = HUB_NAME.matches(namespace) && HUB_NAME.matches(name) && namespace.length <= MAX_NAME_LENGTH && name.length <= MAX_NAME_LENGTH
+    get() = namespace.length <= MAX_NAME_LENGTH && name.length <= MAX_NAME_LENGTH && HUB_NAME.matches(namespace) && HUB_NAME.matches(name)
 
 /** The three hosts of Docker Hub, as base URLs: the registry (tag names), its token service, and the site (a tag's last push). */
 internal data class DockerHubHosts(val registry: String, val auth: String, val hub: String)
@@ -135,7 +136,10 @@ class KtorDockerHub internal constructor(
         private val json = Json { ignoreUnknownKeys = true }
 
         /** The production client of Docker Hub: the family's outbound client (OkHttp, no redirects, no retries, bounded times). */
-        fun connect(budget: RequestBudget): ImageRegistry = KtorDockerHub(KtorGitHub.httpClient(), budget)
+        fun connect(budget: RequestBudget): ImageRegistry = KtorDockerHub(httpClient(), budget)
+
+        /** The family's one outbound client, shared with GitHub's: it follows no redirect, so the bearer never leaves the registry host. */
+        internal fun httpClient(): HttpClient = KtorGitHub.httpClient()
     }
 }
 

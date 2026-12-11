@@ -10,7 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.35.1** = the report app on `127.0.0.1:8491` (8091 is Astrolabe's e2e). 0.35.0 was `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
+**Current release: 0.36.0** = `base-image-gap` in `deps.v2` (incubating): a repo's Docker base images against Docker Hub (three fixed
+hosts, 300 requests a run). 0.35.1 moved the app to `127.0.0.1:8491`. 0.35.0 was `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
 the images' `org.opencontainers.image.version`. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
 (GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.33.0 was `docs.v2` (`doc-targets`, `agents-md`). 0.32.0 was a faster overview read. 0.31.0 was the real runner in the nightly e2e
 against a stub Toadie. 0.30.0 was the baseline acceptances in
@@ -82,7 +83,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `FunctionSizes` (`KotlinFunctions`,
   `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptTypes`, `TypeArguments`, `ScriptCode`, `MainSources`; the read bounds are `ReadBounds`'s, as for `Suppressions`); `GradleUpdateGap`,
-  `NpmUpdateGap`, `DependabotBumps`, `GradleWrapperGap`, `ActionsUpdateGap` (`WorkflowUses`, `ReleaseGap`), `NpmLockSync`, `BaseImageGap` (`Dockerfiles`, `ImageReferences`, `ImageGap`), and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
+  `NpmUpdateGap`, `DependabotBumps`, `GradleWrapperGap`, `ActionsUpdateGap` (`WorkflowUses`, `ReleaseGap`), `NpmLockSync`, `BaseImageGap` (`Dockerfiles`: `DockerfileText`, `BuildArgs`, `ShellWords`; `ImageReferences`, `ImageGap`), and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
   `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a

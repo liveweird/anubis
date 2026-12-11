@@ -29,11 +29,11 @@ data class Finding private constructor(val path: String, val line: Int?, val sev
 
         /** The finding at [path] and [line], its [path] and [message] made plain (see [Finding]). */
         operator fun invoke(path: String, line: Int?, severity: Severity, message: String): Finding =
-            Finding(plain(path), line, severity, clamp(plain(message)))
+            Finding(plain(path), line, severity, plain(clamp(message)))
 
         private fun plain(text: String): String = text.map { if (it.isISOControl() || it in LINE_BREAKS) ' ' else it }.joinToString("")
 
-        /** Never splits a surrogate pair: a lone half is not text. */
+        /** Never splits a surrogate pair: a lone half is not text. Cut first, so that making it plain costs the limit, not the input. */
         private fun clamp(text: String): String {
             if (text.length <= MAX_MESSAGE) return text
             val cut = if (text[MAX_MESSAGE - 2].isHighSurrogate()) MAX_MESSAGE - 2 else MAX_MESSAGE - 1

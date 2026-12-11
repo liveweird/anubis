@@ -22,8 +22,10 @@ import ch.nokillswit.anubis.registry.ImageRegistry
  *
  * A repo with no Dockerfile, or with images none of which can be placed, is an error (nothing would be measured), as is one with
  * more than [MAX_DOCKERFILES] Dockerfiles, a Dockerfile over [ManifestFiles.MAX_DOCKERFILE_BYTES] or more than [MAX_REFERENCES]
- * distinct references. A repo whose Dockerfiles name only earlier stages and `scratch` measures zeros; a Dockerfile with no `FROM`
- * is skipped and counts as one unresolved.
+ * distinct references (the 21st is refused as it is met, before the rest is read). A repo whose Dockerfiles name only earlier
+ * stages and `scratch` measures zeros; a Dockerfile with no `FROM`, or one BuildKit would not read (a heredoc never closed), is
+ * skipped and counts as one unresolved. Two references to one image and tag that differ only in their digest are one dependency,
+ * unpinned when any of them is; `unpinned` counts placed references only.
  *
  * Measurements: `libyears`, `majors_behind`, `outdated`, `dependencies`, `unresolved` (see [UpdateGaps.MEASURES]) and `unpinned`.
  */
@@ -36,8 +38,11 @@ class BaseImageGap(images: ImageRegistry) : Check, ReadsRepo {
 
     override fun run(context: CheckContext): CheckOutcome = UpdateGaps.run(PROVENANCE) { gather(context.source) }
 
-    /** One distinct reference with the first place that names it. */
-    private data class Reference(val base: BaseImage, val path: String)
+    /** Where a reference is written: the base and the Dockerfile that has it. */
+    private data class Placed(val base: BaseImage, val path: String)
+
+    /** One distinct dependency: the first place that names it, and the first place that names it with no digest. */
+    private class Seen(val first: Placed, var unpinned: Placed?)
 
     /** The Dockerfiles of the repo: at least one, and at most [MAX_DOCKERFILES]. */
     private fun dockerfiles(source: RepoSource): List<String> {
@@ -47,29 +52,48 @@ class BaseImageGap(images: ImageRegistry) : Check, ReadsRepo {
         return paths
     }
 
-    /** The distinct references of [files], each with the first Dockerfile that names it; at most [MAX_REFERENCES]. */
-    private fun references(files: Map<String, Dockerfile>): List<Reference> {
-        val references = files.flatMap { (path, file) -> file.bases.map { Reference(it, path) } }.distinctBy { key(it.base) }
-        if (references.size > MAX_REFERENCES) {
-            throw UnreadableManifest("the Dockerfiles name ${references.size} distinct images: over the $MAX_REFERENCES read")
+    /**
+     * The distinct dependencies of the Dockerfiles, in the order they are first named, kept while the files are read: the 21st
+     * is refused ([MAX_REFERENCES]) before the other files are read (its own file, within its byte bound, is read whole). Two
+     * references to one image and tag that differ only in their digest are one dependency, unpinned when any of them is.
+     */
+    private class References(private val source: RepoSource) {
+        val seen = LinkedHashMap<String, Seen>()
+        val skipped = mutableListOf<Skipped>()
+
+        fun read(path: String) {
+            val file = Dockerfiles.parse(ManifestFiles.read(source.tree, path, ManifestFiles.MAX_DOCKERFILE_BYTES))
+            unreadable(file)?.let { skipped += Skipped(path, 1, it) }
+            file.bases.forEach { add(Placed(it, path)) }
         }
-        return references
+
+        /** Why a file measures nothing though it is a Dockerfile, or null when it names its images. */
+        private fun unreadable(file: Dockerfile): String? = when {
+            file.problem != null -> "the Dockerfile cannot be read (${file.problem})"
+            file.froms == 0 -> "no FROM instruction"
+            else -> null
+        }
+
+        private fun add(placed: Placed) {
+            val entry = seen.getOrPut(key(placed.base)) { Seen(placed, null) }
+            if (seen.size > MAX_REFERENCES) {
+                throw UnreadableManifest("the Dockerfiles name more than $MAX_REFERENCES distinct images: over the $MAX_REFERENCES read")
+            }
+            if (entry.unpinned == null && isUnpinned(placed.base)) entry.unpinned = placed
+        }
     }
 
     private fun gather(source: RepoSource): Gathered {
-        val files = dockerfiles(source).associateWith {
-            Dockerfiles.parse(ManifestFiles.read(source.tree, it, ManifestFiles.MAX_DOCKERFILE_BYTES))
-        }
-        val skipped = files.filterValues { it.froms == 0 }.keys.map { Skipped(it, 1, "no FROM instruction") }
-        val references = references(files)
-        val found = references.map(::found)
+        val references = References(source)
+        dockerfiles(source).forEach(references::read)
+        val found = references.seen.values.map { found(it.first) }
         if (found.isNotEmpty() && found.none { it.lookup !is Lookup.Unresolved }) {
             throw UnreadableManifest("none of its ${found.size} base images can be placed")
         }
-        val unpinned = references.filter { (base, _) -> base is BaseImage.Named && !ImageReferences.parse(base.reference).pinned }
+        val unpinned = references.seen.values.mapNotNull { it.unpinned }
         return Gathered(
             found,
-            skipped,
+            references.skipped,
             extraMeasurements = listOf(UpdateGaps.count(UNPINNED, unpinned.size)),
             extraFindings = unpinned.map { (base, path) ->
                 Finding(path, base.line, Severity.LOW, "${(base as BaseImage.Named).reference} has no sha256 digest: its tag can move")
@@ -77,12 +101,7 @@ class BaseImageGap(images: ImageRegistry) : Check, ReadsRepo {
         )
     }
 
-    private fun key(base: BaseImage): String = when (base) {
-        is BaseImage.Named -> base.reference
-        is BaseImage.Unknown -> base.written
-    }
-
-    private fun found(reference: Reference): Found {
+    private fun found(reference: Placed): Found {
         val (base, path) = reference
         return when (base) {
             is BaseImage.Unknown -> Found(Declared(base.written, null, path, base.line), Lookup.Unresolved(base.reason))
@@ -111,5 +130,16 @@ class BaseImageGap(images: ImageRegistry) : Check, ReadsRepo {
 
         private const val OFFICIAL = "library"
         private val PROVENANCE = Provenance("docker-hub", "registry-v2")
+
+        /** What makes two references one dependency: the image and the tag, whatever the digest or how the image is spelled. */
+        private fun key(base: BaseImage): String = when (base) {
+            is BaseImage.Unknown -> base.written
+            is BaseImage.Named -> when (val parsed = ImageReferences.parse(base.reference)) {
+                is ImageReference.OnHub -> "${parsed.image}:${parsed.tag}"
+                is ImageReference.Elsewhere -> base.reference.substringBefore('@')
+            }
+        }
+
+        private fun isUnpinned(base: BaseImage): Boolean = base is BaseImage.Named && !ImageReferences.parse(base.reference).pinned
     }
 }
