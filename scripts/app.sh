@@ -11,8 +11,9 @@
 #   scripts/app.sh status              the container's state, the commit its image was built from, and whether the keystore volume exists
 #   scripts/app.sh down                stop and remove the container (the store, its data and the keystore volume stay)
 #
-# The image carries the commit it was built from and whether the tree had changes, as labels (`org.opencontainers.image.revision`,
-# `ch.nokillswit.anubis.dirty`): `cert` and `up`, which build, read them from git (`unknown` when git cannot say), and `status` prints
+# The image carries the release and the commit it was built from and whether the tree had changes, as labels
+# (`org.opencontainers.image.version`, `org.opencontainers.image.revision`, `ch.nokillswit.anubis.dirty`): `cert` and `up`, which build,
+# read the release from build.gradle.kts and the commit from git (`unknown` when git cannot say), and `status` prints the release and
 # the commit of the image the running container uses.
 #
 # The store must be running (`scripts/store.sh up`). The passwords are fixed local values, the family's way (Toadie, Flow, Lettuce,
@@ -45,6 +46,9 @@ role_sql="$root/ops/postgres/report-role.sql"
 revision=unknown
 dirty=unknown
 hash_pattern='^[0-9a-f]{40,64}$'
+# The release (`read_version`), for the image's version label; a release is `x.y.z`, with a pre-release suffix at most.
+version=unknown
+version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]{1,30})?$'
 # The shortest app password the server accepts (AppConfig.MIN_APP_PASSWORD_CHARS).
 min_app_password_chars=8
 # The fixed password of the store's SELECT-only role: the literal of ops/app/compose.yaml (ComposeAppTest holds the two together).
@@ -87,10 +91,30 @@ compose() {
     ANUBIS_APP_EMAIL="$email" \
     ANUBIS_STORE_PROJECT="$store_project" \
     ANUBIS_APP_TLS_VOLUME="$tls_volume" \
+    ANUBIS_APP_VERSION="$version" \
     ANUBIS_APP_REVISION="$revision" \
     ANUBIS_APP_DIRTY="$dirty" \
     docker compose -p "$project" -f "$compose_file" "$@"
 }
+
+# The release this checkout is, for the image's `org.opencontainers.image.version` label (the Dockerfile's `ANUBIS_VERSION`): the root
+# `build.gradle.kts`'s `version = "x.y.z"` line, the one source of the version. Read for every command (a file, no git, no docker), so a
+# `status` or `down` passes the real one too; `unknown` when the file or the line is not there or is no version.
+read_version() {
+  local line
+  version=unknown
+  [ -r "$root/build.gradle.kts" ] || return 0
+  # Plain bash (no sed or head): the first `version = "…"` line decides.
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ ^version\ =\ \"([^\"]+)\"$ ]]; then
+      line="${BASH_REMATCH[1]}"
+      if [[ "$line" =~ $version_pattern ]]; then version="$line"; fi
+      return 0
+    fi
+  done < "$root/build.gradle.kts"
+  return 0
+}
+read_version
 
 # The commit of this checkout and whether its tree has changes, for the image's labels (the Dockerfile's `ANUBIS_REVISION` and
 # `ANUBIS_DIRTY`): `revision` is the full hash and `dirty` is true when `git status --porcelain` prints anything (an untracked file
@@ -210,10 +234,11 @@ up() {
   echo "app: the keystore is in the volume $tls_volume"
 }
 
-# `app: image <short revision>[ (dirty)]`: the commit the running container's image was built from, from the labels of the image it
-# runs (`docker image inspect`). What cannot be read is `unknown`; a label's raw value is never shown, and nothing here fails `status`.
+# `app: image [<version> ]<short revision>[ (dirty)]`: the release (when the image has a version label that is one) and the commit the
+# running container's image was built from, from the labels of the image it runs (`docker image inspect`). What cannot be read is
+# `unknown`; a label's raw value is never shown, and nothing here fails `status`.
 image_line() {
-  local container image="" labels="" short=unknown note="" label_revision label_dirty
+  local container image="" labels="" short=unknown note="" vnote="" label_revision label_dirty label_version
   container="$(compose ps --status running -q app 2> /dev/null)" || container=""
   container="${container%%$'\n'*}"
   if [ -n "$container" ]; then
@@ -221,10 +246,17 @@ image_line() {
   fi
   if [ -n "$image" ]; then
     labels="$(docker image inspect --format \
-      '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "ch.nokillswit.anubis.dirty"}}' "$image" 2> /dev/null)" || labels=""
+      '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "ch.nokillswit.anubis.dirty"}}|{{index .Config.Labels "org.opencontainers.image.version"}}' "$image" 2> /dev/null)" || labels=""
   fi
   label_revision="${labels%%|*}"
   label_dirty="${labels#*|}"
+  label_version=""
+  # The version is the third field; a value with two fields only (an image built before the label) has none.
+  if [[ "$label_dirty" == *"|"* ]]; then
+    label_version="${label_dirty#*|}"
+    label_dirty="${label_dirty%%|*}"
+  fi
+  if [[ "$label_version" =~ $version_pattern ]]; then vnote="$label_version "; fi
   if [[ "$label_revision" =~ $hash_pattern ]]; then
     short="${label_revision:0:12}"
     case "$label_dirty" in
@@ -233,7 +265,7 @@ image_line() {
       *) note=" (dirty unknown)" ;;
     esac
   fi
-  echo "app: image $short$note"
+  echo "app: image $vnote$short$note"
 }
 
 status() {

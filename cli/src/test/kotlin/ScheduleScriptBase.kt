@@ -36,8 +36,12 @@ abstract class ScheduleScriptBase {
     protected val variables = listOf(
         "ANUBIS_SCHEDULE_USER", "ANUBIS_SCHEDULE_TOADIE_URL", "ANUBIS_SCHEDULE_TOADIE_NETWORK", "ANUBIS_SCHEDULE_EVIDENCE_URL",
         "ANUBIS_SCHEDULE_FIRST_DELAY", "ANUBIS_SCHEDULE_INTERVAL", "ANUBIS_SCHEDULE_HOST_TOADIE_KEY", "ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN",
-        "ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY", "ANUBIS_STORE_PROJECT",
+        "ANUBIS_SCHEDULE_VERSION", "ANUBIS_SCHEDULE_REVISION", "ANUBIS_SCHEDULE_DIRTY", "ANUBIS_STORE_PROJECT",
     )
+
+    /** The release of this checkout (`version = "x.y.z"` of the root build script), the image's version label. */
+    protected val version = Regex("""^version = "([^"]+)"$""", RegexOption.MULTILINE)
+        .find(File(System.getProperty("repo.root"), "build.gradle.kts").readText())!!.groupValues[1]
 
     /** What the stub `git` says the checkout's HEAD is, unless a test says otherwise (`STUB_GIT_HEAD`). */
     protected val head = "0123456789abcdef0123456789abcdef01234567"

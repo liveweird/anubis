@@ -39,8 +39,10 @@ anubis.localhost ~/Library/Keychains/login.keychain-db`. Safari and Chrome read 
    whether the password is the default or the caller's own (never the caller's value). No file is made or read.
 3. Sign in at `https://anubis.localhost:8091` as `admin@anubis.local` with `changeme` (`ANUBIS_APP_EMAIL` and `ANUBIS_APP_PASSWORD`
    change them; see "Overrides"). The app logs one warning at start while the account has the default password.
-4. `scripts/app.sh status` (the container, `app: image <revision>[ (dirty)]`: the commit the image was built from, which `cert` and `up` pass to the
-   build as the image's labels (`unknown` when git cannot say), and whether the keystore volume exists), `scripts/app.sh down` (the container goes; the store,
+4. `scripts/app.sh status` (the container, `app: image [<version> ]<revision>[ (dirty)]`: the release (`version = "x.y.z"` of the root `build.gradle.kts`) and the
+   commit the image was built from, which `cert` and `up` pass to the build as the image's labels `org.opencontainers.image.version` (it
+   overrides the Ubuntu base image's own, `24.04`; shown only when it is a release), `org.opencontainers.image.revision` and `ch.nokillswit.anubis.dirty`
+   (`unknown` when git cannot say), and whether the keystore volume exists), `scripts/app.sh down` (the container goes; the store,
    its data and the keystore volume stay). The app has no state of its own.
 
 The first `up` of a store that was never migrated shows the app's `/api/v1/ready` as 503 until a run has been kept

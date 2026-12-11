@@ -44,7 +44,9 @@ fun Route.signOutRoute(signIn: SignIn) {
         signIn.sessions.revoke(principal.sessionId)
         // Best effort by design: a body that is missing, does not parse or has no content type never fails the sign-out. A body over
         // the ceiling is no such case: a declared length over it is a 413 before this route runs (the session is left as it was), and
-        // one that streams past it is a 413 from the receive below, after the session has ended. A cancellation is not caught either.
+        // one that streams past it is a 413 from the receive below once the read passes the ceiling, after the session has ended. A
+        // streamed body that fails to parse before the read gets that far is ignored like any unparseable body (a 204). A
+        // cancellation is not caught either.
         val body = try {
             call.receive<LogoutRequest?>()
         } catch (_: BadRequestException) {

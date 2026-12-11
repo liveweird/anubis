@@ -10,8 +10,10 @@ services:
       dockerfile: Dockerfile
       # The Dockerfile's last stage; the schedule's runner is another target of the same file.
       target: runtime
-      # The commit and whether the tree had changes, which the image carries as labels (`scripts/app.sh status` prints the commit).
+      # The release, the commit and whether the tree had changes, which the image carries as labels (`scripts/app.sh status` prints the
+      # release and the commit).
       args:
+        ANUBIS_VERSION: ${ANUBIS_APP_VERSION:-unknown}
         ANUBIS_REVISION: ${ANUBIS_APP_REVISION:-unknown}
         ANUBIS_DIRTY: ${ANUBIS_APP_DIRTY:-unknown}
     restart: unless-stopped

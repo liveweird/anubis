@@ -23,6 +23,9 @@ class AppScriptTest {
     private val repo = File(System.getProperty("repo.root"))
     private val tmp: Path = Files.createTempDirectory("anubis-app-script")
     private val docker = AppDockerStub(tmp)
+    /** The release of this checkout (`version = "x.y.z"` of the root build script), the image's version label. */
+    private val version = Regex("""^version = "([^"]+)"$""", RegexOption.MULTILINE)
+        .find(File(System.getProperty("repo.root"), "build.gradle.kts").readText())!!.groupValues[1]
 
     @AfterTest
     fun `remove the temporary directory`() {
@@ -66,7 +69,7 @@ class AppScriptTest {
     private fun upCompose(project: String = "anubis-app", volume: String = "anubis-app_tls", passwordLength: Int = 0): Regex = Regex(
         """compose -p ${Regex.escape(project)} -f \S*/ops/app/compose\.yaml up -d --wait \| """ +
             """port=8091 store=anubis volume=${Regex.escape(volume)} email=\S+ pwlen=$passwordLength """ +
-            """revision=${docker.head} dirty=false""",
+            """version=${Regex.escape(version)} revision=${docker.head} dirty=false""",
     )
 
     @Test
@@ -155,7 +158,7 @@ class AppScriptTest {
         val up = c.last().line()
         assertTrue(up.startsWith("compose -p anubis-app-wt -f "), up)
         val settings = "port=28092 store=anubis-wt volume=anubis-app-wt_tls email=me@example.test pwlen=${own.length}"
-        assertTrue(up.endsWith(" | $settings revision=${docker.head} dirty=false"), up)
+        assertTrue(up.endsWith(" | $settings version=$version revision=${docker.head} dirty=false"), up)
         val run = c.single { it.args.first() == "run" }.args
         assertTrue("type=volume,source=anubis-app-wt_tls,target=/run/tls" in run && "anubis-app-wt-app" in run, run.toString())
         // The value reaches compose through the environment only: never an argument, an output or the SQL.
@@ -277,13 +280,20 @@ class AppScriptTest {
     }
 
     @Test
-    fun `status prints the commit of the image the container runs, and unknown for what it cannot read`() {
+    fun `status prints the release and the commit of the image the container runs, and unknown for what it cannot read`() {
         fun line(extra: Map<String, String> = emptyMap()): String {
             val result = app("status", extra = extra)
             assertEquals(0, result.code, result.err)
             return result.out.lines().single { it.startsWith("app: image ") }
         }
         assertEquals("app: image 0123456789ab", line())
+        assertEquals("app: image $version 0123456789ab", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|false|$version")))
+        assertEquals("app: image 1.2.3-rc.1 0123456789ab (dirty)", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|true|1.2.3-rc.1")))
+        assertEquals("app: image $version unknown", line(mapOf("STUB_IMAGE_LABELS" to "unknown|unknown|$version")))
+        // The Ubuntu base image's own version label (or any raw value that is no release) is not shown.
+        assertEquals("app: image 0123456789ab", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|false|24.04")))
+        assertEquals("app: image 0123456789ab", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|false|<b>")))
+        assertEquals("app: image 0123456789ab", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|false|")))
         assertEquals("app: image 0123456789ab (dirty)", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|true")))
         assertEquals("app: image 0123456789ab (dirty unknown)", line(mapOf("STUB_IMAGE_LABELS" to "${docker.head}|unknown")))
         assertEquals("app: image unknown", line(mapOf("STUB_IMAGE_LABELS" to "unknown|unknown")))

@@ -435,12 +435,37 @@ class AuthRoutesTest {
                 override val contentType = ContentType.Application.Json
 
                 override suspend fun writeTo(channel: ByteWriteChannel) {
+                    // A valid JSON prefix (an open string), so no parser can fail before the body limit trips: the 413 does not
+                    // depend on how much of the body is buffered when the route first reads it.
+                    channel.writeStringUtf8("{\"refreshToken\":\"")
                     channel.writeStringUtf8("x".repeat(MAX_REQUEST_BODY_BYTES.toInt() + 1))
+                    channel.writeStringUtf8("\"}")
                 }
             })
         }
 
         assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.runsStatus(pair.token))
+    }
+
+    @Test
+    fun `a logout body that streams past the ceiling and is not JSON still ends the session`() = testApplication {
+        val client = app()
+        val pair = client.signIn()
+
+        val response = client.post("/api/v1/logout") {
+            header(HttpHeaders.Authorization, "Bearer ${pair.token}")
+            setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.Application.Json
+
+                override suspend fun writeTo(channel: ByteWriteChannel) {
+                    channel.writeStringUtf8("x".repeat(MAX_REQUEST_BODY_BYTES.toInt() + 1))
+                }
+            })
+        }
+
+        // Whether the parser (a 204) or the body limit (a 413) fails first depends on how much is buffered; either way the session ended.
+        assertTrue(response.status in setOf(HttpStatusCode.NoContent, HttpStatusCode.PayloadTooLarge), "was ${response.status}")
         assertEquals(HttpStatusCode.Unauthorized, client.runsStatus(pair.token))
     }
 

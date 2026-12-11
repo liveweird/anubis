@@ -14,8 +14,9 @@ services:
       dockerfile: Dockerfile
       # The Dockerfile's `runner` stage: the :cli distribution, git and the loop.
       target: runner
-      # The commit and whether the tree had changes, which the image carries as labels (`scripts/schedule.sh status` prints them).
+      # The release, the commit and whether the tree had changes, which the image carries as labels (`scripts/schedule.sh status` prints them).
       args:
+        ANUBIS_VERSION: ${ANUBIS_SCHEDULE_VERSION:?scripts/schedule.sh sets it}
         ANUBIS_REVISION: ${ANUBIS_SCHEDULE_REVISION:?scripts/schedule.sh sets it}
         ANUBIS_DIRTY: ${ANUBIS_SCHEDULE_DIRTY:?scripts/schedule.sh sets it}
     restart: unless-stopped

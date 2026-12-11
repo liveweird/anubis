@@ -5,11 +5,12 @@ import { createTheme, type CSSVariablesResolver } from "@mantine/core";
 const sans =
   "'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-// The brand colour is Mantine's own teal (no custom palette to maintain). White text on shade 8 is 5.3:1 and on shade 9 7.6:1,
-// past AA for a filled button in either scheme.
+// The brand colour is Mantine's own teal (no custom palette to maintain), shade 9 (#087f5b) in both schemes, so every primary-coloured
+// element (a filled button such as Sign in, a link, an active state) is one teal. White on it is 5.0:1 and it on white 5.0:1, past AA
+// for text; shade 8 (#099268) was 3.95:1 on either, short of it.
 export const theme = createTheme({
   primaryColor: "teal",
-  primaryShade: { light: 8, dark: 9 },
+  primaryShade: { light: 9, dark: 9 },
   fontFamily: sans,
   headings: { fontFamily: sans, fontWeight: "600" },
   defaultRadius: "md",
