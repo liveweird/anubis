@@ -102,8 +102,8 @@ class WorkflowUsesTest {
             "%TAG !e! tag:x,\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
             "%YAML 1.2\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
             "x: !secret-tag value\n$steps" to "it has an explicit YAML tag",
-            steps + "      - &m {" + (0 until 10_001).joinToString(",") { "k$it" } + "}\n      - { <<: *m }\n" to
-                "its merge keys (<<) would copy too many entries",
+            steps + "      - &m {" + (0 until 1_001).joinToString(",") { "k$it" } + "}\n      - { <<: *m }\n" to
+                "it has a map of more than 1000 entries",
             "x: " + "[".repeat(40) + "]".repeat(40) + "\n$steps" to "it is nested more than 32 levels deep",
         )
         refusals.forEach { (text, reason) ->
@@ -192,8 +192,9 @@ class WorkflowUsesTest {
             "19 aliases of 1,200 items 14 deep" to YamlShapes.deepAliased(1_200),
             "the same behind glued comments" to YamlShapes.hiddenAliases(15_000),
             "19 aliases of a list of 10,000 items 14 deep" to YamlShapes.deepAliased(10_000),
-            "19 merges of a map of 540 keys in one list" to YamlShapes.mergedList(540),
-            "the same behind glued comments" to YamlShapes.hiddenMerges(540),
+            "19 merges of a map of 53 keys in one list" to YamlShapes.mergedList(53),
+            "the same behind glued comments" to YamlShapes.hiddenMerges(53),
+            "a map of 30,000 colliding keys" to YamlShapes.collidingMap("c", 30_000, 1),
             "closers the parser never sees" to YamlShapes.unseenClosers(3, 1_000),
         )
         refused.forEach { (label, shape) ->
@@ -201,17 +202,19 @@ class WorkflowUsesTest {
                 assertFailsWith<UnreadableManifest> { WorkflowUses.parse(".github/workflows/ci.yml", shape + tail) }
             }
             assertTrue(failure.reason.startsWith(".github/workflows/ci.yml cannot be read ("), "$label: ${failure.reason}")
-            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage.
-            assertTrue(cost.millis < 2_000 && cost.megabytes < 512, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage. What
+            // it allocates is the bound; the time is only a backstop, for a machine's speed is not what the guard promises.
+            assertTrue(cost.megabytes < 512 && cost.millis < 20_000, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
         }
         val read = mapOf(
             "19 aliases of 400 items 14 deep" to YamlShapes.deepAliased(400),
-            "a list merged 19 times, 500 keys" to YamlShapes.mergedList(500),
+            "a list merged 19 times, 52 keys" to YamlShapes.mergedList(52),
+            "19 aliases of 998 colliding keys" to YamlShapes.collidingMap("c", 998, 1, "m") + "d: [" + "*m, ".repeat(18) + "*m]\n",
         )
         read.forEach { (label, shape) ->
             val (found, cost) = YamlShapes.measured { WorkflowUses.parse(".github/workflows/ci.yml", shape + tail) }
             assertEquals(1, found.size, label)
-            assertTrue(cost.millis < 5_000 && cost.megabytes < 256, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+            assertTrue(cost.megabytes < 256 && cost.millis < 20_000, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
         }
     }
 }

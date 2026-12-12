@@ -35,9 +35,10 @@ internal object WorkflowUses {
 
     /**
      * Anchors and aliases are YAML a workflow may use: kaml resolves an alias to its node, copying it. [YamlGuard] refuses a file
-     * with more than 20 anchors and aliases or 32 levels of nesting, with a directive or with a tag, that kaml would build into more
-     * than 64 MiB of nodes (aliases and merges copy) or merge at too great a cost, before kaml builds anything, so a repo's own text
-     * cannot make this check copy a large node many times ("billion laughs" in a smaller form) or build a deep and wide tree;
+     * with more than 20 anchors and aliases or 32 levels of nesting, with a directive or with a tag, with a map of over 1,000
+     * entries or a line over 64 KiB, that kaml would build into more than 64 MiB of nodes (aliases and merges copy) or build its
+     * maps at too great a cost, before kaml builds anything, so a repo's own text cannot make this check copy a large node many
+     * times ("billion laughs" in a smaller form), build a deep and wide tree or fill a hash map with colliding keys;
      * [MAX_ALIASES] is the second wall.
      */
     private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = MAX_ALIASES)))

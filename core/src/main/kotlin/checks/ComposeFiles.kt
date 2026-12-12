@@ -42,11 +42,12 @@ internal data class ComposeFile(
  * them) is a problem: kaml reads exactly one (a known limit).
  *
  * Bounded: the text goes through [YamlGuard] first, one pass over the events of kaml's own parser that refuses a file with a
- * directive, a tag, more than 20 anchors and aliases, more than 32 levels of nesting, a tree estimated over 64 MiB (what the
- * nodes written and the nodes the aliases and merges copy come to) or merge keys that cost too much, so what kaml builds is at most
- * what the caller's byte bound (64 KiB) and these limits allow: [ComposeFilesTest] measures the worst shapes that pass, in time and
- * heap. Whatever else the parser or its engine throws (an invalid character, an unknown YAML version, a quoted scalar cut by the end
- * of a flow collection) is the same problem, never a crash; so is a stack overflow, should a build ever lift the nesting limit. A file that
+ * directive, a tag, a line over 64 KiB, more than 20 anchors and aliases, more than 32 levels of nesting, a map of over 1,000
+ * entries, a tree estimated over 64 MiB (what the nodes written and the nodes the aliases and merges copy come to) or maps that
+ * cost too much to build (their entries squared, a copy paying again), so what kaml builds is at most what the caller's byte bound
+ * (64 KiB) and these limits allow: [ComposeFilesTest] measures the worst shapes that pass, in time and heap. Whatever else the
+ * parser or its engine throws (an invalid character, an unknown YAML version, a quoted scalar cut by the end of a flow collection)
+ * is the same problem, never a crash; so is a stack overflow, should a build ever lift the nesting limit. A file that
  * is not YAML, or whose top level is not a mapping, or whose `services` is not one, is a [ComposeFile.problem].
  */
 internal object ComposeFiles {

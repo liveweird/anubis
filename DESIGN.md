@@ -1097,19 +1097,31 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     exactly what kaml will build (the security audit: a 512 KiB file took minutes or more than the runner's 512 MB through `%TAG` prefixes,
     aliases of a wide node, `<<` merges, or 700 levels of nesting, and `OutOfMemoryError` cannot be caught safely; the first guard scanned
     the TEXT, and a `#` glued to a flow token hid anchors, aliases, merge keys and closing brackets from it while kaml read them). It
-    refuses a `%` directive, an explicit tag but compose's `!reset` and `!override`, more than 20 anchors and aliases together, more than 32
-    levels of nesting (block and flow together), a tree that kaml would build to over 64 MiB (estimated: 200 bytes a node and 8 a level of
-    its path, every anchor counted as the copy kaml keeps, every alias as the whole node it copies, anchors in anchors expanded, every
-    merged map copied once more) and merge keys over 100,000,000 units (the square of the entries of each map that merges, a list of maps
-    all counted: kaml merges in quadratic time, 4 to 10 ns a unit). Measured under `-Xmx512m -XX:+UseSerialGC`, the worst files it allows
-    (19 aliases of a wide node, of one 14 levels deep in each item, a merge of 10,000 keys, a list of 19 merged maps) are read in under 0.7 s,
-    holding at most about 45 MB of tree (eight at once fit); a real workflow or compose file is estimated at under 0.2 MB (the 558 of the
-    family's repos), with no merge work (`ComposeFilesTest`, `YamlGuardTest`). Only the first document is read (kaml reads exactly one).
+    refuses a text over 3 Mi code points (the engine's own limit for a document, kaml's default) or with a line over 64 KiB (the engine's
+    reader copies its window at every far peek, so a token of megabytes costs seconds; one linear scan, before the engine reads; the longest
+    line of the family's 397 compose files and workflows is 406), a `%` directive, an explicit tag but compose's `!reset` and `!override`,
+    more than 20 anchors and aliases together, more than 32 levels of nesting (block and flow together), a tree that kaml would build to
+    over 64 MiB (estimated: 200 bytes a node and 8 a level of its path, every anchor counted as a copy kaml may not even make, so the
+    charge is conservative, every alias as the whole node it copies, anchors in anchors expanded, every merged map copied once more), a
+    map of over 1,000 entries (a merge key's counted; the largest of the family's has 36), and maps that cost over 100,000,000 units to
+    build: the square of the entries of each map, paid again by every alias or merge that copies it. That last is kaml's hash map: its
+    keys' hash code is `62 * content.hashCode() + 31 * line + column + …`, so a text can make every key of a map collide, and a bin of
+    colliding keys costs the square of its entries (30,000 keys: 14 s; 150,000: over 400 s; each copy again). Measured under
+    `-Xmx512m -XX:+UseSerialGC`, the most such a file may cost is about 5 to 8 ns a unit at 1,000 entries, so the worst files it allows (a map of
+    998 colliding keys aliased 99 times, or 5 such maps aliased 19 times each) are read in 0.7 to 0.9 s by kaml (the guard's own pass adds about 0.15 s,
+    mostly the JVM warming up), holding at most about 45 MB of tree (eight at once fit); a real workflow or compose file has a largest map
+    of 36 entries, 1,825 units of map work and an estimate of at most 0.2 MB (swept by hand over the family's 397 compose files and
+    workflows: none refused). Only the first document is read (kaml reads exactly one). The tests assert on what the guard
+    counts and what a read allocates; wall-clock bounds are 20 s backstops only.
     A refused file, a text that is not YAML (NUL, BEL, ESC, DEL, UTF-16, `%YAML 2.0`: every exception of the engine, and the stack
     overflow) and a text of several documents is an `ERROR` that names the file with a constant reason, never its text: a skipped file is a
     measurement that holds only what its author left in it. The same guard reads the workflows of `actions-update-gap` (512 KiB, 20 anchors
-    and aliases), and those of `ci-job-times` (4 MiB, kaml's own 100 aliases, so up to 200 anchors and aliases together; the directive,
-    tag, depth, size and merge-work refusals as above; its goldens and verdicts are unchanged). `ComposeFiles` reads the file as YAML
+    and aliases), and those of `ci-job-times` (4 MiB, which the 3 Mi code points make about 3 MiB; kaml's own 100 aliases, counted weighted, so up to
+    200 anchors and aliases together, and a file of over 200 anchors and few aliases is refused now, which kaml would read; the directive,
+    tag, depth, size, map and line refusals as above; its goldens and verdicts are unchanged). A reusable workflow is read once in a run
+    of that check, whoever calls it (`WorkflowJobs.Reader`), and the jobs built in a run are capped at 2,000 (the family's workflows have 9
+    jobs at most and 41 jobs that call another workflow): a workflow of thousands of jobs that each call one of thousands built millions
+    of them and an `OutOfMemoryError`; over the cap the check is an `ERROR`. `ComposeFiles` reads the file as YAML
     with kaml, never run: `services.<name>.image`, at the `image:` line (an alias gives the line of its
     anchor; a merge key `<<` is followed; a service or an `image:` under `!reset` or `!override` is read as compose does). A service with
     a `build:` names the image it BUILDS (a tag of its own), so it is not measured, with an `image:` or not (`build: !reset null` is no
@@ -1138,7 +1150,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     libyears, which `majors_behind` catches. A repo name is built through `GitHubRepo.of` only, which refuses `.` and `..` and anything
     but letters, digits, `.`, `_` and `-` (it enters an API path that carries the token); `Actions/Checkout` and `actions/checkout`
     are one repository (the memo and the cap). A repo with over 100 workflow files or actions of over 50 repositories, a workflow
-    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`), with over 20 YAML aliases or that `YamlGuard` refuses is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases, and adds the guard's other refusals: a directive, a tag, over 32 levels, a tree over 64 MiB estimated, merge work over 100,000,000).
+    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`), with over 20 YAML aliases or that `YamlGuard` refuses is an `ERROR` (`ci-job-times`, a released check, keeps kaml's 100 aliases and its 3 Mi code points, and adds the guard's other refusals: a directive, a tag, over 32 levels, a tree over 64 MiB estimated, a map of over 1,000 entries, map work over 100,000,000, a line over 64 KiB).
     The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
     build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
     Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for

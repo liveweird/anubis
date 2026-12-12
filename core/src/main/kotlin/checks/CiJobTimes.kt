@@ -65,7 +65,8 @@ class CiJobTimes(
 
     private fun measure(repo: GitHubRepo, tree: RepoTree): CheckOutcome {
         val budgets = unmeasurable { optional(tree, Budgets.PATH)?.let(Budgets::parse) }
-        val declared = unmeasurable { workflows.associateWith { workflow -> workflowJobs(tree, workflow) } }
+        val reader = WorkflowJobs.reader { optional(tree, it) }
+        val declared = unmeasurable { workflows.associateWith { workflow -> workflowJobs(tree, workflow, reader) } }
         val branch = github.defaultBranch(repo)
         val jobs = CiSamples.collect(github, repo, branch, workflows, runsPerWorkflow)
             ?: throw Unmeasurable("none of ${workflows.joinToString()} exists on $branch")
@@ -73,9 +74,9 @@ class CiJobTimes(
         return Assessment(budgets, declared, runsPerWorkflow).apply { jobs.toSortedMap().forEach(::add) }.outcome()
     }
 
-    private fun workflowJobs(tree: RepoTree, workflow: String): WorkflowJobs? {
+    private fun workflowJobs(tree: RepoTree, workflow: String, reader: WorkflowJobs.Reader): WorkflowJobs? {
         val path = "$WORKFLOWS/$workflow"
-        return optional(tree, path)?.let { text -> WorkflowJobs.parse(path, text) { optional(tree, it) } }
+        return optional(tree, path)?.let { text -> reader.parse(path, text) }
     }
 
     /** The text of the repo file at [path], or null when the repo has none. */

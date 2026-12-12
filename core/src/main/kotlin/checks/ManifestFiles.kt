@@ -8,7 +8,10 @@ class UnreadableManifest(val reason: String, cause: Throwable? = null) : Illegal
 
 /** Whole-file reads of manifests: half a manifest would be a wrong answer, so a file over the bound is refused, not cut. */
 object ManifestFiles {
-    /** The largest manifest read (the family's package locks are under 0.5 MB). */
+    /**
+     * The largest manifest read (the family's package locks are under 0.5 MB). A workflow of `ci-job-times` is read to this bound,
+     * but [YamlGuard] refuses a text over 3 Mi code points (the YAML engine's own limit), so for it the bound is about 3 MiB.
+     */
     const val MAX_BYTES = 4 * 1024 * 1024
 
     /** The largest workflow file read: the family's are under 20 KB, and a YAML parser's cost grows with the text it is given. */
@@ -19,8 +22,8 @@ object ManifestFiles {
 
     /**
      * The largest compose file read: the family's are under 5 KB, and a YAML parser's cost grows with the text it is given (a tree
-     * of nodes that each keep their path). With [YamlGuard]'s limits, 64 KiB is read in under a second and the tree it may
-     * build holds about 45 MB at most.
+     * of nodes that each keep their path). With [YamlGuard]'s limits, the tree a file of 64 KiB may build holds about 45 MB at
+     * most; `ComposeFilesTest` measures the worst shapes that pass.
      */
     const val MAX_COMPOSE_BYTES = 64 * 1024
 

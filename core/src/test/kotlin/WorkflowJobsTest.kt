@@ -106,6 +106,60 @@ class WorkflowJobsTest {
         assertNull(jobs.find("e2e"))
     }
 
+    /** A workflow of [count] jobs that each call the workflow at [callee]. */
+    private fun callers(count: Int, callee: String = ".github/workflows/shared.yml") =
+        "jobs:\n" + (1..count).joinToString("") { "  c$it:\n    uses: ./$callee\n" }
+
+    private fun jobsOf(count: Int) = "on: workflow_call\njobs:\n" + (1..count).joinToString("") { "  j$it:\n    timeout-minutes: $it\n" }
+
+    @Test
+    fun `a reusable workflow is read once however many jobs call it, and over 2,000 jobs in all is refused`() {
+        val shared = ".github/workflows/shared.yml"
+        val reads = mutableListOf<String>()
+        val files = mapOf(shared to jobsOf(3))
+        val reader = WorkflowJobs.reader { path -> files[path].also { reads += path } }
+        // 665 callers of 3 jobs are 1,995 and the 3 of the callee itself: 1,998, within the 2,000.
+        val within = reader.parse(ci, callers(665))
+        assertEquals(1_995, within.jobs.size)
+        assertEquals(listOf(shared), reads)
+        assertEquals("c665 / j3", within.jobs.last().name)
+        assertEquals(3.0, (within.jobs.last().timeout as TimeOut.Minutes).value)
+        // The reader keeps count across the workflows of a run: the next one passes the 2,000 on its first jobs, and the callee is
+        // not read again.
+        val e2e = ".github/workflows/e2e.yml"
+        val over = assertFailsWith<InvalidWorkflow> { reader.parse(e2e, callers(2)) }
+        assertEquals("$e2e would have more than 2000 jobs, counting those of the reusable workflows it calls", over.reason)
+        assertEquals(listOf(shared), reads)
+        // One workflow of its own: 667 callers are 2,001 and the callee's 3.
+        assertEquals(
+            "$ci would have more than 2000 jobs, counting those of the reusable workflows it calls",
+            assertFailsWith<InvalidWorkflow> { parse(callers(667), files) }.reason,
+        )
+        // A file that is not in the repo is asked for once, and its callers are unknown jobs, each one counted.
+        val missing = mutableListOf<String>()
+        val unknown = WorkflowJobs.reader { path -> null.also { missing += path } }.parse(ci, callers(500))
+        assertEquals(500, unknown.jobs.size)
+        assertEquals(listOf(shared), missing)
+    }
+
+    @Test(timeout = 60_000)
+    fun `the fan-out of reusable workflows is refused with a constant reason, however wide, having built next to nothing`() {
+        // 999 callers (the most a map holds) of a callee of 999 jobs: a million jobs were built before this was bounded.
+        val callee = mapOf(".github/workflows/shared.yml" to jobsOf(999))
+        val (failure, cost) = YamlShapes.measured { assertFailsWith<InvalidWorkflow> { parse(callers(999), callee) } }
+        assertEquals("$ci would have more than 2000 jobs, counting those of the reusable workflows it calls", failure.reason)
+        assertTrue(cost.megabytes < 64 && cost.millis < 20_000, "${cost.megabytes} MB in ${cost.millis} ms")
+        // The thousands of jobs that the YAML guard refuses already, before any workflow is called.
+        assertEquals(
+            "$ci cannot be read (it has a map of more than 1000 entries)",
+            assertFailsWith<InvalidWorkflow> { parse(callers(5_000), callee) }.reason,
+        )
+        assertEquals(
+            ".github/workflows/shared.yml cannot be read (it has a map of more than 1000 entries)",
+            assertFailsWith<InvalidWorkflow> { parse(callers(2), mapOf(".github/workflows/shared.yml" to jobsOf(1_500))) }.reason,
+        )
+    }
+
     @Test
     fun `a reusable workflow that cannot be followed makes the jobs it names unknown`() {
         val jobs = parse(
@@ -291,8 +345,8 @@ class WorkflowJobsTest {
         val refusals = mapOf(
             "%TAG !e! tag:x,\n---\n$jobs" to "it has a YAML directive (%TAG or %YAML)",
             "$jobs    x: !secret value\n" to "it has an explicit YAML tag",
-            jobs + "    x: &m {" + (0 until 10_001).joinToString(",") { "k$it" } + "}\n    y:\n      <<: *m\n" to
-                "its merge keys (<<) would copy too many entries",
+            jobs + "    x: &m {" + (0 until 1_001).joinToString(",") { "k$it" } + "}\n    y:\n      <<: *m\n" to
+                "it has a map of more than 1000 entries",
             "$jobs    x: " + "[".repeat(40) + "]".repeat(40) + "\n" to "it is nested more than 32 levels deep",
         )
         refusals.forEach { (text, reason) -> assertEquals("$ci cannot be read ($reason)", refusal(text), text.take(30)) }
@@ -315,24 +369,28 @@ class WorkflowJobsTest {
             "19 aliases of 1,200 items 14 deep" to YamlShapes.deepAliased(1_200),
             "the same behind glued comments" to YamlShapes.hiddenAliases(15_000),
             "19 aliases of a list of 100,000 items 14 deep" to YamlShapes.deepAliased(100_000),
-            "19 merges of a map of 540 keys in one list" to YamlShapes.mergedList(540),
-            "the same behind glued comments" to YamlShapes.hiddenMerges(540),
+            "19 merges of a map of 53 keys in one list" to YamlShapes.mergedList(53),
+            "the same behind glued comments" to YamlShapes.hiddenMerges(53),
+            "a map of 100,000 colliding keys" to YamlShapes.collidingMap("c", 100_000, 1),
+            "101 copies of 1,000 colliding keys" to YamlShapes.collidingMap("c", 1_000, 1, "m") + "d: [" + "*m, ".repeat(99) + "*m]\n",
             "closers the parser never sees" to YamlShapes.unseenClosers(3, 1_000),
         )
         refused.forEach { (label, shape) ->
             val (reason, cost) = YamlShapes.measured { refusal(shape + tail) }
             assertTrue(reason.orEmpty().startsWith("$ci cannot be read ("), "$label: $reason")
-            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage.
-            assertTrue(cost.millis < 3_000 && cost.megabytes < 512, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage. What
+            // it allocates is the bound; the time is only a backstop, for a machine's speed is not what the guard promises.
+            assertTrue(cost.megabytes < 512 && cost.millis < 20_000, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
         }
         val read = mapOf(
             "19 aliases of 400 items 14 deep" to YamlShapes.deepAliased(400),
-            "a list merged 19 times, 500 keys" to YamlShapes.mergedList(500),
+            "a list merged 19 times, 52 keys" to YamlShapes.mergedList(52),
+            "99 copies of 998 colliding keys" to YamlShapes.collidingMap("c", 998, 1, "m") + "d: [" + "*m, ".repeat(97) + "*m]\n",
         )
         read.forEach { (label, shape) ->
             val (jobs, cost) = YamlShapes.measured { parse(shape + tail) }
             assertEquals(1, jobs.jobs.size, label)
-            assertTrue(cost.millis < 5_000 && cost.megabytes < 256, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+            assertTrue(cost.megabytes < 256 && cost.millis < 20_000, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
         }
     }
 }

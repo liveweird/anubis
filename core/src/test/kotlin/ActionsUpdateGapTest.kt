@@ -143,7 +143,10 @@ class ActionsUpdateGapTest {
     fun `a workflow file over its size, or with too many aliases, is an error that names it, and one at the limit is read`() {
         val check = ActionsUpdateGap(github())
         val head = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v6\n"
-        val atTheLimit = head + "#".repeat(512 * 1024 - head.length)
+        // Comment lines of 100 characters, for a line over 64 KiB is refused whatever it holds.
+        val padding = 512 * 1024 - head.length
+        val atTheLimit = head + "${"#".repeat(99)}\n".repeat(padding / 100) + "#".repeat(padding % 100)
+        assertEquals(512 * 1024, atTheLimit.length)
         assertEquals(null, check.run(context(mapOf(ci to atTheLimit))).error)
         val over = check.run(context(mapOf(ci to atTheLimit + "#")))
         assertEquals("$ci is 524289 bytes, over the 524288 bytes read", over.error)

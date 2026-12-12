@@ -60,32 +60,21 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
     fun find(name: String): WorkflowJob? = jobs.firstOrNull { !it.dynamic && !it.matrix && it.name == name }
         ?: jobs.firstOrNull { it.literal && it.pattern.matches(name) }
 
-    companion object {
-        /** GitHub's time-out for a job that declares none. */
-        const val DEFAULT_MINUTES = 360.0
+    /**
+     * The workflows of one run of a check, read with the repo's files behind [local] (null when a file is not there). A reusable
+     * workflow a job calls is read once, whichever jobs call it (a workflow of thousands of jobs each calling a workflow of
+     * thousands would build millions of jobs), and the jobs built in all are capped at [MAX_JOBS]: over it the workflow that
+     * reached it is [InvalidWorkflow].
+     */
+    class Reader internal constructor(private val local: (String) -> String?) {
+        /** The jobs of each reusable workflow read so far, null for one that is not in the repo. */
+        private val callees = HashMap<String, List<WorkflowJob>?>()
+        private var built = 0
 
-        private const val ANY = "\${{ any }}"
-        private const val LOCAL = "./"
-        private const val MERGED = "a merge key (<<) may bring in timeout-minutes, which is not followed"
-        /** Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. */
-        private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
+        /** The jobs of the workflow at [path] with the YAML [text]; a workflow that is not YAML or has no jobs: [InvalidWorkflow]. */
+        fun parse(path: String, text: String): WorkflowJobs = WorkflowJobs(path, jobsOf(path, text, true))
 
-        /**
-         * What [YamlGuard] holds a workflow to here: `ci-job-times` is a released check and keeps its own limits (4 MiB, kaml's own
-         * 100 aliases), so only what no real workflow has is refused: a directive, an explicit tag, more than 200 anchors and aliases
-         * together (so that kaml's 100 aliases stay the limit that decides), more than 32 levels of nesting, a tree estimated over
-         * 64 MiB (what the nodes written and the nodes the aliases and merges copy come to: the hourly run shares the runner's
-         * heap), merge keys that cost over 100,000,000 units.
-         */
-        private val LIMITS = YamlLimits(anchorsAndAliases = YamlGuard.MAX_ANCHORS_AND_ALIASES_OF_JOBS)
-
-        /**
-         * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
-         * there), for the reusable workflows a job calls. A workflow that is not YAML or has no jobs: [InvalidWorkflow].
-         */
-        fun parse(path: String, text: String, local: (String) -> String?): WorkflowJobs = WorkflowJobs(path, jobsOf(path, text, local))
-
-        private fun jobsOf(path: String, text: String, local: ((String) -> String?)?): List<WorkflowJob> {
+        private fun jobsOf(path: String, text: String, follow: Boolean): List<WorkflowJob> {
             YamlGuard.refusal(text, LIMITS)?.let { refuse(YamlGuard.unreadable(path, it)) }
             val root = try {
                 yaml.parseToYamlNode(text)
@@ -96,36 +85,91 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
             val jobs = (root as? YamlMap)?.member("jobs")?.value as? YamlMap ?: refuse("$path has no jobs")
             return jobs.entries.flatMap { (id, node) ->
                 val job = node as? YamlMap ?: refuse("$path: a job is not a mapping")
-                declared(path, id, job, local)
+                declared(path, id, job, follow)
             }
         }
 
-        private fun declared(path: String, id: YamlScalar, job: YamlMap, local: ((String) -> String?)?): List<WorkflowJob> {
+        private fun declared(path: String, id: YamlScalar, job: YamlMap, follow: Boolean): List<WorkflowJob> {
             val name = job.text("name").takeUnless { it.isBlank() } ?: id.content
             val matrix = (job.member("strategy")?.value as? YamlMap)?.member("matrix") != null
             val uses = job.text("uses")
             return if (uses.isEmpty()) {
+                count(path, 1)
                 listOf(WorkflowJob(name, timeout(job), matrix, path, id.location.line))
             } else {
-                called(path, id, name, uses, local)
+                called(path, id, name, uses, follow)
             }
         }
 
         /** The jobs a caller job stands for: `<caller> / <job>` for each job of the local workflow it calls. */
-        private fun called(path: String, id: YamlScalar, caller: String, uses: String, local: ((String) -> String?)?): List<WorkflowJob> {
+        private fun called(path: String, id: YamlScalar, caller: String, uses: String, follow: Boolean): List<WorkflowJob> {
             val file = uses.removePrefix(LOCAL).takeIf { uses.startsWith(LOCAL) }
-            val text = file?.let { local?.invoke(it) }
-            return if (file == null || local == null || text == null) {
+            val callee = if (file == null || !follow) null else callee(file)
+            return if (callee == null) {
                 val reason = when {
-                    local == null -> "a reusable workflow that calls another one is not followed"
+                    !follow -> "a reusable workflow that calls another one is not followed"
                     file == null -> "the reusable workflow $uses is not in this repo"
                     else -> "the reusable workflow $file is not in the repo"
                 }
+                count(path, 1)
                 listOf(WorkflowJob("$caller / $ANY", TimeOut.Unknown(reason), false, path, id.location.line))
             } else {
-                jobsOf(file, text, null).map { it.copy(name = "$caller / ${it.name}") }
+                count(path, callee.size)
+                callee.map { it.copy(name = "$caller / ${it.name}") }
             }
         }
+
+        /** The jobs of the reusable workflow at [file], read once; null when the repo has none. */
+        private fun callee(file: String): List<WorkflowJob>? {
+            if (!callees.containsKey(file)) callees[file] = local(file)?.let { jobsOf(file, it, false) }
+            return callees[file]
+        }
+
+        private fun count(path: String, jobs: Int) {
+            built += jobs
+            if (built > MAX_JOBS) refuse("$path would have more than $MAX_JOBS jobs, counting those of the reusable workflows it calls")
+        }
+    }
+
+    companion object {
+        /** GitHub's time-out for a job that declares none. */
+        const val DEFAULT_MINUTES = 360.0
+
+        /**
+         * The most jobs a run of the check builds, those a reusable workflow stands for counted at every job that calls it. The
+         * family's workflows have 9 jobs at most and 41 jobs that call a workflow in all.
+         */
+        const val MAX_JOBS = 2_000
+
+        private const val ANY = "\${{ any }}"
+        private const val LOCAL = "./"
+        private const val MERGED = "a merge key (<<) may bring in timeout-minutes, which is not followed"
+        /** Anchors and aliases are YAML a workflow may use (`timeout-minutes: &t 9`, `*t`): kaml resolves an alias to its node. */
+        private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
+
+        /**
+         * What [YamlGuard] holds a workflow to here: `ci-job-times` is a released check and keeps its own alias limit (kaml's own
+         * 100), so only what no real workflow has is refused: a directive, an explicit tag, more than 200 anchors and aliases
+         * together (kaml counts the aliases, weighted, not the anchors, so a file of over 200 anchors and few aliases is refused
+         * now, which kaml would read), more than 32 levels of nesting, a tree estimated over 64 MiB (what the nodes written and the
+         * nodes the aliases and merges copy come to: the hourly run shares the runner's heap), a map of over 1,000 entries, maps
+         * that cost over 20,000,000 units to build, a line over 64 KiB, and a text over 3 Mi code points. That last is kaml's
+         * own limit for a document, so the 4 MiB bound of [ManifestFiles.MAX_BYTES] is, for a workflow, about 3 MiB.
+         */
+        private val LIMITS = YamlLimits(anchorsAndAliases = YamlGuard.MAX_ANCHORS_AND_ALIASES_OF_JOBS)
+
+        /**
+         * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
+         * there), for the reusable workflows a job calls. A workflow that is not YAML or has no jobs: [InvalidWorkflow]. A reader
+         * of one workflow; the workflows of one run of a check share a [reader].
+         */
+        fun parse(path: String, text: String, local: (String) -> String?): WorkflowJobs = reader(local).parse(path, text)
+
+        /**
+         * A reader for the workflows of one run of a check: a reusable workflow is read once, whoever calls it, and the jobs built
+         * are capped.
+         */
+        fun reader(local: (String) -> String?): Reader = Reader(local)
 
         /**
          * The job's `timeout-minutes`. kaml resolves a merge key (`<<: *base`) by adding the merged entries to the mapping, with

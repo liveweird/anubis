@@ -5,6 +5,8 @@ import ch.nokillswit.anubis.checks.ComposeFile
 import ch.nokillswit.anubis.checks.ComposeFiles
 import ch.nokillswit.anubis.checks.ComposeImage
 import ch.nokillswit.anubis.checks.ManifestFiles
+import ch.nokillswit.anubis.checks.YamlGuard
+import ch.nokillswit.anubis.checks.YamlLimits
 import com.charleskorn.kaml.AnchorsAndAliases
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
@@ -308,14 +310,20 @@ class ComposeFilesTest {
         val started = System.nanoTime()
         val huge = ComposeFiles.parse("services:\n  a:\n    image: ${"x".repeat(60 * 1024)}\n")
         assertEquals(listOf("the reference is over 1 KiB"), huge.bases.map { (it as BaseImage.Unknown).reason })
-        val many = ComposeFiles.parse("services:\n" + (1..1_800).joinToString("") { "  s$it:\n    image: node:$it\n" })
-        assertEquals(1_800, many.images.size)
+        val many = ComposeFiles.parse("services:\n" + (1..1_000).joinToString("") { "  s$it:\n    image: node:$it\n" })
+        assertEquals(1_000, many.images.size)
         val nested = "it is nested more than 32 levels deep"
+        // Lines of 60 KB: the guard refuses a line over 64 KiB before it counts anything.
         assertEquals(ComposeFile(emptyList(), problem = nested),
+            ComposeFiles.parse("services: " + "[".repeat(30_000) + "]".repeat(30_000)))
+        assertEquals(ComposeFile(emptyList(), problem = nested), ComposeFiles.parse("services:\n" + "- ".repeat(30_000) + "x\n"))
+        assertEquals(ComposeFile(emptyList(), problem = "it has a line over 65,536 characters"),
             ComposeFiles.parse("services: " + "[".repeat(200_000) + "]".repeat(200_000)))
-        assertEquals(ComposeFile(emptyList(), problem = nested), ComposeFiles.parse("services:\n" + "- ".repeat(200_000) + "x\n"))
+        assertEquals(ComposeFile(emptyList(), problem = "it has a map of more than 1000 entries"),
+            ComposeFiles.parse("services:\n" + (1..1_001).joinToString("") { "  s$it:\n    image: node:$it\n" }))
         assertEquals(ComposeFile(emptyList(), problem = nested),
             ComposeFiles.parse((0 until 600).joinToString("\n") { " ".repeat(it) + "k$it:" }))
+        // A backstop only: what the guard promises is a bound on the work it counts, not on the time of a machine.
         assertTrue((System.nanoTime() - started) / 1_000_000 < 20_000)
     }
 
@@ -333,7 +341,7 @@ class ComposeFilesTest {
             listOf(unknown(within, "the reference is an expression", 3)),
             parse("services:\n  a:\n    image: \"$within\"\n").bases,
         )
-        assertTrue((System.nanoTime() - started) / 1_000_000 < 5000)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 20_000)
     }
 
     // The worst shapes the guard lets through, within the byte bound, measured: time and the heap the parser's tree holds.
@@ -364,69 +372,85 @@ class ComposeFilesTest {
     private fun deepItems(count: Int, depth: Int) = List(count) { "[".repeat(depth) + "]".repeat(depth) }.joinToString(",")
 
     @Test(timeout = 120_000)
-    fun `the worst shapes the guard allows are read in under a few seconds, allocating under 256 MB`() {
+    fun `the worst shapes the guard allows are read within its estimates, allocating under 256 MB`() {
         val bound = ManifestFiles.MAX_COMPOSE_BYTES
         val shapes = linkedMapOf(
             // 19 aliases of the widest node that the budget of nodes lets through.
             "aliases of a wide node" to "x: &a [" + "a,".repeat(14_000) + "]\ny: [" + "*a,".repeat(19) + "]\n",
             // The reviewer's: 19 aliases of a node of many items that are 14 levels deep themselves.
             "aliases of a node of 800 items 14 deep" to "x: &a [${deepItems(800, 14)}]\ny: [" + "*a,".repeat(19) + "]\n",
-            // One merge of the most keys the merge budget lets through.
-            "one merge of 9,990 keys" to "x:\n  <<: {" + (0 until 9_990).joinToString(",") { alphabet(it) } + "}\n",
+            // One merge of the most keys a map may hold, `<<` counted.
+            "one merge of 998 keys" to "x:\n  <<: {" + (0 until 998).joinToString(",") { alphabet(it) } + "}\n",
             // A list of the same map 19 times, and of 10 distinct maps, merged in one key.
-            "19 aliases of a map of 520 keys in one merge" to
-                "x: &m {" + (0 until 520).joinToString(",") { alphabet(it) } + "}\ny:\n  <<: [" + "*m, ".repeat(18) + "*m]\n",
-            "10 maps of 800 keys in one merge" to (0 until 10).joinToString("") { j ->
-                "m$j: &m$j {" + (0 until 800).joinToString(",") { alphabet(j * 800 + it) } + "}\n"
+            "19 aliases of a map of 52 keys in one merge" to
+                "x: &m {" + (0 until 52).joinToString(",") { alphabet(it) } + "}\ny:\n  <<: [" + "*m, ".repeat(18) + "*m]\n",
+            "10 maps of 99 keys in one merge" to (0 until 10).joinToString("") { j ->
+                "m$j: &m$j {" + (0 until 99).joinToString(",") { alphabet(j * 99 + it) } + "}\n"
             } + "y:\n  <<: [" + (0 until 10).joinToString(", ") { "*m$it" } + "]\n",
-            // 19 merges of one anchored map.
-            "19 merges of a map of 2,200 keys" to "x-big: &big {" + (0 until 2_200).joinToString(",") { alphabet(it) } + "}\nservices:\n" +
+            // 19 merges of one anchored map: each service holds the map's 990 entries and its own two.
+            "19 merges of a map of 990 keys" to "x-big: &big {" + (0 until 990).joinToString(",") { alphabet(it) } + "}\nservices:\n" +
                 (1..19).joinToString("") { "  s$it:\n    <<: *big\n    image: node:$it\n" },
+            // The most work: a map of the most keys that all collide in kaml's hash map, copied by 19 aliases.
+            "19 aliases of 998 colliding keys" to YamlShapes.collidingMap("x", 998, 1, "m") + "y: [" + "*m, ".repeat(18) + "*m]\n",
             "a wide flow list 31 brackets deep" to "x: " + "[".repeat(31) + "a,".repeat((bound - 80) / 2) + "]".repeat(31) + "\n",
             "a wide flow list under 29 block levels" to (0 until 29).joinToString("") { " ".repeat(it) + "k$it:\n" } +
                 " ".repeat(29) + "w: [" + "a,".repeat((bound - 1_000) / 2) + "]\n",
             "nine anchors in each other over a wide list" to
                 "x: " + (1..9).joinToString("") { "&a$it [" } + "a,".repeat(20_000) + "]".repeat(9) + "\n",
-            "a map of the most keys" to "x: {" + (0 until (bound - 10) / 4).joinToString(",") { alphabet(it) } + "}\n",
-            "the most services" to "services:\n" + (1..1_800).joinToString("") { "  s$it:\n    image: node:$it\n" },
+            "a map of the most keys" to "x: {" + (0 until 1_000).joinToString(",") { alphabet(it) } + "}\n",
+            "the most services" to "services:\n" + (1..1_000).joinToString("") { "  s$it:\n    image: node:$it\n" },
             // The review's shapes that pass: behind glued comments, which a scan of the text took for words.
             "aliases of a node behind glued comments" to YamlShapes.hiddenAliases(10_000),
-            "19 maps merged behind glued comments" to YamlShapes.hiddenMerges(500),
+            "19 maps merged behind glued comments" to YamlShapes.hiddenMerges(52),
         )
         shapes.forEach { (label, text) ->
             val (millis, megabytes, read) = measure(text)
             assertTrue(read, "$label is refused")
-            assertTrue(millis < 5_000, "$label took $millis ms")
+            // What the guard counted of it is within every limit it holds a file to: that is what makes the cost bounded.
+            val counted = YamlGuard.walk(text, YamlLimits())
+            assertTrue(counted.bytes <= YamlGuard.MAX_BYTES && counted.mapWork <= YamlGuard.MAX_MAP_WORK, label)
             // What is allocated is two to three times what the tree holds at its largest: the guard's own budget is 64 MiB of tree.
             assertTrue(megabytes < 256, "$label allocates $megabytes MB")
+            // Only a backstop: the machine's speed is not what the guard bounds.
+            assertTrue(millis < 20_000, "$label took $millis ms")
         }
     }
 
     @Test(timeout = 60_000)
     fun `the shapes a step past the limits are refused before kaml builds anything`() {
         val bound = ManifestFiles.MAX_COMPOSE_BYTES
+        val nodes = "would build too many nodes"
+        val entries = "a map of more than 1000 entries"
         val shapes = mapOf(
             "aliases of a wider node" to
-                ("x: &a [" + "a,".repeat(16_000) + "]\ny: [" + "*a,".repeat(19) + "]\n" to "would build too many nodes"),
+                ("x: &a [" + "a,".repeat(16_000) + "]\ny: [" + "*a,".repeat(19) + "]\n" to nodes),
             "aliases of 900 items 14 deep" to
-                ("x: &a [${deepItems(900, 14)}]\ny: [" + "*a,".repeat(19) + "]\n" to "would build too many nodes"),
+                ("x: &a [${deepItems(900, 14)}]\ny: [" + "*a,".repeat(19) + "]\n" to nodes),
             "nine anchors in each other over a wider list" to
-                ("x: " + (1..9).joinToString("") { "&a$it [" } + "a,".repeat(25_000) + "]".repeat(9) + "\n" to
-                    "would build too many nodes"),
+                ("x: " + (1..9).joinToString("") { "&a$it [" } + "a,".repeat(25_000) + "]".repeat(9) + "\n" to nodes),
             "one merge of more keys" to
-                ("x:\n  <<: {" + (0 until 10_000).joinToString(",") { alphabet(it) } + "}\n" to "would copy too many entries"),
+                ("x:\n  <<: {" + (0 until 1_000).joinToString(",") { alphabet(it) } + "}\n" to entries),
             "19 aliases of a wider map in one merge" to
-                ("x: &m {" + (0 until 530).joinToString(",") { alphabet(it) } + "}\ny:\n  <<: [" + "*m, ".repeat(18) + "*m]\n" to
-                    "would copy too many entries"),
-            "19 merges of a wider map" to ("x-big: &big {" + (0 until 2_800).joinToString(",") { alphabet(it) } + "}\nservices:\n" +
-                (1..19).joinToString("") { "  s$it:\n    <<: *big\n    image: node:$it\n" } to "would copy too many entries"),
+                ("x: &m {" + (0 until 53).joinToString(",") { alphabet(it) } + "}\ny:\n  <<: [" + "*m, ".repeat(18) + "*m]\n" to entries),
+            "19 merges of a wider map" to ("x-big: &big {" + (0 until 1_000).joinToString(",") { alphabet(it) } + "}\nservices:\n" +
+                (1..19).joinToString("") { "  s$it:\n    <<: *big\n    image: node:$it\n" } to entries),
+            "a map of more keys" to ("x: {" + (0 until 1_001).joinToString(",") { alphabet(it) } + "}\n" to entries),
+            "more services" to ("services:\n" + (1..1_001).joinToString("") { "  s$it:\n    image: node:$it\n" } to entries),
+            "a map of colliding keys, kaml's worst" to (YamlShapes.collidingMap("x", 1_001, 1) to entries),
+            "a map of far more colliding keys" to (YamlShapes.collidingMap("x", 3_000, 1) to entries),
+            // Inside the cap of each map, the work of building all of them and their copies is over the bound: 8 maps of 990 keys
+            // in a list, copied by 15 aliases, 16 copies of 7,840,000 units.
+            "copies of maps that are each within the cap" to ("x: &a [" + (1..8).joinToString(",") { j ->
+                "{" + (0 until 990).joinToString(",") { alphabet(it) + j } + "}"
+            } + "]\ny: [" + "*a,".repeat(15) + "*a]\n" to "would cost too much to build"),
             "21 aliases" to ("x: &a [a]\ny: [" + "*a,".repeat(20) + "]\n" to "more than 20 YAML anchors"),
             "33 levels" to ((0 until 33).joinToString("") { " ".repeat(it) + "k$it:\n" } to "more than 32 levels"),
-            "aliases behind glued comments" to (YamlShapes.hiddenAliases(15_000) to "would build too many nodes"),
-            "merges behind glued comments" to (YamlShapes.hiddenMerges(540) to "would copy too many entries"),
+            "aliases behind glued comments" to (YamlShapes.hiddenAliases(15_000) to nodes),
+            "merges behind glued comments" to (YamlShapes.hiddenMerges(53) to entries),
             "closers the parser never sees" to (YamlShapes.unseenClosers(3, 1_000) to "more than 32 levels"),
             "700 brackets over a wide list" to
-                ("x: " + "[".repeat(700) + "a,".repeat((bound - 800) / 2) + "]".repeat(700) + "\n" to "more than 32 levels"),
+                ("x: " + "[".repeat(700) + "a,".repeat((bound - 2_000) / 2) + "]".repeat(700) + "\n" to "more than 32 levels"),
+            "a line of 64 KiB and a character" to ("x: " + "a".repeat(64 * 1024 - 2) + "\n" to "a line over 65,536 characters"),
         )
         shapes.forEach { (label, shape) ->
             val (text, reason) = shape

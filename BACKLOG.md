@@ -41,10 +41,13 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
-- [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; since the YamlGuard rewrite (events of kaml's own
+- [new] **`ci-job-times` reads workflows with the old limits** kaml's own 100 aliases and 3 Mi code points (so its 4 MiB read bound is
+  about 3 MiB); since the YamlGuard rewrite (events of kaml's own
   parser) it also refuses a directive, an explicit tag, more than 200 anchors and aliases together, more than 32 levels of nesting, a tree
-  estimated over 64 MiB (every anchor, alias and merged map counted as a copy) and merge keys over 100,000,000 units of work, none of which a
-  real workflow comes near (the family's 145 workflows are under 0.2 MB estimated); `actions-update-gap` reads them with 512 KiB and 20
+  estimated over 64 MiB (every anchor, alias and merged map counted as a copy), a map of over 1,000 entries, maps that cost over
+  100,000,000 units to build and a line over 64 KiB, none of which a real workflow comes near (the family's 145 workflows are under 0.2
+  MB estimated, their largest map has 36 entries); it also builds at most 2,000 jobs in a run, the jobs of a reusable workflow counted at
+  every job that calls it. `actions-update-gap` reads them with 512 KiB and 20
   anchors and aliases. Tightening the rest changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
 - [new] **Not measured by deps.v2 yet** Build-script constraints are dropped: a floor sits below the newest on purpose.
 - [new] **compose-image-gap: what it leaves out** `extends`, `include` and `profiles` are not followed, no `.env` or environment is read (a variable

@@ -358,10 +358,10 @@ class ComposeImageGapTest {
         val aliases = "x: &a postgres:17.5-alpine\nservices:\n" + (1..30).joinToString("") { "  s$it:\n    image: *a\n" }
         val deep = "services: " + "[".repeat(60_000)
         val bombs = "services:\n  a:\n    image: \"${"${dollar}{a-".repeat(1000)}\"\n"
-        val merges = "x:\n  <<: {" + (0 until 11_000).joinToString(",") { "k" + it.toString(36) } + "}\n"
+        val merges = "x:\n  <<: {" + (0 until 1_001).joinToString(",") { "k" + it.toString(36) } + "}\n"
         val tags = "%TAG !e! tag:x," + "p".repeat(30_000) + "\n---\nx: [" + "!e!a a,".repeat(5_000) + "]\n"
         listOf(aliases to "it has more than 20 YAML anchors and aliases", deep to "it is nested more than 32 levels deep",
-            merges to "would copy too many entries",
+            merges to "it has a map of more than 1000 entries",
             tags to "it has a YAML directive").forEach { (text, reason) ->
             assertTrue(text.length <= bound)
             val outcome = ComposeImageGap(hub()).run(context(
