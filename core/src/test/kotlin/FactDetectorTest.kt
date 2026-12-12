@@ -27,14 +27,19 @@ class FactDetectorTest {
 
     private val noDocs = DocsFacts(claudeMd = false, readme = false, claudeDocs = emptyList(), markdownFiles = 0)
     private val noCi = CiFacts(emptyList(), budgets = false, dependabot = false)
-    private val emptyFacts =
-        RepoFacts(emptySet(), emptyMap(), GradleFacts(emptyList(), null), emptyList(), emptyList(), emptyList(), noDocs, noCi, emptyList())
+    private val emptyFacts = RepoFacts(
+        emptySet(), emptyMap(), GradleFacts(emptyList(), null), emptyList(), emptyList(), emptyList(), noDocs, noCi,
+        emptyList(), emptyList(),
+    )
 
     @Test
     fun `the facts of the kotlin-service fixture are the golden ones`() {
         assertEquals(
             RepoFacts(
-                traits = setOf(Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE, Trait.DOCKER),
+                traits = setOf(
+                    Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE, Trait.DOCKER,
+                    Trait.COMPOSE,
+                ),
                 languages = mapOf(Trait.KOTLIN to 1, Trait.TYPESCRIPT to 2),
                 gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
                 npm = listOf(
@@ -45,6 +50,7 @@ class FactDetectorTest {
                 docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = listOf(".claude/docs/testing.md"), markdownFiles = 4),
                 ci = CiFacts(listOf(".github/workflows/ci.yml"), budgets = true, dependabot = true),
                 dockerfiles = listOf("Dockerfile"),
+                composeFiles = listOf("compose.yaml"),
             ),
             fixtureFacts("kotlin-service"),
         )
@@ -63,6 +69,7 @@ class FactDetectorTest {
                 docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = emptyList(), markdownFiles = 2),
                 ci = noCi,
                 dockerfiles = emptyList(),
+                composeFiles = emptyList(),
             ),
             fixtureFacts("kotlin-cli"),
         )
@@ -81,6 +88,7 @@ class FactDetectorTest {
                 docs = DocsFacts(claudeMd = false, readme = true, claudeDocs = emptyList(), markdownFiles = 3),
                 ci = noCi,
                 dockerfiles = emptyList(),
+                composeFiles = emptyList(),
             ),
             fixtureFacts("docs-only"),
         )
@@ -344,6 +352,30 @@ class FactDetectorTest {
     }
 
     @Test
+    fun `a compose file is a file named as one in any case, of the repo's own, and gives the compose trait`() {
+        val found = facts(
+            "compose.yaml" to "", "compose.yml" to "", "docker-compose.yaml" to "", "docker-compose.yml" to "", "Docker-Compose.YML" to "",
+            "e2e/compose.sso.yaml" to "", "docker-compose.real-toadie.yaml" to "", "perf/docker-compose.perf.yml" to "",
+            "ops/postgres/compose.yaml" to "", "ops/Compose.Dev.Yaml" to "", "a/compose.a.b.yml" to "",
+            "compose..yaml" to "", "compose.yaml.bak" to "", "compose.json" to "", "compose.md" to "", "docker-compose.md" to "",
+            "compose-prod.yaml" to "", "my-compose.yaml" to "", "composer.yaml" to "", "docker-compose" to "", "compose" to "",
+            "docs/compose.yaml.md" to "", "compose.yaml/x.txt" to "", "docker-compose.yml.example" to "",
+            "sample-data/x/compose.yaml" to "", "fixtures/repos/a/compose.yaml" to "", "node_modules/p/compose.yaml" to "",
+            "src/test/resources/compose.yaml" to "",
+        )
+        assertEquals(
+            listOf(
+                "Docker-Compose.YML", "a/compose.a.b.yml", "compose.yaml", "compose.yml", "docker-compose.real-toadie.yaml",
+                "docker-compose.yaml", "docker-compose.yml", "e2e/compose.sso.yaml", "ops/Compose.Dev.Yaml", "ops/postgres/compose.yaml",
+                "perf/docker-compose.perf.yml",
+            ),
+            found.composeFiles,
+        )
+        assertEquals(setOf(Trait.COMPOSE), found.traits)
+        assertEquals(emptyList(), facts("README.md" to "", "compose.md" to "").composeFiles)
+    }
+
+    @Test
     fun `the facts do not depend on the order a tree lists its files in`() {
         val tree = object : RepoTree {
             override val commit: String? = null
@@ -408,7 +440,7 @@ class FactDetectorTest {
     fun `a trait is named by its id`() {
         Trait.entries.forEach { assertEquals(it, Trait.of(it.id)) }
         assertEquals(
-            listOf("kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite", "docker"),
+            listOf("kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite", "docker", "compose"),
             Trait.entries.map { it.id },
         )
         assertNull(Trait.of("kover"))

@@ -1,8 +1,8 @@
 package ch.nokillswit.anubis.checks
 
-/** What one `FROM` of a Dockerfile names, when it is an image and not an earlier stage or `scratch`. */
+/** What one `FROM` of a Dockerfile (or one `image:` of a compose file) names, when it is an image and not an earlier stage or `scratch`. */
 internal sealed interface BaseImage {
-    /** The line the `FROM` starts at. */
+    /** The line the `FROM` (or the `image:`) starts at. */
     val line: Int
 
     /** The image reference the `FROM` names, with the build arguments substituted (`node:24-alpine@sha256:...`). */
@@ -10,6 +10,23 @@ internal sealed interface BaseImage {
 
     /** A `FROM` that names an image the check cannot know: [written] as the file has it (cut at 1 KiB), and why. */
     data class Unknown(val written: String, val reason: String, override val line: Int) : BaseImage
+}
+
+/**
+ * The image [written] names (at [line]) once its variables are substituted: [BaseImage.Named], or [BaseImage.Unknown] with the
+ * reason when it is over [BuildArgs.MAX_WORD], needs a value nothing gives, is empty or partly empty, or is still an expression.
+ */
+internal fun BuildArgs.reference(written: String, line: Int): BaseImage {
+    val unknown = { reason: String -> BaseImage.Unknown(written.take(BuildArgs.MAX_WORD), reason, line) }
+    if (written.length > BuildArgs.MAX_WORD) return unknown(BuildArgs.OVER_BOUND)
+    return when (val expansion = expand(written)) {
+        is Expansion.Refused -> unknown(expansion.reason)
+        is Expansion.Text -> when {
+            '$' in expansion.text -> unknown("the reference is an expression")
+            expansion.emptied -> unknown("the reference is empty or partial")
+            else -> BaseImage.Named(expansion.text, line)
+        }
+    }
 }
 
 /**
@@ -66,23 +83,9 @@ internal object Dockerfiles {
             val rest = words.filterNot { it.startsWith("--") }
             val written = rest.firstOrNull() ?: return null
             val alias = rest.getOrNull(STAGE_NAME_AT)?.takeIf { rest[AS_AT].equals("as", ignoreCase = true) }?.lowercase()
-            val base = base(written, line)
+            val base = args.reference(written, line)
             alias?.let(stages::add)
             return base.takeUnless { it is BaseImage.Named && (it.reference == SCRATCH || it.reference.lowercase() in stages) }
         }
-
-        private fun base(written: String, line: Int): BaseImage {
-            if (written.length > BuildArgs.MAX_WORD) return unknown(written, BuildArgs.OVER_BOUND, line)
-            return when (val expansion = args.expand(written)) {
-                is Expansion.Refused -> unknown(written, expansion.reason, line)
-                is Expansion.Text -> when {
-                    '$' in expansion.text -> unknown(written, "the reference is an expression", line)
-                    expansion.emptied -> unknown(written, "the reference is empty or partial", line)
-                    else -> BaseImage.Named(expansion.text, line)
-                }
-            }
-        }
-
-        private fun unknown(written: String, reason: String, line: Int) = BaseImage.Unknown(written.take(BuildArgs.MAX_WORD), reason, line)
     }
 }

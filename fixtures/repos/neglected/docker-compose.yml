@@ -1,0 +1,17 @@
+# Services nobody keeps up.
+services:
+  db:
+    # An old tag with no digest, years behind the lines above it.
+    image: postgres:16.2-alpine
+  cache:
+    # A tag that names no version.
+    image: redis:latest
+  mail:
+    # A registry other than Docker Hub: not measured.
+    image: ghcr.io/example/mailer:2.1
+  worker:
+    # A variable nothing gives a value to: the image is unknown.
+    image: ${WORKER_IMAGE}
+  app:
+    build: .
+    image: neglected:dev

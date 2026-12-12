@@ -1,0 +1,61 @@
+{
+    "check": "compose-image-gap",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "docker-hub",
+        "version": "registry-v2"
+    },
+    "measurements": [
+        {
+            "name": "libyears",
+            "value": 0.13689253935660506,
+            "unit": "years",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "majors_behind",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "outdated",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "dependencies",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unresolved",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "unpinned",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "compose.yaml",
+            "line": 6,
+            "severity": "LOW",
+            "message": "postgres 18.2-alpine -> 18.3-alpine: 30 day(s) behind"
+        },
+        {
+            "path": "compose.yaml",
+            "line": 9,
+            "severity": "LOW",
+            "message": "axllent/mailpit v1.29.0 -> v1.29.1: 20 day(s) behind"
+        }
+    ]
+}

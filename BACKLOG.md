@@ -44,8 +44,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; `actions-update-gap` reads them with 512 KiB
   and 20. Tightening `ci-job-times` changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
 - [new] **Not measured by deps.v2 yet** Build-script constraints are dropped: a floor sits below the newest on purpose.
-- [new] **compose-image-gap** The `image:` of a compose file (`ops/*/compose.yaml`, ...) is a base image too, and Dependabot's `docker-compose`
-  ecosystem keeps it; a check of its own (`compose-image-gap`) over the same Docker Hub client and tag ordering as `base-image-gap`.
+- [new] **compose-image-gap: what it leaves out** `extends`, `include` and `profiles` are not followed, no `.env` or environment is read (a variable
+  with a default is measured at its default, one without is `unresolved`), a file with over 20 YAML aliases is one skipped file (kaml's own limit is
+  100), and `${VAR:+x}` is an expression. Its bars (`libyears <= 1`, `unpinned <= 0`) are provisional, with `deps.v2`'s other ones (the item below).
 - [new] **base-image-gap: a bar on `unresolved`** `unpinned` counts placed references only: an image behind an `ARG` with no default (Lettuce's
   `e2e/visual/Dockerfile`), over 1 KiB, empty or on another registry is `unresolved`, which `deps.v2` puts no bar on, so it is neither pinned nor
   unpinned. The user's decision (2026-12-11): no bar while `deps.v2` incubates; decided with its other bars (the item below).
@@ -77,8 +78,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   documented requirement). Before the token is widened (`Actions: read` for M2-4b, say), the answers for private repositories must be dropped
   first (a `private` flag on the answer, or a check of the repository's visibility), and the DESIGN M2-3b note updated.
 - [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
-  sync, Docker base image libyears <= 1 and none without a digest; all eight siblings pass on 2026-12-09 and 2026-12-11, and Anubis itself) and
-  whether `base-image-gap`'s `unresolved` gets a bar, then the pack is `available` and an ADR may adopt it.
+  sync, Docker base image libyears <= 1 and none without a digest, compose image libyears <= 1 and none without a digest; all eight siblings pass
+  on 2026-12-09, 2026-12-11 and 2026-12-12, and Anubis itself) and whether `base-image-gap`'s and `compose-image-gap`'s `unresolved` get a bar, then the
+  pack is `available` and an ADR may adopt it.
 - [new] **Private repos** are not supported by the workspace: the GitHub token is never handed to git.
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the
@@ -101,8 +103,18 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **A Toadie-side network for the runner alone** `toadie_default` holds Toadie's app, its Postgres and its mailpit, and the runner joins
   all of it to reach `toadie-app:8081` (audit L4). A network that holds only Toadie's app and the runner closes what the runner's DNS
   and `up` checks leave open (a LAN host answering the bare name while Toadie is down). Through the user and Toadie's session.
-- [new] **Q11: where a pack that builds a repo runs** The user asked for more options before deciding (2026-12-08); needed by
-  M2-5 (`tests.v1`), the tool parts of M2-6 and OpenAPI paths == routes.
+- [new] **Q11: read each repo's CI artifact `anubis-reports`** The user decided option A (2026-12-11): the Kover XML, the JUnit XML and the web
+  `coverage-summary.json` its CI uploads (kept 14 days), read instead of building on a builder of Anubis's (needed by M2-5 (`tests.v1`), the tool
+  parts of M2-6 and OpenAPI paths == routes). Pilot on Toadie and Hammurabi (asked through their sessions, 2026-12-11); the other six after the
+  reader works; Lettuce last (no coverage tool in CI). The token may need `Actions: read`, and the download is the bounded one of "M2-4b: test times".
+  **Both pilots publish it (2026-12-12)**: Hammurabi's master ci run 48968558250 (merge 638ec7e; `reports/kover/report.xml`,
+  `test-results/test/TEST-*.xml`, `coverage-summary.json`; a docs-only run has the web half only, a failed server build no Kover XML; its
+  `.claude/docs/ci.md` "Reports for Anubis"); Toadie's master ci run 48969196933 (head 57a1af42; the same three under
+  `anubis-reports-backend/` and `anubis-reports-frontend/`, plus a `planTest` suite; expires 2026-12-26). The contract told to both: the
+  artifact name and the three file names, found anywhere in it, from the newest successful master run only; a missing part is "not measured".
+- [new] **`WorkflowUses` and deep YAML nesting** kaml overflows the stack on deeply nested flow collections (`[[[…`, well within 512 KiB);
+  `ComposeFiles` catches it as a skipped file, `WorkflowUses` does not, so `actions-update-gap` turns such a workflow into the check's `ERROR`
+  (contained by `CheckRuntime`). The same catch there (deps.v2 incubates); `ci-job-times`, released, keeps its behaviour.
 - [new] **Q6: ADR check parameters** The user said yes (2026-12-08): draft the CR (6.8 carries them, Hammurabi's ADR holds them, a pack
   declares which bars take one and their range, a result records them) when `tests.v1` lands with its coverage bar.
 - [new] **Q10: one page for every exception** asked of Hammurabi's session through the user (2026-12-08).

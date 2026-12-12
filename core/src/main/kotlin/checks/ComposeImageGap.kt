@@ -1,0 +1,71 @@
+package ch.nokillswit.anubis.checks
+
+import ch.nokillswit.anubis.model.Check
+import ch.nokillswit.anubis.model.CheckContext
+import ch.nokillswit.anubis.model.CheckId
+import ch.nokillswit.anubis.model.CheckKind
+import ch.nokillswit.anubis.model.CheckOutcome
+import ch.nokillswit.anubis.model.Provenance
+import ch.nokillswit.anubis.model.ReadsRepo
+import ch.nokillswit.anubis.model.RepoSource
+import ch.nokillswit.anubis.registry.ImageRegistry
+
+/**
+ * How far behind the newest tags the Docker images a repo's compose files run are (DESIGN.md M2-3b, `deps.v2`): the `image:` of
+ * every service of every compose file of the repo's own ([ComposeFiles]) against the tags of the image's repository on Docker Hub
+ * ([ImageGap]), through the same client, tag ordering, memo and budget as [BaseImageGap]. An image is a service, not a base
+ * (a Postgres major is a data migration), so its bars are decided apart. Only Docker Hub is asked; an image of another registry, a
+ * tag that names no version (`latest`) and a variable with no default are unresolved; a digest is never resolved, as for
+ * [BaseImageGap]. A service that `build:`s an image names a tag of its own and is not measured.
+ *
+ * A repo with no compose file, or with images none of which can be placed, is an error (nothing would be measured), as is one with
+ * more than [MAX_COMPOSE_FILES] compose files, a compose file over [ManifestFiles.MAX_COMPOSE_BYTES] or more than
+ * [MAX_REFERENCES] distinct references (the 21st is refused as it is met). A repo whose services all build their own measures
+ * zeros; a compose file that does not parse is skipped and counts as one unresolved.
+ *
+ * Measurements: `libyears`, `majors_behind`, `outdated`, `dependencies`, `unresolved` (see [UpdateGaps.MEASURES]) and `unpinned`.
+ */
+class ComposeImageGap(images: ImageRegistry) : Check, ReadsRepo {
+    override val id = ID
+    override val kind = CheckKind.TOOL
+    override val measures = UpdateGaps.MEASURES + UNPINNED
+
+    private val gap = ImageGap(images)
+
+    override fun run(context: CheckContext): CheckOutcome = UpdateGaps.run(PROVENANCE) { gather(context.source) }
+
+    /** The compose files of the repo: at least one, and at most [MAX_COMPOSE_FILES]. */
+    private fun composeFiles(source: RepoSource): List<String> {
+        val paths = source.facts.composeFiles
+        if (paths.isEmpty()) throw UnreadableManifest("the repo has no compose file")
+        if (paths.size > MAX_COMPOSE_FILES) {
+            throw UnreadableManifest("the repo has ${paths.size} compose files: over the $MAX_COMPOSE_FILES read")
+        }
+        return paths
+    }
+
+    private fun gather(source: RepoSource): Gathered {
+        val references = ImageDependencies(gap, "compose files", "images")
+        composeFiles(source).forEach { path ->
+            val file = ComposeFiles.parse(ManifestFiles.read(source.tree, path, ManifestFiles.MAX_COMPOSE_BYTES))
+            file.problem?.let { references.skip(path, "the compose file cannot be read ($it)") }
+            file.images.forEach { references.add(it, path) }
+        }
+        return references.gathered()
+    }
+
+    companion object {
+        val ID = CheckId("compose-image-gap")
+
+        /** The name of the measurement this check adds to the shared five. */
+        const val UNPINNED = ImageDependencies.UNPINNED
+
+        /** The most compose files read. */
+        const val MAX_COMPOSE_FILES = 100
+
+        /** The most distinct image references asked about, shared with `base-image-gap`'s. */
+        const val MAX_REFERENCES = ImageDependencies.MAX_REFERENCES
+
+        private val PROVENANCE = Provenance("docker-hub", "registry-v2")
+    }
+}

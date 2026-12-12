@@ -8,16 +8,25 @@ internal sealed interface Expansion {
     data class Refused(val reason: String) : Expansion
 }
 
+/** Whose substitution a [BuildArgs] reads: a Dockerfile's, or a compose file's (every variable is unset: no `.env`, no environment). */
+internal enum class Substitution(val noDefault: String, val required: Boolean, val doubledDollar: Boolean) {
+    DOCKERFILE("the build argument %s has no default", required = false, doubledDollar = false),
+
+    /** Compose: `${X:?err}` and `${X?err}` are variables with no default, and `$$` is a literal `$`. */
+    COMPOSE("the variable %s has no default here", required = true, doubledDollar = true),
+}
+
 /**
  * The build arguments a Dockerfile declares before its first `FROM`, and the substitution of them in a word (`$X`, `${X}`,
  * `${X:-default}`, `${X-default}`), in BuildKit's order: a default is expanded against the arguments declared before it, an
  * argument with no default (or one that is not known) has no value, `:-` takes its default when the argument is unset OR empty and
- * `-` only when it is unset. No default is expanded further: its `$` stays and the reference is an expression.
+ * `-` only when it is unset. No default is expanded further: its `$` stays and the reference is an expression. A compose file's
+ * image ([Substitution.COMPOSE]) is read the same way with nothing declared: a variable has its default or none.
  *
  * Bounded and linear: a word or a value over [MAX_WORD] characters is refused before anything reads it, a substitution stops once
  * its result passes the bound, and the scanner never looks twice at a character it consumed (no regex).
  */
-internal class BuildArgs {
+internal class BuildArgs(private val substitution: Substitution = Substitution.DOCKERFILE) {
     /** An argument's state: a value (maybe empty), none, or none because its default could not be known. */
     private sealed interface Arg {
         data class Value(val text: String) : Arg
@@ -52,28 +61,47 @@ internal class BuildArgs {
 
     /** [word] with its variables substituted; the caller has checked it is no longer than [MAX_WORD]. */
     fun expand(word: String): Expansion {
+        val scan = Scan(word)
+        while (scan.refusal == null && scan.at < word.length) scan.step()
+        return scan.refusal ?: Expansion.Text(scan.out.toString(), scan.emptied)
+    }
+
+    /** One substitution under way: the text built so far, where it has read to, and the refusal that ends it. */
+    private inner class Scan(private val word: String) {
         val out = StringBuilder()
         var emptied = false
+            private set
         var refusal: Expansion.Refused? = null
+            private set
         var at = 0
-        val lastClose = word.lastIndexOf('}')
-        while (refusal == null && at < word.length) {
-            val variable = if (word[at] == '$') variable(word, at, lastClose) else null
-            if (variable == null) {
-                out.append(word[at++])
-                continue
-            }
-            when (val value = value(variable)) {
-                is Expansion.Refused -> refusal = value
-                is Expansion.Text -> {
-                    if (value.text.isEmpty()) emptied = true
-                    out.append(value.text)
-                    at = variable.end
-                    if (out.length > MAX_WORD) refusal = Expansion.Refused(OVER_BOUND)
+            private set
+
+        /** A brace after the last one in the word closes nothing: no search for a brace that is not there. */
+        private val lastClose = word.lastIndexOf('}')
+
+        /** Reads one character, or one variable (or a doubled `$` of compose), and what follows from it. */
+        fun step() {
+            val doubled = substitution.doubledDollar && word.startsWith("$$", at)
+            val variable = if (!doubled && word[at] == '$') variable(word, at, lastClose) else null
+            when {
+                doubled -> {
+                    out.append('$')
+                    at += 2
                 }
+                variable == null -> out.append(word[at++])
+                else -> substitute(variable)
             }
         }
-        return refusal ?: Expansion.Text(out.toString(), emptied)
+
+        private fun substitute(variable: Variable) {
+            val value = value(variable)
+            if (value is Expansion.Text) {
+                if (value.text.isEmpty()) emptied = true
+                out.append(value.text)
+                at = variable.end
+            }
+            refusal = value as? Expansion.Refused ?: Expansion.Refused(OVER_BOUND).takeIf { out.length > MAX_WORD }
+        }
     }
 
     /** What [variable] stands for: its argument's value, its default, or the reason there is neither. */
@@ -104,14 +132,19 @@ internal class BuildArgs {
         }
     }
 
-    /** `${NAME:-default}` or `${NAME-default}` whose name ends at [nameEnd]; null when it is neither, or has no closing brace. */
+    /**
+     * `${NAME:-default}` or `${NAME-default}` whose name ends at [nameEnd]; null when it is neither, or has no closing brace. A compose
+     * file's `${NAME:?error}` and `${NAME?error}` are variables with no default (the text after the `?` is the error, never a value).
+     */
     private fun withDefault(word: String, name: String, nameEnd: Int, lastClose: Int): Variable? {
-        val colon = word.startsWith(":-", nameEnd)
+        val colon = word.getOrNull(nameEnd) == ':'
+        val operator = word.getOrNull(nameEnd + if (colon) 1 else 0)
+        val required = substitution.required && operator == '?'
+        if (operator != '-' && !required) return null
         val from = nameEnd + if (colon) 2 else 1
-        if (!colon && word.getOrNull(nameEnd) != '-') return null
         // A brace after [from] exists only up to the last one in the word: no search for a brace that is not there.
         val close = if (from <= lastClose) word.indexOf('}', from) else -1
-        return if (close < 0) null else Variable(name, word.substring(from, close), colon, close + 1)
+        return if (close < 0) null else Variable(name, if (required) null else word.substring(from, close), colon, close + 1)
     }
 
     /** The index after the name that starts at [from] (the same index when none does): `[A-Za-z_][A-Za-z0-9_]*`. */
@@ -124,7 +157,7 @@ internal class BuildArgs {
 
     private fun isNameChar(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
 
-    private fun noDefault(name: String) = Arg.Unknown("the build argument $name has no default", unset = true)
+    private fun noDefault(name: String) = Arg.Unknown(substitution.noDefault.replace("%s", name), unset = true)
 
     companion object {
         /** The longest word or value read: a reference is a few dozen characters, so 1 KiB is generous. */

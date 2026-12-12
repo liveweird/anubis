@@ -425,7 +425,8 @@ The traits (M2-1) say what a repo **is**, never which tool or artifact a check n
 `ERROR`, as a missing budget is for `buildtime.v0`, Q12): `kotlin`, `typescript`, `javascript`, `python` (files of that
 language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor` in the catalog or a Gradle build), `react`,
 `vite` (a `package.json` dependency), `docker` (a Dockerfile of the repo's own: `Dockerfile`, `Containerfile`,
-`Dockerfile.<x>` or `<x>.dockerfile`, in any case, never `*.dockerignore`). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
+`Dockerfile.<x>` or `<x>.dockerfile`, in any case, never `*.dockerignore`), `compose` (a compose file of the repo's own: `compose.yaml`,
+`compose.yml`, `docker-compose.yaml`, `docker-compose.yml` or `compose.<x>.yaml`/`docker-compose.<x>.yml` of them, in any case). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
 is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
 
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
@@ -525,7 +526,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
-| `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases), `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`) and `base-image-gap` (the base images of the repo's own Dockerfiles against Docker Hub's tags; joined the incubating pack in place) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked; base images without a digest |
+| `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases), `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`), `base-image-gap` (the base images of the repo's own Dockerfiles against Docker Hub's tags; joined the incubating pack in place) and `compose-image-gap` (the `image:` of the services of the repo's own compose files against the same tags; joined in place) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked; base and compose images without a digest |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
@@ -828,7 +829,7 @@ Not before M5.
   (`registry-1.docker.io` for tag names, `auth.docker.io` for the anonymous token the list requires, `hub.docker.com` for a tag's last
   push), every other registry `unresolved` and never fetched; the provisional bars are `libyears <= 1` and `unpinned <= 0`, no bar on
   `majors_behind` (provisional, for the user to confirm). `base-image-gap`'s `unresolved` gets no bar while `deps.v2` incubates (the user,
-  2026-12-11); it is decided with the pack's other bars. `deps.v2`'s other bars and `complexity.v1`'s p90 bar (30 or 35) stay provisional.
+  2026-12-11); it is decided with the pack's other bars. `deps.v2`'s other bars (the compose images' `libyears <= 1` and `unpinned <= 0` included, taken the same way) and `complexity.v1`'s p90 bar (30 or 35) stay provisional.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -873,7 +874,11 @@ Not before M5.
   the stacks' engine, through its socket or Docker-in-Docker, would not isolate them); any runtime can host it (an OrbStack or
   Podman machine, Colima/Lima, a Linux box), OrbStack's first. Rejected: GitHub-hosted CI (couples Anubis to each repo's CI)
   and a container sharing the host engine.
-- Q1–Q5, Q7, Q9 and Q12–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
+  **Decided (2026-12-11, the user): option A**: read each repo's own CI artifact `anubis-reports` (the Kover XML, the JUnit XML and the web
+  `coverage-summary.json` its CI uploads, kept 14 days) instead of building on a builder of Anubis's. Piloted on Toadie and Hammurabi (asked
+  through their sessions, 2026-12-11); the other six once the reader works; Lettuce last (it has no coverage tool in CI). This reverses the
+  rejection of GitHub-hosted CI above for the measurements it already produces.
+- Q1–Q5, Q7, Q9 and Q11–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
 ## 13. Milestones and work items
 
@@ -1010,7 +1015,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Astrolabe 0.10 / 0, 0.80 / 2, 8; Astrid 1.03 / 1, 3.15 / 3, 22; Adder 1.03 / 1, 3.38 / 3, 12; Hammurabi 1.74 / 1, 4.30 / 5,
     16; Flow 1.74 / 1, 4.32 / 5, 28; Covenant 2.72 / 2, 10.17 / 5, 77; Lettuce 5.19 / 1, 9.26 / 7, 23. With the provisional
     thresholds (libyears 3 Gradle / 6 npm, majors 2 / 5, oldest bump 30 days): 6 PASS, Covenant and Lettuce FAIL.
-- **M2-3b** `deps.v2` (**built, 0.34.0**, `incubating`; `base-image-gap` added to it in place, as an incubating pack may change): what
+- **M2-3b** `deps.v2` (**built, 0.34.0**, `incubating`; `base-image-gap` and `compose-image-gap` added to it in place, as an incubating pack may change): what
   `deps.v1` left out, as a new pack version (a new check set is material, §5.3); `deps.v1` stays as it is, and so do its three checks and
   bars, which `deps.v2` repeats.
   - `gradle-wrapper-gap` (`appliesTo: gradle`): the version in the `distributionUrl` of the root
@@ -1077,6 +1082,29 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     decision); the reader follows BuildKit for the lines, the escape directive and heredocs, but not for a `FROM` word's quotes and
     escapes (`FROM "node:24"`), a default inside a default (`${A:-${B}}`), the JSON form of `RUN` told by its closing `]` only, and the
     other parser directives (`syntax`, `check`), which are not read.
+  - `compose-image-gap` (new trait `compose`: a compose file of the repo's own; `appliesTo: compose`): the `image:` of every service of
+    every `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` and `compose.<x>.yaml` / `docker-compose.<x>.yml` of
+    them (`e2e/compose.sso.yaml`, `perf/docker-compose.perf.yaml`; any case; the repo's own, `OwnFiles`; at most 100 files of 512 KiB and
+    20 distinct references) against Docker Hub, through the SAME `ImageRegistry` as `base-image-gap` (one client, one 300-request budget,
+    one memo: an image both checks name is asked once) and the same code (`ImageDependencies`: the distinct references, the 21st refused as
+    it is met, `unpinned`; `ImageReferences`, `ImageGap`, `ImageTag`), so the measurements, findings and `unresolved` are `base-image-gap`'s
+    (`unpinned` counts placed references only, a digest is never resolved, only Docker Hub is asked). It is a check of its own, not part of
+    `base-image-gap`, because a compose `image:` is a service and not a base (a Postgres major is a data migration): its bars are decided apart.
+    `ComposeFiles` reads the file as YAML with kaml, never run: `services.<name>.image`, at the `image:` line (an alias gives the line of its
+    anchor; a merge key `<<` is followed). A service with a `build:` names the image it BUILDS (a tag of its own), so it is not measured,
+    with an `image:` or not; a service with no `image:` is skipped. The value is substituted as compose does, over `BuildArgs` with its
+    compose dialect: `$VAR`, `${VAR}`, `${VAR:-d}`, `${VAR-d}`, `${VAR:?e}` and `${VAR?e}` (no default), and `$$` is a literal `$`; every
+    variable is unset here (no `.env`, no environment), so one with a default takes it and one without is `unresolved` ("the variable X has
+    no default here"). The result then goes through `ImageReferences` as a `FROM` does. An `image:` that is no text, is empty, holds white
+    space after the substitution or is over 1 KiB is `unresolved`, unread. A compose file that is not YAML, has more than 20 aliases
+    (kaml's own is 100: as `actions-update-gap`'s workflows), is nested so deeply that the parser's stack overflows (`[[[[…` in a file within
+    its byte bound; the overflow is caught, so a hostile file is one skipped file, not a crash), has a top level that is not a mapping or
+    whose `services` is not one, is one skipped file (one `unresolved`, a finding). A file with no `services` (only `include`, only volumes)
+    names no image and is no problem. A repo with no compose file is `NOT_APPLICABLE` in the pack and an `ERROR` when the check is run
+    directly; one whose images none can be placed is an `ERROR`; one whose services all build their own measures zeros.
+    Known limits (BACKLOG.md): `extends`, `include` and `profiles` are not followed (an included file is read only when it is itself a compose
+    file by name), no `.env` or environment is read, so a variable with a default is measured at its default; 20 aliases is a small number for a
+    file that shares a block among many services; `${VAR:+x}` is an expression, `unresolved`.
   - Both GitHub checks read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
     bound), memoised per run, and `/releases/tags/{tag}` for an exact release outside the newest hundred, the tag rebuilt from the
     parsed numbers, never from the repo's text. **The newest release is the highest version among the non-prerelease ones, never
@@ -1109,6 +1137,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     0.64, 0, 0; Flow 0.08, 0, 0; Astrolabe 0.08, 0, 0; Astrid 0.21, 0, 0; Adder 0.15, 0, 0; Lettuce 0, 1, 0 (its `e2e/visual/Dockerfile`
     takes its image from a build argument with no default); all nine pass. Lettuce's `node:24-alpine` and Temurin `21-jdk`/`21-jre`
     are floating tags, read as of today's pushes.
+    `compose-image-gap` adds the same two, `libyears <= 1` and `unpinned <= 0` (no bar on `majors_behind` or `unresolved`; provisional, for the user
+    to confirm). Measured 2026-12-12 on the live hosts, with this check (libyears over the distinct compose images, majors behind, unresolved, unpinned,
+    distinct images): Toadie 0.03, 1, 0, 0 over 3; Hammurabi 0.03, 2, 0, 0 over 3; Covenant 0.03, 1, 0, 0 over 3; Flow 0.03, 0, 0, 0 over 4;
+    Astrolabe 0.11, 2, 0, 0 over 3; Astrid 0, 1, 0, 0 over 1; Adder 0.03, 2, 0, 0 over 3; Lettuce 0.79, 2, 0, 0 over 5; Anubis 0, 0, 0, 0 over 1; all nine
+    pass, Lettuce nearest to the bar (a Postgres tag 155 days behind its line, Mailpit 82). The majors behind are Postgres 19 and Node 26 against
+    Postgres 18 and Node 24 images.
   - Left out, on purpose: build-script constraints (a floor sits below the newest on purpose), yarn, pnpm and bun (a new check id, `node-update-gap`: `npm-update-gap` is `deps.v1`'s), whether a lockfile's
     version satisfies the range, the SHA against its comment, composite and tag-only actions (BACKLOG.md).
   - Fixtures: no new repo. `kotlin-service` gains a wrapper at 9.9.3 and a SHA-pinned `setup-java`; `neglected` a wrapper at 7.6, an
@@ -1117,7 +1151,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     `kotlin-service` gains a `Dockerfile` that keeps the bars (all digest-pinned: an `ARG` with a default, `--platform`, a stage
     reference, one tag 90 days behind its line, one newest of its line under a higher line with an older push) and `neglected` one
     that breaks both (an old exact tag and a floating tag with no digest, `latest`, a `ghcr.io` reference, an `ARG` with no
-    default); Docker Hub's canned answers are `GoldenAnswers.images()`.
+    default); Docker Hub's canned answers are `GoldenAnswers.images()`. For `compose-image-gap`, `kotlin-service` gains a `compose.yaml` that
+    keeps the bars (two images pinned by a digest and a little behind, one tag from a `${VAR:-default}`, a `v`-prefixed tag, a service that
+    builds its own) and `neglected` a `docker-compose.yml` that breaks both (an old tag with no digest, `latest`, a `ghcr.io` image, a
+    `${VAR}` with no default, a service that builds its own); their canned tags are Postgres and Mailpit's.
 - **M2-4** `buildtime.v1` (GitHub API durations; tests near their time-out). **M2-4a built (0.10.0)**, `incubating`; **`available` since 0.21.0** (the user's bars, 2026-12-08):
   - `ci-job-times`: per job of `ci.yml`, `e2e.yml`, `quality.yml` (as v0), the median and the nearest-rank p90 of the newest 20
     successful default-branch runs (latest attempt, queue time excluded); the p90 against the repo's own `alarm` and against

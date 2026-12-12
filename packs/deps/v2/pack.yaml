@@ -4,8 +4,10 @@
 # action's releases; @v6 is the newest 6.x, a SHA takes its version from its comment), whether each package-lock.json still
 # records the ranges of the package.json beside it, and how far behind the Docker base images of the repo's own Dockerfiles are
 # (against the tags of each image on Docker Hub; a digest is never dated, the tag beside it gives the version, and the gap is of
-# push dates). The releases come from api.github.com, the lock sync reads the repo only, and Docker Hub is asked at its three
-# fixed hosts (registry-1.docker.io, auth.docker.io, hub.docker.com), no other registry. The new bars are provisional (measured on
+# push dates), and how far behind the images of the compose services in the repo's own compose files are (the same Docker Hub, the
+# same tag ordering and budget: a compose image is a service, not a base, so its bars are decided apart; a service that builds its
+# own image is not measured). The releases come from api.github.com, the lock sync reads the repo only, and Docker Hub is asked at its
+# three fixed hosts (registry-1.docker.io, auth.docker.io, hub.docker.com), no other registry. The new bars are provisional (measured on
 # the sibling repos, DESIGN.md M2-3) and the pack is incubating: it may change freely, no ADR can adopt it, and `--due` skips it,
 # until the user confirms them. A change to the checks or thresholds is material: it ships as deps.v3 (DESIGN.md §5.3).
 id: deps.v2
@@ -42,6 +44,12 @@ checks:
     thresholds:
       - { measurement: libyears, max: 1 }
       - { measurement: unpinned, max: 0 }
+  - id: compose-image-gap
+    appliesTo: [compose]
+    thresholds:
+      - { measurement: libyears, max: 1 }
+      - { measurement: unpinned, max: 0 }
 changelog:
   - "v2: the Gradle wrapper's gap, the GitHub Actions' gaps and whether each package-lock.json records its package.json's ranges; deps.v1's three checks and bars unchanged; provisional bars (material)"
   - "v2: the Docker base images' gaps against Docker Hub, and no base image without a digest; provisional bars (material)"
+  - "v2: the compose services' images' gaps against Docker Hub, and no compose image without a digest; provisional bars (material)"
