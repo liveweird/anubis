@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis.facts
 
 import ch.nokillswit.anubis.checks.Budgets
+import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import ch.nokillswit.anubis.model.CiFacts
 import ch.nokillswit.anubis.model.DocsFacts
 import ch.nokillswit.anubis.model.GradleFacts
@@ -47,6 +48,30 @@ private val E2E_CONFIG = Regex("^(?:playwright|cypress)[^/]*\\.config\\.\\w+$")
 
 private const val CLAUDE_DOCS = ".claude/docs/"
 private const val WORKFLOWS = ".github/workflows/"
+
+/**
+ * A workflow step or flow mapping that names the artifact `anubis-reports` (`name: anubis-reports`, quoted or not, a step's first key
+ * with its `- `, or inside `{ ... }`): the repo uploads the reports Anubis reads. Matched per line, never across lines, so the work
+ * is linear in the text.
+ */
+private val REPORTS_UPLOAD = listOf(
+    Regex("(?m)^[ \\t]*(?:-[ \\t]+)?[\"']?name[\"']?[ \\t]*:[ \\t]*[\"']?${Regex.escape(REPORTS_ARTIFACT)}[\"']?[ \\t]*(?:#.*)?$"),
+    Regex("[{,][ \\t]*[\"']?name[\"']?[ \\t]*:[ \\t]*[\"']?${Regex.escape(REPORTS_ARTIFACT)}[\"']?[ \\t]*[,}]"),
+)
+
+/** The names the `package.json` at [path], whose text is [text], depends on, sorted; one that is no JSON object is [RepoUnreadable]. */
+private fun dependencyNames(path: String, text: String): List<String> {
+    val root = try {
+        Json.parseToJsonElement(text) as? JsonObject
+    } catch (e: SerializationException) {
+        throw RepoUnreadable("$path is not valid JSON", e)
+    } ?: throw RepoUnreadable("$path is not a JSON object")
+    return DEPENDENCY_SECTIONS.flatMap { (root[it] as? JsonObject)?.keys.orEmpty() }.toSortedSet().toList()
+}
+
+/** Whether [workflow], a workflow's text, names the artifact Anubis reads. */
+private fun namesReportsArtifact(workflow: String): Boolean = REPORTS_UPLOAD.any { it.containsMatchIn(workflow) }
+
 private val DEPENDABOT = setOf(".github/dependabot.yml", ".github/dependabot.yaml")
 
 /** The facts of a repo (DESIGN.md M2-1): a pure function of its tree, so a directory and its commit give equal facts. */
@@ -71,6 +96,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
         val dependencies = npm.flatMap { it.dependencies }.toSet()
         val dockerfiles = paths.filter { isDockerfile(nameOf(it)) }.sorted()
         val composeFiles = paths.filter { isComposeFile(nameOf(it)) }.sorted()
+        val ci = ci()
         val traits = buildSet {
             addAll(languages.keys)
             if (files.any { nameOf(it.path) in GRADLE_FILES }) add(Trait.GRADLE)
@@ -80,6 +106,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             if ("vite" in dependencies) add(Trait.VITE)
             if (dockerfiles.isNotEmpty()) add(Trait.DOCKER)
             if (composeFiles.isNotEmpty()) add(Trait.COMPOSE)
+            if (ci.workflows.any { namesReportsArtifact(workflowText(it)) }) add(Trait.CI_REPORTS)
         }
         return RepoFacts(
             traits = traits.toSortedSet(),
@@ -89,7 +116,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             openApiSpecs = openApiSpecs(),
             e2e = files.filter { E2E_CONFIG.matches(nameOf(it.path)) }.map { dirOf(it.path) }.distinct().sorted(),
             docs = docs(),
-            ci = ci(),
+            ci = ci,
             dockerfiles = dockerfiles,
             composeFiles = composeFiles,
         )
@@ -109,17 +136,8 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
     private fun npm(): List<NpmPackage> = files.filter { nameOf(it.path) == "package.json" }.map { file ->
         val dir = dirOf(file.path)
         val beside = { name: String -> if (dir == ".") name else "$dir/$name" }
-        NpmPackage(dir, LOCKFILES.firstOrNull { beside(it) in paths }, dependencyNames(file.path))
+        NpmPackage(dir, LOCKFILES.firstOrNull { beside(it) in paths }, dependencyNames(file.path, readWhole(file.path)))
     }.sortedBy { it.dir }
-
-    private fun dependencyNames(path: String): List<String> {
-        val root = try {
-            Json.parseToJsonElement(readWhole(path)) as? JsonObject
-        } catch (e: SerializationException) {
-            throw RepoUnreadable("$path is not valid JSON", e)
-        } ?: throw RepoUnreadable("$path is not a JSON object")
-        return DEPENDENCY_SECTIONS.flatMap { (root[it] as? JsonObject)?.keys.orEmpty() }.toSortedSet().toList()
-    }
 
     private fun openApiSpecs(): List<String> = files.map { it.path }.filter(::isSpecCandidate).filter { path ->
         val key = if (extensionOf(path) == "json") JSON_SPEC_KEY else YAML_SPEC_KEY
@@ -138,6 +156,10 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
         budgets = Budgets.PATH in paths,
         dependabot = paths.any { it in DEPENDABOT },
     )
+
+    /** A workflow's text up to the read bound: a longer tail is not looked at (no workflow of this agreement is that long). */
+    private fun workflowText(path: String): String =
+        sizes.getValue(path).let { size -> if (size == 0L) "" else read(path, minOf(size, limits.maxReadBytes.toLong()).toInt()) }
 
     /** A whole file (a file over the read bound is [RepoUnreadable]: half a manifest would be a wrong answer). */
     private fun readWhole(path: String): String {

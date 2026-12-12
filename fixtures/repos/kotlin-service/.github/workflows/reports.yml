@@ -1,0 +1,11 @@
+name: reports
+on:
+  push:
+    branches: [main]
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: anubis-reports
+        run: echo "the Kover XML, the JUnit XML and the coverage summary go up as the artifact of that name (fixture data, nothing runs)"

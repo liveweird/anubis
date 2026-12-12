@@ -61,7 +61,7 @@ class AssessedCommitTest {
     }
 
     private fun assess(workspace: Workspace, vararg packs: String): Run {
-        val catalog = Catalog.builtIn(github, FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
+        val catalog = Catalog.builtIn(testClients(github), clock)
         val plan = Planner(catalog).plan(listOf(repo), packs.map(::PackId))
         return Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }.run(plan)
     }

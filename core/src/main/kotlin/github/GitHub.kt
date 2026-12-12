@@ -70,7 +70,7 @@ interface GitHub {
 }
 
 /** GitHub refused a call or could not be reached; the message never carries the token. */
-class GitHubException(message: String) : RuntimeException(message)
+class GitHubException(override val message: String) : RuntimeException(message)
 
 /** The read-only GitHub token, kept in a file only its owner reads (DESIGN.md §12, "GitHub token"). */
 object GitHubToken {

@@ -9,7 +9,7 @@ Status: **0.37.0**: `anubis run` with six available packs: `buildtime.v0` (CI ti
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs), `docs.v2` (`docs.v1` plus the links to a heading, the bare file names and directories the docs name, and the size of
 `AGENTS.md`) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
-ratcheted; `anubis baseline accept` re-accepts a baseline with a reason), and two incubating ones, `complexity.v1` (the size and the
+ratcheted; `anubis baseline accept` re-accepts a baseline with a reason), and three incubating ones, `tests.v1` (the coverage of the JVM and web code a repo's own CI measured, read from its `anubis-reports` artifact), `complexity.v1` (the size and the
 decision points of Kotlin and TypeScript functions, the long and complex ones ratcheted), `deps.v2` (`deps.v1` plus the Gradle wrapper's gap,
 the GitHub Actions' gaps, whether each `package-lock.json` records its `package.json`'s ranges and how far behind the Docker base images of the
 repo's own Dockerfiles and the images of its compose services are, against Docker Hub). The hourly runner also re-assesses every (rule, repo) pair Toadie
@@ -40,6 +40,7 @@ anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detect
 anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap
 anubis try deps.v2 --repo ../hammurabi --packs packs  # the same plus the wrapper, the actions, the lock sync and the Docker base and compose images (incubating)
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out
+anubis try tests.v1 --repo https://github.com/liveweird/hammurabi --packs packs  # the coverage its CI measured (the artifact anubis-reports), against the bars (incubating)
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs
 anubis try docs.v2 --repo https://github.com/liveweird/astrid  # broken anchors, unresolved file names, AGENTS.md bytes
 anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason

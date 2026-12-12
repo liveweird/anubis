@@ -36,9 +36,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   package of that name is not read (shared with docs.v1 and the fact detector).
 - [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
   they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
-- [new] **M2-4b: test times** Ask the sibling sessions (through the user) to upload `**/build/test-results/` (JUnit XML) with
-  their CI reports, as Toadie does; then a bounded artifact download (the redirect host only, no token on it, size and digest
-  checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
+- [new] **M2-4b: test times** Both pilots upload the JUnit XML in `anubis-reports` and the reader of the artifact exists (the download, the
+  bounded zip, StAX; `ArtifactZip` counts the `TEST-*.xml` files and nothing parses them): add the JUnit reader and `test-times`
+  (the slowest classes, tests near their time-out) as a check of `buildtime.v2`, since a new check in `buildtime.v1` would be material.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
 - [new] **`ci-job-times` reads workflows with the old limits** kaml's own 100 aliases and 3 Mi code points (so its 4 MiB read bound is
@@ -113,13 +113,14 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   and `up` checks leave open (a LAN host answering the bare name while Toadie is down). Through the user and Toadie's session.
 - [new] **Q11: read each repo's CI artifact `anubis-reports`** The user decided option A (2026-12-11): the Kover XML, the JUnit XML and the web
   `coverage-summary.json` its CI uploads (kept 14 days), read instead of building on a builder of Anubis's (needed by M2-5 (`tests.v1`), the tool
-  parts of M2-6 and OpenAPI paths == routes). Pilot on Toadie and Hammurabi (asked through their sessions, 2026-12-11); the other six after the
-  reader works; Lettuce last (no coverage tool in CI). The token may need `Actions: read`, and the download is the bounded one of "M2-4b: test times".
+  parts of M2-6 and OpenAPI paths == routes). **The reader is built (M2-5a, unreleased)**: the seam `CiArtifacts`, `GitHubArtifacts`, the bounded
+  zip, the Kover and vitest readers and the check `coverage`; the existing read token lists and downloads (verified 2026-12-12). `tests.v1` (incubating, the user's bars) is written. Next: release it; M2-4b (test times from the JUnit XML); then ask the other six (through the user); Lettuce last (no coverage
+  tool in CI). A GitLab port, if ever, is one class and one host the user approves (DESIGN.md M2-5a).
   **Both pilots publish it (2026-12-12)**: Hammurabi's master ci run 48968558250 (merge 638ec7e; `reports/kover/report.xml`,
   `test-results/test/TEST-*.xml`, `coverage-summary.json`; a docs-only run has the web half only, a failed server build no Kover XML; its
   `.claude/docs/ci.md` "Reports for Anubis"); Toadie's master ci run 48969196933 (head 57a1af42; the same three under
   `anubis-reports-backend/` and `anubis-reports-frontend/`, plus a `planTest` suite; expires 2026-12-26). The contract told to both: the
-  artifact name and the three file names, found anywhere in it, from the newest successful master run only; a missing part is "not measured".
+  artifact name and the three file names, found anywhere in it; each half is read from the newest successful master run that holds it (three downloads at most); a part that is missing is "not measured", and the pack is then an `ERROR`.
 - [new] **A per-repo share of the Docker Hub budget** `base-image-gap` and `compose-image-gap` share one 300-request budget a run, and one repo can
   spend 200 of it with both checks (20 distinct references each, a tag list and a token per image), leaving the repos after it `ERROR`. A share per
   repo (or per repo and check) would keep one hostile or large repo from starving the rest.

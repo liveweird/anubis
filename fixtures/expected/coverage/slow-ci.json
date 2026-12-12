@@ -1,0 +1,43 @@
+{
+    "check": "coverage",
+    "repo": "slow-ci",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-artifact",
+        "version": "anubis-reports-1"
+    },
+    "measurements": [
+        {
+            "name": "web_line_pct",
+            "value": 25.0,
+            "unit": "pct",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "artifact_age_days",
+            "value": 2.0,
+            "unit": "days",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "anubis-reports",
+            "line": null,
+            "severity": "LOW",
+            "message": "measured from run 4242 (commit 0123456789ab, uploaded 2026-12-05T12:00:00Z, 2.0 days ago): https://github.com/liveweird/slow-ci/actions/runs/4242"
+        },
+        {
+            "path": "kover/report.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "the artifact of run 4242 holds no kover/report.xml: the JVM coverage is not measured"
+        },
+        {
+            "path": "coverage-summary.json",
+            "line": null,
+            "severity": "LOW",
+            "message": "coverage-summary.json states no branches to count: web_branch_pct is not measured"
+        }
+    ]
+}

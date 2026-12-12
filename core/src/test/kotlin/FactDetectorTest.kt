@@ -38,7 +38,7 @@ class FactDetectorTest {
             RepoFacts(
                 traits = setOf(
                     Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE, Trait.DOCKER,
-                    Trait.COMPOSE,
+                    Trait.COMPOSE, Trait.CI_REPORTS,
                 ),
                 languages = mapOf(Trait.KOTLIN to 1, Trait.TYPESCRIPT to 2),
                 gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
@@ -48,7 +48,7 @@ class FactDetectorTest {
                 openApiSpecs = listOf("src/main/resources/openapi/documentation.yaml"),
                 e2e = listOf("web"),
                 docs = DocsFacts(claudeMd = true, readme = true, claudeDocs = listOf(".claude/docs/testing.md"), markdownFiles = 4),
-                ci = CiFacts(listOf(".github/workflows/ci.yml"), budgets = true, dependabot = true),
+                ci = CiFacts(listOf(".github/workflows/ci.yml", ".github/workflows/reports.yml"), budgets = true, dependabot = true),
                 dockerfiles = listOf("Dockerfile"),
                 composeFiles = listOf("compose.yaml"),
             ),
@@ -376,6 +376,59 @@ class FactDetectorTest {
     }
 
     @Test
+    fun `a workflow that names the artifact anubis-reports gives the ci-reports trait`() {
+        val workflow = { step: String -> ".github/workflows/ci.yml" to "name: ci\non: [push]\njobs:\n  reports:\n    steps:\n$step\n" }
+        listOf(
+            "      - name: anubis-reports",
+            "      - uses: actions/upload-artifact@v4\n        with:\n          name: anubis-reports\n          path: x",
+            "          name: 'anubis-reports'",
+            "          name: \"anubis-reports\"   # the contract's name",
+            "\tname: anubis-reports",
+            "      - { name: anubis-reports, path: x }",
+            "        with: {path: x, name: \"anubis-reports\"}",
+            "      - uses: a\r\n        with:\r\n          name: anubis-reports\r\n",
+        ).forEach { step -> assertEquals(setOf(Trait.CI_REPORTS), facts(workflow(step)).traits, step) }
+        // Another name, a key that is not `name`, a mention in a comment or a value, and an artifact of a longer name are not it.
+        listOf(
+            "          name: anubis-reports-server",
+            "          name: anubis-reports2",
+            "          name: my-anubis-reports",
+            "          name: anubis-report",
+            "          filename: anubis-reports",
+            "          name: [anubis-reports]",
+            "          # name: anubis-reports",
+            "          path: name: anubis-reports",
+            "          run: echo name: anubis-reports",
+            "  anubis-reports:\n    steps: []",
+            "      - uses: actions/upload-artifact@v4 # anubis-reports",
+        ).forEach { step -> assertEquals(emptySet(), facts(workflow(step)).traits, step) }
+    }
+
+    @Test
+    fun `only the repo's own workflows are read for the artifact, up to the read bound, and a yaml extension counts`() {
+        val upload = "name: ci\njobs:\n  r:\n    steps:\n      - name: anubis-reports\n"
+        assertEquals(setOf(Trait.CI_REPORTS), facts(".github/workflows/reports.yaml" to upload).traits)
+        assertEquals(emptySet(), facts(".github/workflows/reports.txt" to upload, ".github/workflows/sub/r.yml" to upload).traits)
+        assertEquals(emptySet(), facts("ci.yml" to upload, ".github/ci.yml" to upload, "docs/workflows/ci.yml" to upload).traits)
+        val foreign = facts("fixtures/repos/a/.github/workflows/ci.yml" to upload, "samples/.github/workflows/ci.yml" to upload)
+        assertEquals(emptySet(), foreign.traits)
+        assertEquals(emptySet(), facts(".github/workflows/empty.yml" to "").traits)
+        // The name past the read bound is not looked at: a workflow that long is not a workflow of this agreement.
+        val padded = "# ${"x".repeat(2_000)}\n$upload"
+        assertEquals(emptySet(), facts(".github/workflows/r.yml" to padded, limits = Limits(maxReadBytes = 1_000)).traits)
+        assertEquals(setOf(Trait.CI_REPORTS), facts(".github/workflows/r.yml" to padded, limits = Limits(maxReadBytes = 4_000)).traits)
+    }
+
+    @Test
+    fun `a long run of blanks in a workflow is read in linear time, and the reads of workflows count against the bound`() {
+        val blanks = " \t".repeat(200_000) + "\n" + "\n".repeat(200_000) + "x: anubis-reports"
+        assertEquals(emptySet(), facts(".github/workflows/r.yml" to blanks, limits = Limits(maxReadBytes = 2_000_000)).traits)
+        val many = (1..3).associate { ".github/workflows/w$it.yml" to "name: w\n" }.toList().toTypedArray()
+        val refused = assertFailsWith<RepoUnreadable> { facts(*many, limits = Limits(maxReads = 2)) }
+        assertEquals("reading the repo takes more than 2 file reads", refused.message)
+    }
+
+    @Test
     fun `the facts do not depend on the order a tree lists its files in`() {
         val tree = object : RepoTree {
             override val commit: String? = null
@@ -440,7 +493,9 @@ class FactDetectorTest {
     fun `a trait is named by its id`() {
         Trait.entries.forEach { assertEquals(it, Trait.of(it.id)) }
         assertEquals(
-            listOf("kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite", "docker", "compose"),
+            listOf(
+                "kotlin", "typescript", "javascript", "python", "gradle", "npm", "ktor", "react", "vite", "docker", "compose", "ci-reports",
+            ),
             Trait.entries.map { it.id },
         )
         assertNull(Trait.of("kover"))

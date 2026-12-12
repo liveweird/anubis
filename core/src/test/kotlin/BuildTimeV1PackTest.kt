@@ -50,7 +50,7 @@ class BuildTimeV1PackTest {
     }
 
     private fun assess(github: FakeGitHub, workspace: Workspace, fixture: String, vararg packs: String): Run {
-        val catalog = Catalog.builtIn(github, FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
+        val catalog = Catalog.builtIn(testClients(github), clock)
         val plan = Planner(catalog).plan(listOf(repo(fixture)), packs.map(::PackId))
         return Assessor(CheckRuntime(Duration.ofSeconds(5)), "9.9.9", clock, workspace) { RunId("test-run") }.run(plan)
     }
@@ -61,7 +61,7 @@ class BuildTimeV1PackTest {
 
     @Test
     fun `the pack is available and holds ci-job-times to its alarms and to half its time-outs`() {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
+        val catalog = Catalog.builtIn(testClients(), clock)
         val pack = catalog.pack(PackId("buildtime.v1"))!!
         assertEquals(PackStatus.AVAILABLE, pack.status)
         assertEquals("build-times", pack.dimension)

@@ -1,0 +1,11 @@
+name: reports
+on:
+  push:
+    branches: [main]
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: anubis-reports
+        run: echo "only the web half goes up, a docs-only run builds no server (fixture data, nothing runs)"

@@ -203,11 +203,11 @@ class BuildTimeTest {
 
     @Test
     fun `the built-in catalog ships every pack, buildtime-v0 over ci-durations and buildtime-v1 over ci-job-times among them`() {
-        val catalog = Catalog.builtIn(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), Clock.systemUTC())
+        val catalog = Catalog.builtIn(testClients(), Clock.systemUTC())
         assertEquals(
             listOf(
                 PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("complexity.v1"), PackId("conventions.v1"), PackId("deps.v1"),
-                PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"),
+                PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"), PackId("tests.v1"),
             ),
             catalog.packs.map { it.id },
         )

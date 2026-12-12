@@ -1,6 +1,9 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.Budgets
+import ch.nokillswit.anubis.ci.CiArtifact
+import ch.nokillswit.anubis.ci.CiArtifacts
+import ch.nokillswit.anubis.ci.CiRun
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.PullRequest
@@ -13,6 +16,9 @@ import ch.nokillswit.anubis.registry.MavenRepository
 import ch.nokillswit.anubis.registry.NpmPackument
 import ch.nokillswit.anubis.registry.NpmRegistry
 import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.relativeTo
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -113,6 +119,26 @@ internal object GoldenAnswers {
             "vite" to NpmPackument("8.0.0", releases("8.0.0" to 0)),
         ),
     )
+
+    /**
+     * The CI as it answers for the fixture repo [repo]: the files under `fixtures/artifacts/<repo>` zipped as the artifact
+     * `anubis-reports` of a successful push run 4242 on the default branch, uploaded two days before [now]; a repo with no such
+     * directory has no artifact.
+     */
+    fun artifacts(repo: String): CiArtifacts {
+        val dir = Path.of(System.getProperty("repo.root"), "fixtures", "artifacts", repo)
+        val files = if (Files.isDirectory(dir)) {
+            Files.walk(dir).use { paths ->
+                paths.filter(Files::isRegularFile).toList().sortedBy { it.relativeTo(dir).invariantSeparatorsPathString }
+                    .associate { it.relativeTo(dir).invariantSeparatorsPathString to Files.readAllBytes(it) }
+            }
+        } else {
+            null
+        }
+        val created = now.minus(Duration.ofDays(2))
+        val run = CiRun(4242, "0123456789abcdef0123456789abcdef01234567", created, "https://github.com/liveweird/$repo/actions/runs/4242")
+        return FakeArtifacts(files?.let { CiArtifact(run, FakeArtifacts.zipBytes(it)) }, ci = "github-actions")
+    }
 
     private fun daysAgo(days: Long): Instant = now.minus(Duration.ofDays(days))
 
