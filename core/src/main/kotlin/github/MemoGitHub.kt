@@ -61,3 +61,26 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
 
     override fun release(repo: GitHubRepo, tag: String): Release? = releasesByTag.of(listOf(repo.key, tag)) { delegate.release(repo, tag) }
 }
+
+/**
+ * A [GitHubActionsArtifacts] that asks [delegate] each distinct listing, each distinct run's artifacts and each distinct comparison
+ * once for its whole life, as [MemoGitHub] does ([Memo]'s rules). A download is not kept: an artifact is megabytes, and nothing of a
+ * run asks for the same one twice.
+ */
+class MemoGitHubArtifacts(private val delegate: GitHubActionsArtifacts) : GitHubActionsArtifacts {
+    private val pushRuns = Memo<List<RunDetails>?>()
+    private val runArtifacts = Memo<List<WorkflowArtifact>?>()
+    private val onBranch = Memo<Boolean>()
+
+    override fun pushRuns(repo: GitHubRepo, branch: String, limit: Int): List<RunDetails>? =
+        pushRuns.of(listOf(repo.key, branch, limit)) { delegate.pushRuns(repo, branch, limit) }
+
+    override fun runArtifacts(repo: GitHubRepo, runId: Long, name: String): List<WorkflowArtifact>? =
+        runArtifacts.of(listOf(repo.key, runId, name)) { delegate.runArtifacts(repo, runId, name) }
+
+    override fun isOnBranch(repo: GitHubRepo, branch: String, sha: String): Boolean =
+        onBranch.of(listOf(repo.key, branch, sha)) { delegate.isOnBranch(repo, branch, sha) }
+
+    override fun downloadArtifact(repo: GitHubRepo, artifactId: Long, maxBytes: Int): ByteArray =
+        delegate.downloadArtifact(repo, artifactId, maxBytes)
+}

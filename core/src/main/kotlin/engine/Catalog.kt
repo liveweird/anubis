@@ -4,6 +4,7 @@ import ch.nokillswit.anubis.checks.ActionsUpdateGap
 import ch.nokillswit.anubis.checks.AgentsMd
 import ch.nokillswit.anubis.checks.AlwaysLoadedDocs
 import ch.nokillswit.anubis.checks.BaseImageGap
+import ch.nokillswit.anubis.checks.CiCoverage
 import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.checks.CiJobTimes
 import ch.nokillswit.anubis.checks.ComposeImageGap
@@ -17,6 +18,7 @@ import ch.nokillswit.anubis.checks.NpmLockSync
 import ch.nokillswit.anubis.checks.NpmUpdateGap
 import ch.nokillswit.anubis.checks.ScriptFunctions
 import ch.nokillswit.anubis.checks.Suppressions
+import ch.nokillswit.anubis.ci.CiArtifacts
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.model.Check
@@ -54,26 +56,36 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
 
     companion object {
         /** The packs and checks Anubis ships, with the clients their checks read through and the clock they age things by. */
-        fun builtIn(github: GitHub, maven: MavenRepository, npm: NpmRegistry, images: ImageRegistry, clock: Clock): Catalog =
-            Catalog(PackManifests.builtIn(), checks(github, maven, npm, images, clock))
+        fun builtIn(clients: Clients, clock: Clock): Catalog = Catalog(PackManifests.builtIn(), checks(clients, clock))
 
         /**
          * What each check Anubis ships measures, for a reader that never runs one (the report app's catalogue pages): the checks are
          * built over clients that refuse every call, so nothing here can reach GitHub or a registry.
          */
         fun measures(): Map<CheckId, Set<String>> =
-            checks(refusing(), refusing(), refusing(), refusing(), Clock.systemUTC()).associate { it.id to it.measures }
+            checks(Clients(refusing(), refusing(), refusing(), refusing(), refusing()), Clock.systemUTC())
+                .associate { it.id to it.measures }
 
         /** The checks Anubis ships. */
-        fun checks(github: GitHub, maven: MavenRepository, npm: NpmRegistry, images: ImageRegistry, clock: Clock): List<Check> =
+        fun checks(clients: Clients, clock: Clock): List<Check> = with(clients) {
             listOf(
                 CiDurations(github), CiJobTimes(github), GradleUpdateGap(maven), NpmUpdateGap(npm), DependabotBumps(github, clock),
                 DocReferences(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
                 GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(), BaseImageGap(images),
-                ComposeImageGap(images),
+                ComposeImageGap(images), CiCoverage(artifacts, clock),
             )
+        }
     }
 }
+
+/** The outside clients the checks read through: GitHub, the registries and the CI's artifacts. */
+class Clients(
+    val github: GitHub,
+    val maven: MavenRepository,
+    val npm: NpmRegistry,
+    val images: ImageRegistry,
+    val artifacts: CiArtifacts,
+)
 
 /** An [T] whose every method throws: for building what only describes itself (a check's `measures`), never for a run. */
 internal inline fun <reified T : Any> refusing(): T = T::class.java.cast(

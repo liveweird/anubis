@@ -1,0 +1,14 @@
+name: reports
+on:
+  push:
+    branches: [main]
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Fixture data, nothing runs: only the web half goes up, a docs-only run builds no server.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: anubis-reports
+          path: build/anubis-reports

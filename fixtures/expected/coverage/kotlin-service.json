@@ -1,0 +1,49 @@
+{
+    "check": "coverage",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-artifact",
+        "version": "anubis-reports-1"
+    },
+    "measurements": [
+        {
+            "name": "jvm_line_pct",
+            "value": 94.0,
+            "unit": "pct",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "jvm_branch_pct",
+            "value": 80.0,
+            "unit": "pct",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "web_line_pct",
+            "value": 92.0,
+            "unit": "pct",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "web_branch_pct",
+            "value": 80.0,
+            "unit": "pct",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "artifact_age_days",
+            "value": 2.0,
+            "unit": "days",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "anubis-reports",
+            "line": null,
+            "severity": "LOW",
+            "message": "measured from run 4242 (commit 0123456789ab, uploaded 2026-12-05T12:00:00Z, 2.0 days ago): https://github.com/liveweird/kotlin-service/actions/runs/4242"
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+{
+    "check": "coverage",
+    "repo": "neglected",
+    "error": "no successful default-branch run has an anubis-reports artifact",
+    "provenance": {
+        "source": "github-actions-artifact",
+        "version": "anubis-reports-1"
+    },
+    "measurements": [],
+    "findings": []
+}

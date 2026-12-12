@@ -3,10 +3,13 @@ package ch.nokillswit.anubis.cli
 import ch.nokillswit.anubis.engine.Assessor
 import ch.nokillswit.anubis.engine.Catalog
 import ch.nokillswit.anubis.engine.CheckRuntime
+import ch.nokillswit.anubis.engine.Clients
 import ch.nokillswit.anubis.git.Git
+import ch.nokillswit.anubis.github.GitHubArtifacts
 import ch.nokillswit.anubis.github.GitHubToken
 import ch.nokillswit.anubis.github.KtorGitHub
 import ch.nokillswit.anubis.github.MemoGitHub
+import ch.nokillswit.anubis.github.MemoGitHubArtifacts
 import ch.nokillswit.anubis.model.RunId
 import ch.nokillswit.anubis.registry.KtorDockerHub
 import ch.nokillswit.anubis.registry.KtorMavenCentral
@@ -93,10 +96,14 @@ class Environment(
                     if (token == null) notes += "no GitHub token at $tokenFile: the API is called anonymously, 60 requests an hour"
                     val budget = RequestBudget()
                     // One memo for the process, so one for the run: buildtime.v0 and buildtime.v1 ask GitHub the same questions.
-                    val github = MemoGitHub(KtorGitHub.connect(token))
+                    val connection = KtorGitHub.connect(token)
+                    val github = MemoGitHub(connection.github)
                     // Docker Hub has a budget of its own: an incubating check never spends what the released ones may.
                     val images = KtorDockerHub.connect(RequestBudget(KtorDockerHub.MAX_REQUESTS))
-                    Catalog.builtIn(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), images, clock)
+                    // The artifacts are the same connection's: one request budget, and a memo of their own.
+                    val artifacts = GitHubArtifacts(github, MemoGitHubArtifacts(connection.artifacts))
+                    val clients = Clients(github, KtorMavenCentral.connect(budget), KtorNpmRegistry.connect(budget), images, artifacts)
+                    Catalog.builtIn(clients, clock)
                 },
                 runtime = CheckRuntime(CheckRuntime.DEFAULT_TIMEOUT),
                 clock = clock,

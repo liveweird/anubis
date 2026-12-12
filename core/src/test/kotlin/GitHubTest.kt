@@ -1,5 +1,6 @@
 package ch.nokillswit.anubis
 
+import ch.nokillswit.anubis.github.GitHubApi
 import ch.nokillswit.anubis.github.GitHubException
 import ch.nokillswit.anubis.github.GitHubRepo
 import ch.nokillswit.anubis.github.GitHubToken
@@ -48,7 +49,7 @@ class GitHubTest {
             val responseHeaders = headersOf(*headers.map { (k, v) -> k to listOf(v) }.toTypedArray())
             if (body == null) respond("{}", HttpStatusCode.NotFound, responseHeaders) else respond(body, status, responseHeaders)
         }
-        return KtorGitHub(HttpClient(engine), token, "https://api.test", maxBytes)
+        return KtorGitHub(GitHubApi(HttpClient(engine), token, "https://api.test", maxBytes))
     }
 
     @Test
@@ -81,7 +82,7 @@ class GitHubTest {
             requests += request
             tags[request.url.encodedPath]?.let { respond(it, HttpStatusCode.OK) } ?: respond("{}", HttpStatusCode.NotFound)
         }
-        val client = KtorGitHub(HttpClient(engine), "t0ken", "https://api.test", maxRequests = 3)
+        val client = KtorGitHub(GitHubApi(HttpClient(engine), "t0ken", "https://api.test", maxRequests = 3))
         val before = requests.size
         assertNotNull(client.release(repo, "v1.0.1"))
         assertNotNull(client.release(repo, "v1.0.2"))
@@ -352,7 +353,7 @@ class GitHubTest {
 
     @Test
     fun `the production client follows no redirect, so the token never leaves api-github-com`() {
-        assertNotNull(KtorGitHub.connect(null))
+        assertNotNull(KtorGitHub.connect(null).github)
         val client = KtorGitHub.httpClient()
         assertNull(client.pluginOrNull(HttpRedirect))
         val okHttp = assertNotNull((client.engine.config as OkHttpConfig).preconfigured)

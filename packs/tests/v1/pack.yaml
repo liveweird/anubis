@@ -1,0 +1,23 @@
+# tests.v1 (DESIGN.md M2-5, Q11): how much of a repo's code its own tests cover, as the repo's CI measured it. The repo's workflow
+# uploads one artifact, anubis-reports (the trait ci-reports: a workflow names it), with Kover's XML for the JVM half and vitest's
+# coverage-summary.json for the web half; Anubis reads it from the newest successful default-branch push run that holds each half
+# (a docs-only run has no Kover report: the half comes from the run before), over GitHub's API and its artifact storage, and never
+# builds or runs anything. The bars are the user's decision (2026-12-12), provisional (measured on the pilots, Toadie jvm 98.1 / 80.71
+# and web 98.16 / 92.71, Hammurabi jvm 99 / 89.27 and web 99.42 / 96.78, lines / branches) and the pack is incubating: it may change
+# freely, no ADR can adopt it, and `--due` skips it, until the user confirms them; they are revisited when the other six repos
+# publish. A repo that publishes one half only, or a half with nothing to count, is an ERROR (nothing measured is never a pass), until
+# it publishes both. A change to the checks or thresholds is material: it ships as tests.v2 (DESIGN.md §5.3).
+id: tests.v1
+dimension: tests
+status: incubating
+checks:
+  - id: coverage
+    appliesTo: [ci-reports]
+    thresholds:
+      - { measurement: jvm_line_pct, min: 90 }
+      - { measurement: jvm_branch_pct, min: 75 }
+      - { measurement: web_line_pct, min: 90 }
+      - { measurement: web_branch_pct, min: 75 }
+      - { measurement: artifact_age_days, max: 14 }
+changelog:
+  - "v1: initial, the coverage of the JVM and web code from the repo's CI artifact; provisional bars (material)"

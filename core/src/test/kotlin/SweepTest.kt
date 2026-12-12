@@ -37,7 +37,7 @@ class SweepTest {
     private val opens = mutableMapOf<String, Int>()
 
     private fun sweep(): Run {
-        val catalog = Catalog.builtIn(github(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), clock)
+        val catalog = Catalog.builtIn(testClients(github()), clock)
         val packIds = catalog.packs.filter { it.status != PackStatus.DEPRECATED }.map { it.id }
         val plan = Planner(catalog).plan(fixtures.map { RepoRef.of("https://github.com/liveweird/$it") }, packIds)
         val workspace = Workspace { repo ->
@@ -50,7 +50,9 @@ class SweepTest {
     @Test
     fun `the shipped packs sweep the fixture repos in one run, repos in order and packs by id`() {
         val run = sweep()
-        val packs = listOf("buildtime.v0", "buildtime.v1", "complexity.v1", "conventions.v1", "deps.v1", "deps.v2", "docs.v1", "docs.v2")
+        val packs = listOf(
+            "buildtime.v0", "buildtime.v1", "complexity.v1", "conventions.v1", "deps.v1", "deps.v2", "docs.v1", "docs.v2", "tests.v1",
+        )
         assertEquals(fixtures.flatMap { repo -> packs.map { "$repo $it" } }, run.results.map { "${it.repo} ${it.pack}" })
         assertEquals("sweep-run", run.id.value)
     }

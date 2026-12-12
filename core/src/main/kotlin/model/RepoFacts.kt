@@ -2,7 +2,9 @@ package ch.nokillswit.anubis.model
 
 /**
  * What a repo IS, in words a pack can name in `appliesTo` (DESIGN.md M2-1). A trait says what the repo contains, never which
- * tool or artifact a check demands of it: there is no `kover` or `vitest` trait, a repo without them is the one that fails.
+ * tool or artifact a check demands of it: there is no `kover` or `vitest` trait, a repo without them is the one that fails. The one
+ * trait about CI, [CI_REPORTS], is the repo's own agreement with Anubis (a workflow uploads the artifact `anubis-reports`, Q11), the
+ * way a Dockerfile is what makes a repo [DOCKER].
  */
 enum class Trait(val id: String) {
     KOTLIN("kotlin"),
@@ -16,6 +18,7 @@ enum class Trait(val id: String) {
     VITE("vite"),
     DOCKER("docker"),
     COMPOSE("compose"),
+    CI_REPORTS("ci-reports"),
     ;
 
     companion object {

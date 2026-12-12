@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
+<report name="kotlin-service">
+  <package name="service">
+    <class name="service/Main" sourcefilename="Main.kt">
+      <method name="main" desc="()V" line="3">
+        <counter type="INSTRUCTION" missed="2" covered="10"/>
+        <counter type="BRANCH" missed="1" covered="1"/>
+        <counter type="LINE" missed="1" covered="3"/>
+      </method>
+      <counter type="LINE" missed="1" covered="3"/>
+    </class>
+    <sourcefile name="Main.kt">
+      <line nr="3" mi="0" ci="4" mb="0" cb="0"/>
+      <counter type="LINE" missed="1" covered="3"/>
+    </sourcefile>
+    <counter type="LINE" missed="1" covered="3"/>
+    <counter type="BRANCH" missed="1" covered="1"/>
+  </package>
+  <counter type="INSTRUCTION" missed="40" covered="360"/>
+  <counter type="BRANCH" missed="4" covered="16"/>
+  <counter type="LINE" missed="6" covered="94"/>
+  <counter type="METHOD" missed="3" covered="17"/>
+  <counter type="CLASS" missed="0" covered="5"/>
+</report>

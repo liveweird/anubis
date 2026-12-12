@@ -171,7 +171,7 @@ class ManifestTest {
         assertEquals(
             listOf(
                 PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("complexity.v1"), PackId("conventions.v1"), PackId("deps.v1"),
-                PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"),
+                PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"), PackId("tests.v1"),
             ),
             PackManifests.builtIn().map { it.id },
         )
@@ -194,7 +194,8 @@ class ManifestTest {
     fun `the repo's own packs are valid against the checks Anubis ships`() {
         val packs = PackManifests.fromDirectory(File(System.getProperty("repo.root"), "packs").toPath())
         assertEquals(PackManifests.builtIn(), packs.packs)
-        val checks = Catalog.checks(FakeGitHub(), FakeMavenRepository(), FakeNpmRegistry(), FakeImageRegistry(), Clock.systemUTC())
+        val checks = Catalog.checks(testClients(), Clock.systemUTC(),
+        )
         assertEquals(emptyList(), PackValidator.problems(packs, checks))
     }
 

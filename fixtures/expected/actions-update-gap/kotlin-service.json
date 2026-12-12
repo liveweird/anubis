@@ -27,7 +27,7 @@
         },
         {
             "name": "dependencies",
-            "value": 2.0,
+            "value": 3.0,
             "unit": "count",
             "direction": "LOWER_IS_BETTER"
         },
