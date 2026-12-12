@@ -10,8 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.37.0** = `compose-image-gap` in `deps.v2` (incubating); every YAML read behind `YamlGuard`. 0.36.0 was `base-image-gap`:
-Docker base images against Docker Hub (three fixed hosts, 300 requests a run). 0.35.1 moved the app to `127.0.0.1:8491`. 0.35.0 was `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
+**Current release: 0.38.0** = `tests.v1` (incubating): coverage from each repo's CI artifact `anubis-reports`. 0.37.0 was
+`compose-image-gap` and `YamlGuard`. 0.36.0 was `base-image-gap` (Docker Hub, 300 requests a run). 0.35.1 moved the app to `127.0.0.1:8491`. 0.35.0 was `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
 the images' `org.opencontainers.image.version`. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
 (GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.33.0 was `docs.v2` (`doc-targets`, `agents-md`). 0.32.0 was a faster overview read. 0.29.0 was store care:
 `scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.28.0 was runner hardening: a

@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.38.0",
+    "2026-12-12",
+    [
+      "tests.v1 measures test coverage",
+      "A new pack, tests.v1 (incubating), reads the coverage a repo's own CI measured: line and branch coverage of the JVM code (Kover) and of the web code (vitest), from the `anubis-reports` artifact its CI publishes. Toadie and Hammurabi publish it today.",
+      "The provisional bars: at least 90% of lines and 75% of branches, for both the JVM and the web code, and the artifact at most 14 days old. Both pass.",
+      "Only the default branch's own successful pushes count, never a pull request; each half comes from the newest run that measured it, so a docs-only merge does not hide the code's coverage. A half measured nowhere is an error, never a zero.",
+      "The artifact is downloaded through GitHub's own signed link to its storage; Anubis's GitHub token is never sent there, and the file is read in memory within fixed bounds.",
+    ],
+    [
+      "tests.v1 mierzy pokrycie testami",
+      "Nowy pakiet, tests.v1 (w inkubacji), odczytuje pokrycie zmierzone przez CI samego repozytorium: pokrycie linii i gałęzi kodu JVM (Kover) i kodu webowego (vitest), z artefaktu `anubis-reports`, który publikuje jego CI. Toadie i Hammurabi już go publikują.",
+      "Progi tymczasowe: co najmniej 90% linii i 75% gałęzi, zarówno dla kodu JVM, jak i webowego, oraz artefakt nie starszy niż 14 dni. Oba repozytoria przechodzą.",
+      "Liczą się tylko udane pushe do domyślnej gałęzi samego repozytorium, nigdy pull request; każda połowa pochodzi z najnowszego przebiegu, który ją zmierzył, więc merge samej dokumentacji nie ukrywa pokrycia kodu. Połowa niezmierzona nigdzie jest błędem, nigdy zerem.",
+      "Artefakt jest pobierany przez podpisany link GitHuba do jego magazynu; token GitHuba Anubisa nigdy tam nie trafia, a plik jest czytany w pamięci w stałych granicach.",
+    ],
+  ),
+  release(
     "0.37.0",
     "2026-12-12",
     [
