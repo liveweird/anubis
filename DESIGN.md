@@ -426,8 +426,8 @@ The traits (M2-1) say what a repo **is**, never which tool or artifact a check n
 language), `gradle` (a Gradle build), `npm` (a `package.json`), `ktor` (`io.ktor` in the catalog or a Gradle build), `react`,
 `vite` (a `package.json` dependency), `docker` (a Dockerfile of the repo's own: `Dockerfile`, `Containerfile`,
 `Dockerfile.<x>` or `<x>.dockerfile`, in any case, never `*.dockerignore`), `compose` (a compose file of the repo's own: `compose.yaml`,
-`compose.yml`, `docker-compose.yaml`, `docker-compose.yml` or `compose.<x>.yaml`/`docker-compose.<x>.yml` of them, in any case), `ci-reports` (a workflow of the repo's own names the
-artifact `anubis-reports`: the repo's agreement with Anubis, Q11, M2-5a). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
+`compose.yml`, `docker-compose.yaml`, `docker-compose.yml` or `compose.<x>.yaml`/`docker-compose.<x>.yml` of them, in any case), `ci-reports` (a workflow of the repo's own that both names the
+artifact `anubis-reports` and has an `actions/upload-artifact` step: the repo's agreement with Anubis, Q11, M2-5a). `anubis facts --repo X` prints what Anubis detects; a threshold whose check does not apply
 is `NOT_APPLICABLE` and left out of the verdict and score. Changing `appliesTo` on a released pack is a material change.
 
 The manifests are read strictly (kaml): an unknown key, a missing field or a file in the wrong place is refused. They ship inside
@@ -1219,50 +1219,68 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (unreleased, after 0.37.0)**: the reader of a repo's CI artifact, the
   check `coverage` and the pack `tests.v1` (incubating, the user's bars, below).
   - **The seam** (the user, 2026-12-12: a self-hosted GitLab may replace GitHub one day): `CiArtifacts` (area `ci/`) finds and downloads a repo's
-    artifact by name (`serves(address)`, `newest(address, name)`); its only implementation is `GitHubArtifacts`, in `github/`, over the
-    `GitHub` client (the default branch) and `GitHubActionsArtifacts` (`artifacts`, `runDetails`, `downloadArtifact`: `KtorGitHubArtifacts`,
+    artifact by name (`serves(address)`, `recent(address, name)`); its only implementation is `GitHubArtifacts`, in `github/`, over the
+    `GitHub` client (the default branch) and `GitHubActionsArtifacts` (`pushRuns`, `runArtifacts`, `isOnBranch`, `downloadArtifact`: `KtorGitHubArtifacts`,
     which shares `KtorGitHub`'s connection, `GitHubApi`, so one request budget; `MemoGitHubArtifacts` is its memo). Everything
     that reads the zip (`ArtifactZip`, `KoverReport`, `CoverageSummary`, `CiCoverage`) sees bytes and a run, and knows nothing of GitHub. A
     GitLab port is one class (`GET /projects/:id/jobs/artifacts/:ref/download?job=…` on the instance) and one host setting the user
     approves; `ci-job-times`, `actions-update-gap` and `dependabot-bumps` are GitHub's own and a separate port.
-  - **`GitHubArtifacts`**: `GET /repos/{o}/{r}/actions/artifacts?name=anubis-reports&per_page=20`; the unexpired ones whose run built the
-    default branch, newest first; at most five are confirmed against their run (`GET .../actions/runs/{id}`: `conclusion` `success`,
-    `event` `push`, `head_branch` the default branch, `head_repository` the repo itself, so a fork's branch of the same name or a pull
-    request never counts); the first confirmed is downloaded. Its listed size must be at most 32 MiB before any byte is fetched (the
-    largest seen is 1.44 MB), the bytes are read within that bound, and the `sha256:` digest GitHub lists, when there is one, must match.
-    The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken from an answer.
+  - **`GitHubArtifacts`** looks from the default branch, not from the artifacts (fixed 2026-12-12 after a review and a security audit: a
+    listing of artifacts is crowded out by the pull requests', forks' and tags' that are newer): (1) `GET /repos/{o}/{r}/actions/runs?branch=<default>&event=push&status=success&per_page=20`
+    (one request), keeping only runs whose `head_branch` is the default branch, `event` `push`, `conclusion` `success` and `head_repository` the
+    repo itself (a fork's branch of the same name never counts), newest first; (2) for each of the first five of them, lazily, as the
+    sequence is read, `GET .../actions/runs/{id}/artifacts?name=anubis-reports` (expired ones skipped); (3) before an artifact is
+    downloaded, `GET .../compare/<default>...<head_sha>` must say `behind` or `identical` (the commit is on the branch: a tag can be named
+    like the branch and its run says `push` and the branch's name too), else the run is skipped. The first that passes is downloaded.
+    Its listed size must be at most 32 MiB before any byte is fetched (the largest seen is 1.44 MB), the bytes are read within that
+    bound, and the `sha256:` digest GitHub lists, when there is one, must match. When the runs have artifacts but every one has expired, the
+    `ERROR` says "the newest default-branch anubis-reports artifact expired on <date>", not that there is none. An answer that is no valid
+    JSON or time is one constant `ERROR`. The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken
+    from an answer. **Requests a repo spends at most**: 1 (runs) + 5 (a run's artifacts) + 5 (comparisons) + 2 per download (3 at most) =
+    17, and the default branch (1, the memo's, shared with the build-time checks); the 3,000 budget (`MAX_REQUESTS`) stands: eight repos are
+    about 650 requests without `coverage` and about 790 with it.
   - **The one new outbound host** (the user's OK, 2026-12-12): the download endpoint (`GET .../actions/artifacts/{id}/zip`, with the existing
     read token, verified to work on the public repos) answers 302 to a read-only, single-blob signed address of GitHub's own storage that
     lives about ten minutes. Anubis follows THAT redirect only, and only when the whole text of the address is `https://productionresultssa`
-    + 1 to 4 digits + `.blob.core.windows.net/` + printable ASCII (the host in any case; no user, no port; at most 8 KiB), matched as text,
-    never parsed for its host. It is fetched by a second HTTP client that is never given the token and follows no redirect (a second
-    redirect is a refusal). The signed address is a secret for its minutes: it is in no message, finding or log (the host is named), and a
-    failure of that request is reported without its cause, because a library's own message carries the address. Both requests spend the
+    + 1 to 4 digits + `.blob.core.windows.net/` + printable ASCII (the host in any case; no user, no port; a `%` only before two hexadecimal
+    digits; at most 8 KiB), matched as text, never parsed for its host. It is fetched by a second HTTP client that is never given the
+    token, follows no redirect (a second redirect is a refusal), asks for no content encoding (`Accept-Encoding: identity`) and has a request
+    time-out of its own (120 s; the API's is 30 s). The signed address is a secret for its minutes: it is in no message, finding or log (the
+    host is named), and a failure of that request, of whatever class, is reported by its class name alone, without its message or cause,
+    because a library's own message carries the address. Both requests spend the
     GitHub budget. Any other host is refused without a request.
   - **`ArtifactZip`** (`java.util.zip`, no dependency, in memory, never on disk): at most 5,000 entries, 16 MiB inflated in any one, 128 MiB
-    inflated in all (the entries it skips are inflated and counted too: a bomb hides there); an entry's name is only compared (`\` read as
-    `/`, directories ignored), never a path; a zip over a bound or not a zip is the check's `ERROR`, in constant text. It keeps `kover/report.xml`
-    (or `*/kover/report.xml`), `coverage-summary.json`, and counts the `TEST-*.xml`.
+    inflated in all (the entries it skips, and a directory entry that carries data, are inflated and counted too: a bomb hides there); an
+    entry's name is only compared (`\` read as `/`), never a path; a zip over a bound or not a zip is the check's `ERROR`, in constant text.
+    It keeps `kover/report.xml` (or `*/kover/report.xml`) and `coverage-summary.json`, and counts the `TEST-*.xml`. A second report or a second
+    summary is refused AT its entry, before it is inflated, so at most one of each is ever held (memory: the zip, up to 32 MiB, the one report
+    and the one summary, up to 16 MiB each and a few times that while they are copied out, and an 8 KiB buffer).
   - **The readers**: `KoverReport` reads the report-level `<counter type="LINE|BRANCH">` (direct children of `<report>`) with StAX: the
     DOCTYPE JaCoCo writes is skipped and never fetched (DTDs and external access off), a reference to any entity but the five predefined ones
-    is a parse error (so a billion-laughs document is refused at once), depth 64 and two million elements at most; anything else wrong is one
-    constant `ERROR`. `CoverageSummary` reads `total.lines` and `total.branches` of vitest's summary with kotlinx.serialization and computes
+    is a parse error (so a billion-laughs document is refused at once), depth 64 at most, and the report at most 4 MiB (so about a million elements at most)
+    (the largest of the family's is 2.6 MiB; the JDK's parser holds an element's namespace declarations whole, and measured, 4 MiB of them
+    in one element take about 135 MiB of heap and 16 MiB over 300 MiB, so the size is the bound that comes early enough; the parser is
+    `XMLInputFactory.newDefaultFactory()`, the JDK's own, whatever else is on the class path); anything else wrong is one constant `ERROR`. `CoverageSummary` reads `total.lines` and `total.branches` of vitest's summary with kotlinx.serialization and computes
     the share from `covered` and `total` (`pct` is "Unknown" when there is nothing to count and is never read). Nothing to count (0 of 0) is
     "not measured", not 100%.
   - **`coverage`** measures `jvm_line_pct`, `jvm_branch_pct`, `web_line_pct`, `web_branch_pct` (each left out when its file or its count is
     missing, with a finding that says which) and `artifact_age_days`. **Each half comes from the newest artifact that holds its file** (the
     look-back, 2026-12-12: a docs-only run uploads the web half alone, a failed server build no Kover XML, and a newest-run-only reader would
     call that a missing half): `CiArtifacts.recent` is a lazy newest-first sequence over the run look-ups the seam already bounds (the 20
-    listed, five run look-ups), and the check downloads at most three artifacts a repo, stopping at the first that completes both halves
-    (each still within 32 MiB; a download serves both halves when it holds both). `artifact_age_days` is the OLDER artifact's of those
+    runs listed, five run look-ups), and the check downloads at most three artifacts a repo, stopping at the first that completes both halves
+    (each still within 32 MiB; a download serves both halves when it holds both). An artifact is read whole or not at all: when an older
+    one (not the first) fails after something was read, what was read stays, the other half is not measured, and a finding says the look
+    stopped and why (the first artifact failing is the `ERROR`). `artifact_age_days` is the OLDER artifact's of those
     used; a finding names the run of each half (id, commit, upload time, page). A half no look finds stays absent. A repo with no artifact
-    in a successful push run is an `ERROR` ("no successful default-branch run has an anubis-reports artifact"), never a silent pass. A new trait `ci-reports` (a workflow names the artifact: a step or `with` key `name: anubis-reports`, quoted or not, or the same in
-    a flow mapping) says which repos agreed to it; it is the one trait about CI, the way a Dockerfile makes a repo `docker`.
-  - **Fixtures and goldens**: `kotlin-service` and `slow-ci` gain a workflow that names the artifact (no `uses:`, so `actions-update-gap` and
-    `ci-job-times` read them as before), and `fixtures/artifacts/<repo>/` holds the files the canned CI zips into the run's artifact
+    in a successful push run is an `ERROR` ("no successful default-branch run has an anubis-reports artifact"), never a silent pass. A new trait `ci-reports` (a workflow file that names the artifact, a step or `with` key `name: anubis-reports`, quoted or not, or the same in
+    a flow mapping, AND has a step `uses: actions/upload-artifact` (or `.../merge`, at any ref): a name in a comment, an `echo` or a download
+    is no agreement) says which repos agreed to it; it is the one trait about CI, the way a Dockerfile makes a repo `docker`.
+  - **Fixtures and goldens**: `kotlin-service` and `slow-ci` gain a workflow that uploads the artifact (a real shape: `actions/upload-artifact@v7` with `name: anubis-reports`; it adds a
+    third action to `actions-update-gap` (incubating `deps.v2`, canned releases in `GoldenAnswers`), whose two goldens were regenerated; `ci-job-times`
+    reads them as before, and no released verdict moved), and `fixtures/artifacts/<repo>/` holds the files the canned CI zips into the run's artifact
     (`GoldenAnswers.artifacts`): `kotlin-service` both halves, above the bars (a Kover report with JaCoCo's DOCTYPE and counters at the package
     level that must not count, lines 94 and branches 80; a JUnit file; a summary, web 92 and 80), `slow-ci` the web half only (the docs-only run), `neglected` none (the `ERROR`). Three new
-    goldens, no other golden and no released verdict moved.
+    goldens; the two `actions-update-gap` goldens of `kotlin-service` and `slow-ci` count one more dependency (the action is up to date); no released verdict moved.
   - **`tests.v1`** (incubating; `packs/tests/v1/pack.yaml`): the check `coverage`, `appliesTo: [ci-reports]`, the user's provisional bars
     (2026-12-12): `jvm_line_pct >= 90`, `jvm_branch_pct >= 75`, `web_line_pct >= 90`, `web_branch_pct >= 75`, `artifact_age_days <= 14`.
     They sit under what the two pilots measure live (Toadie jvm 98.1 lines and 80.71 branches, web 98.16 and 92.71; Hammurabi jvm 99 and

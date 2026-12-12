@@ -63,6 +63,8 @@ class GitHubArtifactTransportTest {
         return KtorGitHubArtifacts(api, HttpClient(blobEngine) { followRedirects = false })
     }
 
+    private fun failing(thrown: Exception): MockRequestHandler = { throw thrown }
+
     private fun failure(github: KtorGitHubArtifacts, max: Int = 1024) =
         assertFailsWith<GitHubException> { github.downloadArtifact(repo, 9, max) }
 
@@ -82,6 +84,7 @@ class GitHubArtifactTransportTest {
         assertNull(blobRequest.headers["Authorization"], "the token never goes to the storage")
         assertNull(blobRequest.headers["X-GitHub-Api-Version"])
         assertEquals("anubis", blobRequest.headers["User-Agent"])
+        assertEquals("identity", blobRequest.headers["Accept-Encoding"], "no content encoding: the bytes counted are the bytes read")
         // Two requests spent the budget of two: the next call is refused before it is sent.
         assertEquals("the budget of 2 GitHub requests is used up (asking api.test)", failure(github).message)
         assertEquals(1, api.size)
@@ -125,6 +128,12 @@ class GitHubArtifactTransportTest {
             "https://productionresultssa7.blob.core.windows.net/x\u0000",
             "https://productionresultssa7.blob.core.windows.net/x\n",
             "https://productionresultssa7.blob.core.windows.net/é",
+            "https://productionresultssa7.blob.core.windows.net/x?sig=%zz",
+            "https://productionresultssa7.blob.core.windows.net/x?sig=%2",
+            "https://productionresultssa7.blob.core.windows.net/x?sig=%",
+            "https://productionresultssa7.blob.core.windows.net/x?sig=%%41",
+            "https://productionresultssa7.blob.core.windows.net/x%?sig=1",
+            "https://productionresultssa7.blob.core.windows.net/x?sig=%g1&se=1",
             "https://evil.example/x?sig=1",
             "https://github.com/liveweird/hammurabi",
             "ftp://productionresultssa7.blob.core.windows.net/x",
@@ -140,11 +149,17 @@ class GitHubArtifactTransportTest {
         assertEquals(emptyList(), blob, "nothing was sent to any of them")
         failure(github(redirectTo(null)))
         assertEquals(emptyList(), blob)
+        // An escape of two hexadecimal digits, in either case, is read.
+        github(redirectTo("https://productionresultssa7.blob.core.windows.net/a%2fb?sig=%2B%2b%3D%aF")).downloadArtifact(repo, 9, 1024)
+        assertEquals(1, blob.size)
         // Case does not matter to a host, and an address just under the bound is read.
         github(redirectTo("HTTPS://ProductionResultsSA42.Blob.Core.Windows.Net/a?sig=1")).downloadArtifact(repo, 9, 1024)
         val long = "https://productionresultssa1234.blob.core.windows.net/" + "x".repeat(8 * 1024 - 60)
         github(redirectTo(long)).downloadArtifact(repo, 9, 1024)
-        assertEquals(2, blob.size)
+        // Thousands of escapes are read without a deep recursion.
+        val escapes = "https://productionresultssa1.blob.core.windows.net/" + "%41".repeat(2_700)
+        github(redirectTo(escapes)).downloadArtifact(repo, 9, 1024)
+        assertEquals(4, blob.size)
     }
 
     @Test
@@ -159,11 +174,17 @@ class GitHubArtifactTransportTest {
 
     @Test
     fun `a failure of the storage request names the host and never the signed address, nor keeps the cause`() {
-        val broken = github(redirectTo(signed), { throw IOException("connect to $signed failed") })
+        val broken = github(redirectTo(signed), failing(IOException("connect to $signed failed")))
         val refused = failure(broken)
         assertEquals("productionresultssa7.blob.core.windows.net could not be reached (IOException)", refused.message)
         assertNull(refused.cause)
-        val timedOut = github(redirectTo(signed), { throw HttpRequestTimeoutException(signed, 30_000) })
+        // Not an IOException: whatever the engine or a library throws is reported by its class alone, its message and cause dropped.
+        val parser = github(redirectTo(signed), failing(IllegalArgumentException("Illegal escape in $signed", IOException(signed))))
+        val unparsed = failure(parser)
+        assertEquals("productionresultssa7.blob.core.windows.net could not be reached (IllegalArgumentException)", unparsed.message)
+        assertNull(unparsed.cause)
+        assertFalse(unparsed.stackTraceToString().contains("sig="))
+        val timedOut = github(redirectTo(signed), failing(HttpRequestTimeoutException(signed, 30_000)))
         val late = failure(timedOut)
         assertEquals("productionresultssa7.blob.core.windows.net could not be reached (HttpRequestTimeoutException)", late.message)
         assertFalse(late.message.orEmpty().contains("sig="))
@@ -208,59 +229,111 @@ class GitHubArtifactTransportTest {
     }
 
     @Test
-    fun `the artifacts of a name are listed newest first as the API gives them, expired ones too, and one without a time is dropped`() {
-        val body = """{"total_count":3,"artifacts":[
-            {"id":3,"name":"anubis-reports","size_in_bytes":1440000,"expired":false,"created_at":"2026-12-11T10:00:00Z",
-             "digest":"sha256:abc","workflow_run":{"id":30,"head_branch":"master","head_sha":"x"}},
-            {"id":2,"name":"anubis-reports","size_in_bytes":5,"expired":true,"created_at":"2026-12-10T10:00:00Z","workflow_run":{"id":20}},
-            {"id":1,"name":"anubis-reports","size_in_bytes":5,"created_at":null},
-            {"id":0,"name":"anubis-reports","size_in_bytes":5,"created_at":"2026-12-01T00:00:00Z","digest":null,"workflow_run":null}
+    fun `the push runs of a branch are listed as GitHub filters them, with the repository their branch lives in`() {
+        val body = """{"total_count":3,"workflow_runs":[
+            {"id":30,"head_branch":"master","head_sha":"abc123","event":"push","conclusion":"success","status":"completed",
+             "head_repository":{"full_name":"liveweird/hammurabi","private":false},"html_url":"https://github.com/x"},
+            {"id":20,"head_branch":null,"head_sha":"def","event":"push","conclusion":null,"head_repository":{}},
+            {"id":10,"head_sha":"fed","event":"push"}
         ]}"""
-        val listed = github({ respond(body, HttpStatusCode.OK) }).artifacts(repo, "anubis-reports", 20)
+        val runs = github({ respond(body, HttpStatusCode.OK) }).pushRuns(repo, "master", 20)
         assertEquals(
             listOf(
-                WorkflowArtifact(3, "anubis-reports", 1_440_000, false, Instant.parse("2026-12-11T10:00:00Z"), "sha256:abc", 30, "master"),
-                WorkflowArtifact(2, "anubis-reports", 5, true, Instant.parse("2026-12-10T10:00:00Z"), null, 20, null),
-                WorkflowArtifact(0, "anubis-reports", 5, false, Instant.parse("2026-12-01T00:00:00Z"), null, null, null),
+                RunDetails(30, "master", "abc123", "push", "success", "liveweird/hammurabi"),
+                RunDetails(20, null, "def", "push", null, null),
+                RunDetails(10, null, "fed", "push", null, null),
             ),
-            listed,
+            runs,
         )
         val request = api.single()
-        assertEquals("/repos/liveweird/hammurabi/actions/artifacts", request.url.encodedPath)
-        assertEquals("name=anubis-reports&per_page=20", request.url.encodedQuery)
+        assertEquals("/repos/liveweird/hammurabi/actions/runs", request.url.encodedPath)
+        assertEquals("branch=master&event=push&status=success&per_page=20", request.url.encodedQuery)
         assertEquals("Bearer t0ken", request.headers["Authorization"])
     }
 
     @Test
-    fun `a repo that does not exist has no artifacts, and a listing is 1 to 100 of a plain name`() {
-        assertNull(github({ respond("{}", HttpStatusCode.NotFound) }).artifacts(repo, "anubis-reports", 20))
-        val github = github({ respond("""{"artifacts":[]}""", HttpStatusCode.OK) })
-        assertEquals(emptyList(), github.artifacts(repo, "anubis-reports", 100))
+    fun `a branch with odd characters is sent as a query value, a repo that does not exist has no runs, and a listing is 1 to 100`() {
+        github({ respond("""{"workflow_runs":[]}""", HttpStatusCode.OK) }).pushRuns(repo, "a&b=c#d e", 5)
+        assertEquals("branch=a%26b%3Dc%23d+e&event=push&status=success&per_page=5", api.single().url.encodedQuery)
+        assertNull(github({ respond("{}", HttpStatusCode.NotFound) }).pushRuns(repo, "main", 20))
+        val github = github({ respond("""{"workflow_runs":[]}""", HttpStatusCode.OK) })
+        assertEquals(emptyList(), github.pushRuns(repo, "main", 100))
         listOf(0, 101, -1).forEach { limit ->
-            val refused = assertFailsWith<IllegalArgumentException> { github.artifacts(repo, "x", limit) }
-            assertEquals("an artifact listing is 1 to 100 long", refused.message)
+            val refused = assertFailsWith<IllegalArgumentException> { github.pushRuns(repo, "main", limit) }
+            assertEquals("a run listing is 1 to 100 long", refused.message)
         }
+    }
+
+    @Test
+    fun `the artifacts of a run are listed with their times, expired ones too, and one without a creation time is dropped`() {
+        val body = """{"total_count":3,"artifacts":[
+            {"id":3,"name":"anubis-reports","size_in_bytes":1440000,"expired":false,"created_at":"2026-12-11T10:00:00Z",
+             "expires_at":"2026-12-25T10:00:00Z","digest":"sha256:abc","workflow_run":{"id":30,"head_branch":"master","head_sha":"x"}},
+            {"id":2,"name":"anubis-reports","size_in_bytes":5,"expired":true,"created_at":"2026-12-10T10:00:00Z"},
+            {"id":1,"name":"anubis-reports","size_in_bytes":5,"created_at":null},
+            {"id":0,"name":"anubis-reports","size_in_bytes":5,"created_at":"2026-12-01T00:00:00Z","digest":null,"expires_at":null}
+        ]}"""
+        val listed = github({ respond(body, HttpStatusCode.OK) }).runArtifacts(repo, 30, "anubis-reports")
+        assertEquals(
+            listOf(
+                WorkflowArtifact(
+                    3, "anubis-reports", 1_440_000, false, Instant.parse("2026-12-11T10:00:00Z"), "sha256:abc",
+                    Instant.parse("2026-12-25T10:00:00Z"),
+                ),
+                WorkflowArtifact(2, "anubis-reports", 5, true, Instant.parse("2026-12-10T10:00:00Z"), null),
+                WorkflowArtifact(0, "anubis-reports", 5, false, Instant.parse("2026-12-01T00:00:00Z"), null),
+            ),
+            listed,
+        )
+        val request = api.single()
+        assertEquals("/repos/liveweird/hammurabi/actions/runs/30/artifacts", request.url.encodedPath)
+        assertEquals("name=anubis-reports", request.url.encodedQuery)
+        assertEquals("Bearer t0ken", request.headers["Authorization"])
+    }
+
+    @Test
+    fun `a run that does not exist has no artifacts, and a name is a plain one`() {
+        assertNull(github({ respond("{}", HttpStatusCode.NotFound) }).runArtifacts(repo, 30, "anubis-reports"))
+        val github = github({ respond("""{"artifacts":[]}""", HttpStatusCode.OK) })
+        assertEquals(emptyList(), github.runArtifacts(repo, 30, "anubis-reports"))
         listOf("", "a b", "a/b", "a&b=1", "../x", "x".repeat(101)).forEach { name ->
             assertEquals(
                 "an artifact name is letters, digits, '.', '_' and '-'",
-                assertFailsWith<IllegalArgumentException> { github.artifacts(repo, name, 20) }.message,
+                assertFailsWith<IllegalArgumentException> { github.runArtifacts(repo, 30, name) }.message,
                 name,
             )
         }
     }
 
     @Test
-    fun `a run is read in full, and a run that does not exist is null`() {
-        val body = """{"id":30,"head_branch":"master","head_sha":"abc123","event":"push","conclusion":"success","status":"completed",
-            "head_repository":{"full_name":"liveweird/hammurabi","private":false},"html_url":"https://github.com/x"}"""
-        assertEquals(
-            RunDetails(30, "master", "abc123", "push", "success", "liveweird/hammurabi"),
-            github({ respond(body, HttpStatusCode.OK) }).runDetails(repo, 30),
-        )
-        assertEquals("/repos/liveweird/hammurabi/actions/runs/30", api.single().url.encodedPath)
-        val bare = """{"id":31,"head_sha":"def","event":"pull_request","conclusion":null,"head_repository":{}}"""
-        val read = github({ respond(bare, HttpStatusCode.OK) }).runDetails(repo, 31)
-        assertEquals(RunDetails(31, null, "def", "pull_request", null, null), read)
-        assertNull(github({ respond("{}", HttpStatusCode.NotFound) }).runDetails(repo, 32))
+    fun `a commit is on the branch when GitHub's comparison says it is behind or identical, and nothing else`() {
+        val sha = "0123456789abcdef0123456789abcdef01234567"
+        val compare = { status: String -> github({ respond("""{"status":"$status","ahead_by":0,"commits":[]}""", HttpStatusCode.OK) }) }
+        assertEquals(true, compare("behind").isOnBranch(repo, "main", sha))
+        assertEquals(true, compare("identical").isOnBranch(repo, "main", sha))
+        assertEquals(false, compare("ahead").isOnBranch(repo, "main", sha))
+        assertEquals(false, compare("diverged").isOnBranch(repo, "main", sha))
+        val request = api.first()
+        assertEquals("/repos/liveweird/hammurabi/compare/main...$sha", request.url.encodedPath)
+        assertEquals("per_page=1", request.url.encodedQuery)
+        assertEquals(4, api.size)
+        // A commit GitHub does not know, a comparison with nothing in common (404), is not on the branch.
+        assertEquals(false, github({ respond("{}", HttpStatusCode.NotFound) }).isOnBranch(repo, "main", sha))
+        assertEquals("GitHub answered 500 for /repos/liveweird/hammurabi/compare/main...$sha", assertFailsWith<GitHubException> {
+            github({ respond("{}", HttpStatusCode.InternalServerError) }).isOnBranch(repo, "main", sha)
+        }.message)
+    }
+
+    @Test
+    fun `a branch is encoded into the path of the comparison, and a commit that is not hexadecimal is never sent`() {
+        val sha = "0123456789abcdef0123456789abcdef01234567"
+        github({ respond("""{"status":"identical"}""", HttpStatusCode.OK) }).isOnBranch(repo, "feat/a#b c?d%", sha)
+        assertEquals("/repos/liveweird/hammurabi/compare/feat/a%23b%20c%3Fd%25...$sha", api.single().url.encodedPath)
+        assertEquals("per_page=1", api.single().url.encodedQuery)
+        api.clear()
+        val never = github({ respond("""{"status":"identical"}""", HttpStatusCode.OK) })
+        listOf("", "abc", "../x", "0123456789abcdef0123456789abcdef0123456", "0123456789abcdef0123456789abcdef0123456g", "$sha/x", "$sha\n")
+            .forEach { assertEquals(false, never.isOnBranch(repo, "main", it), it) }
+        assertEquals(emptyList(), api)
     }
 }

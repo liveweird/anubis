@@ -37,11 +37,12 @@ interface CiArtifacts {
     fun serves(address: String): Boolean
 
     /**
-     * The artifacts called [name] of the successful runs on the repo's default branch that were triggered by a push (never a pull
-     * request's), newest first, looked at no further back than the CI's own bound (GitHub: the 20 newest artifacts listed, five run
-     * look-ups). The sequence is lazy: nothing is asked until it is read, and an artifact is downloaded (whole, within
-     * [MAX_ARTIFACT_BYTES]) only when the reader gets to it, so a reader that stops early downloads no more. Empty when there is none.
-     * Every read blocks; [CiArtifactsException] on any failure, thrown by the read that meets it.
+     * The artifacts called [name] of the successful runs on the repo's default branch that were triggered by a push to it (never a
+     * pull request's, a fork's or a tag's), newest first, looked at no further back than the CI's own bound (GitHub: the 20 newest
+     * such runs listed, five of them asked for their artifact). The sequence is lazy: a run is looked up and its artifact downloaded
+     * (whole, within [MAX_ARTIFACT_BYTES]) only when the reader gets to it, so a reader that stops early downloads no more. Empty
+     * when there is none; [CiArtifactsException] when there was one and it has expired (with its date), and on any failure, thrown by
+     * the read that meets it. Every read blocks.
      */
     fun recent(address: String, name: String): Sequence<CiArtifact>
 }

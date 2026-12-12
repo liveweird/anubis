@@ -19,14 +19,19 @@ class MemoGitHubArtifactsTest {
     private class Counting : GitHubActionsArtifacts {
         val calls = AtomicInteger()
 
-        override fun artifacts(repo: GitHubRepo, name: String, limit: Int): List<WorkflowArtifact>? {
+        override fun pushRuns(repo: GitHubRepo, branch: String, limit: Int): List<RunDetails>? {
             calls.incrementAndGet()
-            return listOf(WorkflowArtifact(limit.toLong(), name, 1, false, Instant.EPOCH, null, 1, "main")).takeIf { name != "missing" }
+            return listOf(RunDetails(limit.toLong(), branch, "abc", "push", "success", "$repo")).takeIf { branch != "missing" }
         }
 
-        override fun runDetails(repo: GitHubRepo, runId: Long): RunDetails? {
+        override fun runArtifacts(repo: GitHubRepo, runId: Long, name: String): List<WorkflowArtifact>? {
             calls.incrementAndGet()
-            return RunDetails(runId, "master", "abc", "push", "success", "$repo").takeIf { runId != 0L }
+            return listOf(WorkflowArtifact(runId, name, 1, false, Instant.EPOCH, null)).takeIf { runId != 0L }
+        }
+
+        override fun isOnBranch(repo: GitHubRepo, branch: String, sha: String): Boolean {
+            calls.incrementAndGet()
+            return sha == "abc"
         }
 
         override fun downloadArtifact(repo: GitHubRepo, artifactId: Long, maxBytes: Int): ByteArray {
@@ -36,28 +41,37 @@ class MemoGitHubArtifactsTest {
     }
 
     @Test
-    fun `a listing and a run are asked once, whatever the case of the repo, and by their arguments`() {
+    fun `a run listing, a run's artifacts and a comparison are asked once, whatever the case of the repo, and by their arguments`() {
         val delegate = Counting()
         val memo = MemoGitHubArtifacts(delegate)
         repeat(3) {
             assertEquals(
-                listOf(WorkflowArtifact(20, "anubis-reports", 1, false, Instant.EPOCH, null, 1, "main")),
-                memo.artifacts(repo, "anubis-reports", 20),
+                listOf(RunDetails(20, "main", "abc", "push", "success", "liveweird/hammurabi")),
+                memo.pushRuns(repo, "main", 20),
             )
-            assertEquals(RunDetails(5, "master", "abc", "push", "success", "LiveWeird/Hammurabi"), memo.runDetails(shouting, 5))
+            assertEquals(
+                listOf(WorkflowArtifact(5, "anubis-reports", 1, false, Instant.EPOCH, null)),
+                memo.runArtifacts(shouting, 5, "anubis-reports"),
+            )
+            assertEquals(true, memo.isOnBranch(shouting, "main", "abc"))
         }
-        assertEquals(2, delegate.calls.get())
-        memo.artifacts(repo, "anubis-reports", 5)
-        memo.artifacts(repo, "other", 20)
-        memo.artifacts(other, "anubis-reports", 20)
-        memo.runDetails(repo, 6)
-        memo.runDetails(other, 5)
-        assertEquals(7, delegate.calls.get())
+        assertEquals(3, delegate.calls.get())
+        memo.pushRuns(repo, "main", 5)
+        memo.pushRuns(repo, "other", 20)
+        memo.pushRuns(other, "main", 20)
+        memo.runArtifacts(repo, 6, "anubis-reports")
+        memo.runArtifacts(repo, 5, "other")
+        memo.runArtifacts(other, 5, "anubis-reports")
+        memo.isOnBranch(repo, "other", "abc")
+        memo.isOnBranch(repo, "main", "def")
+        memo.isOnBranch(other, "main", "abc")
+        assertEquals(12, delegate.calls.get())
         repeat(2) {
-            assertNull(memo.artifacts(repo, "missing", 20))
-            assertNull(memo.runDetails(repo, 0))
+            assertNull(memo.pushRuns(repo, "missing", 20))
+            assertNull(memo.runArtifacts(repo, 0, "anubis-reports"))
+            assertEquals(false, memo.isOnBranch(repo, "main", "zzz"))
         }
-        assertEquals(9, delegate.calls.get())
+        assertEquals(15, delegate.calls.get())
     }
 
     @Test

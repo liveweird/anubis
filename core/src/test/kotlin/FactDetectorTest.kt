@@ -376,18 +376,54 @@ class FactDetectorTest {
     }
 
     @Test
-    fun `a workflow that names the artifact anubis-reports gives the ci-reports trait`() {
+    fun `a workflow that names the artifact anubis-reports and uploads artifacts gives the ci-reports trait`() {
         val workflow = { step: String -> ".github/workflows/ci.yml" to "name: ci\non: [push]\njobs:\n  reports:\n    steps:\n$step\n" }
+        val upload = "      - uses: actions/upload-artifact@v4"
         listOf(
-            "      - name: anubis-reports",
             "      - uses: actions/upload-artifact@v4\n        with:\n          name: anubis-reports\n          path: x",
-            "          name: 'anubis-reports'",
-            "          name: \"anubis-reports\"   # the contract's name",
-            "\tname: anubis-reports",
-            "      - { name: anubis-reports, path: x }",
-            "        with: {path: x, name: \"anubis-reports\"}",
-            "      - uses: a\r\n        with:\r\n          name: anubis-reports\r\n",
+            "$upload\n      - name: anubis-reports",
+            "$upload\n          name: 'anubis-reports'",
+            "$upload\n          name: \"anubis-reports\"   # the contract's name",
+            "$upload\n\tname: anubis-reports",
+            "$upload\n      - { name: anubis-reports, path: x }",
+            "$upload\n        with: {path: x, name: \"anubis-reports\"}",
+            "      - uses: actions/upload-artifact@v4\r\n        with:\r\n          name: anubis-reports\r\n",
         ).forEach { step -> assertEquals(setOf(Trait.CI_REPORTS), facts(workflow(step)).traits, step) }
+        val named = "      - name: anubis-reports"
+        listOf(
+            "      - uses: actions/upload-artifact@v4",
+            "      - uses: actions/upload-artifact@6f51ac03b9356f520e9adb1b1b7802705f340c2b # v4.0.0",
+            "      - uses: actions/upload-artifact/merge@v4",
+            "      - uses: actions/upload-artifact",
+            "      - uses: actions/upload-artifact/merge",
+            "      - uses: \"actions/upload-artifact@v4\"",
+            "      - uses: 'actions/upload-artifact@v4'  # the contract",
+            "      - Uses: Actions/Upload-Artifact@v4",
+            "        uses: actions/upload-artifact@v4",
+            "\tuses: actions/upload-artifact@v4",
+            "      - { uses: actions/upload-artifact@v4, with: { path: x } }",
+            "      - {name: x,uses: \"actions/upload-artifact@v4\"}",
+            "      - uses: actions/upload-artifact@v4\r\n",
+        ).forEach { step -> assertEquals(setOf(Trait.CI_REPORTS), facts(workflow("$named\n$step")).traits, step) }
+        // Naming the artifact without uploading anything, or uploading without naming it, is not it.
+        assertEquals(emptySet(), facts(workflow(named)).traits)
+        assertEquals(emptySet(), facts(workflow(upload)).traits)
+        listOf(
+            "      - uses: actions/download-artifact@v4",
+            "      - uses: actions/upload-artifact-x@v4",
+            "      - uses: actions/upload-artifactx",
+            "      - uses: actions/upload-artifact/other@v4",
+            "      - uses: other/actions/upload-artifact@v4",
+            "      - uses: xactions/upload-artifact@v4",
+            "      - uses: ./actions/upload-artifact@v4",
+            "      - uses: actions/upload-artifact@v4 extra",
+            "      - uses: [actions/upload-artifact@v4]",
+            "      # uses: actions/upload-artifact@v4",
+            "      - run: echo uses: actions/upload-artifact@v4",
+            "      - name: actions/upload-artifact@v4",
+            "      - with: uses: actions/upload-artifact@v4",
+            "      - { uses: actions/upload-artifact@v4 extra }",
+        ).forEach { step -> assertEquals(emptySet(), facts(workflow("$named\n$step")).traits, step) }
         // Another name, a key that is not `name`, a mention in a comment or a value, and an artifact of a longer name are not it.
         listOf(
             "          name: anubis-reports-server",
@@ -401,12 +437,21 @@ class FactDetectorTest {
             "          run: echo name: anubis-reports",
             "  anubis-reports:\n    steps: []",
             "      - uses: actions/upload-artifact@v4 # anubis-reports",
-        ).forEach { step -> assertEquals(emptySet(), facts(workflow(step)).traits, step) }
+        ).forEach { step -> assertEquals(emptySet(), facts(workflow("$upload\n$step")).traits, step) }
+        // Both in one workflow file, not spread over two.
+        assertEquals(
+            emptySet(),
+            facts(
+                ".github/workflows/a.yml" to "name: a\njobs:\n  r:\n    steps:\n$named\n",
+                ".github/workflows/b.yml" to "name: b\njobs:\n  r:\n    steps:\n$upload\n",
+            ).traits,
+        )
     }
 
     @Test
     fun `only the repo's own workflows are read for the artifact, up to the read bound, and a yaml extension counts`() {
-        val upload = "name: ci\njobs:\n  r:\n    steps:\n      - name: anubis-reports\n"
+        val upload = "name: ci\njobs:\n  r:\n    steps:\n      - uses: actions/upload-artifact@v4\n" +
+            "        with:\n          name: anubis-reports\n"
         assertEquals(setOf(Trait.CI_REPORTS), facts(".github/workflows/reports.yaml" to upload).traits)
         assertEquals(emptySet(), facts(".github/workflows/reports.txt" to upload, ".github/workflows/sub/r.yml" to upload).traits)
         assertEquals(emptySet(), facts("ci.yml" to upload, ".github/ci.yml" to upload, "docs/workflows/ci.yml" to upload).traits)
@@ -421,7 +466,7 @@ class FactDetectorTest {
 
     @Test
     fun `a long run of blanks in a workflow is read in linear time, and the reads of workflows count against the bound`() {
-        val blanks = " \t".repeat(200_000) + "\n" + "\n".repeat(200_000) + "x: anubis-reports"
+        val blanks = " \t".repeat(200_000) + "\n" + "\n".repeat(200_000) + "x: anubis-reports\nuses: actions/upload-artifact"
         assertEquals(emptySet(), facts(".github/workflows/r.yml" to blanks, limits = Limits(maxReadBytes = 2_000_000)).traits)
         val many = (1..3).associate { ".github/workflows/w$it.yml" to "name: w\n" }.toList().toTypedArray()
         val refused = assertFailsWith<RepoUnreadable> { facts(*many, limits = Limits(maxReads = 2)) }

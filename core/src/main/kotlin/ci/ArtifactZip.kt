@@ -7,17 +7,23 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
 /**
- * What an artifact holds that Anubis reads, by file name wherever it sits in the zip: the Kover report(s) (`kover/report.xml`), the
- * vitest coverage summary(ies) (`coverage-summary.json`), and how many JUnit suites (`TEST-*.xml`) there are (counted, never read: the
- * next release reads them). A contract has one report and one summary; how many there are is the caller's to refuse.
+ * What an artifact holds that Anubis reads, by file name wherever it sits in the zip: the Kover report (`kover/report.xml`), the
+ * vitest coverage summary (`coverage-summary.json`) (each null when the zip has none), and how many JUnit suites (`TEST-*.xml`)
+ * there are (counted, never read: the next release reads them). A contract has one report and one summary: a zip with two of
+ * either is refused by [ArtifactZip.read], so these are never an aggregate and a part of it.
  */
-class ArtifactFiles(val kover: List<ByteArray>, val coverageSummaries: List<ByteArray>, val junitSuites: Int)
+class ArtifactFiles(val kover: ByteArray?, val coverageSummary: ByteArray?, val junitSuites: Int)
 
 /**
  * A zip's files, read in memory (never on disk) with `java.util.zip` and nothing else, and bounded: a zip is data from a CI run
  * somebody pushed to, so it is not trusted to be small. At most [MAX_ENTRIES] entries, [MAX_ENTRY_BYTES] inflated in any one and
- * [MAX_TOTAL_BYTES] inflated in all (the entries that are skipped are inflated as they are counted: a bomb hides in them); more is
- * refused. An entry's name is only compared, never made a path: `\` is read as `/`, and a directory is ignored.
+ * [MAX_TOTAL_BYTES] inflated in all (every entry, a directory's and a skipped one's too, is inflated as it is counted: a bomb
+ * hides in them); more is refused, and so is a second Kover report or a second summary, at the entry that is the second (it is not
+ * inflated). An entry's name is only compared, never made a path: `\` is read as `/`.
+ *
+ * What is held in memory at once: the zip itself (at most [MAX_ARTIFACT_BYTES]), the one Kover report and the one summary (each at
+ * most [MAX_ENTRY_BYTES] each, and a few times that while the one being read grows and is copied out), and one 8 KiB buffer; an entry
+ * that is skipped is never kept. The parsers hold what they build on top.
  */
 object ArtifactZip {
     private const val MIB = 1024 * 1024
@@ -47,7 +53,7 @@ object ArtifactZip {
             // An entry name that is not UTF-8 is "malformed input" to the zip reader.
             unreadable(e)
         }
-        return ArtifactFiles(scan.kover, scan.summaries, scan.suites)
+        return ArtifactFiles(scan.kover, scan.summary, scan.suites)
     }
 
     private fun unreadable(cause: Exception?): Nothing = throw CiArtifactsException("the artifact is not a readable zip", cause)
@@ -56,30 +62,41 @@ object ArtifactZip {
 
     /** The entries seen so far: how many, how much they inflated to, and the files kept. */
     private class Scan {
-        val kover = mutableListOf<ByteArray>()
-        val summaries = mutableListOf<ByteArray>()
+        var kover: ByteArray? = null
+        var summary: ByteArray? = null
         var suites = 0
         private var entries = 0
         private var total = 0L
 
         fun take(stream: ZipInputStream, entry: ZipEntry) {
             if (++entries > MAX_ENTRIES) refuse("the artifact holds more than $MAX_ENTRIES entries")
-            if (entry.isDirectory) return
             val path = entry.name.replace('\\', '/')
             val name = path.substringAfterLast('/')
-            val kept = when {
-                path == KOVER || path.endsWith("/$KOVER") -> kover
-                name == SUMMARY -> summaries
-                else -> null
+            when {
+                entry.isDirectory -> skip(stream)
+                path == KOVER || path.endsWith("/$KOVER") -> {
+                    if (kover != null) refuse("the artifact holds a second Kover report ($KOVER), the contract is one")
+                    kover = keep(stream)
+                }
+                name == SUMMARY -> {
+                    if (summary != null) refuse("the artifact holds a second coverage summary ($SUMMARY), the contract is one")
+                    summary = keep(stream)
+                }
+                else -> {
+                    skip(stream)
+                    if (name.startsWith(SUITE_PREFIX) && name.endsWith(SUITE_SUFFIX)) suites++
+                }
             }
-            if (kept == null) {
-                total += inflate(stream, null, MAX_TOTAL_BYTES - total)
-                if (name.startsWith(SUITE_PREFIX) && name.endsWith(SUITE_SUFFIX)) suites++
-            } else {
-                val bytes = ByteArrayOutputStream()
-                total += inflate(stream, bytes, MAX_TOTAL_BYTES - total)
-                kept += bytes.toByteArray()
-            }
+        }
+
+        private fun skip(stream: ZipInputStream) {
+            total += inflate(stream, null, MAX_TOTAL_BYTES - total)
+        }
+
+        private fun keep(stream: ZipInputStream): ByteArray {
+            val bytes = ByteArrayOutputStream()
+            total += inflate(stream, bytes, MAX_TOTAL_BYTES - total)
+            return bytes.toByteArray()
         }
     }
 

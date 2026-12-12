@@ -95,14 +95,33 @@ class CoverageReadersTest {
     }
 
     @Test
-    fun `a report nested past 64 elements, or with more than two million elements, is refused, and one at the bound is read`() {
+    fun `a report nested past 64 elements is refused, one at the bound is read, and a report as wide as the size bound allows is read`() {
         val line = """<counter type="LINE" missed="1" covered="2"/>"""
         val deep = { depth: Int -> "<report>" + "<a>".repeat(depth - 1) + "</a>".repeat(depth - 1) + line + "</report>" }
         assertEquals("2/3", xml(deep(64)).lines.shape())
         assertEquals(kover, refusedXml(deep(65)))
-        val wide = { count: Int -> "<report>" + "<a/>".repeat(count - 2) + line + "</report>" }
-        assertEquals("2/3", xml(wide(2_000_000)).lines.shape())
-        assertEquals(kover, refusedXml(wide(2_000_001)))
+        // The most elements the size bound lets in: a million of `<a/>`.
+        val wide = "<report>" + "<a/>".repeat((KoverReport.MAX_BYTES - 100) / 4) + line + "</report>"
+        assertEquals("2/3", xml(wide).lines.shape())
+    }
+
+    @Test
+    fun `a report over 4 MiB is refused unread, and one at the bound is read`() {
+        val line = """<counter type="LINE" missed="1" covered="2"/>"""
+        val padded = { size: Int ->
+            val body = "<report>$line</report>"
+            (body + " ".repeat(size - body.length)).toByteArray()
+        }
+        assertEquals("2/3", KoverReport.parse(padded(KoverReport.MAX_BYTES)).lines.shape())
+        assertEquals(kover, assertFailsWith<CiArtifactsException> { KoverReport.parse(padded(KoverReport.MAX_BYTES + 1)) }.message)
+        // Four MiB of namespace declarations on one element, the heaviest shape the parser takes, is read (the JDK's own parser).
+        val declarations = buildString {
+            append("<report ")
+            var i = 0
+            while (length < KoverReport.MAX_BYTES - 200) append("xmlns:p").append((i++).toString(36)).append("=\"u\" ")
+            append(">$line</report>")
+        }
+        assertEquals("2/3", KoverReport.parse(declarations.toByteArray()).lines.shape())
     }
 
     @Test

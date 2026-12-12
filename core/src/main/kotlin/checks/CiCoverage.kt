@@ -36,9 +36,11 @@ import java.util.Locale
  * downloaded per repo (one that holds both halves ends the look); a download serves both halves when it holds both. The age is the
  * older artifact's of those used, and a finding names the run of each. A half found in none of them, or with nothing to count (0
  * of 0), is NOT MEASURED: its measurements are left out, never 0, and a finding says which (so a pack with a bar on it is an
- * `ERROR`, never a pass). A repo whose workflows name the artifact (the trait `ci-reports`) but whose successful runs have none,
- * a zip over its bounds, a report that is not valid, or more than one report or summary in a zip that is read for it (the
- * contract is one of each: summing could count an aggregate twice) is an `ERROR`, never a silent pass.
+ * `ERROR`, never a pass). A repo whose workflows upload the artifact (the trait `ci-reports`) but whose successful runs have none
+ * (or only an expired one), a zip over its bounds, a report that is not valid, or more than one report or summary in a zip (the
+ * contract is one of each: summing could count an aggregate twice) is an `ERROR`, never a silent pass; unless the failure is of
+ * an artifact after the first and something was read from it: that ends the look there, what was read stays, and a finding says
+ * why it stopped.
  */
 class CiCoverage(private val artifacts: CiArtifacts, private val clock: Clock) : Check {
     override val id = CheckId("coverage")
@@ -59,16 +61,24 @@ class CiCoverage(private val artifacts: CiArtifacts, private val clock: Clock) :
 
     private fun measure(recent: Sequence<CiArtifact>): CheckOutcome {
         val seen = Seen()
-        recent.firstOrNull(seen::add)
+        var stopped: String? = null
+        try {
+            recent.firstOrNull(seen::add)
+        } catch (e: CiArtifactsException) {
+            // The first artifact failing is the check's failure; a later, older one failing leaves what was read, said in a finding.
+            if (seen.runs.isEmpty()) throw e
+            stopped = e.message
+        }
         if (seen.runs.isEmpty()) throw CiArtifactsException(NONE)
         val used = listOfNotNull(seen.jvm, seen.web).map { it.run }.distinctBy { it.id }.ifEmpty { listOf(seen.runs.first()) }
         val reading = Reading(seen.runs)
         val measurements = reading.half(seen.jvm, JVM) + reading.half(seen.web, WEB)
         val ages = used.associateWith { maxOf(Duration.between(it.createdAt, clock.instant()).toMillis() / MILLIS_PER_DAY, 0.0) }
         val told = used.map { Finding(REPORTS_ARTIFACT, null, Severity.LOW, told(it, ages.getValue(it), seen, used.size > 1)) }
+        val cut = stopped?.let { Finding(REPORTS_ARTIFACT, null, Severity.LOW, "the look through older artifacts stopped: $it") }
         return CheckOutcome(
             measurements + Measurement("artifact_age_days", ages.values.max(), "days", Direction.LOWER_IS_BETTER),
-            told + reading.findings,
+            told + reading.findings + listOfNotNull(cut),
             provenance,
         )
     }
@@ -93,25 +103,19 @@ class CiCoverage(private val artifacts: CiArtifacts, private val clock: Clock) :
         var jvm: Sighting? = null
         var web: Sighting? = null
 
-        /** Reads [artifact] for the halves still missing; true when both are found, so the look ends. */
+        /**
+         * Reads [artifact] for the halves still missing; true when both are found, so the look ends. All or nothing: an artifact
+         * that fails to read leaves [runs] and the halves as they were.
+         */
         fun add(artifact: CiArtifact): Boolean {
             val run = artifact.run
-            runs += run
             val files = ArtifactZip.read(artifact.bytes)
-            if (jvm == null) jvm = single(files.kover, "Kover report ($KOVER)", run.id)?.let { Sighting(KoverReport.parse(it), run, JVM) }
-            if (web == null) {
-                web = single(files.coverageSummaries, "coverage summary ($SUMMARY)", run.id)
-                    ?.let { Sighting(CoverageSummary.parse(it), run, WEB) }
-            }
+            val foundJvm = files.kover.takeIf { jvm == null }?.let { Sighting(KoverReport.parse(it), run, JVM) }
+            val foundWeb = files.coverageSummary.takeIf { web == null }?.let { Sighting(CoverageSummary.parse(it), run, WEB) }
+            runs += run
+            jvm = jvm ?: foundJvm
+            web = web ?: foundWeb
             return jvm != null && web != null
-        }
-
-        /** The one file of [files] (a contract has one), or null when there is none; [CiArtifactsException] when there are more. */
-        private fun single(files: List<ByteArray>, what: String, run: Long): ByteArray? {
-            if (files.size > 1) {
-                throw CiArtifactsException("the artifact of run $run holds ${files.size} files for the $what, the contract is one")
-            }
-            return files.singleOrNull()
         }
     }
 

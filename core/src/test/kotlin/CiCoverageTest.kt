@@ -2,6 +2,8 @@ package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.CiCoverage
 import ch.nokillswit.anubis.ci.CiArtifact
+import ch.nokillswit.anubis.ci.CiArtifacts
+import ch.nokillswit.anubis.ci.CiArtifactsException
 import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
@@ -195,14 +197,61 @@ class CiCoverageTest {
             check(FakeArtifacts(artifact("coverage-summary.json" to "{}"))).error,
         )
         assertEquals(
-            "the artifact of run 7 holds 2 files for the Kover report (kover/report.xml), the contract is one",
+            "the artifact holds a second Kover report (kover/report.xml), the contract is one",
             check(FakeArtifacts(artifact("a/kover/report.xml" to kover, "b/kover/report.xml" to kover))).error,
         )
         val three = artifact("a/coverage-summary.json" to summary, "b/coverage-summary.json" to summary, "coverage-summary.json" to summary)
         assertEquals(
-            "the artifact of run 7 holds 3 files for the coverage summary (coverage-summary.json), the contract is one",
+            "the artifact holds a second coverage summary (coverage-summary.json), the contract is one",
             check(FakeArtifacts(three)).error,
         )
+    }
+
+    @Test
+    fun `an older artifact that fails after one was read leaves what was read, and a finding says why the look stopped`() {
+        val docs = artifact(webOnly, at = now.minusSeconds(12 * 3600), id = 9)
+        val broken = CiArtifact(FakeArtifacts.run(now.minusSeconds(72 * 3600), 8), "nope".toByteArray())
+        val outcome = check(FakeArtifacts(docs, listOf(broken)))
+        assertNull(outcome.error)
+        assertEquals(mapOf("web_line_pct" to 50.0, "web_branch_pct" to 25.0, "artifact_age_days" to 0.5), outcome.numbers())
+        assertEquals(
+            listOf(
+                "measured from run 9 (commit 0123456789ab, uploaded 2026-12-12T00:00:00Z, 0.5 days ago): " +
+                    "https://github.com/liveweird/x/actions/runs/9",
+                "the artifact of run 9 holds no kover/report.xml: the JVM coverage is not measured",
+                "the look through older artifacts stopped: the artifact is not a readable zip",
+            ),
+            outcome.findings.map { it.message },
+        )
+        // The same when it is the CI that fails on the way to the next artifact, and when nothing was found in the first.
+        val wire = object : CiArtifacts by FakeArtifacts(ci = "github-actions") {
+            override fun recent(address: String, name: String) = sequence {
+                yield(artifact("test-results/test/TEST-a.xml" to "<testsuite/>", id = 9))
+                throw CiArtifactsException("GitHub answered 502 for /x")
+            }
+        }
+        val cut = CiCoverage(wire, clock).run(CheckContext(repo))
+        assertNull(cut.error)
+        assertEquals(setOf("artifact_age_days"), cut.numbers().keys)
+        assertEquals("the look through older artifacts stopped: GitHub answered 502 for /x", cut.findings.last().message)
+    }
+
+    @Test
+    fun `an older artifact is taken whole or not at all, and the first artifact failing is the check's failure`() {
+        val jvmOnly = artifact("kover/report.xml" to kover, id = 9)
+        val halfGood = CiArtifact(
+            FakeArtifacts.run(now.minusSeconds(72 * 3600), 8),
+            FakeArtifacts.zip(linkedMapOf("kover/report.xml" to kover, "coverage-summary.json" to "{}")),
+        )
+        val outcome = check(FakeArtifacts(artifact("test-results/test/TEST-a.xml" to "<testsuite/>", id = 9), listOf(halfGood)))
+        assertNull(outcome.error)
+        assertEquals(setOf("artifact_age_days"), outcome.numbers().keys, "the valid report of an artifact that failed is not used")
+        assertTrue(outcome.findings.last().message.startsWith("the look through older artifacts stopped: the coverage summary"))
+        // With the JVM half in hand, the older artifact's bad summary is a stop, not the first artifact's failure.
+        val kept = check(FakeArtifacts(jvmOnly, listOf(halfGood)))
+        assertEquals(setOf("jvm_line_pct", "jvm_branch_pct", "artifact_age_days"), kept.numbers().keys)
+        val first = check(FakeArtifacts(CiArtifact(FakeArtifacts.run(now), "nope".toByteArray()), listOf(jvmOnly)))
+        assertEquals("the artifact is not a readable zip", first.error)
     }
 
     @Test

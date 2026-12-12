@@ -51,12 +51,21 @@ private const val WORKFLOWS = ".github/workflows/"
 
 /**
  * A workflow step or flow mapping that names the artifact `anubis-reports` (`name: anubis-reports`, quoted or not, a step's first key
- * with its `- `, or inside `{ ... }`): the repo uploads the reports Anubis reads. Matched per line, never across lines, so the work
- * is linear in the text.
+ * with its `- `, or inside `{ ... }`). Matched per line, never across lines, so the work is linear in the text.
  */
-private val REPORTS_UPLOAD = listOf(
+private val REPORTS_NAME = listOf(
     Regex("(?m)^[ \\t]*(?:-[ \\t]+)?[\"']?name[\"']?[ \\t]*:[ \\t]*[\"']?${Regex.escape(REPORTS_ARTIFACT)}[\"']?[ \\t]*(?:#.*)?$"),
     Regex("[{,][ \\t]*[\"']?name[\"']?[ \\t]*:[ \\t]*[\"']?${Regex.escape(REPORTS_ARTIFACT)}[\"']?[ \\t]*[,}]"),
+)
+
+/**
+ * A step that uploads an artifact: `uses: actions/upload-artifact` or `actions/upload-artifact/merge` at any ref (or none), the
+ * action's name in any case (GitHub reads it so), in the same shapes as [REPORTS_NAME]. Naming the artifact is not uploading it.
+ */
+private const val UPLOAD_ACTION = "actions/upload-artifact(?:/merge)?(?:@[^\\s\"',}]*)?"
+private val REPORTS_UPLOAD = listOf(
+    Regex("(?mi)^[ \\t]*(?:-[ \\t]+)?[\"']?uses[\"']?[ \\t]*:[ \\t]*[\"']?$UPLOAD_ACTION[\"']?[ \\t]*(?:#.*)?$"),
+    Regex("(?i)[{,][ \\t]*[\"']?uses[\"']?[ \\t]*:[ \\t]*[\"']?$UPLOAD_ACTION[\"']?[ \\t]*[,}]"),
 )
 
 /** The names the `package.json` at [path], whose text is [text], depends on, sorted; one that is no JSON object is [RepoUnreadable]. */
@@ -69,8 +78,9 @@ private fun dependencyNames(path: String, text: String): List<String> {
     return DEPENDENCY_SECTIONS.flatMap { (root[it] as? JsonObject)?.keys.orEmpty() }.toSortedSet().toList()
 }
 
-/** Whether [workflow], a workflow's text, names the artifact Anubis reads. */
-private fun namesReportsArtifact(workflow: String): Boolean = REPORTS_UPLOAD.any { it.containsMatchIn(workflow) }
+/** Whether [workflow], a workflow's text, uploads the artifact Anubis reads: it names it, and has a step that uploads artifacts. */
+private fun uploadsReportsArtifact(workflow: String): Boolean =
+    REPORTS_NAME.any { it.containsMatchIn(workflow) } && REPORTS_UPLOAD.any { it.containsMatchIn(workflow) }
 
 private val DEPENDABOT = setOf(".github/dependabot.yml", ".github/dependabot.yaml")
 
@@ -106,7 +116,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             if ("vite" in dependencies) add(Trait.VITE)
             if (dockerfiles.isNotEmpty()) add(Trait.DOCKER)
             if (composeFiles.isNotEmpty()) add(Trait.COMPOSE)
-            if (ci.workflows.any { namesReportsArtifact(workflowText(it)) }) add(Trait.CI_REPORTS)
+            if (ci.workflows.any { uploadsReportsArtifact(workflowText(it)) }) add(Trait.CI_REPORTS)
         }
         return RepoFacts(
             traits = traits.toSortedSet(),

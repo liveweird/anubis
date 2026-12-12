@@ -75,6 +75,7 @@ internal object GoldenAnswers {
             release("v6.0.1", 0),
         ),
         "actions/setup-java" to listOf(release("v6.3.0", YEAR / 4), release("v5.0.0", -YEAR), release("v2.5.0", -4 * YEAR)),
+        "actions/upload-artifact" to listOf(release("v7.0.2", YEAR / 8), release("v6.0.0", -YEAR / 2), release("v4.6.2", -YEAR)),
         "actions/cache" to listOf(release("v4.2.0", YEAR / 4), release("v3.4.0", -2 * YEAR)),
     )
 

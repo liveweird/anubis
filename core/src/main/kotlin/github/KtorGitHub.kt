@@ -16,10 +16,11 @@ import java.time.Instant
  * three workflows (3, or 6 when the two checks' windows differ) and the jobs of each of their newest 20 runs (at most 60), and
  * the Dependabot check one list (1): about 75. `deps.v2` adds the Gradle releases (one list, shared by every repo through the
  * run's memo) and one list per distinct action repository (shared too: about 15 for the family), plus one request per exact
- * version outside the newest hundred releases (none today). `coverage` adds at most eight a repo (one listing, five runs, and the
- * two requests of a download; the default branch is the memo's). Eight repos in one run are about 650 requests, and about 715 with
- * `coverage`. 3,000 is more than four times that and below the 5,000 an hour a token may send, so a run that spends it ends with
- * this error, not with GitHub's rate limit. The check that meets it is an `ERROR`.
+ * version outside the newest hundred releases (none today). `coverage` adds at most 17 a repo (the default branch's is the memo's):
+ * one listing of the default branch's push runs, at most five look-ups of a run's artifact, at most five checks that a run's commit
+ * is on the branch, and the two requests of each of at most three downloads. Eight repos in one run are about 650 requests, and
+ * about 790 with `coverage` (136 more). 3,000 is nearly four times that and below the 5,000 an hour a token may send, so a run
+ * that spends it ends with this error, not with GitHub's rate limit. The check that meets it is an `ERROR`.
  */
 const val MAX_REQUESTS = 3_000
 
@@ -85,17 +86,20 @@ class KtorGitHub internal constructor(private val api: GitHubApi) : GitHub {
         private const val CONNECT_TIMEOUT_MS = 5_000L
         private const val REQUEST_TIMEOUT_MS = 30_000L
 
+        /** An artifact of up to 32 MiB from the storage takes longer than an API answer: the whole request, not the silence, is bounded. */
+        private const val STORAGE_REQUEST_TIMEOUT_MS = 120_000L
+
         /**
          * The production clients of GitHub, one connection (its token, its budget): the checks' [GitHub], and the artifacts' own
          * [GitHubActionsArtifacts], whose storage gets a client of its own.
          */
         fun connect(token: String?): GitHubConnection {
             val api = GitHubApi(httpClient(), token)
-            return GitHubConnection(KtorGitHub(api), KtorGitHubArtifacts(api, httpClient()))
+            return GitHubConnection(KtorGitHub(api), KtorGitHubArtifacts(api, httpClient(STORAGE_REQUEST_TIMEOUT_MS)))
         }
 
-        /** The production client: OkHttp, no redirects, no retries, bounded times. */
-        internal fun httpClient(): HttpClient = HttpClient(OkHttp) {
+        /** The production client: OkHttp, no redirects, no retries, bounded times (the whole request ends within [requestTimeoutMs]). */
+        internal fun httpClient(requestTimeoutMs: Long = REQUEST_TIMEOUT_MS): HttpClient = HttpClient(OkHttp) {
             followRedirects = false
             engine {
                 preconfigured = OkHttpClient.Builder()
@@ -106,7 +110,7 @@ class KtorGitHub internal constructor(private val api: GitHubApi) : GitHub {
             }
             install(HttpTimeout) {
                 connectTimeoutMillis = CONNECT_TIMEOUT_MS
-                requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                requestTimeoutMillis = requestTimeoutMs
             }
         }
     }
