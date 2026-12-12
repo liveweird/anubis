@@ -71,10 +71,13 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
         private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
 
         /**
-         * What [YamlGuard] holds a workflow to here: `ci-job-times` is a released check and keeps its own limits (4 MiB, kaml's
-         * 100 aliases), so only what no real workflow has is refused: a directive, a tag, over 20 merge keys, over 32 levels.
+         * What [YamlGuard] holds a workflow to here: `ci-job-times` is a released check and keeps its own limits (4 MiB, kaml's own
+         * 100 aliases), so only what no real workflow has is refused: a directive, an explicit tag, more than 200 anchors and aliases
+         * together (so that kaml's 100 aliases stay the limit that decides), more than 32 levels of nesting, a tree estimated over
+         * 64 MiB (what the nodes written and the nodes the aliases and merges copy come to: the hourly run shares the runner's
+         * heap), merge keys that cost over 100,000,000 units.
          */
-        private val LIMITS = YamlLimits(anchorsAndAliases = YamlGuard.NO_LIMIT)
+        private val LIMITS = YamlLimits(anchorsAndAliases = YamlGuard.MAX_ANCHORS_AND_ALIASES_OF_JOBS)
 
         /**
          * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
@@ -83,7 +86,7 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
         fun parse(path: String, text: String, local: (String) -> String?): WorkflowJobs = WorkflowJobs(path, jobsOf(path, text, local))
 
         private fun jobsOf(path: String, text: String, local: ((String) -> String?)?): List<WorkflowJob> {
-            YamlGuard.refusal(text, LIMITS)?.let { refuse("$path cannot be read ($it)") }
+            YamlGuard.refusal(text, LIMITS)?.let { refuse(YamlGuard.unreadable(path, it)) }
             val root = try {
                 yaml.parseToYamlNode(text)
             } catch (expected: Exception) {

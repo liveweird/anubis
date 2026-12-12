@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The `uses:` of a workflow file, with the comments after them, and what each one points at. */
 class WorkflowUsesTest {
@@ -95,13 +96,14 @@ class WorkflowUsesTest {
     }
 
     @Test
-    fun `a directive, a tag, many merge keys or a deep nesting is refused before it is parsed, with no text of the file in the reason`() {
+    fun `a directive, a tag, costly merge keys or a deep nesting is refused before it is parsed, with no text of the file in the reason`() {
         val steps = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v6\n"
         val refusals = mapOf(
             "%TAG !e! tag:x,\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
-            "%YAML 2.0\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
+            "%YAML 1.2\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
             "x: !secret-tag value\n$steps" to "it has an explicit YAML tag",
-            steps + "      - { " + (1..21).joinToString(", ") { "<<: {a: $it}" } + " }\n" to "it has more than 20 merge keys (<<)",
+            steps + "      - &m {" + (0 until 10_001).joinToString(",") { "k$it" } + "}\n      - { <<: *m }\n" to
+                "its merge keys (<<) would copy too many entries",
             "x: " + "[".repeat(40) + "]".repeat(40) + "\n$steps" to "it is nested more than 32 levels deep",
         )
         refusals.forEach { (text, reason) ->
@@ -180,5 +182,36 @@ class WorkflowUsesTest {
         assertEquals("v1-beta is a branch or a tag that is no version", unplaced("actions/checkout@v1-beta"))
         val long = "v" + "1.".repeat(40) + "1"
         assertEquals("$long is a branch or a tag that is no version", unplaced("actions/checkout@$long"))
+    }
+
+    private val tail = "jobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n"
+
+    @Test(timeout = 60_000)
+    fun `the reviewer's shapes are refused before kaml copies anything, and the worst a workflow may be is read within bounds`() {
+        val refused = mapOf(
+            "19 aliases of 1,200 items 14 deep" to YamlShapes.deepAliased(1_200),
+            "the same behind glued comments" to YamlShapes.hiddenAliases(15_000),
+            "19 aliases of a list of 10,000 items 14 deep" to YamlShapes.deepAliased(10_000),
+            "19 merges of a map of 540 keys in one list" to YamlShapes.mergedList(540),
+            "the same behind glued comments" to YamlShapes.hiddenMerges(540),
+            "closers the parser never sees" to YamlShapes.unseenClosers(3, 1_000),
+        )
+        refused.forEach { (label, shape) ->
+            val (failure, cost) = YamlShapes.measured {
+                assertFailsWith<UnreadableManifest> { WorkflowUses.parse(".github/workflows/ci.yml", shape + tail) }
+            }
+            assertTrue(failure.reason.startsWith(".github/workflows/ci.yml cannot be read ("), "$label: ${failure.reason}")
+            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage.
+            assertTrue(cost.millis < 2_000 && cost.megabytes < 512, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+        }
+        val read = mapOf(
+            "19 aliases of 400 items 14 deep" to YamlShapes.deepAliased(400),
+            "a list merged 19 times, 500 keys" to YamlShapes.mergedList(500),
+        )
+        read.forEach { (label, shape) ->
+            val (found, cost) = YamlShapes.measured { WorkflowUses.parse(".github/workflows/ci.yml", shape + tail) }
+            assertEquals(1, found.size, label)
+            assertTrue(cost.millis < 5_000 && cost.megabytes < 256, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+        }
     }
 }

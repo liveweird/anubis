@@ -41,13 +41,16 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
-- [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases (with `YamlGuard`'s nesting, merge, tag and directive
-  refusals since the compose-image-gap fix); `actions-update-gap` reads them with 512 KiB and 20. Tightening the rest changes a released check
-  (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
+- [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; since the YamlGuard rewrite (events of kaml's own
+  parser) it also refuses a directive, an explicit tag, more than 200 anchors and aliases together, more than 32 levels of nesting, a tree
+  estimated over 64 MiB (every anchor, alias and merged map counted as a copy) and merge keys over 100,000,000 units of work, none of which a
+  real workflow comes near (the family's 145 workflows are under 0.2 MB estimated); `actions-update-gap` reads them with 512 KiB and 20
+  anchors and aliases. Tightening the rest changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
 - [new] **Not measured by deps.v2 yet** Build-script constraints are dropped: a floor sits below the newest on purpose.
 - [new] **compose-image-gap: what it leaves out** `extends`, `include` and `profiles` are not followed, no `.env` or environment is read (a variable
   with a default is measured at its default, one without is `unresolved`), a service that `extends:` another is skipped, an override file's `build:`
-  is followed only inside one directory, a file of several documents is refused whole (an `ERROR`), more than 20 YAML aliases is an `ERROR` too (kaml's own
+  is followed only inside one directory (and a service of the same name that `build:`s in an unrelated compose file of that directory hides this
+  file's `image:`), a file of several documents is refused whole (an `ERROR`), more than 20 YAML aliases is an `ERROR` too (kaml's own
   limit is 100), and `${VAR:+x}` is an expression. Its bars (`libyears <= 1`, `unpinned <= 0`) are provisional, with `deps.v2`'s other ones (the item below).
 - [new] **base-image-gap: a bar on `unresolved`** `unpinned` counts placed references only: an image behind an `ARG` with no default (Lettuce's
   `e2e/visual/Dockerfile`), over 1 KiB, empty or on another registry is `unresolved`, which `deps.v2` puts no bar on, so it is neither pinned nor

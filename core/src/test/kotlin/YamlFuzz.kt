@@ -13,22 +13,26 @@ import java.util.Random
 
 /**
  * The YAML that [YamlGuardTest] throws at the guard: documents of random shape (block and flow, plain, quoted and block
- * scalars, anchors, aliases, merge keys, tags, comments, multi-line scalars), then damaged by a few random edits, and what the
- * parser itself found in each that it could read. The guard may refuse more than the parser would have built, never less.
+ * scalars, anchors, aliases, merge keys, tags, comments, multi-line scalars), then damaged by a few random edits, and what kaml's
+ * own tree holds of each that it could read. The guard walks the events of the parser kaml reads with, so it must count what the
+ * tree holds: the same anchors, aliases, depth and nodes, and never fewer where a merge copies entries the tree then overrides.
  */
 internal object YamlFuzz {
-    /** What kaml's tree of a text holds: the anchors, aliases and merges (by where they are written), the tags, the depth. */
+    /** What kaml's tree of a text holds: the anchors, aliases and merges (by where they are written), the tags, the depth, the nodes. */
     class Truth(
         val anchors: Set<Location>,
         val aliases: Set<Location>,
         val merges: Set<Location>,
         val tags: List<String>,
+        /** The levels of collections open at the deepest node: the guard's depth. */
         val depth: Int,
+        /** Every node of the tree, the copies of aliases and merges included; a tag is not a node of its own. */
+        val nodes: Long,
     )
 
     private val reader = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = 100_000u)))
 
-    /** What the parser found in [text]; null when it does not read it (an error of any kind). */
+    /** What the tree of [text] holds; null when kaml does not read it (an error of any kind). */
     fun truth(text: String): Truth? {
         val root = try {
             reader.parseToYamlNode(text)
@@ -40,8 +44,7 @@ internal object YamlFuzz {
         val merges = HashSet<Location>()
         val tags = mutableListOf<String>()
         var depth = 0
-        fun visit(node: YamlNode, level: Int) {
-            depth = maxOf(depth, level)
+        fun visit(node: YamlNode, level: Int): Long {
             node.path.segments.forEach { segment ->
                 when (segment) {
                     is YamlPathSegment.AliasDefinition -> anchors += segment.location
@@ -50,21 +53,24 @@ internal object YamlFuzz {
                     else -> Unit
                 }
             }
-            when (node) {
-                is YamlMap -> node.entries.forEach { (key, value) ->
-                    visit(key, level + 1)
-                    visit(value, level + 1)
+            return when (node) {
+                is YamlMap -> {
+                    depth = maxOf(depth, level + 1)
+                    1 + node.entries.entries.sumOf { (key, value) -> visit(key, level + 1) + visit(value, level + 1) }
                 }
-                is YamlList -> node.items.forEach { visit(it, level + 1) }
+                is YamlList -> {
+                    depth = maxOf(depth, level + 1)
+                    1 + node.items.sumOf { visit(it, level + 1) }
+                }
                 is YamlTaggedNode -> {
                     tags += node.tag
                     visit(node.innerNode, level)
                 }
-                else -> Unit
+                else -> 1L
             }
         }
-        visit(root, 0)
-        return Truth(anchors, aliases, merges, tags, depth)
+        val nodes = visit(root, 0)
+        return Truth(anchors, aliases, merges, tags, depth, nodes)
     }
 
     private val WORDS = listOf(
@@ -82,7 +88,7 @@ internal object YamlFuzz {
 
     private val TAGS = listOf("!!str", "!x", "!<tag:x>", "!reset", "!override", "!", "!!map", "!!seq")
 
-    private class Writer(private val random: Random) {
+    private class Writer(private val random: Random, private val tagged: Boolean) {
         val out = StringBuilder()
         private val anchors = mutableListOf<String>()
         private var next = 0
@@ -96,7 +102,7 @@ internal object YamlFuzz {
         /** Properties before a node: an anchor, a tag. */
         private fun properties(): String {
             val anchor = if (chance(15)) "&a${next++} ".also { anchors += it.trim().drop(1) } else ""
-            val tag = if (chance(8)) pick(TAGS) + " " else ""
+            val tag = if (tagged && chance(8)) pick(TAGS) + " " else ""
             return if (chance(50)) anchor + tag else tag + anchor
         }
 
@@ -180,9 +186,9 @@ internal object YamlFuzz {
         "&b [", "*b", "!<x> ", "\uFEFF",
     )
 
-    /** A document of random shape, damaged by up to four random edits. */
-    fun document(random: Random): String {
-        val writer = Writer(random)
+    /** A document of random shape, with tags in it or not, damaged by up to four random edits. */
+    fun document(random: Random, tagged: Boolean = true): String {
+        val writer = Writer(random, tagged)
         if (random.nextInt(10) == 0) writer.out.append("--- ")
         when (random.nextInt(3)) {
             0 -> writer.map(0, 4)

@@ -35,9 +35,10 @@ internal object WorkflowUses {
 
     /**
      * Anchors and aliases are YAML a workflow may use: kaml resolves an alias to its node, copying it. [YamlGuard] refuses a file
-     * with more than 20 anchors and aliases, 20 merge keys or 32 levels of nesting, with a directive or with a tag, before kaml
-     * builds anything, so a repo's own text cannot make this check copy a large node many times ("billion laughs" in a smaller form)
-     * or build a deep and wide tree; [MAX_ALIASES] is the second wall.
+     * with more than 20 anchors and aliases or 32 levels of nesting, with a directive or with a tag, that kaml would build into more
+     * than 64 MiB of nodes (aliases and merges copy) or merge at too great a cost, before kaml builds anything, so a repo's own text
+     * cannot make this check copy a large node many times ("billion laughs" in a smaller form) or build a deep and wide tree;
+     * [MAX_ALIASES] is the second wall.
      */
     private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = MAX_ALIASES)))
 
@@ -73,7 +74,7 @@ internal object WorkflowUses {
 
     /** The tree of the YAML [text] of the workflow at [path], once [YamlGuard] has let it through. */
     private fun root(path: String, text: String): YamlNode {
-        YamlGuard.refusal(text)?.let { throw UnreadableManifest("$path cannot be read ($it)") }
+        YamlGuard.refusal(text)?.let { throw UnreadableManifest(YamlGuard.unreadable(path, it)) }
         return try {
             yaml.parseToYamlNode(text)
         } catch (expected: Exception) {

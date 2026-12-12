@@ -1092,18 +1092,24 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     it is met, `unpinned`; `ImageReferences`, `ImageGap`, `ImageTag`), so the measurements, findings and `unresolved` are `base-image-gap`'s
     (`unpinned` counts placed references only, a digest is never resolved, only Docker Hub is asked). It is a check of its own, not part of
     `base-image-gap`, because a compose `image:` is a service and not a base (a Postgres major is a data migration): its bars are decided apart.
-    `YamlGuard` reads the file's TEXT first, in one linear pass, before kaml builds a tree (the security audit: a 512 KiB file took
-    minutes or more than the runner's 512 MB through `%TAG` prefixes, aliases of a wide node, `<<` merges, or 700 levels of nesting,
-    and `OutOfMemoryError` cannot be caught safely): it refuses a `%` directive, an explicit tag but compose's `!reset` and `!override`,
-    more than 20 anchors and aliases together, more than 20 `<<` keys, more than 32 levels of nesting (block and flow together), the old
-    line breaks (U+0085, U+2028, U+2029: the parser takes them for breaks only in some places) and anchors or merges whose copies
-    would cost too much (`MAX_ALIAS_WORK` 250,000 nodes, `MAX_MERGE_WORK` 100,000,000 units: the 20/20 counts alone left 19 merges of
-    a 15,000-key map at 22 s and 20 aliases of a wide node at 80 MB in 64 KiB). The worst shapes it allows are read in under a second
-    and about 30 MB (`ComposeFilesTest`). A refused file, a text that is not YAML (NUL, BEL, ESC, DEL, UTF-16, `%YAML 2.0`: every
-    non-fatal exception of the parser, and the stack overflow) and a text of several documents is an `ERROR` that names the file with a
-    constant reason, never its text: a skipped file is a measurement that holds only what its author left in it. The same guard reads
-    the workflows of `actions-update-gap` (512 KiB, 20 anchors and aliases), and those of `ci-job-times` (4 MiB, kaml's 100 aliases:
-    the merge, depth, tag and directive refusals only; its goldens and verdicts are unchanged). `ComposeFiles` reads the file as YAML
+    `YamlGuard` reads the file's parser EVENTS first, before kaml builds a tree: one streaming pass over the events of `snakeyaml-engine-kmp`,
+    the parser kaml itself reads with (a direct dependency of `core` since 2026-12-12, the version kaml resolves, bumped with it), so it counts
+    exactly what kaml will build (the security audit: a 512 KiB file took minutes or more than the runner's 512 MB through `%TAG` prefixes,
+    aliases of a wide node, `<<` merges, or 700 levels of nesting, and `OutOfMemoryError` cannot be caught safely; the first guard scanned
+    the TEXT, and a `#` glued to a flow token hid anchors, aliases, merge keys and closing brackets from it while kaml read them). It
+    refuses a `%` directive, an explicit tag but compose's `!reset` and `!override`, more than 20 anchors and aliases together, more than 32
+    levels of nesting (block and flow together), a tree that kaml would build to over 64 MiB (estimated: 200 bytes a node and 8 a level of
+    its path, every anchor counted as the copy kaml keeps, every alias as the whole node it copies, anchors in anchors expanded, every
+    merged map copied once more) and merge keys over 100,000,000 units (the square of the entries of each map that merges, a list of maps
+    all counted: kaml merges in quadratic time, 4 to 10 ns a unit). Measured under `-Xmx512m -XX:+UseSerialGC`, the worst files it allows
+    (19 aliases of a wide node, of one 14 levels deep in each item, a merge of 10,000 keys, a list of 19 merged maps) are read in under 0.7 s,
+    holding at most about 45 MB of tree (eight at once fit); a real workflow or compose file is estimated at under 0.2 MB (the 558 of the
+    family's repos), with no merge work (`ComposeFilesTest`, `YamlGuardTest`). Only the first document is read (kaml reads exactly one).
+    A refused file, a text that is not YAML (NUL, BEL, ESC, DEL, UTF-16, `%YAML 2.0`: every exception of the engine, and the stack
+    overflow) and a text of several documents is an `ERROR` that names the file with a constant reason, never its text: a skipped file is a
+    measurement that holds only what its author left in it. The same guard reads the workflows of `actions-update-gap` (512 KiB, 20 anchors
+    and aliases), and those of `ci-job-times` (4 MiB, kaml's own 100 aliases, so up to 200 anchors and aliases together; the directive,
+    tag, depth, size and merge-work refusals as above; its goldens and verdicts are unchanged). `ComposeFiles` reads the file as YAML
     with kaml, never run: `services.<name>.image`, at the `image:` line (an alias gives the line of its
     anchor; a merge key `<<` is followed; a service or an `image:` under `!reset` or `!override` is read as compose does). A service with
     a `build:` names the image it BUILDS (a tag of its own), so it is not measured, with an `image:` or not (`build: !reset null` is no
@@ -1121,7 +1127,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     Known limits (BACKLOG.md): `extends`, `include` and `profiles` are not followed (an included file is read only when it is itself a compose
     file by name), no `.env` or environment is read, so a variable with a default is measured at its default; 20 aliases is a small number for a
     file that shares a block among many services; `extends` and an override file's own `build:` are only partly followed (above); a file of
-    several documents is refused whole; `${VAR:+x}` is an expression, `unresolved`. Errors and findings carry paths and reasons as plain
+    several documents is refused whole; a service of the same name that `build:`s in an unrelated compose file of the same directory (not an
+    override of this one) hides this file's `image:`; `${VAR:+x}` is an expression, `unresolved`. Errors and findings carry paths and reasons as plain
     text: control characters and format characters (bidi controls, zero-width: Unicode `Cf`) are a space (`plainText`: `Finding`,
     `ToadieReport`, `CheckOutcome.failed`, `FactsReport`).
   - Both GitHub checks read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
@@ -1131,7 +1138,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     libyears, which `majors_behind` catches. A repo name is built through `GitHubRepo.of` only, which refuses `.` and `..` and anything
     but letters, digits, `.`, `_` and `-` (it enters an API path that carries the token); `Actions/Checkout` and `actions/checkout`
     are one repository (the memo and the cap). A repo with over 100 workflow files or actions of over 50 repositories, a workflow
-    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`), with over 20 YAML aliases or that `YamlGuard` refuses is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases, and adds the guard's other refusals).
+    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`), with over 20 YAML aliases or that `YamlGuard` refuses is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases, and adds the guard's other refusals: a directive, a tag, over 32 levels, a tree over 64 MiB estimated, merge work over 100,000,000).
     The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
     build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
     Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for

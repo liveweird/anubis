@@ -39,6 +39,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     // The pack manifests (M1-3a).
     implementation(libs.kaml)
+    // The engine kaml reads with, declared for `YamlGuard`: it counts the parser's own events before kaml builds a tree. The version
+    // kaml resolves; bump together with it.
+    implementation(libs.snakeyaml.engine.kmp)
     // The GitHub Actions API (M1-4) and, from M1-5, Toadie: Ktor's client with the family's OkHttp engine.
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)

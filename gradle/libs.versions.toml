@@ -70,6 +70,10 @@ reactor-bom = "2026.0.0"
 # r2dbc-postgresql (its SCRAM auth mechanism); the constraint selects the first fixed release without forcing a coordinated
 # r2dbc-postgresql upgrade.
 scram = "3.4"
+# The YAML engine kaml reads with, declared directly (2026-12-12, the user's decision) because `YamlGuard` (`core/.../checks`) counts the
+# parser's own events before kaml builds a tree, so it counts exactly what kaml will build. The version kaml 0.104.0 resolves at runtime
+# (the same jar, lock entry and checksum); bump it together with `kaml`, never alone.
+snakeyaml-engine-kmp = "4.0.1"
 # Test-only (M3-2b): swagger-parser-v3 only (OpenAPI 3.x): the `swagger-parser` aggregator drags in the Swagger 2.0 converter that the
 # OpenAPI conformance and spec-validation harness never needs. Astrolabe's line (Hammurabi runs 2.1.48).
 swagger-parser = "2.1.49"
@@ -118,6 +122,7 @@ reactor-netty-core = { module = "io.projectreactor.netty:reactor-netty-core" }
 reactor-pool = { module = "io.projectreactor.addons:reactor-pool" }
 scram-client = { module = "com.ongres.scram:scram-client", version.ref = "scram" }
 scram-common = { module = "com.ongres.scram:scram-common", version.ref = "scram" }
+snakeyaml-engine-kmp = { module = "it.krzeminski:snakeyaml-engine-kmp", version.ref = "snakeyaml-engine-kmp" }
 swagger-parser-v3 = { module = "io.swagger.parser.v3:swagger-parser-v3", version.ref = "swagger-parser" }
 swagger-request-validator-core = { module = "com.atlassian.oai:openapi-request-validator-core", version.ref = "swagger-request-validator" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }

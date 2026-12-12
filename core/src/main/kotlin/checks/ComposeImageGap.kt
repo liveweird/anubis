@@ -19,7 +19,8 @@ import ch.nokillswit.anubis.registry.ImageRegistry
  * [BaseImageGap]. A service that `build:`s an image names a tag of its own and is not measured; nor is one that `extends:` another
  * (compose takes its image or its build from elsewhere), nor a service whose name `build:`s or `extends:` in another compose file of
  * the same directory (an override file adds an `image:` to the base file's build). Known limits: a file of several YAML documents
- * cannot be read (an error), and `include:`, `profiles:` and `.env` are not followed.
+ * cannot be read (an error), `include:`, `profiles:` and `.env` are not followed, and a `build:` of the same service name in a compose file
+ * of the same directory that is no override of this one hides this file's `image:`.
  *
  * A repo with no compose file, or with images none of which can be placed, is an error (nothing would be measured), as is one with
  * more than [MAX_COMPOSE_FILES] compose files, a compose file over [ManifestFiles.MAX_COMPOSE_BYTES], more than [MAX_REFERENCES]

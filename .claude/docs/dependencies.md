@@ -7,7 +7,8 @@
   does not mean added: a dependency enters with the work item that uses it. Added so far: clikt-core 5.2.1 and
   kotlinx-serialization-json 1.11.0 (M1-3); the Ktor client 3.6.2 with the OkHttp engine, and ktor-client-mock for tests
   (M1-4); kaml 0.79.0 for the pack manifests (M1-3a), the version and checksums Hammurabi and Astrolabe already verified (it
-  brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there). Approved for M3-1 (the history store, 2026-12-07:
+  brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there). `it.krzeminski:snakeyaml-engine-kmp` 4.0.1 (2026-12-12, the user's decision) is declared directly in `core`, the very version kaml 0.104.0 resolves at runtime (same jar, lock entry
+  and checksums; only `core/gradle.lockfile`'s compile classpath labels changed), because `YamlGuard` counts the events of the parser kaml reads with before kaml builds a tree; bump it together with `kaml`. Approved for M3-1 (the history store, 2026-12-07:
   the user chose Hammurabi's full stack) and added with it, at Astrolabe's pins (Hammurabi's where it has the same):
   exposed-core and exposed-r2dbc 1.6.0, r2dbc-postgresql 1.1.3.RELEASE, r2dbc-pool 1.0.2.RELEASE, the Reactor BOM 2026.0.0
   (reactor-pool, reactor-netty-core), the Netty BOM 4.2.21.Final, flyway-core and flyway-database-postgresql 13.13.0 (whose POM also

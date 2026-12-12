@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class WorkflowJobsTest {
     private val ci = ".github/workflows/ci.yml"
@@ -285,12 +286,13 @@ class WorkflowJobsTest {
     }
 
     @Test
-    fun `a directive, a tag, over twenty merge keys or over 32 levels is refused, and what a real workflow holds is not`() {
+    fun `a directive, a tag, merge keys that cost too much or over 32 levels is refused, and what a real workflow holds is not`() {
         val jobs = "jobs:\n  build:\n    timeout-minutes: 9\n"
         val refusals = mapOf(
             "%TAG !e! tag:x,\n---\n$jobs" to "it has a YAML directive (%TAG or %YAML)",
             "$jobs    x: !secret value\n" to "it has an explicit YAML tag",
-            jobs + "    x: { " + (1..21).joinToString(", ") { "<<: {a: $it}" } + " }\n" to "it has more than 20 merge keys (<<)",
+            jobs + "    x: &m {" + (0 until 10_001).joinToString(",") { "k$it" } + "}\n    y:\n      <<: *m\n" to
+                "its merge keys (<<) would copy too many entries",
             "$jobs    x: " + "[".repeat(40) + "]".repeat(40) + "\n" to "it is nested more than 32 levels deep",
         )
         refusals.forEach { (text, reason) -> assertEquals("$ci cannot be read ($reason)", refusal(text), text.take(30)) }
@@ -303,5 +305,34 @@ class WorkflowJobsTest {
         val script = jobs + "    steps:\n      - run: |\n          ! grep '&x' f && echo *.txt <<EOF\n" +
             "          %TAG !x [[[ [[[\n          EOF\n"
         assertEquals(9.0, (parse(script).jobs.single().timeout as TimeOut.Minutes).value)
+    }
+
+    private val tail = "jobs:\n  build:\n    timeout-minutes: 9\n"
+
+    @Test(timeout = 60_000)
+    fun `the reviewer's shapes are refused before kaml copies anything, up to 4 MiB, and the worst a workflow may be is read`() {
+        val refused = mapOf(
+            "19 aliases of 1,200 items 14 deep" to YamlShapes.deepAliased(1_200),
+            "the same behind glued comments" to YamlShapes.hiddenAliases(15_000),
+            "19 aliases of a list of 100,000 items 14 deep" to YamlShapes.deepAliased(100_000),
+            "19 merges of a map of 540 keys in one list" to YamlShapes.mergedList(540),
+            "the same behind glued comments" to YamlShapes.hiddenMerges(540),
+            "closers the parser never sees" to YamlShapes.unseenClosers(3, 1_000),
+        )
+        refused.forEach { (label, shape) ->
+            val (reason, cost) = YamlShapes.measured { refusal(shape + tail) }
+            assertTrue(reason.orEmpty().startsWith("$ci cannot be read ("), "$label: $reason")
+            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage.
+            assertTrue(cost.millis < 3_000 && cost.megabytes < 512, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+        }
+        val read = mapOf(
+            "19 aliases of 400 items 14 deep" to YamlShapes.deepAliased(400),
+            "a list merged 19 times, 500 keys" to YamlShapes.mergedList(500),
+        )
+        read.forEach { (label, shape) ->
+            val (jobs, cost) = YamlShapes.measured { parse(shape + tail) }
+            assertEquals(1, jobs.jobs.size, label)
+            assertTrue(cost.millis < 5_000 && cost.megabytes < 256, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+        }
     }
 }

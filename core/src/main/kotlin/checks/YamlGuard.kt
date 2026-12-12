@@ -1,91 +1,110 @@
 package ch.nokillswit.anubis.checks
 
+import it.krzeminski.snakeyaml.engine.kmp.api.LoadSettings
+import it.krzeminski.snakeyaml.engine.kmp.parser.ParserImpl
+import it.krzeminski.snakeyaml.engine.kmp.scanner.StreamReader
+
+/** The guard's refusal: no stack trace, since it is the control flow of a file that is over a limit. */
+internal class Refused(val reason: String) : RuntimeException(reason, null, false, false)
+
 /**
- * What a repo's YAML may hold before it is given to the parser (DESIGN.md M2-3b): a linear pass over the TEXT, before kaml builds
- * a tree. kaml builds the whole tree and every node keeps its path (one segment per level of nesting), it copies an anchored
- * node at the anchor and at every alias, a tag carries its expanded `%TAG` prefix, a `<<` merge is quadratic in the keys it
- * brings, and it ignores an interrupt: a file within a few hundred KiB took minutes or more than the runner's 512 MB, and
- * catching the `OutOfMemoryError` does not help (other threads fail first). Every bound here is a count of what the parser
- * would be given, so the parser's cost is bounded by the text's size and these limits, never by what the text can be made to
- * build. A file is refused whole, with a constant reason that never echoes its text.
+ * What a repo's YAML may hold before kaml reads it (DESIGN.md M2-3b): one streaming pass over the EVENTS of the parser kaml itself
+ * uses (`snakeyaml-engine-kmp`, the same version, declared for this), so it counts exactly what kaml will build, never what a hand
+ * scan of the text took for a token. No tree is built here: the parser keeps a stack of states, not recursion, and the guard keeps one
+ * small frame per open collection (at most [MAX_DEPTH]) and one record per anchor (at most the reader's limit).
  *
- * The limits, with what justifies each (the security audit's measurements, on the runner's `-Xmx512m -XX:+UseSerialGC`; the
- * family's compose files and workflows hold none of what is refused, and nest under 10 levels):
- * - a YAML directive (`%TAG`, `%YAML`): `%TAG` made 20,000 tags of 512 KiB each carry a 100 KB prefix (out of memory), and
- *   `%YAML 2.0` is an exception of the parser's own;
+ * kaml builds the whole tree, every node keeps its path (a segment per level of nesting), it copies an anchored node at every
+ * alias, a `<<` merge copies the merged entries again and is quadratic in the entries of the map, and it ignores an interrupt: a file
+ * within a few hundred KiB took minutes or more than the runner's 512 MB, and catching the `OutOfMemoryError` does not help (other
+ * threads fail first). A file is refused whole, with a constant reason that never echoes its text:
+ * - a YAML directive (`%TAG`, `%YAML`): a tag carries its expanded prefix (20,000 tags of 512 KiB each carried a 100 KB prefix);
  * - an explicit tag (`!x`, `!!str`, `!<…>`), except compose's `!reset` and `!override`: the same, and nothing else needs one;
- * - more than [MAX_ANCHORS_AND_ALIASES] anchors and aliases together, or anchors and aliases that copy more than [MAX_ALIAS_WORK]
- *   nodes: 20 aliases of a 500 KiB node held 160 MB (of a 64 KiB one 80 MB), and a node anchored inside an anchored node is copied
- *   at each;
- * - more than [MAX_MERGES] merge keys (`<<`), or merges that cost more than [MAX_MERGE_WORK]: each is quadratic in what it
- *   merges, 130,000 keys in one took minutes, and 19 merges of a map of 15,000 keys 22 seconds;
- * - more than [MAX_DEPTH] levels of nesting, block and flow together: a node's path is a segment per level, so a deep and wide
- *   file (700 levels, 500 KiB) held a quarter of a gigabyte, and a few thousand levels overflow the parser's stack.
+ * - more than [MAX_ANCHORS_AND_ALIASES] anchors and aliases together (a reader may have its own limit);
+ * - more than [MAX_DEPTH] levels of nesting, block and flow together (a deep and wide file held a quarter of a gigabyte);
+ * - more than [MAX_BYTES] of nodes: what the tree would hold, estimated in bytes ([NODE_BYTES] a node and [PATH_BYTES] a level of
+ *   its path, from the measurements in `ComposeFilesTest`), with every anchor counted as a copy of its node (kaml keeps one until it
+ *   has read the file), every alias as the whole node it copies, anchors inside anchors expanded, and every merged map copied once
+ *   more, as kaml does: the nodes the text writes plus the nodes it copies;
+ * - merge keys that cost more than [MAX_MERGE_WORK]: for each map with a `<<`, the square of its entries (its own and every merged
+ *   map's, a list of maps merged all counted), which bounds kaml's quadratic merge (about 4 to 10 ns a unit).
  *
- * The scan follows the parser's own tokens (what starts a node, a plain or quoted scalar, a block scalar, a comment), because
- * a shell script in a `run: |` holds `!`, `&`, `*`, `[` and `<<` that are no YAML, and a real workflow must not be refused for
- * them. Where it cannot tell, it counts: a quoted scalar that could decode to `<<` is a merge key. Where counting would let a
- * disagreement hide a token (a quote the parser does not see opens one the scan does), it refuses: the old line breaks (U+0085,
- * U+2028, U+2029), which the parser takes for breaks in some places and not in others. A scalar the scan takes for text is text
- * to the parser too: a node starts only where the scan has seen one end. `YamlGuardTest` holds the scan against the parser's own
- * tree for tens of thousands of generated and damaged documents: whatever the parser reads, the scan refuses at least as much.
+ * A file of several documents is read up to the first: kaml reads exactly one and fails at the second, so nothing after the first
+ * document's end is read here either. Whatever the engine throws on the way (a character no YAML has, an unknown version, a quoted
+ * scalar cut short) is [NOT_YAML], whatever the engine calls it, and none of its message.
  */
 internal object YamlGuard {
     /** The most anchors and aliases a compose file or a workflow of the update-gap checks may have together. */
     const val MAX_ANCHORS_AND_ALIASES = 20
 
-    /** The most merge keys (`<<`) a file may have. */
-    const val MAX_MERGES = 20
+    /** The most anchors and aliases `ci-job-times` (a released check) may have: kaml's own 100 aliases is the limit it keeps. */
+    const val MAX_ANCHORS_AND_ALIASES_OF_JOBS = 200
 
     /** The most levels of nesting a file may have, block and flow together: a real compose file or workflow has under 10. */
     const val MAX_DEPTH = 32
 
+    /** What a node of kaml's tree costs, measured: 115 to 200 bytes for a scalar or a collection, the entries of a map the most. */
+    const val NODE_BYTES = 200L
+
+    /** What a level of a node's path costs, measured: 4 bytes in the path's list, so this is twice that. */
+    const val PATH_BYTES = 8L
+
     /**
-     * The most a file's merge keys may cost: the number of merge keys times the square of the number of entries (keys, list items
-     * and flow items) in the file, which bounds the entries a merge can bring. kaml merges in time quadratic in them (about 4 ns per
-     * unit: 100,000,000 is about half a second), so 19 merges of a 15,000-key map, which fit in 64 KiB, took 22 seconds; a real
-     * file with 20 merges has a few hundred entries (20 times 400 squared is 3,200,000).
+     * The most the tree of a file may be estimated to hold. The runner's heap is 512 MB and its hourly run reads many files in
+     * turn: 64 MiB is a few hundred thousand nodes, a real compose file or workflow is a few thousand.
+     */
+    const val MAX_BYTES = 64L * 1024 * 1024
+
+    /**
+     * The most the merge keys of a file may cost: the sum over its maps with a `<<` of the square of their entries. kaml merges in
+     * time quadratic in them, 4 ns a unit measured (10 at worst, over distinct maps), so 100,000,000 is about half a second and at
+     * most a second; a real map that merges has a few dozen entries (30 squared is 900).
      */
     const val MAX_MERGE_WORK = 100_000_000L
 
-    /**
-     * The most nodes the anchors and aliases may copy: their number times the entries in the file, which bounds what any one of
-     * them names. kaml copies the anchored node at every alias, and a node keeps its path: 20 aliases of a node of 30,000 entries
-     * held 80 MB, and a copy is about 120 bytes, so 250,000 holds about 30 MB; a real file with 20 anchors and aliases has a few
-     * hundred entries (20 times 400 is 8,000).
-     */
-    const val MAX_ALIAS_WORK = 250_000L
-
-    /** The limit of a reader that has its own (`ci-job-times` keeps kaml's own 100 aliases). */
-    const val NO_LIMIT = Int.MAX_VALUE
-
     const val DIRECTIVE = "it has a YAML directive (%TAG or %YAML)"
     const val TAG = "it has an explicit YAML tag"
-    const val BREAK = "it has a line break of an older YAML (U+0085, U+2028 or U+2029)"
+    const val NOT_YAML = "it is not valid YAML"
 
-    /** The reason [text] must not be given to the parser, or null when it may. [limits] are the reader's. */
+    /** The reason [text] must not be given to kaml, or null when it may. [limits] are the reader's. */
     fun refusal(text: String, limits: YamlLimits = YamlLimits()): String? = try {
-        YamlScan(text, limits).scan()
+        walk(text, limits)
         null
     } catch (refused: Refused) {
         refused.reason
+    } catch (expected: RuntimeException) {
+        // The engine's own exceptions (a reader exception, a version exception, a scanner or a parser exception): one reason.
+        NOT_YAML
+    }
+
+    /** The message of a reader that read [path] and was refused for [reason]: a file that is not YAML says only that. */
+    fun unreadable(path: String, reason: String): String =
+        if (reason == NOT_YAML) "$path is not valid YAML" else "$path cannot be read ($reason)"
+
+    /** The pass over [text]'s events, with what it counted; [Refused] when a limit is passed, the engine's exception when it is no YAML. */
+    internal fun walk(text: String, limits: YamlLimits): YamlWalk {
+        // The code point limit is the text itself (the bound the caller read within); marks are not read, so none are made.
+        val settings = LoadSettings(codePointLimit = maxOf(text.length, 1), useMarks = false)
+        val parser = ParserImpl(settings, StreamReader(settings, text))
+        val walk = YamlWalk(limits)
+        while (parser.hasNext()) {
+            if (!walk.accept(parser.next())) break
+        }
+        return walk
     }
 }
 
 /**
- * What a reader allows: the most anchors and aliases together, merge keys, and levels of nesting. Always the defaults but for a
- * reader that has its own limit on aliases ([YamlGuard.NO_LIMIT]: `ci-job-times`), and a test that probes a small one.
+ * What a reader allows: the most anchors and aliases together, levels of nesting, bytes of tree and merge work. Always the
+ * defaults but for a reader that has its own limit on aliases (`ci-job-times`), and a test that probes a small one.
  */
 internal data class YamlLimits(
     val anchorsAndAliases: Int = YamlGuard.MAX_ANCHORS_AND_ALIASES,
-    val merges: Int = YamlGuard.MAX_MERGES,
     val depth: Int = YamlGuard.MAX_DEPTH,
+    val bytes: Long = YamlGuard.MAX_BYTES,
     val mergeWork: Long = YamlGuard.MAX_MERGE_WORK,
-    val aliasWork: Long = YamlGuard.MAX_ALIAS_WORK,
 ) {
-    val aliasWorkReason get() = "its YAML anchors and aliases would copy too many nodes"
     val anchorsReason get() = "it has more than $anchorsAndAliases YAML anchors and aliases"
-    val mergesReason get() = "it has more than $merges merge keys (<<)"
-    val mergeWorkReason get() = "its merge keys (<<) would copy too many entries"
     val depthReason get() = "it is nested more than $depth levels deep"
+    val bytesReason get() = "its YAML would build too many nodes, counting what its anchors, aliases and merge keys copy"
+    val mergeWorkReason get() = "its merge keys (<<) would copy too many entries"
 }
