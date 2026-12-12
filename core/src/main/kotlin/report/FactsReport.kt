@@ -2,10 +2,12 @@ package ch.nokillswit.anubis.report
 
 import ch.nokillswit.anubis.model.RepoFacts
 import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.plainText
 
 /**
  * The facts of a repo as plain text (`anubis facts`): what the fact detector found, one line per kind, in the words a pack's
- * `appliesTo` and a check's evidence rules use. Lists are as the detector sorted them; "none" says an empty one.
+ * `appliesTo` and a check's evidence rules use. Lists are as the detector sorted them; "none" says an empty one. A path of the
+ * repo is printed plain ([plainText]): an escape sequence in a file's name never reaches the terminal.
  */
 object FactsReport {
     private const val LABEL_WIDTH = 10
@@ -31,7 +33,7 @@ object FactsReport {
     }
 
     private fun StringBuilder.row(label: String, text: String) {
-        appendLine("  ${label.padEnd(LABEL_WIDTH)}$text")
+        appendLine("  ${label.padEnd(LABEL_WIDTH)}${plainText(text)}")
     }
 
     private fun list(items: List<String>): String = items.joinToString(", ").ifEmpty { "none" }

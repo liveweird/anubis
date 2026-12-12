@@ -5,6 +5,7 @@ import ch.nokillswit.anubis.model.PackResult
 import ch.nokillswit.anubis.model.PairKey
 import ch.nokillswit.anubis.model.Run
 import ch.nokillswit.anubis.model.ThresholdOutcome
+import ch.nokillswit.anubis.model.plainText
 
 /**
  * How a run's results fared in Toadie: one line per row that was not simply stored, and whether any row went wrong. Whichever batch
@@ -33,9 +34,6 @@ data class ReportSummary(
 object ToadieReport {
     /** The longest `message` 6.9 accepts. */
     const val MAX_MESSAGE = 500
-
-    /** Line and paragraph separators, which are not ISO control characters but break a line all the same. */
-    private val LINE_BREAKS = setOf('\u2028', '\u2029')
 
     /**
      * Reports [run] to the records [targets] names. [previous] holds, per (repo address, pack id), the score the result had
@@ -141,7 +139,7 @@ object ToadieReport {
         val score = result.score?.let { "score $it${change(it, previous)} · " }.orEmpty()
         val skipped = result.notApplicable.entries.joinToString { "${it.key} (${it.value})" }
         val rest = if (skipped.isEmpty()) "" else " · not applicable: $skipped"
-        val text = "$score$why$rest".map { if (it.isISOControl() || it in LINE_BREAKS) ' ' else it }.joinToString("")
+        val text = plainText("$score$why$rest")
         if (text.length <= MAX_MESSAGE) return text
         // Never split a surrogate pair: a lone half is not text.
         val cut = if (text[MAX_MESSAGE - 2].isHighSurrogate()) MAX_MESSAGE - 2 else MAX_MESSAGE - 1

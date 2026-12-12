@@ -41,12 +41,14 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   checks), a bounded in-memory zip and StAX reader, and `test-times` in `buildtime.v1`. The token may need `Actions: read`.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
-- [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases; `actions-update-gap` reads them with 512 KiB
-  and 20. Tightening `ci-job-times` changes a released check (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
+- [new] **`ci-job-times` reads workflows with the old limits** 4 MiB and kaml's 100 aliases (with `YamlGuard`'s nesting, merge, tag and directive
+  refusals since the compose-image-gap fix); `actions-update-gap` reads them with 512 KiB and 20. Tightening the rest changes a released check
+  (buildtime.v0, v1), so it belongs in the next buildtime version (DESIGN §5.3).
 - [new] **Not measured by deps.v2 yet** Build-script constraints are dropped: a floor sits below the newest on purpose.
 - [new] **compose-image-gap: what it leaves out** `extends`, `include` and `profiles` are not followed, no `.env` or environment is read (a variable
-  with a default is measured at its default, one without is `unresolved`), a file with over 20 YAML aliases is one skipped file (kaml's own limit is
-  100), and `${VAR:+x}` is an expression. Its bars (`libyears <= 1`, `unpinned <= 0`) are provisional, with `deps.v2`'s other ones (the item below).
+  with a default is measured at its default, one without is `unresolved`), a service that `extends:` another is skipped, an override file's `build:`
+  is followed only inside one directory, a file of several documents is refused whole (an `ERROR`), more than 20 YAML aliases is an `ERROR` too (kaml's own
+  limit is 100), and `${VAR:+x}` is an expression. Its bars (`libyears <= 1`, `unpinned <= 0`) are provisional, with `deps.v2`'s other ones (the item below).
 - [new] **base-image-gap: a bar on `unresolved`** `unpinned` counts placed references only: an image behind an `ARG` with no default (Lettuce's
   `e2e/visual/Dockerfile`), over 1 KiB, empty or on another registry is `unresolved`, which `deps.v2` puts no bar on, so it is neither pinned nor
   unpinned. The user's decision (2026-12-11): no bar while `deps.v2` incubates; decided with its other bars (the item below).
@@ -112,9 +114,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   `.claude/docs/ci.md` "Reports for Anubis"); Toadie's master ci run 48969196933 (head 57a1af42; the same three under
   `anubis-reports-backend/` and `anubis-reports-frontend/`, plus a `planTest` suite; expires 2026-12-26). The contract told to both: the
   artifact name and the three file names, found anywhere in it, from the newest successful master run only; a missing part is "not measured".
-- [new] **`WorkflowUses` and deep YAML nesting** kaml overflows the stack on deeply nested flow collections (`[[[…`, well within 512 KiB);
-  `ComposeFiles` catches it as a skipped file, `WorkflowUses` does not, so `actions-update-gap` turns such a workflow into the check's `ERROR`
-  (contained by `CheckRuntime`). The same catch there (deps.v2 incubates); `ci-job-times`, released, keeps its behaviour.
+- [new] **A per-repo share of the Docker Hub budget** `base-image-gap` and `compose-image-gap` share one 300-request budget a run, and one repo can
+  spend 200 of it with both checks (20 distinct references each, a tag list and a token per image), leaving the repos after it `ERROR`. A share per
+  repo (or per repo and check) would keep one hostile or large repo from starving the rest.
 - [new] **Q6: ADR check parameters** The user said yes (2026-12-08): draft the CR (6.8 carries them, Hammurabi's ADR holds them, a pack
   declares which bars take one and their range, a result records them) when `tests.v1` lands with its coverage bar.
 - [new] **Q10: one page for every exception** asked of Hammurabi's session through the user (2026-12-08).

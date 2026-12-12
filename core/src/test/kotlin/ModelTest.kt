@@ -112,7 +112,9 @@ class ModelTest {
         val twice = listOf(measurement("n", 1.0), measurement("n", 2.0))
         assertEquals("a check outcome names a measurement twice", refused { CheckOutcome(twice) })
         assertEquals("a check error is one non-blank line", refused { CheckOutcome.failed(" ") })
-        assertEquals("a check error is one non-blank line", refused { CheckOutcome.failed("a\nb") })
+        assertEquals("a check error is one non-blank line", refused { CheckOutcome(emptyList(), error = "a\nb") })
+        // Built by `failed`, a reason is made plain first: a line break is a space, so it is one line.
+        assertEquals("a b", CheckOutcome.failed("a\nb").error)
     }
 
     @Test

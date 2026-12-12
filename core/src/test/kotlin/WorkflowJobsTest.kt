@@ -271,13 +271,37 @@ class WorkflowJobsTest {
 
     @Test
     fun `a workflow that is not valid YAML or has no jobs is refused with the reason`() {
-        assertEquals(true, refusal("jobs: [unclosed")!!.startsWith("$ci is not valid YAML: "))
-        assertEquals(true, refusal("")!!.startsWith("$ci is not valid YAML: "))
-        assertEquals(true, refusal("a: b\na: c")!!.startsWith("$ci is not valid YAML: "))
+        assertEquals("$ci is not valid YAML", refusal("jobs: [unclosed"))
+        assertEquals("$ci is not valid YAML", refusal(""))
+        assertEquals("$ci is not valid YAML", refusal("a: b\na: c"))
+        assertEquals("$ci is not valid YAML", refusal("jobs: {a: 1}\n\u0000"))
         assertEquals("$ci has no jobs", refusal("on: push"))
         assertEquals("$ci has no jobs", refusal("just text"))
         assertEquals("$ci has no jobs", refusal("jobs: []"))
-        assertEquals("$ci: job build is not a mapping", refusal("jobs:\n  build: nope"))
+        // The job's id is the repo's text: the reason does not hold it.
+        assertEquals("$ci: a job is not a mapping", refusal("jobs:\n  build: nope"))
+        assertEquals("$ci: a job is not a mapping", refusal("jobs:\n  \"b\\u001build\": nope"))
         assertEquals(emptyList(), parse("jobs: {}").jobs)
+    }
+
+    @Test
+    fun `a directive, a tag, over twenty merge keys or over 32 levels is refused, and what a real workflow holds is not`() {
+        val jobs = "jobs:\n  build:\n    timeout-minutes: 9\n"
+        val refusals = mapOf(
+            "%TAG !e! tag:x,\n---\n$jobs" to "it has a YAML directive (%TAG or %YAML)",
+            "$jobs    x: !secret value\n" to "it has an explicit YAML tag",
+            jobs + "    x: { " + (1..21).joinToString(", ") { "<<: {a: $it}" } + " }\n" to "it has more than 20 merge keys (<<)",
+            "$jobs    x: " + "[".repeat(40) + "]".repeat(40) + "\n" to "it is nested more than 32 levels deep",
+        )
+        refusals.forEach { (text, reason) -> assertEquals("$ci cannot be read ($reason)", refusal(text), text.take(30)) }
+        // The aliases are kaml's own 100: 30 anchors and aliases are read, which `actions-update-gap` would refuse.
+        val aliased = "x: &a 1\n" + jobs + (1..29).joinToString("") { "    y$it: *a\n" }
+        assertEquals(9.0, (parse(aliased).jobs.single().timeout as TimeOut.Minutes).value)
+        val over = "x: &a 1\n" + jobs + (1..101).joinToString("") { "    y$it: *a\n" }
+        assertEquals("$ci is not valid YAML", refusal(over))
+        // A merge key is read as before; a shell script in a block scalar holds what the guard counts elsewhere.
+        val script = jobs + "    steps:\n      - run: |\n          ! grep '&x' f && echo *.txt <<EOF\n" +
+            "          %TAG !x [[[ [[[\n          EOF\n"
+        assertEquals(9.0, (parse(script).jobs.single().timeout as TimeOut.Minutes).value)
     }
 }

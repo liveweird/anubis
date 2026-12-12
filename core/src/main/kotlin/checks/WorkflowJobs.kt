@@ -1,10 +1,8 @@
 package ch.nokillswit.anubis.checks
 
-import ch.nokillswit.anubis.model.oneLine
 import com.charleskorn.kaml.AnchorsAndAliases
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
-import com.charleskorn.kaml.YamlException
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
 import com.charleskorn.kaml.YamlPathSegment
@@ -73,20 +71,28 @@ class WorkflowJobs(val path: String, val jobs: List<WorkflowJob>) {
         private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted()))
 
         /**
+         * What [YamlGuard] holds a workflow to here: `ci-job-times` is a released check and keeps its own limits (4 MiB, kaml's
+         * 100 aliases), so only what no real workflow has is refused: a directive, a tag, over 20 merge keys, over 32 levels.
+         */
+        private val LIMITS = YamlLimits(anchorsAndAliases = YamlGuard.NO_LIMIT)
+
+        /**
          * The jobs of the workflow at [path] with the YAML [text]; [local] gives the text of a repo file (null when it is not
          * there), for the reusable workflows a job calls. A workflow that is not YAML or has no jobs: [InvalidWorkflow].
          */
         fun parse(path: String, text: String, local: (String) -> String?): WorkflowJobs = WorkflowJobs(path, jobsOf(path, text, local))
 
         private fun jobsOf(path: String, text: String, local: ((String) -> String?)?): List<WorkflowJob> {
+            YamlGuard.refusal(text, LIMITS)?.let { refuse("$path cannot be read ($it)") }
             val root = try {
                 yaml.parseToYamlNode(text)
-            } catch (e: YamlException) {
-                refuse("$path is not valid YAML: ${e.oneLine()}", e)
+            } catch (expected: Exception) {
+                // kaml's own exceptions and the engine's: one reason, whatever the parser calls it, and none of the text it quotes.
+                refuse("$path is not valid YAML")
             }
             val jobs = (root as? YamlMap)?.member("jobs")?.value as? YamlMap ?: refuse("$path has no jobs")
             return jobs.entries.flatMap { (id, node) ->
-                val job = node as? YamlMap ?: refuse("$path: job ${id.content} is not a mapping")
+                val job = node as? YamlMap ?: refuse("$path: a job is not a mapping")
                 declared(path, id, job, local)
             }
         }

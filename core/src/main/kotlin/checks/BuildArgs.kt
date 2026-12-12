@@ -9,11 +9,15 @@ internal sealed interface Expansion {
 }
 
 /** Whose substitution a [BuildArgs] reads: a Dockerfile's, or a compose file's (every variable is unset: no `.env`, no environment). */
-internal enum class Substitution(val noDefault: String, val required: Boolean, val doubledDollar: Boolean) {
-    DOCKERFILE("the build argument %s has no default", required = false, doubledDollar = false),
+internal enum class Substitution(val noDefault: String, val required: Boolean, val doubledDollar: Boolean, val refusesPartial: Boolean) {
+    /** Dockerfile: an argument that stands for an empty string in a reference leaves it partial, which is refused. */
+    DOCKERFILE("the build argument %s has no default", required = false, doubledDollar = false, refusesPartial = true),
 
-    /** Compose: `${X:?err}` and `${X?err}` are variables with no default, and `$$` is a literal `$`. */
-    COMPOSE("the variable %s has no default here", required = true, doubledDollar = true),
+    /**
+     * Compose: `${X:?err}` and `${X?err}` are variables with no default, `$$` is a literal `$`, and an empty default is a value
+     * (`${REGISTRY:-}postgres:16` is `postgres:16`: only a reference that is empty altogether is refused).
+     */
+    COMPOSE("the variable %s has no default here", required = true, doubledDollar = true, refusesPartial = false),
 }
 
 /**
@@ -26,7 +30,7 @@ internal enum class Substitution(val noDefault: String, val required: Boolean, v
  * Bounded and linear: a word or a value over [MAX_WORD] characters is refused before anything reads it, a substitution stops once
  * its result passes the bound, and the scanner never looks twice at a character it consumed (no regex).
  */
-internal class BuildArgs(private val substitution: Substitution = Substitution.DOCKERFILE) {
+internal class BuildArgs(val substitution: Substitution = Substitution.DOCKERFILE) {
     /** An argument's state: a value (maybe empty), none, or none because its default could not be known. */
     private sealed interface Arg {
         data class Value(val text: String) : Arg

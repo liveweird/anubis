@@ -130,7 +130,7 @@ class ActionsUpdateGapTest {
             assertEquals(emptyList(), outcome.measurements)
         }
         val broken = check.run(context(mapOf(ci to "jobs: [a")))
-        assertTrue(broken.error.orEmpty().startsWith("$ci is not valid YAML: "), broken.error)
+        assertEquals("$ci is not valid YAML", broken.error)
     }
 
     /** [workflows] files, each using a release of one of [repos] repositories. */
@@ -148,10 +148,10 @@ class ActionsUpdateGapTest {
         val over = check.run(context(mapOf(ci to atTheLimit + "#")))
         assertEquals("$ci is 524289 bytes, over the 524288 bytes read", over.error)
         assertEquals(emptyList(), over.measurements)
-        val aliases = "x: &a 1\n" + head + (1..21).joinToString("") { "      - run: *a\n" }
+        val aliases = "x: &a 1\n" + head + (1..20).joinToString("") { "      - run: *a\n" }
         val many = check.run(context(mapOf(ci to aliases)))
-        assertTrue(many.error.orEmpty().startsWith("$ci is not valid YAML: "), many.error)
-        val twenty = "x: &a 1\n" + head + (1..20).joinToString("") { "      - run: *a\n" }
+        assertEquals("$ci cannot be read (it has more than 20 YAML anchors and aliases)", many.error)
+        val twenty = "x: &a 1\n" + head + (1..19).joinToString("") { "      - run: *a\n" }
         assertEquals(null, check.run(context(mapOf(ci to twenty))).error)
     }
 

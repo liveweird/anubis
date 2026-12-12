@@ -20,10 +20,12 @@ import ch.nokillswit.anubis.registry.ImageRegistry
  *
  * A repo with no Dockerfile, or with images none of which can be placed, is an error (nothing would be measured), as is one with
  * more than [MAX_DOCKERFILES] Dockerfiles, a Dockerfile over [ManifestFiles.MAX_DOCKERFILE_BYTES] or more than [MAX_REFERENCES]
- * distinct references (the 21st is refused as it is met, before the rest is read). A repo whose Dockerfiles name only earlier
- * stages and `scratch` measures zeros; a Dockerfile with no `FROM`, or one BuildKit would not read (a heredoc never closed), is
- * skipped and counts as one unresolved. Two references to one image and tag that differ only in their digest are one dependency,
- * unpinned when any of them is; `unpinned` counts placed references only.
+ * distinct references (the 21st is refused as it is met, before the rest is read), and a Dockerfile BuildKit would not read (a
+ * heredoc never closed, an `escape` directive it refuses): an error that names the file, never a skipped file, for a file that is
+ * skipped is a measurement that holds only what the file's author left in it. A repo whose Dockerfiles name only earlier
+ * stages and `scratch` measures zeros; a Dockerfile with no `FROM` is skipped and counts as one unresolved. Two references to one
+ * image and tag that differ only in their digest are one dependency, unpinned when any of them is; `unpinned` counts placed
+ * references only.
  *
  * Measurements: `libyears`, `majors_behind`, `outdated`, `dependencies`, `unresolved` (see [UpdateGaps.MEASURES]) and `unpinned`.
  */
@@ -48,17 +50,11 @@ class BaseImageGap(images: ImageRegistry) : Check, ReadsRepo {
         val references = ImageDependencies(gap, "Dockerfiles", "base images")
         dockerfiles(source).forEach { path ->
             val file = Dockerfiles.parse(ManifestFiles.read(source.tree, path, ManifestFiles.MAX_DOCKERFILE_BYTES))
-            unreadable(file)?.let { references.skip(path, it) }
+            file.problem?.let { throw UnreadableManifest("$path: the Dockerfile cannot be read ($it)") }
+            if (file.froms == 0) references.skip(path, "no FROM instruction")
             file.bases.forEach { references.add(it, path) }
         }
         return references.gathered()
-    }
-
-    /** Why a file measures nothing though it is a Dockerfile, or null when it names its images. */
-    private fun unreadable(file: Dockerfile): String? = when {
-        file.problem != null -> "the Dockerfile cannot be read (${file.problem})"
-        file.froms == 0 -> "no FROM instruction"
-        else -> null
     }
 
     companion object {

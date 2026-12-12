@@ -121,20 +121,18 @@ class ComposeImageGapTest {
                           h:
                             image: ${dollar}{TAG:?the tag}
                     """.trimIndent(),
-                    "ops/compose.yml" to "services: [not, a, mapping]\n",
                     "docs/compose.dev.yaml" to "services:\n  a:\n    build: .\n",
                 ),
             ),
         )
         assertEquals(
             mapOf(
-                "libyears" to 0.0, "majors_behind" to 0.0, "outdated" to 0.0, "dependencies" to 9.0, "unresolved" to 8.0, "unpinned" to 3.0,
+                "libyears" to 0.0, "majors_behind" to 0.0, "outdated" to 0.0, "dependencies" to 8.0, "unresolved" to 7.0, "unpinned" to 3.0,
             ),
             measured(outcome),
         )
         assertEquals(
             listOf(
-                "ops/compose.yml: the compose file cannot be read (its services are not a mapping): 1 dependency not measured",
                 "compose.yaml:5: ghcr.io/org/app:1.2.3: a registry other than Docker Hub (ghcr.io) is not measured",
                 "compose.yaml:7: postgres latest: the tag latest names no version this check can order",
                 "compose.yaml:9: postgres@$digest: a digest with no tag names no version",
@@ -202,7 +200,7 @@ class ComposeImageGapTest {
         val atBound = image + "#".repeat(ManifestFiles.MAX_COMPOSE_BYTES - image.length)
         assertEquals(null, check.run(context(mapOf("compose.yaml" to atBound))).error)
         val over = check.run(context(mapOf("compose.yaml" to atBound + "#"))).error.orEmpty()
-        assertEquals("compose.yaml is 524289 bytes, over the 524288 bytes read", over)
+        assertEquals("compose.yaml is 65537 bytes, over the 65536 bytes read", over)
     }
 
     @Test
@@ -259,68 +257,123 @@ class ComposeImageGapTest {
     }
 
     @Test
-    fun `a compose file that does not parse is one skipped file and names no image`() {
-        val outcome = ComposeImageGap(hub()).run(
+    fun `a compose file that cannot be read is the check's error, naming the file, whatever else the repo holds`() {
+        val good = "services:\n  a:\n    image: postgres:18.2-alpine@$digest\n"
+        listOf(
+            "services:\n  a:\n    image: postgres:17.5-alpine\n  a:\n    image: postgres:17.6-alpine\n" to "it is not valid YAML",
+            "- just\n- a list\n" to "its top level is not a mapping",
+            "" to "it is not valid YAML",
+            "services: [not, a, mapping]\n" to "its services are not a mapping",
+            "%TAG !e! tag:x,\n---\nservices: {}\n" to "it has a YAML directive (%TAG or %YAML)",
+            "services:\n  a: !x\n    image: node:1\n" to "it has an explicit YAML tag",
+            "x: &a [a]\ny: [" + "*a,".repeat(20) + "]\n" to "it has more than 20 YAML anchors and aliases",
+            "services: " + "[".repeat(40) + "]".repeat(40) + "\n" to "it is nested more than 32 levels deep",
+            "services:\n  a:\n    image: node:1\u0000\n" to "it is not valid YAML",
+        ).forEach { (text, reason) ->
+            val outcome = ComposeImageGap(hub()).run(context(mapOf("compose.yaml" to good, "ops/compose.x.yaml" to text)))
+            assertEquals("ops/compose.x.yaml: the compose file cannot be read ($reason)", outcome.error, text.take(20))
+            assertEquals(emptyList(), outcome.measurements)
+            assertEquals(emptyList(), outcome.findings)
+            assertEquals(Provenance("docker-hub", "registry-v2"), outcome.provenance)
+        }
+    }
+
+    @Test
+    fun `a path with an escape sequence in the error is plain, with the control characters and the bidirectional marks as spaces`() {
+        val outcome = ComposeImageGap(hub()).run(context(mapOf("evil\u001b[2J\u0007\u202E/compose.yaml" to "- not\n- a mapping\n")))
+        assertEquals("evil [2J  /compose.yaml: the compose file cannot be read (its top level is not a mapping)", outcome.error)
+    }
+
+    @Test
+    fun `the 21st distinct image is refused as it is met, in a later file too`() {
+        val twentyOne = "services:\n" + (1..21).joinToString("") { "  s$it:\n    image: postgres:18.$it-alpine@$digest\n" }
+        val outcome = ComposeImageGap(hub()).run(context(mapOf("a/compose.yaml" to twentyOne, "b/compose.yaml" to services("node:1"))))
+        assertEquals("the compose files name more than 20 distinct images: over the 20 read", outcome.error)
+        assertEquals(emptyList(), outcome.measurements)
+        val spread = ComposeImageGap(hub()).run(
             context(
                 mapOf(
-                    "compose.yaml" to "services:\n  a:\n    image: postgres:18.2-alpine@$digest\n",
-                    "ops/compose.yml" to "services:\n  a:\n    image: postgres:17.5-alpine\n  a:\n    image: postgres:17.6-alpine\n",
-                    "e2e/compose.x.yaml" to "- just\n- a list\n",
-                    "e2e/docker-compose.y.yml" to "",
+                    "a/compose.yaml" to "services:\n" + (1..20).joinToString("") { "  s$it:\n    image: postgres:18.$it-alpine@$digest\n" },
+                    "b/compose.yaml" to services("mailpit:1"),
                 ),
             ),
         )
-        assertEquals(3.0, measured(outcome).getValue("unresolved"))
-        assertEquals(4.0, measured(outcome).getValue("dependencies"))
+        assertEquals("the compose files name more than 20 distinct images: over the 20 read", spread.error)
+    }
+
+    @Test
+    fun `a service that builds, or extends another, in a file of its directory is not measured in an override file`() {
+        val outcome = ComposeImageGap(hub()).run(
+            context(
+                mapOf(
+                    "compose.yaml" to
+                        "services:\n  web:\n    build: .\n  api:\n    extends:\n      service: base\n" +
+                        "  db:\n    image: postgres:17.5-alpine\n",
+                    "compose.override.yaml" to
+                        "services:\n  web:\n    image: stack/web:1\n  api:\n    image: stack/api:1\n" +
+                        "  db:\n    image: postgres:18.2-alpine\n",
+                    "ops/compose.yaml" to "services:\n  web:\n    image: axllent/mailpit:v1.27.0\n",
+                ),
+            ),
+        )
+        assertEquals(null, outcome.error)
+        // The override's web and api are the base file's builds; db is an image of both files; ops/ is another directory.
+        assertEquals(3.0, measured(outcome).getValue("dependencies"))
+        assertEquals(
+            setOf("postgres:17.5-alpine", "postgres:18.2-alpine", "axllent/mailpit:v1.27.0"),
+            lines(outcome).filter { "no sha256 digest" in it }.map { it.substringAfter(": ").substringBefore(" has") }.toSet(),
+        )
+    }
+
+    @Test
+    fun `an empty default of compose is a value, so the registry-less reference is measured`() {
+        val outcome = ComposeImageGap(hub()).run(
+            context(mapOf("compose.yaml" to services("${dollar}{REGISTRY:-}postgres:17.5-alpine@$digest",
+                "${dollar}{REGISTRY-}postgres:17.5-alpine"))),
+        )
+        assertEquals(null, outcome.error)
+        assertEquals(mapOf("dependencies" to 1.0, "unresolved" to 0.0, "outdated" to 1.0),
+            measured(outcome).filterKeys { it in setOf("dependencies", "unresolved", "outdated") })
+    }
+
+    @Test
+    fun `a null image and an empty image are two unresolved dependencies, each with a label`() {
+        val outcome = ComposeImageGap(hub()).run(
+            context(mapOf("compose.yaml" to services("\"\"", "postgres:18.2-alpine@$digest") + "  n:\n    image:\n")))
+        assertEquals(null, outcome.error)
+        assertEquals(3.0, measured(outcome).getValue("dependencies"))
+        assertEquals(2.0, measured(outcome).getValue("unresolved"))
         assertEquals(
             listOf(
-                "e2e/compose.x.yaml: the compose file cannot be read (its top level is not a mapping): 1 dependency not measured",
-                "e2e/docker-compose.y.yml: the compose file cannot be read (it is not valid YAML, or has more than 20 aliases): " +
-                    "1 dependency not measured",
-                "ops/compose.yml: the compose file cannot be read (it is not valid YAML, or has more than 20 aliases): " +
-                    "1 dependency not measured",
+                "compose.yaml:3: \"\": the image is empty",
+                "compose.yaml:7: (not text): the image is not text",
             ),
             lines(outcome),
         )
     }
 
-    @Test
-    fun `the 21st distinct image is refused before the rest of the files are read`() {
-        val twentyOne = "services:\n" + (1..21).joinToString("") { "  s$it:\n    image: postgres:18.$it-alpine@$digest\n" }
-        val huge = "#".repeat(ManifestFiles.MAX_COMPOSE_BYTES + 1)
-        val outcome = ComposeImageGap(hub()).run(context(mapOf("a/compose.yaml" to twentyOne, "b/compose.yaml" to huge)))
-        assertEquals("the compose files name more than 20 distinct images: over the 20 read", outcome.error)
-        assertEquals(emptyList(), outcome.measurements)
-    }
-
     @Test(timeout = 60_000)
-    fun `hostile files are one file's loss in bounded time, never a crash or a long wait`() {
-        val manyServices = "services:\n" + (1..3_000).joinToString("") { "  s$it:\n    image: postgres:17.5-alpine@$digest\n" }
+    fun `hostile files are an error naming the file, in bounded time, never a crash or a long wait`() {
+        val bound = ManifestFiles.MAX_COMPOSE_BYTES
         val aliases = "x: &a postgres:17.5-alpine\nservices:\n" + (1..30).joinToString("") { "  s$it:\n    image: *a\n" }
-        val deep = "services: " + "[".repeat(100_000)
-        val huge = "services:\n  a:\n    image: ${"x".repeat(400_000)}\n"
+        val deep = "services: " + "[".repeat(60_000)
         val bombs = "services:\n  a:\n    image: \"${"${dollar}{a-".repeat(1000)}\"\n"
-        val outcome = ComposeImageGap(hub()).run(
-            context(
-                mapOf(
-                    "a/compose.yaml" to manyServices,
-                    "b/compose.yaml" to aliases,
-                    "c/compose.yaml" to deep,
-                    "d/compose.yaml" to huge,
-                    "e/compose.yaml" to bombs,
-                ),
-            ),
-        )
-        assertEquals(null, outcome.error)
-        val counts = measured(outcome).filterKeys { it in setOf("dependencies", "unresolved") }
-        assertEquals(mapOf("dependencies" to 5.0, "unresolved" to 4.0), counts)
-        assertEquals(
-            listOf(
-                "b/compose.yaml: the compose file cannot be read (it is not valid YAML, or has more than 20 aliases): " +
-                    "1 dependency not measured",
-                "c/compose.yaml: the compose file cannot be read (it is nested too deeply to read): 1 dependency not measured",
-            ),
-            lines(outcome).filter { "cannot be read" in it },
-        )
+        val merges = "x:\n  <<: {" + (0 until 11_000).joinToString(",") { "k" + it.toString(36) } + "}\n"
+        val tags = "%TAG !e! tag:x," + "p".repeat(30_000) + "\n---\nx: [" + "!e!a a,".repeat(5_000) + "]\n"
+        listOf(aliases to "it has more than 20 YAML anchors and aliases", deep to "it is nested more than 32 levels deep",
+            merges to "would copy too many entries",
+            tags to "it has a YAML directive").forEach { (text, reason) ->
+            assertTrue(text.length <= bound)
+            val outcome = ComposeImageGap(hub()).run(context(
+                mapOf("a/compose.yaml" to services("postgres:17.5-alpine"), "b/compose.yaml" to text)))
+            assertTrue(reason in outcome.error.orEmpty(), "${outcome.error}")
+        }
+        val read = ComposeImageGap(hub()).run(context(
+            mapOf("a/compose.yaml" to services("postgres:17.5-alpine@$digest"), "b/compose.yaml" to bombs)))
+        assertEquals(null, read.error)
+        assertEquals(2.0, measured(read).getValue("dependencies"))
+        val huge = "services:\n  a:\n    image: ${"x".repeat(bound)}\n"
+        val outcome = ComposeImageGap(hub()).run(context(mapOf("compose.yaml" to huge)))
+        assertEquals("compose.yaml is ${huge.length} bytes, over the $bound bytes read", outcome.error)
     }
 }

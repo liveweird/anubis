@@ -1038,7 +1038,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     dropped, continuations joined with nothing between, and heredocs: a `RUN`, `COPY` or `ADD` (after `ONBUILD`, not in JSON form)
     opens one for each word outside quotes that is `<<WORD` or `<<-WORD` (any non-space word, quotes stripped, a file descriptor in
     front allowed), its body up to the closing line is no instruction (an SQL `FROM users` in one is not an image) and a heredoc
-    never closed makes the FILE unreadable (one skipped file, one unresolved, no image of it counted). The `ARG`s before the first
+    never closed makes the FILE unreadable (an `ERROR` naming the file: a skipped file would be a measurement of what its author left in
+    it). The `ARG`s before the first
     `FROM` are substituted (`$X`, `${X}`, `${X:-d}`, `${X-d}`; a default is expanded against the arguments declared before it; no
     default is `unresolved`, and an empty or partly empty reference too), and an earlier stage's name and `scratch` are told AFTER
     the substitution (`FROM build_${TARGET}`, `ARG BASE=scratch` / `FROM $BASE`), as BuildKit does; `--platform=` skipped. Bounded
@@ -1062,7 +1063,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     (`latest`, `lts-alpine`, `8u472-b08-jdk`), a digest with no tag, a tag the list does not hold, a list over one page, a tag with no
     push date, an `ARG` with no default, and any registry other than Docker Hub (`ghcr.io`, `quay.io`, `localhost:5000`: never
     fetched). A repo with no Dockerfile, or whose references none can be placed, is an `ERROR`; only stages and `scratch` is zeros; a
-    Dockerfile with no `FROM` is a skipped file (one unresolved). Measures the five of `deps.v1` over the distinct references, plus
+    Dockerfile with no `FROM` is a skipped file (one unresolved); one BuildKit would not read (an unclosed heredoc, an `escape` directive
+    it refuses) is an `ERROR` that names the file. Measures the five of `deps.v1` over the distinct references, plus
     **`unpinned`**: the references with no `sha256` digest, each a finding.
   - **Docker Hub** is three fixed https hosts, all constants (no URL is built from a repo's text or from an answer: not the token
     service's realm, a `Link` or a `Location`; a reference's host is only compared): `registry-1.docker.io` lists a repository's tag
@@ -1084,27 +1086,44 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     other parser directives (`syntax`, `check`), which are not read.
   - `compose-image-gap` (new trait `compose`: a compose file of the repo's own; `appliesTo: compose`): the `image:` of every service of
     every `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` and `compose.<x>.yaml` / `docker-compose.<x>.yml` of
-    them (`e2e/compose.sso.yaml`, `perf/docker-compose.perf.yaml`; any case; the repo's own, `OwnFiles`; at most 100 files of 512 KiB and
+    them (`e2e/compose.sso.yaml`, `perf/docker-compose.perf.yaml`; any case; the repo's own, `OwnFiles`; at most 100 files of 64 KiB and
     20 distinct references) against Docker Hub, through the SAME `ImageRegistry` as `base-image-gap` (one client, one 300-request budget,
     one memo: an image both checks name is asked once) and the same code (`ImageDependencies`: the distinct references, the 21st refused as
     it is met, `unpinned`; `ImageReferences`, `ImageGap`, `ImageTag`), so the measurements, findings and `unresolved` are `base-image-gap`'s
     (`unpinned` counts placed references only, a digest is never resolved, only Docker Hub is asked). It is a check of its own, not part of
     `base-image-gap`, because a compose `image:` is a service and not a base (a Postgres major is a data migration): its bars are decided apart.
-    `ComposeFiles` reads the file as YAML with kaml, never run: `services.<name>.image`, at the `image:` line (an alias gives the line of its
-    anchor; a merge key `<<` is followed). A service with a `build:` names the image it BUILDS (a tag of its own), so it is not measured,
-    with an `image:` or not; a service with no `image:` is skipped. The value is substituted as compose does, over `BuildArgs` with its
+    `YamlGuard` reads the file's TEXT first, in one linear pass, before kaml builds a tree (the security audit: a 512 KiB file took
+    minutes or more than the runner's 512 MB through `%TAG` prefixes, aliases of a wide node, `<<` merges, or 700 levels of nesting,
+    and `OutOfMemoryError` cannot be caught safely): it refuses a `%` directive, an explicit tag but compose's `!reset` and `!override`,
+    more than 20 anchors and aliases together, more than 20 `<<` keys, more than 32 levels of nesting (block and flow together), the old
+    line breaks (U+0085, U+2028, U+2029: the parser takes them for breaks only in some places) and anchors or merges whose copies
+    would cost too much (`MAX_ALIAS_WORK` 250,000 nodes, `MAX_MERGE_WORK` 100,000,000 units: the 20/20 counts alone left 19 merges of
+    a 15,000-key map at 22 s and 20 aliases of a wide node at 80 MB in 64 KiB). The worst shapes it allows are read in under a second
+    and about 30 MB (`ComposeFilesTest`). A refused file, a text that is not YAML (NUL, BEL, ESC, DEL, UTF-16, `%YAML 2.0`: every
+    non-fatal exception of the parser, and the stack overflow) and a text of several documents is an `ERROR` that names the file with a
+    constant reason, never its text: a skipped file is a measurement that holds only what its author left in it. The same guard reads
+    the workflows of `actions-update-gap` (512 KiB, 20 anchors and aliases), and those of `ci-job-times` (4 MiB, kaml's 100 aliases:
+    the merge, depth, tag and directive refusals only; its goldens and verdicts are unchanged). `ComposeFiles` reads the file as YAML
+    with kaml, never run: `services.<name>.image`, at the `image:` line (an alias gives the line of its
+    anchor; a merge key `<<` is followed; a service or an `image:` under `!reset` or `!override` is read as compose does). A service with
+    a `build:` names the image it BUILDS (a tag of its own), so it is not measured, with an `image:` or not (`build: !reset null` is no
+    build); a service that `extends:` another is skipped, and so is a service with an `image:` only whose name has a `build:` in another
+    compose file of the same directory (an override file); a service with no `image:` is skipped. A null `image:` and an empty one are
+    two unresolved references of their own. The value is substituted as compose does, over `BuildArgs` with its
     compose dialect: `$VAR`, `${VAR}`, `${VAR:-d}`, `${VAR-d}`, `${VAR:?e}` and `${VAR?e}` (no default), and `$$` is a literal `$`; every
     variable is unset here (no `.env`, no environment), so one with a default takes it and one without is `unresolved` ("the variable X has
     no default here"). The result then goes through `ImageReferences` as a `FROM` does. An `image:` that is no text, is empty, holds white
-    space after the substitution or is over 1 KiB is `unresolved`, unread. A compose file that is not YAML, has more than 20 aliases
-    (kaml's own is 100: as `actions-update-gap`'s workflows), is nested so deeply that the parser's stack overflows (`[[[[…` in a file within
-    its byte bound; the overflow is caught, so a hostile file is one skipped file, not a crash), has a top level that is not a mapping or
-    whose `services` is not one, is one skipped file (one `unresolved`, a finding). A file with no `services` (only `include`, only volumes)
+    space after the substitution or is over 1 KiB is `unresolved`, unread; an empty default (`${REGISTRY:-}postgres:16`) is not a partly empty
+    reference here, as it is in a Dockerfile. A compose file with a top level that is not a mapping or whose `services` is not one is one
+    skipped file (one `unresolved`, a finding). A file with no `services` (only `include`, only volumes)
     names no image and is no problem. A repo with no compose file is `NOT_APPLICABLE` in the pack and an `ERROR` when the check is run
     directly; one whose images none can be placed is an `ERROR`; one whose services all build their own measures zeros.
     Known limits (BACKLOG.md): `extends`, `include` and `profiles` are not followed (an included file is read only when it is itself a compose
     file by name), no `.env` or environment is read, so a variable with a default is measured at its default; 20 aliases is a small number for a
-    file that shares a block among many services; `${VAR:+x}` is an expression, `unresolved`.
+    file that shares a block among many services; `extends` and an override file's own `build:` are only partly followed (above); a file of
+    several documents is refused whole; `${VAR:+x}` is an expression, `unresolved`. Errors and findings carry paths and reasons as plain
+    text: control characters and format characters (bidi controls, zero-width: Unicode `Cf`) are a space (`plainText`: `Finding`,
+    `ToadieReport`, `CheckOutcome.failed`, `FactsReport`).
   - Both GitHub checks read `api.github.com` only (no new host): `/repos/{owner}/{repo}/releases?per_page=100` (130 to 460 KB, under the 16 MiB
     bound), memoised per run, and `/releases/tags/{tag}` for an exact release outside the newest hundred, the tag rebuilt from the
     parsed numbers, never from the repo's text. **The newest release is the highest version among the non-prerelease ones, never
@@ -1112,7 +1131,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     libyears, which `majors_behind` catches. A repo name is built through `GitHubRepo.of` only, which refuses `.` and `..` and anything
     but letters, digits, `.`, `_` and `-` (it enters an API path that carries the token); `Actions/Checkout` and `actions/checkout`
     are one repository (the memo and the cap). A repo with over 100 workflow files or actions of over 50 repositories, a workflow
-    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`) or with over 20 YAML aliases is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases).
+    file over 512 KiB (`ManifestFiles.MAX_WORKFLOW_BYTES`), with over 20 YAML aliases or that `YamlGuard` refuses is an `ERROR` (`ci-job-times`, a released check, keeps 4 MiB and kaml's 100 aliases, and adds the guard's other refusals).
     The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
     build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
     Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for

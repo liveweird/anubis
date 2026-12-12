@@ -234,21 +234,20 @@ class BaseImageGapTest {
     }
 
     @Test
-    fun `a Dockerfile BuildKit would not read is one skipped file and names no image`() {
-        val outcome = BaseImageGap(hub()).run(
-            context(
-                mapOf(
-                    "Dockerfile" to "FROM node:26.15.0-alpine@$digest\n",
-                    "ops/Dockerfile" to "FROM node:24.22.3-alpine\nRUN cat <<EOF\nnever closed\n",
-                ),
-            ),
-        )
-        assertEquals(1.0, measured(outcome).getValue("unresolved"))
-        assertEquals(2.0, measured(outcome).getValue("dependencies"))
-        assertEquals(
-            listOf("ops/Dockerfile: the Dockerfile cannot be read (a heredoc is never closed): 1 dependency not measured"),
-            lines(outcome),
-        )
+    fun `a Dockerfile BuildKit would not read is the check's error, naming the file, never a skipped file`() {
+        listOf(
+            "FROM node:24.22.3-alpine\nRUN cat <<EOF\nnever closed\n" to "a heredoc is never closed",
+            "# escape=x\nFROM node:24.22.3-alpine\n" to "the escape directive is neither a backslash nor a backtick",
+            "# escape=`\n# escape=\\\nFROM node:24.22.3-alpine\n" to "the escape directive is given twice",
+        ).forEach { (text, reason) ->
+            val files = mapOf("Dockerfile" to "FROM node:26.15.0-alpine@$digest\n", "ops/Dockerfile" to text)
+            val outcome = BaseImageGap(hub()).run(context(files))
+            assertEquals("ops/Dockerfile: the Dockerfile cannot be read ($reason)", outcome.error, text)
+            assertEquals(emptyList(), outcome.measurements)
+        }
+        // A path with an escape sequence is plain in the error.
+        val plain = BaseImageGap(hub()).run(context(mapOf("a\u001b[2J\u202E/Dockerfile" to "RUN cat <<EOF\n")))
+        assertEquals("a [2J /Dockerfile: the Dockerfile cannot be read (a heredoc is never closed)", plain.error)
     }
 
     @Test

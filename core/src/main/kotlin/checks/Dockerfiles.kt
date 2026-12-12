@@ -14,7 +14,8 @@ internal sealed interface BaseImage {
 
 /**
  * The image [written] names (at [line]) once its variables are substituted: [BaseImage.Named], or [BaseImage.Unknown] with the
- * reason when it is over [BuildArgs.MAX_WORD], needs a value nothing gives, is empty or partly empty, or is still an expression.
+ * reason when it is over [BuildArgs.MAX_WORD], needs a value nothing gives, is empty or (for a Dockerfile) partly empty, or is still an
+ * expression.
  */
 internal fun BuildArgs.reference(written: String, line: Int): BaseImage {
     val unknown = { reason: String -> BaseImage.Unknown(written.take(BuildArgs.MAX_WORD), reason, line) }
@@ -23,7 +24,7 @@ internal fun BuildArgs.reference(written: String, line: Int): BaseImage {
         is Expansion.Refused -> unknown(expansion.reason)
         is Expansion.Text -> when {
             '$' in expansion.text -> unknown("the reference is an expression")
-            expansion.emptied -> unknown("the reference is empty or partial")
+            expansion.emptied && (substitution.refusesPartial || expansion.text.isEmpty()) -> unknown("the reference is empty or partial")
             else -> BaseImage.Named(expansion.text, line)
         }
     }

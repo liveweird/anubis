@@ -17,8 +17,11 @@ object ManifestFiles {
     /** The largest Dockerfile read: the family's are under 5 KB, and its reader is linear in the text it is given. */
     const val MAX_DOCKERFILE_BYTES = 512 * 1024
 
-    /** The largest compose file read: the family's are under 5 KB, and a YAML parser's cost grows with the text it is given. */
-    const val MAX_COMPOSE_BYTES = 512 * 1024
+    /**
+     * The largest compose file read: the family's are under 5 KB, and a YAML parser's cost grows with the text it is given (a tree
+     * of nodes that each keep their path). With [YamlGuard]'s limits, 64 KiB is read in under a second and a few tens of MB.
+     */
+    const val MAX_COMPOSE_BYTES = 64 * 1024
 
     /** The text of the file at [path] in [tree]; [UnreadableManifest] when it is absent, over [maxBytes] or cannot be read. */
     fun read(tree: RepoTree, path: String, maxBytes: Int = MAX_BYTES): String {

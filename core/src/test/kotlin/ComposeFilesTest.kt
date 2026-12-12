@@ -3,8 +3,16 @@ package ch.nokillswit.anubis
 import ch.nokillswit.anubis.checks.BaseImage
 import ch.nokillswit.anubis.checks.ComposeFile
 import ch.nokillswit.anubis.checks.ComposeFiles
+import ch.nokillswit.anubis.checks.ComposeImage
+import ch.nokillswit.anubis.checks.ManifestFiles
+import com.charleskorn.kaml.AnchorsAndAliases
+import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlConfiguration
+import com.charleskorn.kaml.YamlNode
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The images a compose file's services run, read as YAML and never run. */
@@ -16,6 +24,8 @@ class ComposeFilesTest {
     private fun unknown(written: String, reason: String, line: Int) = BaseImage.Unknown(written, reason, line)
 
     private val dollar = '$'
+
+    private val notYaml = "it is not valid YAML"
 
     @Test
     fun `the image of every service is read with its line, and a service that builds its own, or names none, is not`() {
@@ -45,13 +55,18 @@ class ComposeFilesTest {
         )
         assertEquals(null, file.problem)
         assertEquals(
-            listOf(named("postgres:18.2-alpine@sha256:abc", 4), named("redis:8.2", 13), named("axllent/mailpit:v1.29", 18)),
+            listOf(
+                ComposeImage("db", named("postgres:18.2-alpine@sha256:abc", 4)),
+                ComposeImage("worker", named("redis:8.2", 13)),
+                ComposeImage("mail", named("axllent/mailpit:v1.29", 18)),
+            ),
             file.images,
         )
+        assertEquals(setOf("web", "api"), file.builders)
     }
 
     @Test
-    fun `compose substitutes as compose does, with every variable unset`() {
+    fun `compose substitutes as compose does, with every variable unset, and an empty default is a value`() {
         val file = parse(
             """
             services:
@@ -66,6 +81,10 @@ class ComposeFilesTest {
               i: { image: "node:${dollar}{TAG:-${dollar}{OTHER}}" }
               j: { image: "node:${dollar}{TAG:+x}" }
               k: { image: "node:${dollar}{TAG:" }
+              l: { image: "${dollar}{REGISTRY:-}postgres:16" }
+              m: { image: "${dollar}{REGISTRY-}postgres:16" }
+              n: { image: "${dollar}{REGISTRY:-}" }
+              o: { image: "postgres:${dollar}{TAG:-}" }
             """,
         )
         val noDefault = { name: String -> "the variable $name has no default here" }
@@ -82,13 +101,18 @@ class ComposeFilesTest {
                 unknown("node:${dollar}{TAG:-${dollar}{OTHER}}", "the reference is an expression", 10),
                 unknown("node:${dollar}{TAG:+x}", "the reference is an expression", 11),
                 unknown("node:${dollar}{TAG:", "the reference is an expression", 12),
+                // An empty default is the empty string, not a missing value: the reference is what is left, as compose has it.
+                named("postgres:16", 13),
+                named("postgres:16", 14),
+                unknown("${dollar}{REGISTRY:-}", "the reference is empty or partial", 15),
+                named("postgres:", 16),
             ),
-            file.images,
+            file.bases,
         )
     }
 
     @Test
-    fun `an image that is no text, is empty, holds white space or is over 1 KiB is unknown, unread`() {
+    fun `an image that is no text, is empty, holds white space or is over 1 KiB is unknown, unread, and each has a label`() {
         val big = "x".repeat(1025)
         val file = parse(
             """
@@ -108,108 +132,285 @@ class ComposeFilesTest {
                   node:1
               g:
                 image: "node:${dollar}{BIG:-${"y".repeat(1100)}}"
+              h:
+                image: " "
             """,
         )
         assertEquals(
             listOf(
-                unknown("", "the image is not text", 3),
-                unknown("", "the image is not text", 5),
-                unknown("", "the image is empty", 7),
+                unknown("(not text)", "the image is not text", 3),
+                unknown("(not text)", "the image is not text", 5),
+                unknown("\"\"", "the image is empty", 7),
                 unknown("node:1 ", "the image holds white space", 9),
                 unknown(big.take(1024), "the reference is over 1 KiB", 11),
                 unknown("node:1\n", "the image holds white space", 13),
                 unknown("node:${dollar}{BIG:-${"y".repeat(1100)}}".take(1024), "the reference is over 1 KiB", 16),
+                unknown("\" \"", "the image is empty", 18),
             ),
-            file.images,
+            file.bases,
         )
+        // A null image and an empty one are two dependencies, with two labels, never one blank one.
+        assertTrue(file.bases.filterIsInstance<BaseImage.Unknown>().all { it.written.isNotBlank() })
     }
 
     @Test
     fun `a file with no services names no image and is no problem`() {
         listOf("name: only\n", "services:\n", "services: {}\n", "include:\n  - other.yaml\n", "volumes:\n  data:\n").forEach {
-            assertEquals(ComposeFile(emptyList(), null), ComposeFiles.parse(it), it)
+            assertEquals(ComposeFile(emptyList()), ComposeFiles.parse(it), it)
         }
         // A service that is not a mapping names nothing.
-        assertEquals(ComposeFile(emptyList(), null), parse("services:\n  a: text\n  b:\n  c: [x]\n"))
+        assertEquals(ComposeFile(emptyList()), parse("services:\n  a: text\n  b:\n  c: [x]\n"))
     }
 
     @Test
     fun `a file that is not a compose file is a problem with one line of reason and no image`() {
         listOf(
-            "services: [a" to "it is not valid YAML, or has more than 20 aliases",
-            "services:\n  a:\n    image: node:1\n  a:\n    image: node:2\n" to "it is not valid YAML, or has more than 20 aliases",
-            "" to "it is not valid YAML, or has more than 20 aliases",
+            "services: [a" to notYaml,
+            "services:\n  a:\n    image: node:1\n  a:\n    image: node:2\n" to notYaml,
+            "" to notYaml,
             "- a\n- b\n" to "its top level is not a mapping",
             "just text\n" to "its top level is not a mapping",
             "services: text\n" to "its services are not a mapping",
             "services:\n  - node\n" to "its services are not a mapping",
         ).forEach { (text, reason) ->
-            assertEquals(ComposeFile(emptyList(), reason), ComposeFiles.parse(text), text)
+            assertEquals(ComposeFile(emptyList(), problem = reason), ComposeFiles.parse(text), text)
         }
     }
 
     @Test
-    fun `anchors and merge keys are read, up to twenty aliases, and no more`() {
+    fun `anchors and merge keys are read, up to twenty anchors and aliases together, and no more`() {
         val head = "x-common: &common\n  restart: always\nservices:\n"
         val services = { count: Int -> (1..count).joinToString("") { "  s$it:\n    <<: *common\n    image: node:$it\n" } }
         val atBound = ComposeFiles.parse(head + services(19))
         assertEquals(null, atBound.problem)
         assertEquals(19, atBound.images.size)
-        assertEquals(named("node:19", 60), atBound.images.last())
-        val over = ComposeFiles.parse(head + services(21))
-        assertEquals(ComposeFile(emptyList(), "it is not valid YAML, or has more than 20 aliases"), over)
+        assertEquals(named("node:19", 60), atBound.bases.last())
+        val over = ComposeFiles.parse(head + services(20))
+        assertEquals(ComposeFile(emptyList(), problem = "it has more than 20 YAML anchors and aliases"), over)
         // An alias as the image itself is the text it names, where it is anchored.
-        assertEquals(listOf(named("node:24", 1)), parse("x: &i node:24\nservices:\n  a:\n    image: *i\n").images)
+        assertEquals(listOf(named("node:24", 1)), parse("x: &i node:24\nservices:\n  a:\n    image: *i\n").bases)
         // An image that comes in through a merge key.
         val merged = parse("x: &b\n  image: node:24\nservices:\n  a:\n    <<: *b\n  c:\n    <<: *b\n    build: .\n")
-        assertEquals(listOf(named("node:24", 2)), merged.images)
+        assertEquals(listOf(named("node:24", 2)), merged.bases)
     }
 
-    @Test(timeout = 30_000)
+    @Test
     fun `a billion laughs is refused before it grows`() {
         val laughs = buildString {
             append("l0: &l0 [lol, lol, lol, lol, lol, lol, lol, lol, lol]\n")
             (1..9).forEach { n -> append("l$n: &l$n [${(1..9).joinToString(", ") { "*l${n - 1}" }}]\n") }
             append("services:\n  a:\n    image: node:1\n    x: *l9\n")
         }
-        assertEquals(ComposeFile(emptyList(), "it is not valid YAML, or has more than 20 aliases"), ComposeFiles.parse(laughs))
+        assertEquals(ComposeFile(emptyList(), problem = "it has more than 20 YAML anchors and aliases"), ComposeFiles.parse(laughs))
     }
 
-    @Test(timeout = 60_000)
-    fun `a huge scalar, a deep nesting and thousands of services are read in bounded time`() {
+    @Test
+    fun `compose's merge tags are read, and any other tag, or a directive, refuses the file`() {
+        val file = parse(
+            """
+            services:
+              a: !override
+                image: node:1
+              b: !reset null
+              c:
+                build: !reset null
+                image: node:3
+              d:
+                image: !override node:4
+              e:
+                image: !reset null
+              f:
+                build: !override .
+                image: node:6
+              g: !reset
+                image: node:7
+            """,
+        )
+        assertEquals(null, file.problem)
+        assertEquals(listOf("a" to "node:1", "c" to "node:3", "d" to "node:4"),
+            file.images.map { it.service to (it.base as BaseImage.Named).reference })
+        assertEquals(setOf("f"), file.builders)
+        assertEquals(listOf(null), listOf(parse("services: !reset null\n").problem))
+        assertEquals(ComposeFile(emptyList()), parse("services: !override {}\n"))
+        val tag = "it has an explicit YAML tag"
+        listOf("services: !!map {}\n", "--- !!map\nservices: {}\n",
+            "services:\n  a: !x\n    image: node:1\n", "services:\n  a: !<tag:x> {}\n").forEach {
+            assertEquals(ComposeFile(emptyList(), problem = tag), ComposeFiles.parse(it), it)
+        }
+        listOf("%TAG !e! tag:x,\n---\nservices: {}\n", "%YAML 2.0\n---\nservices: {}\n", "%YAML 1.1\nservices: {}\n").forEach {
+            assertEquals(ComposeFile(emptyList(), problem = "it has a YAML directive (%TAG or %YAML)"), ComposeFiles.parse(it), it)
+        }
+    }
+
+    @Test
+    fun `a service that extends another is not measured, and nor is one that builds in a file of its own`() {
+        val file = parse(
+            """
+            services:
+              base:
+                image: node:1
+              web:
+                extends:
+                  service: base
+                image: node:2
+              api:
+                extends: !reset null
+                image: node:3
+            """,
+        )
+        assertEquals(listOf("base", "api"), file.images.map { it.service })
+        assertEquals(setOf("web"), file.builders)
+    }
+
+    @Test
+    fun `a file of several documents is a problem, a known limit, as kaml reads exactly one`() {
+        val several = ComposeFiles.parse("services:\n  a:\n    image: node:1\n---\nservices:\n  a:\n    image: node:2\n")
+        assertEquals(ComposeFile(emptyList(), problem = notYaml), several)
+    }
+
+    @Test
+    fun `whatever the parser throws is one problem, never a crash`() {
+        val text = "services:\n  a:\n    image: node:1\n"
+        listOf<Throwable>(IllegalStateException("x"), IllegalArgumentException("y"), RuntimeException("z"),
+            java.io.IOException("w")).forEach { thrown ->
+            assertEquals(ComposeFile(emptyList(), problem = notYaml), ComposeFiles.parse(text) { throw thrown }, thrown.toString())
+        }
+        assertEquals(ComposeFile(emptyList(), problem = "it is nested too deeply to read"),
+            ComposeFiles.parse(text) { throw StackOverflowError() })
+        val parsed = ComposeFiles.parse(text) { _: String -> Yaml.default.parseToYamlNode(text) }
+        assertEquals(listOf(named("node:1", 3)), parsed.bases)
+    }
+
+    @Test
+    fun `characters and texts no YAML has are a problem, whatever exception the engine raises`() {
+        listOf(
+            "services:\n  a:\n    image: node:1\u0000\n",
+            "services:\n  a:\n    image: node:1\u0007\n",
+            "# \u001b[2J\nservices:\n  a:\n    image: node:1\n",
+            "services:\n  a:\n    image: node:1\u007f\n",
+            "services:\n  a:\n    image: node:1\uFFFE\n",
+            // The shortest text that makes the engine raise an exception of its own: a quoted scalar cut by the end of a collection.
+            "e:\n  s: [2\n\"]l",
+            "a: [\"x\n\"]b\n",
+            // A file in UTF-16 read as text: NULs between the letters.
+            String(("services:\n  a:\n    image: node:1\n").toByteArray(Charsets.UTF_16LE), Charsets.ISO_8859_1),
+        ).forEach { text ->
+            assertEquals(ComposeFile(emptyList(), problem = notYaml), ComposeFiles.parse(text), text.take(20))
+        }
+    }
+
+    @Test
+    fun `a huge scalar and thousands of services are read, a nesting past the limit is refused, in bounded time`() {
         val started = System.nanoTime()
-        val huge = ComposeFiles.parse("services:\n  a:\n    image: ${"x".repeat(500 * 1024)}\n")
-        assertEquals(listOf("the reference is over 1 KiB"), huge.images.map { (it as BaseImage.Unknown).reason })
-        val many = ComposeFiles.parse("services:\n" + (1..10_000).joinToString("") { "  s$it:\n    image: node:$it\n" })
-        assertEquals(10_000, many.images.size)
-        val millis = (System.nanoTime() - started) / 1_000_000
-        assertTrue(millis < 20_000, "$millis ms")
+        val huge = ComposeFiles.parse("services:\n  a:\n    image: ${"x".repeat(60 * 1024)}\n")
+        assertEquals(listOf("the reference is over 1 KiB"), huge.bases.map { (it as BaseImage.Unknown).reason })
+        val many = ComposeFiles.parse("services:\n" + (1..1_800).joinToString("") { "  s$it:\n    image: node:$it\n" })
+        assertEquals(1_800, many.images.size)
+        val nested = "it is nested more than 32 levels deep"
+        assertEquals(ComposeFile(emptyList(), problem = nested),
+            ComposeFiles.parse("services: " + "[".repeat(200_000) + "]".repeat(200_000)))
+        assertEquals(ComposeFile(emptyList(), problem = nested), ComposeFiles.parse("services:\n" + "- ".repeat(200_000) + "x\n"))
+        assertEquals(ComposeFile(emptyList(), problem = nested),
+            ComposeFiles.parse((0 until 600).joinToString("\n") { " ".repeat(it) + "k$it:" }))
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 20_000)
     }
 
-    @Test(timeout = 60_000)
-    fun `nesting thousands deep is a problem or a read, never a crash`() {
-        val flow = ComposeFiles.parse("services: " + "[".repeat(200_000) + "]".repeat(200_000))
-        assertEquals(ComposeFile(emptyList(), "it is nested too deeply to read"), flow)
-        val inline = ComposeFiles.parse("services:\n" + "- ".repeat(200_000) + "x\n")
-        assertEquals(emptyList(), inline.images)
-        val blockMaps = ComposeFiles.parse((0 until 600).joinToString("\n") { " ".repeat(it) + "k$it:" })
-        assertTrue(blockMaps.images.isEmpty())
-    }
-
-    @Test(timeout = 30_000)
+    @Test
     fun `text built to make the substitution backtrack is read in linear time`() {
         val bomb = "${dollar}{a-".repeat(1000)
         val started = System.nanoTime()
         val nodes = listOf(bomb, "node:${dollar}{a-$bomb", "${dollar}${dollar}${dollar}${dollar}${dollar}")
         val file = parse("services:\n" + nodes.withIndex().joinToString("") { (i, image) -> "  s$i:\n    image: \"$image\"\n" })
         assertEquals(3, file.images.size)
-        assertTrue(file.images.all { it is BaseImage.Unknown })
+        assertTrue(file.bases.all { it is BaseImage.Unknown })
         // Within the bound, a brace that is never closed leaves the text as it is, an expression the reference is refused for.
         val within = "${dollar}{a-".repeat(250)
         assertEquals(
             listOf(unknown(within, "the reference is an expression", 3)),
-            parse("services:\n  a:\n    image: \"$within\"\n").images,
+            parse("services:\n  a:\n    image: \"$within\"\n").bases,
         )
         assertTrue((System.nanoTime() - started) / 1_000_000 < 5000)
+    }
+
+    // The worst shapes the guard lets through, within the byte bound, measured: time and the heap the parser's tree holds.
+
+    private val reader = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = 20u)))
+
+    private fun alphabet(i: Int) = "" + ('a' + i % 26) + ('a' + i / 26 % 26) + ('a' + i / 676 % 26)
+
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    /**
+     * The time (ms) and the megabytes this thread allocates to read [text], and whether the file was read at all. What is
+     * allocated is more than the tree holds at its largest, so a bound on it bounds the heap.
+     */
+    private fun measure(text: String): Triple<Long, Long, Boolean> {
+        assertTrue(text.toByteArray().size <= ManifestFiles.MAX_COMPOSE_BYTES, "${text.length} bytes is over the bound")
+        var held: YamlNode? = null
+        val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+        val started = System.nanoTime()
+        val file = ComposeFiles.parse(text) { reader.parseToYamlNode(it).also { node -> held = node } }
+        val millis = (System.nanoTime() - started) / 1_000_000
+        val megabytes = (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) / (1024 * 1024)
+        assertTrue(held != null || file.problem != null)
+        return Triple(millis, megabytes, file.problem == null && held != null)
+    }
+
+    @Test(timeout = 120_000)
+    fun `the worst shapes the guard allows are read in under a few seconds, allocating under 128 MB`() {
+        val bound = ManifestFiles.MAX_COMPOSE_BYTES
+        val shapes = linkedMapOf(
+            // 19 aliases of the widest node that the aliases' copy budget lets through.
+            "aliases of a wide node" to "x: &a [" + "a,".repeat(12_000) + "]\ny: [" + "*a,".repeat(19) + "]\n",
+            // One merge of the most keys the merge budget lets through.
+            "one merge of 9,990 keys" to "x:\n  <<: {" + (0 until 9_990).joinToString(",") { alphabet(it) } + "}\n",
+            // 19 merges of one anchored map.
+            "19 merges of a map of 2,200 keys" to "x-big: &big {" + (0 until 2_200).joinToString(",") { alphabet(it) } + "}\nservices:\n" +
+                (1..19).joinToString("") { "  s$it:\n    <<: *big\n    image: node:$it\n" },
+            "a wide flow list 15 brackets deep" to "x: " + "[".repeat(15) + "a,".repeat((bound - 40) / 2) + "]".repeat(15) + "\n",
+            "a wide flow list under 29 block levels" to (0 until 29).joinToString("") { " ".repeat(it) + "k$it:\n" } +
+            " ".repeat(29) + "w: [" +
+                "a,".repeat((bound - 1_000) / 2) + "]\n",
+            "nine anchors in each other over a wide list" to
+                "x: " + (1..9).joinToString("") { "&a$it [" } + "a,".repeat(25_000) + "]".repeat(9) + "\n",
+            "a map of the most keys" to "x: {" + (0 until (bound - 10) / 4).joinToString(",") { alphabet(it) } + "}\n",
+            "the most services" to "services:\n" + (1..1_800).joinToString("") { "  s$it:\n    image: node:$it\n" },
+        )
+        shapes.forEach { (label, text) ->
+            val (millis, megabytes, read) = measure(text)
+            assertTrue(read, "$label is refused")
+            assertTrue(millis < 5_000, "$label took $millis ms")
+            assertTrue(megabytes < 128, "$label allocates $megabytes MB")
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `the shapes a step past the limits are refused before kaml builds anything`() {
+        val bound = ManifestFiles.MAX_COMPOSE_BYTES
+        val merged = "x-big: &big {" + (0 until 2_400).joinToString(",") { alphabet(it) } + "}\nservices:\n" +
+            (1..19).joinToString("") { "  s$it:\n    <<: *big\n    image: node:$it\n" }
+        val shapes = mapOf(
+            "aliases of a wider node" to
+                ("x: &a [" + "a,".repeat(13_000) + "]\ny: [" + "*a,".repeat(19) + "]\n" to "would copy too many nodes"),
+            "one merge of more keys" to
+                ("x:\n  <<: {" + (0 until 10_100).joinToString(",") { alphabet(it) } + "}\n" to "would copy too many entries"),
+            "19 merges of a wider map" to (merged to "would copy too many entries"),
+            "21 aliases" to ("x: &a [a]\ny: [" + "*a,".repeat(20) + "]\n" to "more than 20 YAML anchors"),
+            "21 merges" to ("services:\n" + (1..21).joinToString("") { "  s$it:\n    <<: {a: b}\n" } to "more than 20 merge keys"),
+            "33 levels" to ((0 until 33).joinToString("") { " ".repeat(it) + "k$it:\n" } to "more than 32 levels"),
+            "700 brackets over a wide list" to
+                ("x: " + "[".repeat(700) + "a,".repeat((bound - 800) / 2) + "]".repeat(700) + "\n" to "more than 32 levels"),
+        )
+        shapes.forEach { (label, shape) ->
+            val (text, reason) = shape
+            val file = ComposeFiles.parse(text) { error("$label was given to the parser") }
+            assertTrue(reason in file.problem.orEmpty(), "$label: ${file.problem}")
+            assertNull(file.images.firstOrNull())
+        }
+    }
+
+    @Test
+    fun `the largest compose file is 64 KiB`() {
+        assertEquals(64 * 1024, ManifestFiles.MAX_COMPOSE_BYTES)
     }
 }

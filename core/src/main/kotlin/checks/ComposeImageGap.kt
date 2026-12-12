@@ -16,12 +16,16 @@ import ch.nokillswit.anubis.registry.ImageRegistry
  * ([ImageGap]), through the same client, tag ordering, memo and budget as [BaseImageGap]. An image is a service, not a base
  * (a Postgres major is a data migration), so its bars are decided apart. Only Docker Hub is asked; an image of another registry, a
  * tag that names no version (`latest`) and a variable with no default are unresolved; a digest is never resolved, as for
- * [BaseImageGap]. A service that `build:`s an image names a tag of its own and is not measured.
+ * [BaseImageGap]. A service that `build:`s an image names a tag of its own and is not measured; nor is one that `extends:` another
+ * (compose takes its image or its build from elsewhere), nor a service whose name `build:`s or `extends:` in another compose file of
+ * the same directory (an override file adds an `image:` to the base file's build). Known limits: a file of several YAML documents
+ * cannot be read (an error), and `include:`, `profiles:` and `.env` are not followed.
  *
  * A repo with no compose file, or with images none of which can be placed, is an error (nothing would be measured), as is one with
- * more than [MAX_COMPOSE_FILES] compose files, a compose file over [ManifestFiles.MAX_COMPOSE_BYTES] or more than
- * [MAX_REFERENCES] distinct references (the 21st is refused as it is met). A repo whose services all build their own measures
- * zeros; a compose file that does not parse is skipped and counts as one unresolved.
+ * more than [MAX_COMPOSE_FILES] compose files, a compose file over [ManifestFiles.MAX_COMPOSE_BYTES], more than [MAX_REFERENCES]
+ * distinct references (the 21st is refused as it is met) and a compose file that cannot be read (not YAML, refused by [YamlGuard],
+ * its top level or its services not a mapping): an error that names the file, never a skipped file, for a skipped file is a
+ * measurement that holds only what the file's author left in it. A repo whose services all build their own measures zeros.
  *
  * Measurements: `libyears`, `majors_behind`, `outdated`, `dependencies`, `unresolved` (see [UpdateGaps.MEASURES]) and `unpinned`.
  */
@@ -46,13 +50,20 @@ class ComposeImageGap(images: ImageRegistry) : Check, ReadsRepo {
 
     private fun gather(source: RepoSource): Gathered {
         val references = ImageDependencies(gap, "compose files", "images")
-        composeFiles(source).forEach { path ->
+        val files = composeFiles(source).map { path ->
             val file = ComposeFiles.parse(ManifestFiles.read(source.tree, path, ManifestFiles.MAX_COMPOSE_BYTES))
-            file.problem?.let { references.skip(path, "the compose file cannot be read ($it)") }
-            file.images.forEach { references.add(it, path) }
+            file.problem?.let { throw UnreadableManifest("$path: the compose file cannot be read ($it)") }
+            path to file
+        }
+        // A service that builds in one file of a directory is built in all of them: an override file only adds an `image:` to it.
+        val builders = files.groupBy({ directory(it.first) }, { it.second.builders }).mapValues { it.value.flatten().toSet() }
+        files.forEach { (path, file) ->
+            file.images.filterNot { it.service in builders.getValue(directory(path)) }.forEach { references.add(it.base, path) }
         }
         return references.gathered()
     }
+
+    private fun directory(path: String): String = path.substringBeforeLast('/', "")
 
     companion object {
         val ID = CheckId("compose-image-gap")
