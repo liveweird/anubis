@@ -278,6 +278,25 @@ class CiJobTimesTest {
         )
     }
 
+    @Test
+    fun `a reusable workflow that several workflows call is read once in a run, and a fan-out of them is an error`() {
+        val shared = ".github/workflows/shared.yml"
+        val calls = "jobs:\n  a:\n    uses: ./$shared\n  b:\n    uses: ./$shared\n"
+        val one = "on: workflow_call\njobs:\n  x: {}\n"
+        val tree = MemoryTree(mapOf(ciPath to calls, ".github/workflows/quality.yml" to calls, shared to one))
+        val github = FakeGitHub(runs = mapOf("ci.yml" to listOf(run(1))), jobs = mapOf(1L to listOf(ok("a / x", 10))))
+        val outcome = CiJobTimes(github).run(CheckContext(repo, LazyRepoSource(FakeWorkspace(mapOf(repo.name to tree)), repo)))
+        assertEquals(null, outcome.error)
+        // The two workflows to read, and the callee once, for the four jobs that call it.
+        assertEquals(3, tree.reads)
+        val fan = "jobs:\n" + (1..999).joinToString("") { "  c$it:\n    uses: ./$shared\n" }
+        val callee = "on: workflow_call\njobs:\n" + (1..999).joinToString("") { "  j$it: {}\n" }
+        assertEquals(
+            "$ciPath would have more than 2000 jobs, counting those of the reusable workflows it calls",
+            failure(mapOf(ciPath to fan, shared to callee)),
+        )
+    }
+
     private fun failure(files: Map<String, String>, github: FakeGitHub = FakeGitHub(), at: CheckContext = context(files)): String? =
         CiJobTimes(github).run(at).also { assertEquals(emptyList(), it.measurements) }.error
 

@@ -27,6 +27,26 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.37.0",
+    "2026-12-12",
+    [
+      "deps.v2 measures the images of compose services",
+      "The `image:` of every service in a repo's own compose files (`compose.yaml`, `docker-compose.yml` and their variants) is measured against Docker Hub, like the Dockerfiles' base images: how long ago a newer tag of the same flavour was pushed, and whether the image is pinned by a digest. A service compose builds itself is not measured.",
+      "Compose's `${VARIABLE:-default}` placeholders are resolved from their defaults; a variable without one counts as unresolved.",
+      "The provisional bars: at most a year behind, and no image without a digest. All nine of the family's repos pass; deps.v2 stays incubating.",
+      "Every YAML file Anubis reads from a repo (compose files and workflows) is first checked against the parser's own reading for nesting, anchors, aliases and merges, so a hostile file cannot exhaust the runner's memory or time. A compose file or Dockerfile that cannot be read now makes its check an error naming the file, instead of being skipped.",
+      "Control characters and invisible Unicode characters are removed from error lines and findings.",
+    ],
+    [
+      "deps.v2 mierzy obrazy usług compose",
+      "`image:` każdej usługi we własnych plikach compose repozytorium (`compose.yaml`, `docker-compose.yml` i ich warianty) jest mierzony względem Docker Huba, tak jak obrazy bazowe Dockerfile'ów: jak dawno temu wypchnięto nowszy tag tego samego wariantu i czy obraz jest przypięty skrótem (digest). Usługa, którą compose buduje sam, nie jest mierzona.",
+      "Symbole zastępcze compose `${ZMIENNA:-domyślna}` są rozwiązywane z wartości domyślnych; zmienna bez wartości domyślnej liczy się jako nierozpoznana.",
+      "Progi tymczasowe: najwyżej rok w tyle i żadnego obrazu bez skrótu. Wszystkie dziewięć repozytoriów rodziny przechodzi; deps.v2 pozostaje w inkubacji.",
+      "Każdy plik YAML, który Anubis czyta z repozytorium (pliki compose i workflowy), jest najpierw sprawdzany według odczytu samego parsera pod kątem zagnieżdżenia, kotwic, aliasów i scaleń, więc wrogi plik nie wyczerpie pamięci ani czasu runnera. Plik compose lub Dockerfile, którego nie da się odczytać, powoduje teraz błąd sprawdzenia wskazujący ten plik, zamiast zostać pominiętym.",
+      "Znaki sterujące i niewidoczne znaki Unicode są usuwane z komunikatów o błędach i z ustaleń.",
+    ],
+  ),
+  release(
     "0.36.0",
     "2026-12-11",
     [

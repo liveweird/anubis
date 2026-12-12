@@ -1,11 +1,9 @@
 package ch.nokillswit.anubis.checks
 
-import ch.nokillswit.anubis.model.oneLine
 import ch.nokillswit.anubis.registry.MavenVersion
 import com.charleskorn.kaml.AnchorsAndAliases
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
-import com.charleskorn.kaml.YamlException
 import com.charleskorn.kaml.YamlList
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
@@ -32,12 +30,16 @@ internal data class Use(val value: String, val comment: String?, val path: Strin
  * the raw line has. A reference is classified by [target], never fetched.
  */
 internal object WorkflowUses {
-    /** The most aliases a workflow file may have here (kaml's own limit is 100; `ci-job-times`, a released check, keeps that). */
+    /** The most aliases kaml may resolve in a workflow file here (its own limit is 100; `ci-job-times`, a released check, keeps that). */
     private const val MAX_ALIASES = 20u
 
     /**
-     * Anchors and aliases are YAML a workflow may use: kaml resolves an alias to its node, copying it. At most [MAX_ALIASES], so a
-     * repo's own text cannot make this check copy a large node many times ("billion laughs" in a smaller form).
+     * Anchors and aliases are YAML a workflow may use: kaml resolves an alias to its node, copying it. [YamlGuard] refuses a file
+     * with more than 20 anchors and aliases or 32 levels of nesting, with a directive or with a tag, with a map of over 1,000
+     * entries or a line over 64 KiB, that kaml would build into more than 64 MiB of nodes (aliases and merges copy) or build its
+     * maps at too great a cost, before kaml builds anything, so a repo's own text cannot make this check copy a large node many
+     * times ("billion laughs" in a smaller form), build a deep and wide tree or fill a hash map with colliding keys;
+     * [MAX_ALIASES] is the second wall.
      */
     private val yaml = Yaml(configuration = YamlConfiguration(anchorsAndAliases = AnchorsAndAliases.Permitted(maxAliasCount = MAX_ALIASES)))
 
@@ -57,19 +59,28 @@ internal object WorkflowUses {
     private val COMMENT = Regex("^[\"']?\\s*#\\s*(.*)$")
     private val WORD_END = Regex("[\\s,;(]")
 
-    /** The `uses:` of the workflow at [path] with the YAML [text]; a file that is not YAML or has no jobs is [UnreadableManifest]. */
+    /**
+     * The `uses:` of the workflow at [path] with the YAML [text]; a file that is not YAML, is refused by [YamlGuard] or has no jobs
+     * is [UnreadableManifest], with a reason that never holds the file's own text.
+     */
     fun parse(path: String, text: String): List<Use> {
-        val root = try {
-            yaml.parseToYamlNode(text)
-        } catch (e: YamlException) {
-            throw UnreadableManifest("$path is not valid YAML: ${e.oneLine()}", e)
-        }
-        val jobs = (root as? YamlMap)?.member("jobs") as? YamlMap ?: throw UnreadableManifest("$path has no jobs")
+        val jobs = (root(path, text) as? YamlMap)?.member("jobs") as? YamlMap ?: throw UnreadableManifest("$path has no jobs")
         // Indexed once: a lookup of a use's line must not walk the file again (a file of thousands of uses is quadratic that way).
         val lines = text.lines().withIndex().associate { it.index + 1 to it.value }
         return jobs.entries.values.filterIsInstance<YamlMap>().flatMap { job ->
             val steps = (job.member("steps") as? YamlList)?.items.orEmpty().filterIsInstance<YamlMap>()
             (listOf(job) + steps).mapNotNull { node -> (node.member("uses") as? YamlScalar)?.let { use(path, lines, it) } }
+        }
+    }
+
+    /** The tree of the YAML [text] of the workflow at [path], once [YamlGuard] has let it through. */
+    private fun root(path: String, text: String): YamlNode {
+        YamlGuard.refusal(text)?.let { throw UnreadableManifest(YamlGuard.unreadable(path, it)) }
+        return try {
+            yaml.parseToYamlNode(text)
+        } catch (expected: Exception) {
+            // kaml's own exceptions and the engine's: one reason, whatever the parser calls it, and none of the text it quotes.
+            throw UnreadableManifest("$path is not valid YAML")
         }
     }
 

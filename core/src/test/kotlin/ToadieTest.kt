@@ -492,8 +492,10 @@ class ToadieTest {
         val message = ToadieReport.message(long)
         assertEquals(500, message.length)
         assertTrue(message.endsWith("x…"))
-        val separated = run.results[1].copy(checks = listOf(longError.copy(outcome = CheckOutcome.failed("one\u2028two\u2029three"))))
-        assertTrue(ToadieReport.message(separated).endsWith("(one two three)"))
+        // An error that was not made plain where it was built (one the store gives back) is made plain here, format characters too.
+        val raw = CheckOutcome(emptyList(), error = "one\u2028two\u2029three\u202Efour\u200Bfive")
+        val separated = run.results[1].copy(checks = listOf(longError.copy(outcome = raw)))
+        assertTrue(ToadieReport.message(separated).endsWith("(one two three four five)"))
         // A cut never leaves half a surrogate pair.
         val head = ToadieReport.message(noError).length + 2
         val emoji = longError.copy(outcome = CheckOutcome.failed("x".repeat(498 - head) + "\uD83D\uDE00".repeat(10)))

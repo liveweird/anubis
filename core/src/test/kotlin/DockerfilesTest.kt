@@ -256,6 +256,19 @@ class DockerfilesTest {
     }
 
     @Test
+    fun `a Dockerfile keeps its own substitution, with no required form and no doubled dollar`() {
+        val file = parse("ARG A=1\nFROM node:${'$'}{A:?e}\nFROM node:${'$'}${'$'}{A}\nFROM node:${'$'}{B}\n")
+        assertEquals(
+            listOf(
+                unknown("node:${'$'}{A:?e}", "the reference is an expression", 2),
+                unknown("node:${'$'}${'$'}{A}", "the reference is an expression", 3),
+                unknown("node:${'$'}{B}", "the build argument B has no default", 4),
+            ),
+            file.bases,
+        )
+    }
+
+    @Test
     fun `a byte order mark, the escape directive and carriage returns are read as BuildKit reads them`() {
         assertEquals(listOf(named("node:1", 1)), Dockerfiles.parse("\uFEFFFROM node:1\n").bases)
         val backtick = Dockerfiles.parse("# syntax=docker/dockerfile:1\n# escape = `\nFROM node:1 `\n  AS a\nRUN echo \\\nFROM node:2\n")

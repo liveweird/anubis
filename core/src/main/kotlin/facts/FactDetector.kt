@@ -70,6 +70,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
         val npm = npm()
         val dependencies = npm.flatMap { it.dependencies }.toSet()
         val dockerfiles = paths.filter { isDockerfile(nameOf(it)) }.sorted()
+        val composeFiles = paths.filter { isComposeFile(nameOf(it)) }.sorted()
         val traits = buildSet {
             addAll(languages.keys)
             if (files.any { nameOf(it.path) in GRADLE_FILES }) add(Trait.GRADLE)
@@ -78,6 +79,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             if ("react" in dependencies) add(Trait.REACT)
             if ("vite" in dependencies) add(Trait.VITE)
             if (dockerfiles.isNotEmpty()) add(Trait.DOCKER)
+            if (composeFiles.isNotEmpty()) add(Trait.COMPOSE)
         }
         return RepoFacts(
             traits = traits.toSortedSet(),
@@ -89,6 +91,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             docs = docs(),
             ci = ci(),
             dockerfiles = dockerfiles,
+            composeFiles = composeFiles,
         )
     }
 
@@ -164,6 +167,21 @@ private fun isDockerfile(name: String): Boolean {
 
 /** The endings of a document, never a Dockerfile even when its name starts with `Dockerfile.`. */
 private val DOC_SUFFIXES = listOf(".md", ".markdown", ".txt", ".rst", ".adoc")
+
+/**
+ * Whether a file named [name] is a compose file, in any case: `compose.yaml`, `compose.yml`, `docker-compose.yaml`,
+ * `docker-compose.yml`, or one of those with a word before the extension (`compose.sso.yaml`, `docker-compose.real-toadie.yml`).
+ */
+private fun isComposeFile(name: String): Boolean {
+    val lower = name.lowercase()
+    return COMPOSE_PREFIXES.filter { lower.startsWith(it) }.any { prefix ->
+        val rest = lower.removePrefix(prefix)
+        COMPOSE_EXTENSIONS.any { rest == it || (rest.endsWith(".$it") && rest.length > it.length + 1) }
+    }
+}
+
+private val COMPOSE_PREFIXES = listOf("compose.", "docker-compose.")
+private val COMPOSE_EXTENSIONS = listOf("yaml", "yml")
 
 private fun isSpecCandidate(path: String): Boolean {
     val lower = path.lowercase()

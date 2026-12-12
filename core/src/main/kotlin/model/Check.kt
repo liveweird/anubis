@@ -52,7 +52,11 @@ data class CheckOutcome(
     }
 
     companion object {
-        /** The outcome of a check that could not measure. */
-        fun failed(reason: String, provenance: Provenance? = null) = CheckOutcome(emptyList(), provenance = provenance, error = reason)
+        /**
+         * The outcome of a check that could not measure. The [reason] often names a file of the repo, so it is made plain here
+         * ([plainText]), as a finding is: a path with an escape sequence in it never reaches a terminal, a log or the store raw.
+         */
+        fun failed(reason: String, provenance: Provenance? = null) =
+            CheckOutcome(emptyList(), provenance = provenance, error = plainText(reason))
     }
 }

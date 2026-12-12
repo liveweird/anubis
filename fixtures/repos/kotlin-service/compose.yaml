@@ -1,0 +1,12 @@
+# The services the tests and a local run need. Each image is pinned by a digest and a little behind; the service that is built
+# from this repo names the image it builds, which is not measured.
+services:
+  db:
+    # The tag comes from a variable with a default.
+    image: postgres:${PG_TAG:-18.2-alpine}@sha256:4444444444444444444444444444444444444444444444444444444444444444
+  mail:
+    # A tag with a v in front of its numbers.
+    image: axllent/mailpit:v1.29.0@sha256:5555555555555555555555555555555555555555555555555555555555555555
+  app:
+    build: .
+    image: kotlin-service:dev

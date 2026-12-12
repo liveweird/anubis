@@ -130,7 +130,7 @@ class ActionsUpdateGapTest {
             assertEquals(emptyList(), outcome.measurements)
         }
         val broken = check.run(context(mapOf(ci to "jobs: [a")))
-        assertTrue(broken.error.orEmpty().startsWith("$ci is not valid YAML: "), broken.error)
+        assertEquals("$ci is not valid YAML", broken.error)
     }
 
     /** [workflows] files, each using a release of one of [repos] repositories. */
@@ -143,15 +143,18 @@ class ActionsUpdateGapTest {
     fun `a workflow file over its size, or with too many aliases, is an error that names it, and one at the limit is read`() {
         val check = ActionsUpdateGap(github())
         val head = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v6\n"
-        val atTheLimit = head + "#".repeat(512 * 1024 - head.length)
+        // Comment lines of 100 characters, for a line over 64 KiB is refused whatever it holds.
+        val padding = 512 * 1024 - head.length
+        val atTheLimit = head + "${"#".repeat(99)}\n".repeat(padding / 100) + "#".repeat(padding % 100)
+        assertEquals(512 * 1024, atTheLimit.length)
         assertEquals(null, check.run(context(mapOf(ci to atTheLimit))).error)
         val over = check.run(context(mapOf(ci to atTheLimit + "#")))
         assertEquals("$ci is 524289 bytes, over the 524288 bytes read", over.error)
         assertEquals(emptyList(), over.measurements)
-        val aliases = "x: &a 1\n" + head + (1..21).joinToString("") { "      - run: *a\n" }
+        val aliases = "x: &a 1\n" + head + (1..20).joinToString("") { "      - run: *a\n" }
         val many = check.run(context(mapOf(ci to aliases)))
-        assertTrue(many.error.orEmpty().startsWith("$ci is not valid YAML: "), many.error)
-        val twenty = "x: &a 1\n" + head + (1..20).joinToString("") { "      - run: *a\n" }
+        assertEquals("$ci cannot be read (it has more than 20 YAML anchors and aliases)", many.error)
+        val twenty = "x: &a 1\n" + head + (1..19).joinToString("") { "      - run: *a\n" }
         assertEquals(null, check.run(context(mapOf(ci to twenty))).error)
     }
 

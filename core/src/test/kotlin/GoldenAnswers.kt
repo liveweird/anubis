@@ -121,7 +121,8 @@ internal object GoldenAnswers {
      * [now]. Node: an exact line (24.22.3, its newest 24.24.0 ninety days after it) under a higher line (26.15.0) pushed before it;
      * an older line (20.19.5) far behind; the floating tags of both; another flavour, a flavourless tag, a pre-release (never
      * measured against a flavoured tag), a name that is no version and `latest`. Temurin: the 21 line is rebuilt after the highest
-     * line's last push (26.0.2.1_1), for the JDK and the JRE.
+     * line's last push (26.0.2.1_1), for the JDK and the JRE. The compose files' images: Postgres, an old line far behind a newer
+     * one that has a patch of its own (18.2, 18.3), and Mailpit, whose tags have a `v` in front.
      */
     fun images(): ImageRegistry = FakeImageRegistry(
         mapOf(
@@ -136,6 +137,11 @@ internal object GoldenAnswers {
                 "26.0.2.1_1-jdk-noble" to daysAgo(60), "21.0.13.1_2-jre-noble" to daysAgo(30), "26.0.2.1_1-jre-noble" to daysAgo(60),
                 "21-jre-noble" to daysAgo(30), "8u472-b08-jdk" to daysAgo(300),
             ),
+            HubImage("library", "postgres") to mapOf(
+                "16.2-alpine" to daysAgo(900), "17.6-alpine" to daysAgo(150), "18.2-alpine" to daysAgo(90), "18.3-alpine" to daysAgo(60),
+                "18-alpine" to daysAgo(60), "latest" to daysAgo(1),
+            ),
+            HubImage("axllent", "mailpit") to mapOf("v1.28.0" to daysAgo(200), "v1.29.0" to daysAgo(120), "v1.29.1" to daysAgo(100)),
         ),
     )
 }

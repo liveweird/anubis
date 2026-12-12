@@ -6,6 +6,7 @@ import ch.nokillswit.anubis.checks.AlwaysLoadedDocs
 import ch.nokillswit.anubis.checks.BaseImageGap
 import ch.nokillswit.anubis.checks.CiDurations
 import ch.nokillswit.anubis.checks.CiJobTimes
+import ch.nokillswit.anubis.checks.ComposeImageGap
 import ch.nokillswit.anubis.checks.DependabotBumps
 import ch.nokillswit.anubis.checks.DocReferences
 import ch.nokillswit.anubis.checks.DocTargets
@@ -69,6 +70,7 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
                 CiDurations(github), CiJobTimes(github), GradleUpdateGap(maven), NpmUpdateGap(npm), DependabotBumps(github, clock),
                 DocReferences(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
                 GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(), BaseImageGap(images),
+                ComposeImageGap(images),
             )
     }
 }

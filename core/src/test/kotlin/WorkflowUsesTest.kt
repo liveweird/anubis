@@ -86,26 +86,54 @@ class WorkflowUsesTest {
     }
 
     @Test
-    fun `a file with more than twenty aliases is refused as not valid YAML`() {
+    fun `a file with more than twenty anchors and aliases together is refused before it is parsed`() {
         val head = "x: &a 1\njobs:\n  build:\n    steps:\n"
-        assertEquals(1, uses(head + (1..20).joinToString("") { "      - run: *a\n" } + "      - uses: actions/checkout@v6\n").size)
+        assertEquals(1, uses(head + (1..19).joinToString("") { "      - run: *a\n" } + "      - uses: actions/checkout@v6\n").size)
         val refused = assertFailsWith<UnreadableManifest> {
-            uses(head + (1..21).joinToString("") { "      - run: *a\n" } + "      - uses: actions/checkout@v6\n")
+            uses(head + (1..20).joinToString("") { "      - run: *a\n" } + "      - uses: actions/checkout@v6\n")
         }
-        assertTrue(refused.reason.startsWith(".github/workflows/ci.yml is not valid YAML: "), refused.reason)
+        assertEquals(".github/workflows/ci.yml cannot be read (it has more than 20 YAML anchors and aliases)", refused.reason)
+    }
+
+    @Test
+    fun `a directive, a tag, costly merge keys or a deep nesting is refused before it is parsed, with no text of the file in the reason`() {
+        val steps = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v6\n"
+        val refusals = mapOf(
+            "%TAG !e! tag:x,\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
+            "%YAML 1.2\n---\n$steps" to "it has a YAML directive (%TAG or %YAML)",
+            "x: !secret-tag value\n$steps" to "it has an explicit YAML tag",
+            steps + "      - &m {" + (0 until 1_001).joinToString(",") { "k$it" } + "}\n      - { <<: *m }\n" to
+                "it has a map of more than 1000 entries",
+            "x: " + "[".repeat(40) + "]".repeat(40) + "\n$steps" to "it is nested more than 32 levels deep",
+        )
+        refusals.forEach { (text, reason) ->
+            val refused = assertFailsWith<UnreadableManifest> { uses(text) }
+            assertEquals(".github/workflows/ci.yml cannot be read ($reason)", refused.reason)
+        }
+        // What no real workflow has, a shell script in a block scalar has: none of it counts.
+        val script = steps + "      - run: |\n          ! grep -q '&& *x' f; echo \"done!\" <<EOF\n" +
+            "          %TAG [[[[ !x &a *b\n          EOF\n"
+        assertEquals(1, uses(script).size)
+    }
+
+    @Test
+    fun `whatever kaml or its engine throws is one reason with no text of the file in it`() {
+        listOf("jobs:\n  a:\n    steps: [\"x\n\"]b\n", "jobs: {a: 1}\n\u0000", "# \u001b[2J\njobs: {}\n\u0007").forEach { text ->
+            val refused = assertFailsWith<UnreadableManifest> { WorkflowUses.parse(".github/workflows/ci.yml", text) }
+            assertEquals(".github/workflows/ci.yml is not valid YAML", refused.reason)
+        }
     }
 
     @Test
     fun `a file that is not YAML, has no jobs or is not a mapping is refused with its path`() {
         listOf(
-            "jobs: [a" to ".github/workflows/ci.yml is not valid YAML: ",
+            "jobs: [a" to ".github/workflows/ci.yml is not valid YAML",
             "name: ci\n" to ".github/workflows/ci.yml has no jobs",
             "- a\n- b\n" to ".github/workflows/ci.yml has no jobs",
             "jobs: none\n" to ".github/workflows/ci.yml has no jobs",
         ).forEach { (text, reason) ->
             val refused = assertFailsWith<UnreadableManifest> { WorkflowUses.parse(".github/workflows/ci.yml", text) }
-            assertTrue(refused.reason.startsWith(reason), refused.reason)
-            assertTrue(refused.reason.lines().size == 1, refused.reason)
+            assertEquals(reason, refused.reason)
         }
         assertEquals(emptyList(), uses("jobs:\n  a:\n    runs-on: x\n    steps: none\n  b: text\n"))
     }
@@ -154,5 +182,39 @@ class WorkflowUsesTest {
         assertEquals("v1-beta is a branch or a tag that is no version", unplaced("actions/checkout@v1-beta"))
         val long = "v" + "1.".repeat(40) + "1"
         assertEquals("$long is a branch or a tag that is no version", unplaced("actions/checkout@$long"))
+    }
+
+    private val tail = "jobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n"
+
+    @Test(timeout = 60_000)
+    fun `the reviewer's shapes are refused before kaml copies anything, and the worst a workflow may be is read within bounds`() {
+        val refused = mapOf(
+            "19 aliases of 1,200 items 14 deep" to YamlShapes.deepAliased(1_200),
+            "the same behind glued comments" to YamlShapes.hiddenAliases(15_000),
+            "19 aliases of a list of 10,000 items 14 deep" to YamlShapes.deepAliased(10_000),
+            "19 merges of a map of 53 keys in one list" to YamlShapes.mergedList(53),
+            "the same behind glued comments" to YamlShapes.hiddenMerges(53),
+            "a map of 30,000 colliding keys" to YamlShapes.collidingMap("c", 30_000, 1),
+            "closers the parser never sees" to YamlShapes.unseenClosers(3, 1_000),
+        )
+        refused.forEach { (label, shape) ->
+            val (failure, cost) = YamlShapes.measured {
+                assertFailsWith<UnreadableManifest> { WorkflowUses.parse(".github/workflows/ci.yml", shape + tail) }
+            }
+            assertTrue(failure.reason.startsWith(".github/workflows/ci.yml cannot be read ("), "$label: ${failure.reason}")
+            // The pass reads the events up to the budget (a few hundred thousand nodes) and keeps none: its allocation is garbage. What
+            // it allocates is the bound; the time is only a backstop, for a machine's speed is not what the guard promises.
+            assertTrue(cost.megabytes < 512 && cost.millis < 20_000, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+        }
+        val read = mapOf(
+            "19 aliases of 400 items 14 deep" to YamlShapes.deepAliased(400),
+            "a list merged 19 times, 52 keys" to YamlShapes.mergedList(52),
+            "19 aliases of 998 colliding keys" to YamlShapes.collidingMap("c", 998, 1, "m") + "d: [" + "*m, ".repeat(18) + "*m]\n",
+        )
+        read.forEach { (label, shape) ->
+            val (found, cost) = YamlShapes.measured { WorkflowUses.parse(".github/workflows/ci.yml", shape + tail) }
+            assertEquals(1, found.size, label)
+            assertTrue(cost.megabytes < 256 && cost.millis < 20_000, "$label took ${cost.millis} ms and ${cost.megabytes} MB")
+        }
     }
 }

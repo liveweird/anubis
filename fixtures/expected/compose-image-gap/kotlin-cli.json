@@ -1,0 +1,11 @@
+{
+    "check": "compose-image-gap",
+    "repo": "kotlin-cli",
+    "error": "the repo has no compose file",
+    "provenance": {
+        "source": "docker-hub",
+        "version": "registry-v2"
+    },
+    "measurements": [],
+    "findings": []
+}
