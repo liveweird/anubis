@@ -36,9 +36,12 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   package of that name is not read (shared with docs.v1 and the fact detector).
 - [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
   they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
-- [new] **M2-4b: test times** Both pilots upload the JUnit XML in `anubis-reports` and the reader of the artifact exists (the download, the
-  bounded zip, StAX; `ArtifactZip` counts the `TEST-*.xml` files and nothing parses them): add the JUnit reader and `test-times`
-  (the slowest classes, tests near their time-out) as a check of `buildtime.v2`, since a new check in `buildtime.v1` would be material.
+- [new] **`buildtime.v2` to available** The user confirms the bars (no test over 10 s, the artifact at most 14 days old) once more
+  repos publish JUnit XML; Toadie breaks them today (12 tests over 10 s, the slowest 23.6 s): tell its session, through the user.
+- [new] **Test times of the web suites, and a repo with one half** `test-times` reads Gradle's `TEST-*.xml` only; vitest's JUnit reporter
+  writes another file name and JavaScript numbers, so it needs a line in the contract and a rule in the reader. Until then a repo
+  that publishes reports with no JUnit XML is an `ERROR` in `buildtime.v2`, as a missing half is in `tests.v1`: decide both together
+  (`appliesTo: [ci-reports, gradle]` is the other option).
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
 - [new] **`ci-job-times` reads workflows with the old limits** kaml's own 100 aliases and 3 Mi code points (so its 4 MiB read bound is
@@ -83,7 +86,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   newer one, is an `ERROR` (no tag dates it), not `unresolved`; an action that tags a line without releasing it would need this too.
 - [new] **A wider GitHub token would let a repo's text read private repositories** `actions-update-gap` asks GitHub about the repository an
   action's `uses:` names, so a repo's own text picks which repository the token reads. That is safe while the token is public-only (the
-  documented requirement). Before the token is widened (`Actions: read` for M2-4b, say), the answers for private repositories must be dropped
+  documented requirement). Before the token is widened (for a private repository's artifacts, say), the answers for private repositories must be dropped
   first (a `private` flag on the answer, or a check of the repository's visibility), and the DESIGN M2-3b note updated.
 - [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
   sync, Docker base image libyears <= 1 and none without a digest, compose image libyears <= 1 and none without a digest; all eight siblings pass
@@ -103,6 +106,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Turn evidence links on** `scripts/schedule.sh up --evidence` (after `scripts/app.sh up`) gives the hourly runner the report app's URL so its rows carry the links; it is given at every `up`.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).
+- [new] **The nightly e2e restores a partial Gradle cache** Its red runs of 2026-12-11 and 2026-12-12 (#53) were Maven Central misses
+  in `:core:seedStore`, after a cache HIT: setup-java's `cache: gradle` keys on the build files only, and the first job to finish on a
+  new key saves it, often `gradle-vulnerability-scan` (only `:verifySettingsPluginAudit`, 59 MB against `build`'s 340 MB), so the
+  nightly downloads nearly every jar again. Let only `build` save (the scan job restores alone: `actions/cache/restore`), and run
+  `e2e/stack.ts`'s `./gradlew` through `scripts/gradle-retry.sh` as CI's other Gradle calls are.
 - [new] **Build-time budgets for the new jobs** `scripts/timings/budgets.json` exists since 0.21.0 (`build`,
   `gradle-vulnerability-scan`); `web`, `e2e-static` and `images` get their rows at ten green master runs (nine on 2026-12-08).
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
@@ -113,8 +121,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   and `up` checks leave open (a LAN host answering the bare name while Toadie is down). Through the user and Toadie's session.
 - [new] **Q11: read each repo's CI artifact `anubis-reports`** The user decided option A (2026-12-11): the Kover XML, the JUnit XML and the web
   `coverage-summary.json` its CI uploads (kept 14 days), read instead of building on a builder of Anubis's (needed by M2-5 (`tests.v1`), the tool
-  parts of M2-6 and OpenAPI paths == routes). **The reader is built (M2-5a, unreleased)**: the seam `CiArtifacts`, `GitHubArtifacts`, the bounded
-  zip, the Kover and vitest readers and the check `coverage`; the existing read token lists and downloads (verified 2026-12-12). `tests.v1` (incubating, the user's bars) is written. Next: release it; M2-4b (test times from the JUnit XML); then ask the other six (through the user); Lettuce last (no coverage
+  parts of M2-6 and OpenAPI paths == routes). **The reader is built (M2-5a, 0.38.0)**: the seam `CiArtifacts`, `GitHubArtifacts`, the bounded
+  zip, the Kover and vitest readers and the check `coverage`; the existing read token lists and downloads (verified 2026-12-12). `tests.v1` (incubating, the user's bars) is written. `test-times` reads the JUnit XML from 0.39.0 (M2-4b, `buildtime.v2`). Next: ask the other six (through the user); Lettuce last (no coverage
   tool in CI). A GitLab port, if ever, is one class and one host the user approves (DESIGN.md M2-5a).
   **Both pilots publish it (2026-12-12)**: Hammurabi's master ci run 48968558250 (merge 638ec7e; `reports/kover/report.xml`,
   `test-results/test/TEST-*.xml`, `coverage-summary.json`; a docs-only run has the web half only, a failed server build no Kover XML; its

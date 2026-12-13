@@ -64,8 +64,8 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
 
 /**
  * A [GitHubActionsArtifacts] that asks [delegate] each distinct listing, each distinct run's artifacts and each distinct comparison
- * once for its whole life, as [MemoGitHub] does ([Memo]'s rules). A download is not kept: an artifact is megabytes, and nothing of a
- * run asks for the same one twice.
+ * once for its whole life, as [MemoGitHub] does ([Memo]'s rules). A download is not kept here: an artifact is megabytes. What a run
+ * reads from one is kept by `CiReports` (a few numbers), which asks for each artifact once.
  */
 class MemoGitHubArtifacts(private val delegate: GitHubActionsArtifacts) : GitHubActionsArtifacts {
     private val pushRuns = Memo<List<RunDetails>?>()

@@ -1,7 +1,7 @@
 import { APP_PASSWORD } from "../stack.ts";
 import { accountButton, expect, login, submitSignIn, test } from "./helpers.ts";
 
-// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, complexity.v1, conventions.v1, deps.v1 and v2,
+// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0, v1 and v2, complexity.v1, conventions.v1, deps.v1 and v2,
 // docs.v1 and v2, tests.v1) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
 // under ADR-0012; every other pack has none.
 
@@ -14,11 +14,13 @@ test("the packs list groups the shipped pack versions by name, the newest first,
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["buildtime", "complexity", "conventions", "deps", "docs", "tests"]);
 
   const buildtime = page.getByRole("table", { name: "Versions of buildtime" }).getByRole("row");
-  await expect(buildtime).toHaveCount(3);
-  await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("buildtime.v1");
+  await expect(buildtime).toHaveCount(4);
+  await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("buildtime.v2");
   await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("newest");
-  await expect(buildtime.nth(2).getByRole("rowheader")).toHaveText("buildtime.v0");
-  await expect(buildtime.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
+  await expect(buildtime.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(buildtime.nth(2).getByRole("rowheader")).toHaveText("buildtime.v1");
+  await expect(buildtime.nth(2).getByRole("cell").nth(0)).toHaveText("Available");
+  await expect(buildtime.nth(3).getByRole("rowheader")).toHaveText("buildtime.v0");
 
   const docs = page.getByRole("table", { name: "Versions of docs" }).getByRole("row");
   await expect(docs).toHaveCount(3);
@@ -96,7 +98,9 @@ test("an older version names the newer one, and an id this release does not ship
   await page.getByRole("link", { name: "Open buildtime.v1" }).click();
   await expect(page).toHaveURL(/\/packs\/buildtime\.v1$/);
   await expect(page.getByRole("heading", { name: "buildtime.v1", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+  const otherVersions = page.getByRole("region", { name: "Other versions" });
+  await expect(otherVersions.getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+  await expect(otherVersions.getByRole("link", { name: "buildtime.v2" })).toBeVisible();
 
   await page.goto("/packs/nope.v9");
   await expect(page.getByRole("heading", { name: "No such pack version", level: 1 })).toBeVisible();

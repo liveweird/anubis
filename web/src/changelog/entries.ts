@@ -27,6 +27,26 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.39.0",
+    "2026-12-13",
+    [
+      "buildtime.v2 measures how long tests take",
+      "A new pack version, buildtime.v2 (incubating), keeps buildtime.v1's bars for CI jobs and adds the times of a repo's tests, read from the JUnit XML in the `anubis-reports` artifact its CI publishes: the slowest test, the slowest test class, how many tests take over 10 seconds, the number of tests and their total time. JVM tests only, for now.",
+      "The provisional bars: no test over 10 seconds, and the artifact at most 14 days old. Hammurabi keeps them (its slowest test takes 6.3 s); Toadie does not yet (12 tests over 10 s, the slowest 23.6 s).",
+      "JUnit XML records no time-out, so Anubis measures how long a test took, not how near it came to a time-out; a job's time-out stays with the CI job bars.",
+      "The report names the ten slowest tests and the five slowest classes. The test times and the coverage of tests.v1 come from one download of the artifact per repo.",
+      "The XML is read strictly: UTF-8 and XML 1.0 only, no DTD, within fixed bounds; a file that cannot be read is an error for its own check only and is not kept.",
+    ],
+    [
+      "buildtime.v2 mierzy czas trwania testów",
+      "Nowa wersja pakietu, buildtime.v2 (w inkubacji), zachowuje progi buildtime.v1 dla zadań CI i dodaje czasy testów repozytorium, odczytane z plików JUnit XML w artefakcie `anubis-reports`, który publikuje jego CI: najwolniejszy test, najwolniejszą klasę testów, liczbę testów trwających ponad 10 sekund, liczbę testów i ich łączny czas. Na razie tylko testy JVM.",
+      "Progi tymczasowe: żaden test nie trwa dłużej niż 10 sekund, a artefakt ma najwyżej 14 dni. Hammurabi je spełnia (najwolniejszy test trwa 6,3 s); Toadie jeszcze nie (12 testów ponad 10 s, najwolniejszy 23,6 s).",
+      "JUnit XML nie zapisuje limitu czasu, więc Anubis mierzy, ile trwał test, a nie jak blisko był limitu; limit czasu zadania pozostaje przy progach zadań CI.",
+      "Raport wymienia dziesięć najwolniejszych testów i pięć najwolniejszych klas. Czasy testów i pokrycie z tests.v1 pochodzą z jednego pobrania artefaktu na repozytorium.",
+      "XML jest czytany ściśle: tylko UTF-8 i XML 1.0, bez DTD, w stałych granicach; plik, którego nie da się odczytać, jest błędem tylko dla własnego sprawdzenia i nie jest zachowywany.",
+    ],
+  ),
+  release(
     "0.38.0",
     "2026-12-12",
     [

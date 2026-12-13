@@ -3,23 +3,28 @@ package ch.nokillswit.anubis
 import ch.nokillswit.anubis.ci.ArtifactZip
 import ch.nokillswit.anubis.ci.CiArtifactsException
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ArtifactZipTest {
     private fun zip(vararg files: Pair<String, String>) = FakeArtifacts.zip(linkedMapOf(*files))
 
-    private fun refused(bytes: ByteArray) = assertFailsWith<CiArtifactsException> { ArtifactZip.read(bytes) }.message
+    private fun read(zip: ByteArray) = ArtifactZip.read(zip) {}
+
+    private fun refused(bytes: ByteArray) = assertFailsWith<CiArtifactsException> { read(bytes) }.message
 
     @Test
     fun `the Kover report, the coverage summary and the suites are found by file name wherever they sit`() {
-        val files = ArtifactZip.read(
+        val files = read(
             zip(
                 "reports/kover/report.xml" to "<a/>",
                 "test-results/test/TEST-a.MainTest.xml" to "<t/>",
@@ -31,14 +36,14 @@ class ArtifactZipTest {
         assertEquals("<a/>", files.kover?.decodeToString())
         assertEquals("{ }", files.coverageSummary?.decodeToString())
         assertEquals(2, files.junitSuites)
-        val bare = ArtifactZip.read(zip("kover/report.xml" to "<b/>", "coverage-summary.json" to "{}"))
+        val bare = read(zip("kover/report.xml" to "<b/>", "coverage-summary.json" to "{}"))
         assertEquals("<b/>", bare.kover?.decodeToString())
         assertEquals("{}", bare.coverageSummary?.decodeToString())
     }
 
     @Test
     fun `only a file of exactly those names counts, in any directory`() {
-        val files = ArtifactZip.read(
+        val files = read(
             zip(
                 "mykover/report.xml" to "x", "kover/report.xml.bak" to "x", "kover/Report.xml" to "x", "report.xml" to "x",
                 "coverage-summary.json.gz" to "x", "my-coverage-summary.json" to "x", "TEST-a.xml.txt" to "x", "TEST-.json" to "x",
@@ -52,7 +57,7 @@ class ArtifactZipTest {
 
     @Test
     fun `a name is compared, never made a path, and a backslash reads as a slash`() {
-        val files = ArtifactZip.read(
+        val files = read(
             zip(
                 "..\\..\\evil\\kover\\report.xml" to "<a/>",
                 "C:\\x\\coverage-summary.json" to "{}", "..\\TEST-x.xml" to "<t/>",
@@ -61,13 +66,13 @@ class ArtifactZipTest {
         assertEquals("<a/>", files.kover?.decodeToString())
         assertEquals("{}", files.coverageSummary?.decodeToString())
         assertEquals(1, files.junitSuites)
-        assertEquals("<b/>", ArtifactZip.read(zip("/abs/kover/report.xml" to "<b/>")).kover?.decodeToString())
-        assertEquals("<c/>", ArtifactZip.read(zip("a/../kover/report.xml" to "<c/>")).kover?.decodeToString())
+        assertEquals("<b/>", read(zip("/abs/kover/report.xml" to "<b/>")).kover?.decodeToString())
+        assertEquals("<c/>", read(zip("a/../kover/report.xml" to "<c/>")).kover?.decodeToString())
     }
 
     @Test
     fun `an empty zip has nothing, and a directory entry is ignored`() {
-        val empty = ArtifactZip.read(ByteArrayOutputStream().also { ZipOutputStream(it).close() }.toByteArray())
+        val empty = read(ByteArrayOutputStream().also { ZipOutputStream(it).close() }.toByteArray())
         assertNull(empty.kover)
         assertNull(empty.coverageSummary)
         assertEquals(0, empty.junitSuites)
@@ -93,19 +98,43 @@ class ArtifactZipTest {
     @Test
     fun `more than 5000 entries are refused, 5000 are read`() {
         val many = { count: Int -> FakeArtifacts.zipBytes((1..count).associate { "d/f$it.txt" to ByteArray(0) }) }
-        assertNull(ArtifactZip.read(many(ArtifactZip.MAX_ENTRIES)).kover)
+        assertNull(read(many(ArtifactZip.MAX_ENTRIES)).kover)
         assertEquals("the artifact holds more than 5000 entries", refused(many(ArtifactZip.MAX_ENTRIES + 1)))
     }
 
     @Test
     fun `a file that inflates past 16 MiB is refused, kept or skipped, and one at the bound is read`() {
         val atBound = ByteArray(ArtifactZip.MAX_ENTRY_BYTES)
-        val kept = ArtifactZip.read(FakeArtifacts.zipBytes(mapOf("kover/report.xml" to atBound)))
+        val kept = read(FakeArtifacts.zipBytes(mapOf("kover/report.xml" to atBound)))
         assertEquals(ArtifactZip.MAX_ENTRY_BYTES, kept.kover?.size)
         val over = ByteArray(ArtifactZip.MAX_ENTRY_BYTES + 1)
         val message = "a file in the artifact inflates to more than 16 MiB"
         assertEquals(message, refused(FakeArtifacts.zipBytes(mapOf("kover/report.xml" to over))))
         assertEquals(message, refused(FakeArtifacts.zipBytes(mapOf("logs/huge.txt" to over))))
+        // A JUnit file over the bound is refused by the zip before anything is handed over.
+        var handed = 0
+        val junit = FakeArtifacts.zipBytes(mapOf("test-results/test/TEST-big.xml" to over))
+        assertEquals(message, assertFailsWith<CiArtifactsException> { ArtifactZip.read(junit) { handed++ } }.message)
+        assertEquals(0, handed)
+    }
+
+    @Test
+    fun `each JUnit file is handed over in the zip's order, and no other file is`() {
+        val handed = mutableListOf<String>()
+        val files = ArtifactZip.read(
+            zip(
+                "test-results/test/TEST-a.AMain.xml" to "<a/>",
+                "reports/kover/report.xml" to "<k/>",
+                "test.xml" to "<x/>",
+                "coverage-summary.json" to "{}",
+                "test-results/planTest/TEST-b.BPlan.xml" to "<b/>",
+                "TEST-c.json" to "<c/>",
+                "test-results/TEST-d.xml/" to "",
+            ),
+        ) { handed += it.decodeToString() }
+        assertEquals(listOf("<a/>", "<b/>"), handed)
+        assertEquals(2, files.junitSuites)
+        assertEquals("<k/>", files.kover?.decodeToString())
     }
 
     @Test
@@ -115,7 +144,7 @@ class ArtifactZipTest {
         assertTrue(bomb.size < 1024 * 1024, "the bomb itself is small: ${bomb.size}")
         assertEquals("the artifact inflates to more than 128 MiB", refused(bomb))
         val fits = FakeArtifacts.zipBytes((1..8).associate { "logs/part$it.txt" to chunk })
-        assertNull(ArtifactZip.read(fits).kover)
+        assertNull(read(fits).kover)
     }
 
     @Test
@@ -127,7 +156,7 @@ class ArtifactZipTest {
         val chunk = ByteArray(ArtifactZip.MAX_ENTRY_BYTES - 1)
         val bomb = FakeArtifacts.zipBytes((1..9).associate { "d$it/" to chunk })
         assertEquals("the artifact inflates to more than 128 MiB", refused(bomb))
-        assertNull(ArtifactZip.read(FakeArtifacts.zipBytes((1..8).associate { "d$it/" to chunk })).kover)
+        assertNull(read(FakeArtifacts.zipBytes((1..8).associate { "d$it/" to chunk })).kover)
     }
 
     @Test
@@ -147,4 +176,43 @@ class ArtifactZipTest {
         val eight = FakeArtifacts.zipBytes((1..8).associate { "d$it/kover/report.xml" to big })
         assertEquals(second, refused(eight))
     }
+
+    @Test
+    fun `a JUnit file that is not wanted any more is skipped, counted and held to the bounds, never kept whole`() {
+        val handed = mutableListOf<String>()
+        var wanted = true
+        val files = ArtifactZip.read(
+            zip("a/TEST-a.xml" to "<a/>", "a/TEST-b.xml" to "<b/>", "a/TEST-c.xml" to "<c/>", "kover/report.xml" to "<k/>"),
+            { wanted },
+        ) {
+            handed += it.decodeToString()
+            wanted = handed.size < 2 && it.decodeToString() != "<b/>"
+        }
+        assertEquals(listOf("<a/>", "<b/>"), handed)
+        assertEquals(3, files.junitSuites)
+        assertEquals("<k/>", files.kover?.decodeToString())
+        // A skipped file is still inflated and counted: one over the bound is refused, skipped or not.
+        val over = ByteArray(ArtifactZip.MAX_ENTRY_BYTES + 1)
+        val bomb = FakeArtifacts.zipBytes(linkedMapOf("TEST-a.xml" to "<a/>".toByteArray(), "TEST-b.xml" to over))
+        val message = assertFailsWith<CiArtifactsException> { ArtifactZip.read(bomb, { false }) { handed += "never" } }.message
+        assertEquals("a file in the artifact inflates to more than 16 MiB", message)
+        assertEquals(listOf("<a/>", "<b/>"), handed)
+    }
+
+    @Test
+    fun `whatever the callback throws that is not the CI's is one constant refusal, never an unreadable zip or another type`() {
+        val file = zip("TEST-a.xml" to "<a/>")
+        val constant = "a TEST-*.xml in the artifact could not be read"
+        val thrown = listOf(IOException("io"), IllegalArgumentException("arg"), IllegalStateException("state"), ZipException("zip"))
+        thrown.forEach {
+            val refused = assertFailsWith<CiArtifactsException> { readThrowing(file, it) }
+            assertEquals(constant, refused.message)
+            assertNull(refused.cause)
+        }
+        val own = CiArtifactsException("its own")
+        assertSame(own, assertFailsWith<CiArtifactsException> { readThrowing(file, own) })
+        assertFailsWith<InterruptedException> { readThrowing(file, InterruptedException()) }
+    }
+
+    private fun readThrowing(zip: ByteArray, thrown: Throwable) = ArtifactZip.read(zip) { throw thrown }
 }

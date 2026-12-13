@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis.ci
 
 import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The name of the one artifact a repo's CI uploads for Anubis (DESIGN.md Q11): the contract told to each repo, nothing else. */
 const val REPORTS_ARTIFACT = "anubis-reports"
@@ -45,4 +46,23 @@ interface CiArtifacts {
      * the read that meets it. Every read blocks.
      */
     fun recent(address: String, name: String): Sequence<CiArtifact>
+}
+
+/**
+ * [call]; whatever it throws that is not a [CiArtifactsException] becomes a fresh one with [message] and NO cause. A parser's own
+ * exception (the JDK's StAX reader throws `XMLStreamException`, but also a `MissingResourceException` or an `IllegalStateException`
+ * for some inputs) is never kept: its location holds the reader, its tables and the input, and a kept failure lives for the whole run.
+ * An `Error` propagates, and so do an interruption and a cancellation (they say nothing about the file, and the caller's thread
+ * must see them).
+ */
+internal fun <T> refusingUnexpected(message: String, call: () -> T): T = try {
+    call()
+} catch (refused: CiArtifactsException) {
+    throw refused
+} catch (interrupted: InterruptedException) {
+    throw interrupted
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (ignored: Exception) {
+    throw CiArtifactsException(message)
 }

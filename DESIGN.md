@@ -531,7 +531,8 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
-| `buildtime.v1` (**M2-4a built, 0.10.0, incubating**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); M2-4b, the slowest test classes and tests near their time-out, needs JUnit XML in the siblings' CI artifacts | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
+| `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
+| `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`) | slowest test and class (s), tests over 10 s, test count, the classes' total (s), the artifact's age (days) |
 
 The checkup dimensions 6 (UI consistency), 7 (authn/authz) and 9 (infrastructure) can become packs later. Authn/authz stays
 with `security-auditor` until then.
@@ -801,7 +802,7 @@ Not before M5.
 - **`buildtime.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-4a): (1) the bar per job is the p90
   of the newest 20 successful runs within the repo's own alarm (not v0's median of 5); (2) time-out headroom p90 ≤ 50% of
   `timeout-minutes` (DESIGN's figure; 75% would pass Covenant, Lettuce, Adder and Astrolabe on this measure); (3) per-test timing
-  (M2-4b) waits for the siblings' CI to upload JUnit XML, which only the user can ask for; (4) v1 replaces v0 under ADR-0017
+  (M2-4b) waits for the siblings' CI to upload JUnit XML, which only the user can ask for (built in 0.39.0: `test-times`, `buildtime.v2`); (4) v1 replaces v0 under ADR-0017
   only later, by a superseding ADR once v1 is `available`, never both on one scope.
 - **`deps.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-3): (1) the two public registries are read
   directly (not deps.dev, a third-party aggregator); (2) the provisional thresholds above; (3) Dependabot is not mandated;
@@ -885,7 +886,8 @@ Not before M5.
   `anubis-reports-frontend`, plus a `planTest` suite) and Hammurabi (master run 48968558250: at the zip's root; a docs-only run has the web
   half only, a failed server build no Kover XML). Anubis reads the successful push runs of the default branch (never a pull
   request's, never a fork's), each half from the newest that holds it, three downloads at most; a part that is missing is "not measured", never 0; two Kover reports or two summaries are an `ERROR` (the
-  contract is one: summing could count an aggregate twice). The reader is built (M2-5a, below); the other six repos are asked after the
+  contract is one: summing could count an aggregate twice). From 0.39.0 the `TEST-*.xml` are read too (M2-4b), summed over every directory, as Gradle writes
+  them (a `name` and a `time` in seconds on every suite and test); nothing more is asked of a repo. The reader is built (M2-5a, below); the other six repos are asked after the
   next release proves it on the two pilots, Lettuce last.
 - Q1–Q5, Q7, Q9 and Q11–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
@@ -1213,16 +1215,62 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     never passes by omission. YAML anchors are accepted, as GitHub accepts them. Measured 2026-12-07
     (budget, jobs over alarm, % of time-out): Hammurabi 1, 0, 32 (PASS); Covenant 0, 0, 35; Toadie 0, 0, 77; Lettuce 0, 0, 54;
     Astrid 0, 0, 94; Astrolabe 1, 1, 60; Adder 1, 1, 52; Flow 1, 4, 83 (FAIL). A GitHub 5xx is an `ERROR` for that run.
-  - **M2-4b** (not built): the slowest test classes and tests near their time-out, from the JUnit XML of the artifact `anubis-reports` (Q11):
-    both pilots upload it, `ArtifactZip` already counts the `TEST-*.xml` files and nothing reads them yet; the next release adds the reader and
-    `test-times`. Running the suites on an isolated builder would time the wrong machine, so it never did.
-- **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (unreleased, after 0.37.0)**: the reader of a repo's CI artifact, the
+  - **M2-4b built (0.39.0)**, as the check `test-times` in **`buildtime.v2`** (incubating; `buildtime.v1` is untouched, §5.3): how long a
+    repo's tests take, read from the JUnit XML (`TEST-*.xml`) of the artifact `anubis-reports` (Q11, M2-5a). Running the suites on a
+    builder of Anubis's would time the wrong machine, so it never did.
+    - **Not "near their time-out"**: JUnit XML records no time-out and neither pilot sets one per test, so that cannot be measured. A
+      test's own time is held to a fixed ceiling instead (10 s, the check's constant, in the measurement's name), and a job's time-out
+      stays `ci-job-times`'. **JVM only for now**: Gradle writes the XML, the web suites write none.
+    - **Measurements**: `slowest_test_s`, `tests_over_10s` (strictly over: a test of 10.000 s is not), `slowest_class_s`, `test_count`,
+      `classes_total_s` (the sum of the classes' times, not wall-clock: forks run side by side) and `artifact_age_days`, summed over
+      every `TEST-*.xml` of the artifact, whatever its directory (Toadie has two test tasks). They come from the newest of the three
+      newest artifacts that holds a `TEST-*.xml` (a docs-only run uploads none). When none does, or the files hold no test, the times
+      are left out with a finding, never 0, and the pack is an `ERROR` (nothing measured is never a pass). Findings: the run, the ten
+      slowest tests (`MEDIUM` when over the ceiling, and how many more are over it) and the five slowest classes.
+    - **The reader** (`JUnitReport`; StAX through `UntrustedXml`, the one hardened factory `KoverReport` uses too; hardened further
+      after the security audit of 0.39.0: the bytes are decoded as strict UTF-8 first, with a BOM allowed, and a declaration must say XML 1.0 and UTF-8,
+      and before the parser sees a character the text holds at most one declaration, at its start and with `version="1.0"` first, and no DOCTYPE
+      with an internal subset (a second declaration would select the JDK's XML 1.1 scanner, quadratic on line ends in an attribute: 7 s a 4 MiB file),
+      so no control character of XML 1.1 and no other charset gets in and the JDK's `[Fatal Error]` line never reaches the runner's log; only elements and
+      attributes in no namespace are read, so `a:time` is no `time` and `<x:testsuite>` is an unknown element; every exception the parser throws, a
+      `MissingResourceException` included, is the reader's constant `ERROR` with NO cause, since a parser's exception pins the parser, its tables and
+      the input for as long as the run keeps it): a file is at most
+      4 MiB (the pilots' largest is 0.64 MB; a larger one is an `ERROR` that says so) and 64 levels deep; its root is a `<testsuite>`
+      (a class) or a `<testsuites>` of them. A suite anywhere else, a `<testcase>` that is not a suite's child, a suite or a test with
+      no `name` or no `time`, and a time that is not plain decimal seconds (at most 7 digits, then a dot and at most 9 more: no
+      sign, exponent, separator, `NaN` or `Infinity`) are one constant `ERROR`, never a guess. Times are kept in whole milliseconds
+      (half up). At most 200,000 tests an artifact; a name is cut at 160 characters and made plain (`plainText`) where it is cut. `ArtifactZip` hands
+      each `TEST-*.xml` to the reader as it inflates it and keeps none, so memory holds one file at a time.
+    - **One download for both checks**: `CiReports` (area `ci/`), one per catalogue and so one per run, reads each artifact once for
+      `coverage` and `test-times`. Per repo it keeps what each artifact read so far gave (`ArtifactReports`: the run and the three
+      parts, a few numbers, never the bytes) and its place in the look, so the second check waits for the first one's download and
+      gets its result, and a check that needs an older artifact goes on from there: three artifacts a repo at most, 17 requests,
+      shared. A part that is not valid fails only the check that asks for it (a bad JUnit file never costs the coverage); a zip over
+      a bound, or with a second report, fails the artifact for both; what is kept of a refused part is a fresh exception of the same message, never one with a cause.
+      **Which failure is whose**: a `CiArtifactsException` at a position (the CI refused, a time-out or a refusal of the storage that
+      `ArtifactStorage` makes a `GitHubException`, an unreadable zip, a digest that differs) ends the look there and is thrown, the same
+      exception, to every reader that gets there. Anything else that leaves a step is not the CI's answer and is not kept as one: a check that timed
+      out inside a download (its thread is interrupted; `ArtifactStorage` rethrows an `InterruptedException`, an `InterruptedIOException` and a
+      cancellation as what they are, the flag restored), an `Error`, and a failure of the API's request that is no `GitHubException` (a
+      time-out, `HttpRequestTimeoutException`, is one: stated, not mapped, since nothing is retried). The downloading check's `ERROR` names
+      the exception itself, and the next reader that needs that position gets a constant `ERROR` ("an earlier read ... was cut short") and no
+      second download. A reader waits for the lock of a repo's look interruptibly: an abandoned check (timed out, its thread interrupted)
+      leaves with an `InterruptedException` and touches nothing, so it can never cut short the step of the check that is still in time. The
+      wait of a reader that is not interrupted is the other's whole step: the HTTP time-outs (30 s the API's, 120 s the storage's) and
+      the read of the artifact inside the lock (the zip and every report, about 5 s at most, measured in the review), not the HTTP time alone.
+    - **`buildtime.v2`**: `ci-job-times` with `buildtime.v1`'s four bars, and `test-times`, `appliesTo: [ci-reports]`, with the user's
+      provisional bars (2026-12-12): `slowest_test_s <= 10`, `tests_over_10s <= 0`, `artifact_age_days <= 14`. Measured 2026-12-12:
+      Hammurabi 1,615 tests in 209 files, the slowest test 4.5 s and class 14.3 s, none over 10 s (keeps them); Toadie 2,785 tests in
+      265 files, the slowest test 23.6 s and class 28.5 s, 12 over 10 s (breaks them). Fixtures: `kotlin-service` keeps the bars (two
+      test tasks, every test fast), `slow-ci` breaks them (three tests over 10 s, one at exactly 10 s that is not over), `neglected`
+      has no artifact. Pinned by `BuildTimeV2PackTest`, `CiTestTimesTest`, `CiReportsTest`, `TestTimesTallyTest` and `JUnitReportTest`.
+- **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (0.38.0)**: the reader of a repo's CI artifact, the
   check `coverage` and the pack `tests.v1` (incubating, the user's bars, below).
   - **The seam** (the user, 2026-12-12: a self-hosted GitLab may replace GitHub one day): `CiArtifacts` (area `ci/`) finds and downloads a repo's
     artifact by name (`serves(address)`, `recent(address, name)`); its only implementation is `GitHubArtifacts`, in `github/`, over the
     `GitHub` client (the default branch) and `GitHubActionsArtifacts` (`pushRuns`, `runArtifacts`, `isOnBranch`, `downloadArtifact`: `KtorGitHubArtifacts`,
     which shares `KtorGitHub`'s connection, `GitHubApi`, so one request budget; `MemoGitHubArtifacts` is its memo). Everything
-    that reads the zip (`ArtifactZip`, `KoverReport`, `CoverageSummary`, `CiCoverage`) sees bytes and a run, and knows nothing of GitHub. A
+    that reads the zip (`ArtifactZip`, `KoverReport`, `CoverageSummary`, `JUnitReport`, `CiReports` and the two checks) sees bytes and a run, and knows nothing of GitHub. A
     GitLab port is one class (`GET /projects/:id/jobs/artifacts/:ref/download?job=…` on the instance) and one host setting the user
     approves; `ci-job-times`, `actions-update-gap` and `dependabot-bumps` are GitHub's own and a separate port.
   - **`GitHubArtifacts`** looks from the default branch, not from the artifacts (fixed 2026-12-12 after a review and a security audit: a
@@ -1238,7 +1286,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     JSON or time is one constant `ERROR`. The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken
     from an answer. **Requests a repo spends at most**: 1 (runs) + 5 (a run's artifacts) + 5 (comparisons) + 2 per download (3 at most) =
     17, and the default branch (1, the memo's, shared with the build-time checks); the 3,000 budget (`MAX_REQUESTS`) stands: eight repos are
-    about 650 requests without `coverage` and about 790 with it.
+    about 650 requests without `coverage` and about 790 with it (`test-times` adds none beside `coverage`, and spends the same 17 at most when it runs alone).
   - **The one new outbound host** (the user's OK, 2026-12-12): the download endpoint (`GET .../actions/artifacts/{id}/zip`, with the existing
     read token, verified to work on the public repos) answers 302 to a read-only, single-blob signed address of GitHub's own storage that
     lives about ten minutes. Anubis follows THAT redirect only, and only when the whole text of the address is `https://productionresultssa`
@@ -1252,9 +1300,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - **`ArtifactZip`** (`java.util.zip`, no dependency, in memory, never on disk): at most 5,000 entries, 16 MiB inflated in any one, 128 MiB
     inflated in all (the entries it skips, and a directory entry that carries data, are inflated and counted too: a bomb hides there); an
     entry's name is only compared (`\` read as `/`), never a path; a zip over a bound or not a zip is the check's `ERROR`, in constant text.
-    It keeps `kover/report.xml` (or `*/kover/report.xml`) and `coverage-summary.json`, and counts the `TEST-*.xml`. A second report or a second
+    It keeps `kover/report.xml` (or `*/kover/report.xml`) and `coverage-summary.json`, and hands each `TEST-*.xml` to the JUnit reader as it inflates it, keeping none (M2-4b). A second report or a second
     summary is refused AT its entry, before it is inflated, so at most one of each is ever held (memory: the zip, up to 32 MiB, the one report
-    and the one summary, up to 16 MiB each and a few times that while they are copied out, and an 8 KiB buffer).
+    and the one summary, up to 16 MiB each and a few times that while they are copied out, one `TEST-*.xml` of up to 16 MiB while it is
+    inflated and read, and an 8 KiB buffer). Once the times have failed (a file the JUnit reader refused, or the test bound), the later `TEST-*.xml` are
+    still inflated and counted against the bounds, but not kept: the reader does not want them. Whatever its callback throws that is not a
+    `CiArtifactsException` is one constant `ERROR`, never "not a readable zip".
   - **The readers**: `KoverReport` reads the report-level `<counter type="LINE|BRANCH">` (direct children of `<report>`) with StAX: the
     DOCTYPE JaCoCo writes is skipped and never fetched (DTDs and external access off), a reference to any entity but the five predefined ones
     is a parse error (so a billion-laughs document is refused at once), depth 64 at most, and the report at most 4 MiB (so about a million elements at most)
@@ -1267,8 +1318,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     missing, with a finding that says which) and `artifact_age_days`. **Each half comes from the newest artifact that holds its file** (the
     look-back, 2026-12-12: a docs-only run uploads the web half alone, a failed server build no Kover XML, and a newest-run-only reader would
     call that a missing half): `CiArtifacts.recent` is a lazy newest-first sequence over the run look-ups the seam already bounds (the 20
-    runs listed, five run look-ups), and the check downloads at most three artifacts a repo, stopping at the first that completes both halves
-    (each still within 32 MiB; a download serves both halves when it holds both). An artifact is read whole or not at all: when an older
+    runs listed, five run look-ups), and at most three artifacts a repo are downloaded, each once for `coverage` and `test-times` together (`CiReports`, M2-4b);
+    `coverage` stops at the first that completes both halves (each still within 32 MiB; a download serves both halves when it holds both). An artifact is read whole or not at all: when an older
     one (not the first) fails after something was read, what was read stays, the other half is not measured, and a finding says the look
     stopped and why (the first artifact failing is the `ERROR`). `artifact_age_days` is the OLDER artifact's of those
     used; a finding names the run of each half (id, commit, upload time, page). A half no look finds stays absent. A repo with no artifact
@@ -1279,7 +1330,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     third action to `actions-update-gap` (incubating `deps.v2`, canned releases in `GoldenAnswers`), whose two goldens were regenerated; `ci-job-times`
     reads them as before, and no released verdict moved), and `fixtures/artifacts/<repo>/` holds the files the canned CI zips into the run's artifact
     (`GoldenAnswers.artifacts`): `kotlin-service` both halves, above the bars (a Kover report with JaCoCo's DOCTYPE and counters at the package
-    level that must not count, lines 94 and branches 80; a JUnit file; a summary, web 92 and 80), `slow-ci` the web half only (the docs-only run), `neglected` none (the `ERROR`). Three new
+    level that must not count, lines 94 and branches 80; the JUnit files of two test tasks (the second from 0.39.0); a summary, web 92 and 80), `slow-ci` the web coverage and, from 0.39.0, the JUnit XML of a slow suite, never a Kover report, `neglected` none (the `ERROR`). Three new
     goldens; the two `actions-update-gap` goldens of `kotlin-service` and `slow-ci` count one more dependency (the action is up to date); no released verdict moved.
   - **`tests.v1`** (incubating; `packs/tests/v1/pack.yaml`): the check `coverage`, `appliesTo: [ci-reports]`, the user's provisional bars
     (2026-12-12): `jvm_line_pct >= 90`, `jvm_branch_pct >= 75`, `web_line_pct >= 90`, `web_branch_pct >= 75`, `artifact_age_days <= 14`.
