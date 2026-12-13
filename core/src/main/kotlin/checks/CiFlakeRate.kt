@@ -33,7 +33,8 @@ import java.time.Instant
  * Measurements: `flake_pct` (flaky runs of counted runs; left out, with a finding, when fewer than [MIN_RUNS] were counted:
  * nothing measured is never a pass), `flaky_runs`, `passed_on_rerun`, `passed_on_later_run`, `failed_runs` (every counted run
  * whose latest attempt failed) and `runs_considered`. Requests: one listing per workflow and one look at the attempts of each run
- * that passed on a re-run, at most [MAX_LOOKUPS] (more is an `ERROR` before any is sent).
+ * that passed on a re-run, at most [MAX_LOOKUPS] (more is an `ERROR` before any is sent). A flaky run is one `MEDIUM` finding,
+ * newest first, at most [DocFindings.CAP] of them and one line for the rest.
  */
 class CiFlakeRate(private val github: GitHub, private val clock: Clock) : Check {
     override val id = ID
@@ -147,7 +148,8 @@ class CiFlakeRate(private val github: GitHub, private val clock: Clock) : Check 
                 lower("failed_runs", failedRuns.toDouble()),
                 Measurement("runs_considered", counted.toDouble(), COUNT, Direction.HIGHER_IS_BETTER),
             )
-            val newestFirst = flaky.sortedWith { a, b -> ORDER.compare(b.first, a.first) }.map { it.second }
+            // Up to one a counted run (300): the newest 50, then "and N more" (the store keeps 200 findings a result).
+            val newestFirst = DocFindings.capped(flaky.sortedWith { a, b -> ORDER.compare(b.first, a.first) }.map { it.second })
             return CheckOutcome(rate + counts, tooFew + newestFirst + notes, CiSamples.PROVENANCE)
         }
 

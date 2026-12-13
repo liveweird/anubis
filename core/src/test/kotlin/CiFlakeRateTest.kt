@@ -18,6 +18,7 @@ import java.time.ZoneOffset
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -212,6 +213,38 @@ class CiFlakeRateTest {
             measured(none),
         )
         assertEquals(listOf(notMeasuredNote("ci.yml, e2e.yml", 0)), findings(none))
+    }
+
+    @Test
+    fun `a failure and a pass on one commit at the same moment are ordered by id, so a pass with the lower id came first`() {
+        val tie = listOf(run(12, 7, sha = "eee"), run(13, 7, "failure", sha = "eee"))
+        val outcome = check(ciOnly(clean(18) + tie))
+        assertEquals(0.0, measured(outcome)["flaky_runs"])
+        assertEquals(1.0, measured(outcome)["failed_runs"])
+        assertEquals(emptyList(), outcome.findings)
+    }
+
+    @Test
+    fun `a look at a run's attempts that fails fails the check, and the run is never counted as not flaky`() {
+        // The fake throws for a run it has no answer for, as the client does for a request that fails (CheckRuntime: ERROR).
+        val github = ciOnly(clean(19) + run(7, attempt = 2))
+        assertFailsWith<NoSuchElementException> { check(github) }
+        assertEquals("attempts 7", github.asked.last())
+    }
+
+    @Test
+    fun `more than fifty flaky runs show the newest fifty and one line for the rest`() {
+        // Run n failed three days ago and run n + 1000 passed on its commit two days ago: the newest are e2e's 53 to 51. Of
+        // ci.yml, 49 pairs keep the page under 100 runs, so no note of a cut window is added.
+        fun pairs(ids: LongRange) = ids.flatMap { id ->
+            listOf(run(id, 3, "failure", sha = "%07x".format(id)), run(id + 1000, 2, sha = "%07x".format(id)))
+        }
+        val github = FakeGitHub(completed = CompletedRuns(mapOf("ci.yml" to pairs(1L..49L), "e2e.yml" to pairs(51L..53L))))
+        val outcome = check(github)
+        assertEquals(52.0, measured(outcome)["flaky_runs"])
+        assertEquals(51, outcome.findings.size)
+        assertEquals(List(50) { Severity.MEDIUM } + Severity.LOW, outcome.findings.map { it.severity })
+        assertEquals("$ci: and 2 more", findings(outcome).last())
     }
 
     @Test

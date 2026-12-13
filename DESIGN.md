@@ -1379,10 +1379,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     - **Measurements**: `flake_pct` (flaky of counted runs, the one with a bar), `flaky_runs`, `passed_on_rerun`,
       `passed_on_later_run`, `failed_runs` (every counted run whose latest attempt failed) and `runs_considered`. Findings: one
       `MEDIUM` per flaky run at its workflow file, newest first (`run 123 (abc1234) passed on attempt 2; failed before: images
-      (Build images)`), and `LOW` notes for a rate that is not measured, a listing that does not reach back 30 days and a run whose
+      (Build images)`), at most 50 and then one `and N more` line as the documentation checks do, and `LOW` notes for a rate that is not measured, a listing that does not reach back 30 days and a run whose
       jobs one page did not hold.
     - **Requests a repo spends at most**: 3 listings (a 404 counts) + 40 looks (a repo with more runs that passed on a re-run is
-      an `ERROR` before any look is sent) = 43, and the default branch (the memo's). Eight repos: 344, so a run of every pack is at
+      an `ERROR` before any look is sent; a re-run of a run a newer push cancelled counts toward the 40 too, since only the look
+      tells it apart) = 43, and the default branch (the memo's). Eight repos: 344, so a run of every pack is at
       most about 1,134 of the 3,000 (`MAX_REQUESTS`). Measured 2026-12-13: 53 for the eight (24 listings, 29 looks). None is shared
       with `ci-job-times`, which lists the successful runs, 20 a workflow.
     - **The bar** (provisional, proposed 2026-12-13, for the user: Q17): `flake_pct <= 5`. Measured that day (counted runs, flaky by
