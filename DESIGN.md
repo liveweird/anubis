@@ -1134,7 +1134,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     other parser directives (`syntax`, `check`), which are not read.
   - `compose-image-gap` (new trait `compose`: a compose file of the repo's own; `appliesTo: compose`): the `image:` of every service of
     every `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` and `compose.<x>.yaml` / `docker-compose.<x>.yml` of
-    them (`e2e/compose.sso.yaml`, `perf/docker-compose.perf.yaml`; any case; the repo's own, `OwnFiles`; at most 100 files of 64 KiB and
+    them (an SSO stack's file under `e2e`, a perf stack's under `perf`; any case; the repo's own, `OwnFiles`; at most 100 files of 64 KiB and
     20 distinct references) against Docker Hub, through the SAME `ImageRegistry` as `base-image-gap` (one client, one 300-request budget,
     one memo: an image both checks name is asked once) and the same code (`ImageDependencies`: the distinct references, the 21st refused as
     it is met, `unpinned`; `ImageReferences`, `ImageGap`, `ImageTag`), so the measurements, findings and `unresolved` are `base-image-gap`'s
@@ -1450,7 +1450,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       file that is not the repo's own (`OwnFiles`: two `node:test` files under `sample-data` in Flow, 25 tests, and two in
       Astrolabe, 32); a script test is never an integration test; a Java test (`src/test/java`: the family writes none); a
       config's `testDir` is not read, so every `.spec.` file under a Playwright config's directory is end-to-end (a
-      `web/playwright.config.ts` beside vitest files named `.spec.` would count them too; the family names those `.test.`).
+      Playwright config in `web` beside vitest files named `.spec.` would count them too; the family names those `.test.`).
       BACKLOG holds each.
     - **Measurements**: `tests`, `unit_tests`, `integration_tests`, `e2e_tests`, `test_files`; `unit_share_pct`,
       `integration_share_pct`, `e2e_share_pct`; `inversions` (0 to 2: integration over unit, end-to-end over integration). A repo
@@ -1626,11 +1626,13 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 ### M5 Rollout
 
-- **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4.
+- **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4. **Drafted (2026-12-13)**
+  for the five available packs over the eight repos, with the day-one verdicts, for the user: `ops/adr-requests/M5-1-adopt-five-packs.md`.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).
 - **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
 - **M5-4** A runbook for a pack version bump: the superseding ADR, rebinding the `report` key's check ids in Toadie, retiring the old id.
+  **Written (2026-12-13):** `.claude/docs/pack-versions.md`.
 - **Accept:** the Hammurabi weekly report and the Toadie entity pages reflect the assessor's verdicts for every sibling.
 
 ### M6 Optional: trends in the apps
