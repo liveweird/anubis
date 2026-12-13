@@ -147,9 +147,16 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Q8 at M4-0** the provider is reached with an API key (the user's file, mounted read-only); the model, budget and transport
   from the prototype's measurements.
 - [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0` only, so the hourly
-  `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` (one `skipped, the report key is not bound` line each in
-  `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
-  id in Toadie (an ADMIN step on the running stack; M5-4's runbook), and the next hourly run reports it.
+  `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1`, `docs.v2`, `conventions.v1` and `tests.v1` (one `skipped, the report key is not bound`
+  line each in `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
+  id in Toadie (an ADMIN step on the running stack; `.claude/docs/pack-versions.md`), and the next hourly run reports it. The ADRs and the
+  binding for five of them are drafted in `ops/adr-requests/M5-1-adopt-five-packs.md` (2026-12-13), for the user.
+- [new] **`doc-references` reads a build output or a placeholder as a broken reference** In the sweep of 2026-12-12, two of the
+  family's broken references name a file the build writes and git ignores (vitest's coverage summary under web/coverage, Hammurabi and
+  Toadie) and one a pattern (an outline fixture named format-N.json, Astrolabe); Lettuce's web README names src/api/client.ts, which may
+  be relative to the README's own directory. Each would hold a repo below `docs.v2` once an ADR adopts it (M5-1): a rule for ignored outputs,
+  placeholders and paths relative to the doc's own directory, or a reason in the doc, before or with the adoption. A new rule is
+  material for an available pack (`docs.v3`).
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).

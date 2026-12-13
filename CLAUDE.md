@@ -158,6 +158,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
 | `.claude/docs/app.md` | the report app's image, compose file or `scripts/app.sh`, its files and certificate, the evidence links |
 | `.claude/docs/schedule.md` | the hourly runner: `scripts/schedule.sh`, `ops/schedule/`, the runner stage of the Dockerfile, a throwaway check of it |
+| `.claude/docs/pack-versions.md` | a pack's next version or its adoption: the ADR, the key's check ids |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 
