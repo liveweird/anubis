@@ -2,9 +2,12 @@
 # p90 over its newest 20 successful runs stays within the repo's own alarm and within half of the job's time-out; no time-out that
 # cannot be read), plus how long the repo's tests take (M2-4b): the check test-times reads the JUnit XML (TEST-*.xml) in the
 # artifact anubis-reports that the repo's CI uploads (the trait ci-reports: a workflow names it, as for tests.v1), from the newest
-# successful default-branch push run that holds one, over GitHub's API and its artifact storage, and never builds or runs
-# anything. JUnit XML records no time-out and no repo sets one per test, so "near its time-out" cannot be measured: a test's own
-# time is held to a fixed ceiling instead, and a job's time-out stays with ci-job-times. Only the JVM tests write JUnit XML today.
+# (at most three) successful default-branch push runs that hold one, over GitHub's API and its artifact storage, and never builds
+# or runs anything. Each number is the median over those runs (one commit varies a lot between runners), and each test JVM's first
+# test, which carries the JVM's start (a database container, migrations: 12 to 20 s on a CI runner), is left out of the bars and
+# shown as jvm_first_test_s, on which no bar is put. JUnit XML records no time-out and no repo sets one per test, so "near its
+# time-out" cannot be measured: a test's own time is held to a fixed ceiling instead, and a job's time-out stays with
+# ci-job-times. Only the JVM tests write JUnit XML today.
 # The new bars are the user's decision (2026-12-12), provisional (measured on the pilots: Hammurabi's slowest test takes 4.5 s,
 # Toadie's 23.6 s, with 12 tests over 10 s) and the pack is incubating: it may change freely, no ADR can adopt it, and `--due`
 # skips it, until the user confirms them. A repo that uploads the artifact with no JUnit XML in it is an ERROR (nothing measured
@@ -28,3 +31,4 @@ checks:
       - { measurement: artifact_age_days, max: 14 }
 changelog:
   - "v2: buildtime.v1's check and bars unchanged; the times of the tests from the JUnit XML of the repo's CI artifact: no test over 10 s, the artifact at most 14 days old; provisional bars (material)"
+  - "v2: the times are the median of the newest (at most three) runs that hold them; each test JVM's first test, which carries the JVM's start, is left out of the bars and shown as jvm_first_test_s (Toadie's session, 2026-12-13); incubating, no new version (material)"

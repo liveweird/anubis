@@ -38,6 +38,12 @@
             "direction": "LOWER_IS_BETTER"
         },
         {
+            "name": "jvm_first_test_s",
+            "value": 0.7,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
             "name": "artifact_age_days",
             "value": 2.0,
             "unit": "days",
@@ -50,6 +56,12 @@
             "line": null,
             "severity": "LOW",
             "message": "measured from run 4242 (commit 0123456789ab, uploaded 2026-12-05T12:00:00Z, 2.0 days ago): https://github.com/liveweird/slow-ci/actions/runs/4242"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "the times are the median of 1 run(s): 4242"
         },
         {
             "path": "TEST-*.xml",
@@ -79,7 +91,7 @@
             "path": "TEST-*.xml",
             "line": null,
             "severity": "LOW",
-            "message": "test ci.SlowTest > starts took 0.7 s"
+            "message": "test ci.SlowTest > starts took 0.7 s, the first test of its JVM: it carries the JVM's start and is held to no bar"
         },
         {
             "path": "TEST-*.xml",

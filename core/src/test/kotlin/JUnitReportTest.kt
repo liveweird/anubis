@@ -3,9 +3,11 @@ package ch.nokillswit.anubis
 import ch.nokillswit.anubis.ci.CiArtifactsException
 import ch.nokillswit.anubis.ci.JUnitReport
 import ch.nokillswit.anubis.ci.JUnitSuite
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class JUnitReportTest {
     private val problem = JUnitReport.PROBLEM
@@ -39,6 +41,44 @@ class JUnitReportTest {
             """.trimMargin(),
         )
         assertEquals(listOf("a.B 12750 one=10,skipped=0,failed=23606"), suites.shape())
+    }
+
+    private fun started(timestamp: String?): Instant? {
+        val attribute = timestamp?.let { """ timestamp="$it"""" } ?: ""
+        return parse("""<testsuite name="s" time="1"$attribute/>""").single().started
+    }
+
+    @Test
+    fun `a timestamp with a fraction of a second is the start in UTC, with a Z or without`() {
+        assertEquals(Instant.parse("2026-12-13T19:57:31.983Z"), started("2026-12-13T19:57:31.983Z"))
+        assertEquals(Instant.parse("2026-12-05T10:00:00.500Z"), started("2026-12-05T10:00:00.5"))
+        assertEquals(Instant.parse("2026-12-05T10:00:00.123456789Z"), started("2026-12-05T10:00:00.123456789Z"))
+    }
+
+    @Test
+    fun `a timestamp to the second only is read but is no start, as it cannot tell classes apart`() {
+        assertNull(started("2026-12-05T10:00:00"))
+        assertNull(started("2026-12-05T10:00:00Z"))
+    }
+
+    @Test
+    fun `a suite with no timestamp has no start`() {
+        assertNull(started(null))
+    }
+
+    @Test
+    fun `a timestamp that is not in the pattern is refused`() {
+        listOf(
+            "", "yesterday", "2026-12-05 10:00:00", "2026-12-05T10:00:00+01:00", "2026-12-05T10:00:00.1234567890Z", "2026-12-05T10:00Z",
+            "2026-12-05T10:00:00.Z", "2026-12-05T10:00:00z", "2026-12-05T10:00:00ZZ", "26-12-05T10:00:00", " 2026-12-05T10:00:00",
+            "２０２６-12-05T10:00:00", "2026-12-05",
+        ).forEach { assertEquals(problem, refused("""<testsuite name="s" time="1" timestamp="$it"/>"""), "timestamp '$it'") }
+    }
+
+    @Test
+    fun `a timestamp that is not a real date or time is refused`() {
+        listOf("2026-13-05T10:00:00Z", "2026-02-30T10:00:00", "2026-12-05T24:00:00", "2026-12-05T10:60:00", "2026-12-00T10:00:00")
+            .forEach { assertEquals(problem, refused("""<testsuite name="s" time="1" timestamp="$it"/>"""), "timestamp '$it'") }
     }
 
     @Test

@@ -9,11 +9,9 @@ import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckId
 import ch.nokillswit.anubis.model.CheckKind
 import ch.nokillswit.anubis.model.CheckOutcome
-import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.Measurement
 import ch.nokillswit.anubis.model.Severity
-import ch.nokillswit.anubis.model.plain
 import java.time.Clock
 
 /**
@@ -25,21 +23,34 @@ import java.time.Clock
  * JUnit XML records no time-out and no pilot sets one per test, so how near a test came to its time-out cannot be measured: a test's
  * own time is held to a fixed ceiling ([TestTimes.SLOW_SECONDS], in the name `tests_over_10s`) instead, and a job's time-out stays
  * with `ci-job-times`. Measurements: `slowest_test_s`, `tests_over_10s` (strictly over), `slowest_class_s`, `test_count`,
- * `classes_total_s` (the sum of the classes' times, not wall-clock time) and `artifact_age_days`. Findings: the run, the
- * [TestTimes.TOP_TESTS] slowest tests (`MEDIUM` when over the ceiling, and how many more are over it) and the
- * [TestTimes.TOP_CLASSES] slowest classes.
+ * `classes_total_s` (the sum of the classes' times, not wall-clock time), `jvm_first_test_s` and `artifact_age_days`.
  *
- * The times come from the newest of the (at most [CiReports.MAX_DOWNLOADS]) newest artifacts that holds a `TEST-*.xml`: a docs-only
- * run uploads none. When none does, or the files hold no test, the times are NOT MEASURED: left out, never 0, and a finding says
+ * Two things make a run's numbers unfair, and both are met. A test JVM's cold start (a database container, migrations, the app's
+ * boot: 12 to 20 s on a CI runner) is charged to the first test that runs in it, so the first test of each JVM
+ * ([TestTimes.firstInJvm], told by `JvmStarts` from the classes' starts, each with a fraction of a second) is held to no bar: it is
+ * left out of `slowest_test_s` and `tests_over_10s` and shown as `jvm_first_test_s`, the slowest of them (left out when the run
+ * has none, and no pack puts a bar on it). And one commit varies a lot between runners, so each number is the MEDIAN over the
+ * runs measured: the newest (at most [CiReports.MAX_DOWNLOADS]) artifacts that hold `TEST-*.xml` with at least one test, all read
+ * (a docs-only run uploads none: it is passed over). With an odd number of runs the middle value, with an even one the strict side
+ * of the two middle ones (the higher for a number better when lower, the lower for `test_count`); `jvm_first_test_s` is the median
+ * over the runs that have one. `artifact_age_days` is the age of the NEWEST run measured.
+ *
+ * Findings: a "measured from" line for each run measured, the one that says the times are the median of those runs, then the NEWEST
+ * run's own: the [TestTimes.TOP_TESTS] slowest tests (`MEDIUM` when over the ceiling, and how many more are over it), a `LOW` one for
+ * each of its JVM-first tests, and the [TestTimes.TOP_CLASSES] slowest classes.
+ *
+ * When no artifact holds a `TEST-*.xml`, or the files hold no test, the times are NOT MEASURED: left out, never 0, and a finding says
  * so (a pack with a bar on them is an `ERROR`, never a pass). A repo with no artifact at all, a zip over its bounds, a `TEST-*.xml`
  * that is not valid (or over 4 MiB), or more than 200,000 tests is an `ERROR`, never a silent pass; unless the failure is of an
- * artifact after the first and something was looked at: that ends the look there and a finding says why it stopped.
+ * artifact after the first and something was looked at: that ends the look there, what was read is used, and a finding says why it
+ * stopped.
  */
 class CiTestTimes(private val reports: CiReports, private val clock: Clock) : Check {
     override val id = ID
     override val kind = CheckKind.TOOL
-    override val measures =
-        setOf("slowest_test_s", "tests_over_10s", "slowest_class_s", "test_count", "classes_total_s", "artifact_age_days")
+    override val measures = setOf(
+        "slowest_test_s", "tests_over_10s", "slowest_class_s", "test_count", "classes_total_s", "jvm_first_test_s", "artifact_age_days",
+    )
 
     private val provenance get() = ReportsArtifact.provenance(reports.ci)
 
@@ -53,8 +64,12 @@ class CiTestTimes(private val reports: CiReports, private val clock: Clock) : Ch
         }
     }
 
-    /** The artifacts looked at, newest first, the one whose files hold the tests (when there is one) and why the look stopped. */
-    private class Looked(val runs: MutableList<CiRun> = mutableListOf(), var found: Found? = null, var stopped: String? = null)
+    /** The artifacts looked at, newest first, the ones whose files hold times (when there are any) and why the look stopped. */
+    private class Looked(
+        val runs: MutableList<CiRun> = mutableListOf(),
+        val found: MutableList<Found> = mutableListOf(),
+        var stopped: String? = null,
+    )
 
     private class Found(val run: CiRun, val times: TestTimes)
 
@@ -64,10 +79,7 @@ class CiTestTimes(private val reports: CiReports, private val clock: Clock) : Ch
             for (artifact in reports.recent(address)) {
                 val times = artifact.testTimes()
                 looked.runs += artifact.run
-                if (times != null) {
-                    looked.found = Found(artifact.run, times)
-                    break
-                }
+                if (times != null) looked.found += Found(artifact.run, times)
             }
         } catch (e: CiArtifactsException) {
             // The first artifact failing is the check's failure; a later, older one failing leaves what was looked at, said in a finding.
@@ -79,64 +91,47 @@ class CiTestTimes(private val reports: CiReports, private val clock: Clock) : Ch
     }
 
     private fun measure(looked: Looked): CheckOutcome {
-        val found = looked.found
-        val run = if (found == null) looked.runs.first() else found.run
-        val age = ReportsArtifact.ageDays(run, clock)
-        val told = ReportsArtifact.measuredFrom(run, age, "")
+        val cut = looked.stopped?.let(ReportsArtifact::stopped)
+        val measured = looked.found.filter { it.times.tests > 0 }
         return when {
-            found == null -> {
+            looked.found.isEmpty() -> {
+                val run = looked.runs.first()
+                val age = ReportsArtifact.ageDays(run, clock)
                 val none = "${ReportsArtifact.holdsNo(looked.runs, FILES)}: $NOT_MEASURED"
-                val cut = looked.stopped?.let(ReportsArtifact::stopped)
-                outcome(listOf(ReportsArtifact.age(age)), listOfNotNull(told, finding(Severity.LOW, none), cut))
+                outcome(listOf(ReportsArtifact.age(age)), listOfNotNull(told(run, age), finding(Severity.LOW, none), cut))
             }
-            found.times.tests == 0 -> {
+            measured.isEmpty() -> {
+                val run = looked.found.first().run
+                val age = ReportsArtifact.ageDays(run, clock)
                 val none = "the $FILES files of run ${run.id} hold no test: $NOT_MEASURED"
-                outcome(listOf(count(0), ReportsArtifact.age(age)), listOf(told, finding(Severity.LOW, none)))
+                val measurements = listOf(TestTimesRuns.count(0), ReportsArtifact.age(age))
+                outcome(measurements, listOfNotNull(told(run, age), finding(Severity.LOW, none), cut))
             }
-            else -> outcome(measurements(found.times) + ReportsArtifact.age(age), listOf(told) + findings(found.times))
+            else -> median(measured, cut)
         }
+    }
+
+    private fun told(run: CiRun, age: Double) = ReportsArtifact.measuredFrom(run, age, "")
+
+    /** The measurements and findings of the [measured] runs (newest first, each with a test): the median of each number. */
+    private fun median(measured: List<Found>, cut: Finding?): CheckOutcome {
+        val newest = measured.first()
+        val ids = measured.joinToString { it.run.id.toString() }
+        val said = finding(Severity.LOW, "the times are the median of ${measured.size} run(s): $ids")
+        val from = measured.map { told(it.run, ReportsArtifact.ageDays(it.run, clock)) }
+        return outcome(
+            TestTimesRuns.measurements(measured.map { it.times }) + ReportsArtifact.age(ReportsArtifact.ageDays(newest.run, clock)),
+            from + said + TestTimesRuns.findings(newest.times) + listOfNotNull(cut),
+        )
     }
 
     private fun outcome(measurements: List<Measurement>, findings: List<Finding>) = CheckOutcome(measurements, findings, provenance)
 
-    private fun measurements(times: TestTimes) = listOf(
-        seconds("slowest_test_s", times.slowestTests.first().millis),
-        Measurement("tests_over_10s", times.over.toDouble(), COUNT, Direction.LOWER_IS_BETTER),
-        seconds("slowest_class_s", times.slowestClasses.first().millis),
-        count(times.tests),
-        seconds("classes_total_s", times.classMillis),
-    )
-
-    private fun seconds(name: String, millis: Long) = Measurement(name, millis / MILLIS_PER_SECOND, "s", Direction.LOWER_IS_BETTER)
-
-    private fun count(tests: Int) = Measurement("test_count", tests.toDouble(), COUNT, Direction.HIGHER_IS_BETTER)
-
-    private fun findings(times: TestTimes): List<Finding> {
-        val tests = times.slowestTests.map {
-            val took = "test ${it.name} took ${took(it.millis)}"
-            if (it.millis > TestTimes.SLOW_MILLIS) {
-                finding(Severity.MEDIUM, "$took, over ${TestTimes.SLOW_SECONDS} s")
-            } else {
-                finding(Severity.LOW, took)
-            }
-        }
-        val more = times.over - times.slowestTests.count { it.millis > TestTimes.SLOW_MILLIS }
-        val rest = listOfNotNull(
-            if (more > 0) finding(Severity.MEDIUM, "$more more test(s) took over ${TestTimes.SLOW_SECONDS} s") else null,
-        )
-        return tests + rest + times.slowestClasses.map { finding(Severity.LOW, "class ${it.name} took ${took(it.millis)}") }
-    }
-
-    /** `42.5 s`, `12 s`, `0.01 s`. */
-    private fun took(millis: Long) = "${(millis / MILLIS_PER_SECOND).plain()} s"
-
-    private fun finding(severity: Severity, message: String) = Finding(FILES, null, severity, message)
+    private fun finding(severity: Severity, message: String) = TestTimesRuns.finding(severity, message)
 
     companion object {
         val ID = CheckId("test-times")
-        private const val FILES = "TEST-*.xml"
+        private const val FILES = TestTimesRuns.FILES
         private const val NOT_MEASURED = "the test times are not measured"
-        private const val COUNT = "count"
-        private const val MILLIS_PER_SECOND = 1000.0
     }
 }

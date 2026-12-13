@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.44.0",
+    "2026-12-13",
+    [
+      "Steadier test times in buildtime.v2",
+      "test-times now reports each number as the median of the newest (at most three) CI runs that hold JUnit XML, so one slow runner no longer decides the result.",
+      "The first test of each test JVM, which carries the JVM's start (a database container, migrations), is left out of the bars and shown as jvm_first_test_s, with no bar. Anubis finds it from each test class's start time and duration.",
+      "buildtime.v2 stays incubating: no ADR adopts it and the hourly run does not report it to Toadie.",
+    ],
+    [
+      "Stabilniejsze czasy testów w buildtime.v2",
+      "test-times podaje teraz każdą liczbę jako medianę z najnowszych (co najwyżej trzech) przebiegów CI, które zawierają JUnit XML, więc jeden wolny runner nie przesądza już o wyniku.",
+      "Pierwszy test każdej maszyny JVM z testami, który ponosi koszt jej startu (kontener bazy danych, migracje), nie jest liczony do progów i jest pokazywany jako jvm_first_test_s, bez progu. Anubis rozpoznaje go po czasie startu i czasie trwania każdej klasy testów.",
+      "buildtime.v2 pozostaje w fazie inkubacji: żaden ADR go nie przyjmuje, a cogodzinny przebieg nie zgłasza go do Toadie.",
+    ],
+  ),
+  release(
     "0.43.0",
     "2026-12-13",
     [

@@ -6,7 +6,8 @@ updated.
 - `repos/` holds the sample repos, one directory each. A check, a pack or the fact detector runs over a directory as over a repo.
 - `artifacts/` holds, per fixture repo, the files its CI's artifact `anubis-reports` would hold (a Kover XML with JaCoCo's DOCTYPE, a
   JUnit files, a vitest summary); the canned CI of `GoldenAnswers` zips a repo's directory into the artifact of a successful push run, and a
-  repo with no directory has no artifact.
+  repo with no directory has no artifact; `<repo>.older-1` and `<repo>.older-2` are the artifacts of the two runs before it (only
+  `kotlin-service` has them), for the median of `test-times`.
 - `expected/` holds the golden measurements: one JSON file per check and fixture repo, `expected/<check>/<repo>.json`, with what that
   check measured (its measurements, findings, provenance, or the error that kept it from measuring). `GoldensTest` measures again and
   compares byte for byte, so a check that changes what it measures on a repo fails there until the golden is rewritten and the diff
