@@ -1,5 +1,5 @@
 import { APP_PASSWORD } from "../stack.ts";
-import { accountButton, expect, login, loginViaForm, signInButton, signOutItem, submitSignIn, test } from "./helpers.ts";
+import { accountButton, expect, login, loginViaForm, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
 test("the account signs in with its password and lands on the overview", async ({ page }) => {
   await loginViaForm(page);
@@ -22,7 +22,7 @@ test("signing out ends the session for good", async ({ page }) => {
   expect(token, "the session's access token").not.toBeNull();
 
   await accountButton(page).click();
-  await signOutItem(page).click();
+  await signOutButton(page).click();
   await expect(signInButton(page)).toBeVisible();
   await expect(page.getByText("You've been signed out.")).toBeVisible();
 

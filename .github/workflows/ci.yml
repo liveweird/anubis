@@ -76,6 +76,9 @@ jobs:
           distribution: temurin
           java-version: 21.0.13
           cache: gradle
+          # Only `build` saves the Gradle cache: this job resolves just :verifySettingsPluginAudit (59 MB against build's 340 MB), and the
+          # first job to finish on a new key would otherwise save its partial cache for every later job (the nightly e2e included).
+          cache-read-only: true
       - run: scripts/gradle-retry.sh ./gradlew :verifySettingsPluginAudit --no-daemon
       - name: Scan Gradle lockfiles
         run: |

@@ -222,7 +222,7 @@ describe("App", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Account/ }));
-    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByText("You've been signed out.")).toBeInTheDocument();
@@ -243,7 +243,7 @@ describe("App", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Account/ }));
-    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
     await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
     await user.type(screen.getByLabelText("Password"), "correct-horse");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -278,7 +278,7 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Uruchomienia" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zestawienie" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Wyloguj" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wyloguj" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("pl");
     expect(localStorage.getItem("anubis.lang")).toBe("pl");
   });
@@ -308,7 +308,7 @@ describe("App", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Account/ }));
-    await user.click(screen.getByRole("menuitem", { name: /^Changelog/ }));
+    await user.click(screen.getByRole("link", { name: /^Changelog/ }));
 
     expect(await screen.findByRole("heading", { name: "Changelog", level: 1 })).toBeInTheDocument();
   });
