@@ -10,7 +10,8 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.39.0** = `buildtime.v2` (incubating): `test-times` from the JUnit XML of each repo's CI artifact
+**Current release: 0.40.0** = `flake-rate` in `tests.v1` (incubating): how often a repo's CI fails for a commit it also
+passes (GitHub's runs of 30 days). 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each repo's CI artifact
 `anubis-reports`. 0.38.0 was `tests.v1` (incubating): `coverage` from it. 0.37.0 was
 `compose-image-gap` and `YamlGuard`. 0.36.0 was `base-image-gap` (Docker Hub, 300 requests a run). 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
 (GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.29.0 was store care:

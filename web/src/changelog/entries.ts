@@ -27,6 +27,26 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.40.0",
+    "2026-12-13",
+    [
+      "tests.v1 measures how flaky a repo's CI is",
+      "tests.v1 (incubating) gains a second check, flake-rate: how often the default branch's CI fails for a commit it also passes. It reads GitHub's runs of ci.yml, e2e.yml and quality.yml of the last 30 days: pushes, schedules and manual runs, never a pull request.",
+      "A run is flaky when it passed only on a re-run after a job of an earlier attempt had failed, or when it failed and a later run of the same workflow passed on the same commit (a nightly that goes green again untouched). A re-run of a cancelled run is not flaky, and cancelled or skipped runs are left out.",
+      "The provisional bar: at most 5% of the runs flaky. On 2026-12-13 Toadie (0%) and Flow (3.0%) keep it; Covenant (5.4%), Astrolabe (6.9%), Hammurabi (8.6%), Astrid (11.9%) and Adder (12.1%) do not; Lettuce had 11 runs, and under 20 the rate is not measured: an error, never a pass.",
+      "GitHub does not say why a job failed, so a registry or network outage counts like a flaky test: of the family's 34 jobs that failed before a re-run passed, 28 failed building an image, downloading dependencies or scanning, and 6 at a step that runs tests. Each finding names the run, the job and the step that failed.",
+      "The flake rate needs nothing published, so tests.v1 now gives every repo a verdict: for a repo without the `anubis-reports` artifact the coverage bars stay not applicable and the flake bar alone decides.",
+    ],
+    [
+      "tests.v1 mierzy niestabilność CI repozytorium",
+      "Pakiet tests.v1 (w inkubacji) zyskuje drugie sprawdzenie, flake-rate: jak często CI domyślnej gałęzi kończy się niepowodzeniem dla commita, dla którego potrafi też przejść. Odczytuje z GitHuba przebiegi ci.yml, e2e.yml i quality.yml z ostatnich 30 dni: pushe, przebiegi z harmonogramu i uruchamiane ręcznie, nigdy pull requesty.",
+      "Przebieg jest niestabilny, gdy przeszedł dopiero po ponownym uruchomieniu, a w poprzedniej próbie jakieś zadanie zakończyło się niepowodzeniem, albo gdy się nie powiódł, a późniejszy przebieg tego samego workflow przeszedł na tym samym commicie (nocny przebieg, który sam wraca do zieleni). Ponowne uruchomienie anulowanego przebiegu nie jest niestabilnością, a przebiegi anulowane i pominięte nie są brane pod uwagę.",
+      "Próg tymczasowy: najwyżej 5% niestabilnych przebiegów. 13.12.2026 spełniają go Toadie (0%) i Flow (3,0%); nie spełniają Covenant (5,4%), Astrolabe (6,9%), Hammurabi (8,6%), Astrid (11,9%) ani Adder (12,1%); Lettuce miał 11 przebiegów, a poniżej 20 wskaźnik nie jest mierzony: to błąd, nigdy zaliczenie.",
+      "GitHub nie podaje, dlaczego zadanie się nie powiodło, więc awaria rejestru lub sieci liczy się tak samo jak niestabilny test: z 34 zadań w całej rodzinie, które nie powiodły się przed udanym ponownym uruchomieniem, 28 padło przy budowaniu obrazu, pobieraniu zależności lub skanowaniu, a 6 w kroku uruchamiającym testy. Każde znalezisko podaje przebieg, zadanie i krok, który się nie powiódł.",
+      "Wskaźnik niestabilności nie wymaga niczego publikować, więc tests.v1 ocenia teraz każde repozytorium: dla repozytorium bez artefaktu `anubis-reports` progi pokrycia pozostają „nie dotyczy”, a decyduje sam próg niestabilności.",
+    ],
+  ),
+  release(
     "0.39.0",
     "2026-12-13",
     [
