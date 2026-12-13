@@ -160,7 +160,8 @@ function runnerEnv(): NodeJS.ProcessEnv {
     ANUBIS_SCHEDULE_ALLOW_CUSTOM: "",
     ANUBIS_SCHEDULE_FIRST_DELAY: "0",
     ANUBIS_SCHEDULE_INTERVAL: "3600",
-    // Read by compose alone (ops/schedule/compose.yaml): the loop's daily sweep would fetch the eight repos of targets.yaml from GitHub.
+    // A checked setting of scripts/schedule.sh (off, or whole hours; else refused): the loop's daily sweep would fetch the eight repos
+    // of targets.yaml from GitHub.
     ANUBIS_SCHEDULE_SWEEP_HOURS: "off",
   };
 }
@@ -275,8 +276,9 @@ export async function startStack(): Promise<void> {
   stopStack();
   run("scripts/store.sh", ["up"]);
   // The seed reaches the store over the host port, as the CLI does, with the store's fixed local password; `--args` is the URL alone.
-  run("./gradlew", [
-    "--dependency-verification", "strict", "--console=plain", "--quiet", ":core:seedStore",
+  // Behind the bounded retry as CI's other Gradle calls are (a transient Maven Central miss is retried, nothing else; it needs --no-daemon).
+  run("scripts/gradle-retry.sh", [
+    "./gradlew", "--dependency-verification", "strict", "--no-daemon", "--console=plain", "--quiet", ":core:seedStore",
     `--args=jdbc:postgresql://127.0.0.1:${STORE_PORT}/anubis`,
   ]);
   run("scripts/app.sh", ["up"]);

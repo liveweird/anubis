@@ -48,12 +48,12 @@ export const test = base.extend<{ consoleGuard: void }>({
 });
 
 /**
- * The sign-in form's button, and the shell's account menu button (the "Account" of the header, "Konto" in Polish, with "(What's new)" in its
- * name while a changelog is unread): the two ends of a session. Sign out is an item INSIDE that menu (`signOutItem`).
+ * The sign-in form's button, and the shell's account popover button (the "Account" of the header, "Konto" in Polish, with "(What's new)" in its
+ * name while a changelog is unread): the two ends of a session. Sign out is a button INSIDE its popover (`signOutButton`).
  */
 export const signInButton = (page: Page) => page.getByRole("button", { name: "Sign in", exact: true });
 export const accountButton = (page: Page) => page.getByRole("button", { name: /^(Account|Konto)\b/ });
-export const signOutItem = (page: Page) => page.getByRole("menuitem", { name: /^(Sign out|Wyloguj)$/ });
+export const signOutButton = (page: Page) => page.getByRole("button", { name: /^(Sign out|Wyloguj)$/ });
 
 /** Fills the sign-in form (labels in the page's language) and submits it. */
 export async function submitSignIn(page: Page, password: string, labels = { email: "Email", password: "Password", submit: "Sign in" }): Promise<void> {

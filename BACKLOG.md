@@ -108,8 +108,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the
   runner image never sets, refused outside a throwaway) would give the run real verdicts.
-- [new] **`ANUBIS_SCHEDULE_SWEEP_HOURS` is read by compose alone** The nightly e2e's runner needs its daily sweep off (a sweep reads GitHub);
-  promote it to a checked setting of `scripts/schedule.sh` (with a test each) or keep it the test seam it is.
 - [new] **A waived repo's numbers marked "waived"** (§7.2's last point) The known pairs keep measuring a waived record, but Anubis
   cannot read waivers (a `report` key cannot); the report could mark it from Toadie's 6.9 answer or a future contract field.
 - [new] **https to `toadie-app`** (R2, the user's choice 2026-12-08) The runner still sends Toadie's report key over plain http on
@@ -118,11 +116,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Turn evidence links on** `scripts/schedule.sh up --evidence` (after `scripts/app.sh up`) gives the hourly runner the report app's URL so its rows carry the links; it is given at every `up`.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).
-- [new] **The nightly e2e restores a partial Gradle cache** Its red runs of 2026-12-11 and 2026-12-12 (#53) were Maven Central misses
-  in `:core:seedStore`, after a cache HIT: setup-java's `cache: gradle` keys on the build files only, and the first job to finish on a
-  new key saves it, often `gradle-vulnerability-scan` (only `:verifySettingsPluginAudit`, 59 MB against `build`'s 340 MB), so the
-  nightly downloads nearly every jar again. Let only `build` save (the scan job restores alone: `actions/cache/restore`), and run
-  `e2e/stack.ts`'s `./gradlew` through `scripts/gradle-retry.sh` as CI's other Gradle calls are.
 - [new] **Build-time budgets for the new jobs** `scripts/timings/budgets.json` exists since 0.21.0 (`build`,
   `gradle-vulnerability-scan`); `web`, `e2e-static` and `images` get their rows at ten green master runs (nine on 2026-12-08).
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and
@@ -167,6 +160,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
-- [new] **The account menu holds radiogroups inside `role="menu"`** Ported from the siblings (Adder): the language and theme
-  SegmentedControls sit in a Mantine `Menu.Dropdown`, which ARIA does not allow (axe would flag it), and Up/Down cannot move a segment;
-  a family-wide fix (a popover instead of a menu) belongs with the siblings (0.25.0 review).
+- [new] **Tell the siblings their account menu is a `role="menu"` holding radiogroups** Anubis's account menu is a Mantine popover now
+  (a labelled dialog: Tab order, Escape returns focus to the trigger, Up/Down move a segment); Adder, which it was ported from, and
+  any other sibling with the same `Menu.Dropdown` around language and theme SegmentedControls have the ARIA violation (axe flags it).
+  Through the user, so the siblings can port `web/src/components/AccountMenu.tsx`.

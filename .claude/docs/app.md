@@ -133,9 +133,10 @@ unavailable`. Colours are Mantine's light variants and dimmed text (readable in 
 
 Both are ported from Adder (`~/Sources/adder/web/src`), and both live in the SPA alone: no endpoint, no store, no migration.
 
-**The theme** is light, dark or system, a SegmentedControl in the header's **account menu** (`web/src/components/AccountMenu.tsx`, Adder's `UserMenu`
-without a name or email: Anubis has one account and no users API). The same menu holds the language (the `LanguageSwitcher`, which the sign-in
-card keeps), the changelog and Sign out. `MantineProvider` mounts `defaultColorScheme="auto"`, so a device that never picked follows the browser;
+**The theme** is light, dark or system, a SegmentedControl in the header's **account popover** (`web/src/components/AccountMenu.tsx`, Adder's `UserMenu`
+without a name or email: Anubis has one account and no users API; a Mantine `Popover`, a labelled dialog, never a `role="menu"`, which ARIA
+forbids radiogroups in; Tab walks the language group, the theme group, the Changelog link and the Sign out button, Escape closes it and returns
+focus to the trigger). The same popover holds the language (the `LanguageSwitcher`, which the sign-in card keeps), the changelog and Sign out. `MantineProvider` mounts `defaultColorScheme="auto"`, so a device that never picked follows the browser;
 Mantine keeps the pick in `localStorage` (`mantine-color-scheme-value`), and `web/public/color-scheme.js` (an external file: the CSP forbids inline
 scripts) stamps it on `<html>` before the bundle loads, so the first paint is already the right scheme. A colour is never a fixed shade of one
 scheme: text that says better or worse is `tones.ts` (Mantine's `light-color` variables, over 5:1 on white and over 14:1 on the dark body), the
@@ -147,7 +148,7 @@ against both bodies (white and dark-7, `#242424`) for 4.5:1 as text and 3:1 as a
 at the navigation's foot (`VersionStamp`). Its entries are authored in `web/src/changelog/entries.ts`, newest first, one per release, each a bold
 title and two to five bullets in English and in Polish, shorter than the GitHub release notes; they are bundled, never fetched, and rendered by
 `MarkdownView` (react-markdown with GFM, no raw HTML). `useChangelogSeen` keeps `anubis.changelog` in `localStorage`: while the newest version
-has not been opened on this device, a blue dot (`UnreadCue`) rides the account menu's button, and the menu's Changelog item carries a "New"
+has not been opened on this device, a blue dot (`UnreadCue`) rides the account menu's button, and the popover's Changelog link carries a "New"
 badge; opening the page clears both.
 
 **A release adds its entry** to `entries.ts`, bumps `APP_VERSION` in `web/src/changelog/version.ts` (a tiny module, so the shell never imports

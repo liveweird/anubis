@@ -76,9 +76,12 @@ both at the limit) is longer than the interval and the loop runs back to back. T
 does not stop the loop; a TERM during the sweep stops it cleanly like a due run. A `run-now` that holds the lock when the sweep's turn comes makes
 it `skipped: run N is still going` (75): it is tried again the next hour. **`ANUBIS_SWEEP_HOURS`** (`off` or a whole number of hours, at least 1,
 nine digits at most; else exit 64 before anything runs) is read by the loop only, like `ANUBIS_DUE_KNOWN_DAYS`: `once` (so `run-now`) never
-sweeps, and **`scripts/schedule.sh` does not forward it**: the daily sweep is the design, not a knob of `up`, the loop's other
-tuning (`KNOWN_DAYS`, the tick, the limit) is not forwarded either, and a forwarded setting would be one more value the script validates twice
-with a test each. The compose file takes the caller's `ANUBIS_SCHEDULE_SWEEP_HOURS` as the loop's, 24 without one (`ComposeScheduleTest`); to switch it off, run `ANUBIS_SCHEDULE_SWEEP_HOURS=off scripts/schedule.sh up` (a prefix of that one command, never an `export`: an exported variable would switch the sweep off at every later `up` of that shell; compose reads it alone, 24 by default, and the browser suite's throwaway runner sets it). `status` prints the setting the running container has (`schedule: sweep every 24 h` or `schedule: sweep off`, `unknown` when it cannot be read); the loop refuses a value that is neither, exit 64, and with `restart: unless-stopped` the container then restarts and refuses again: `status` says `the runner is restarting` and shows the end of its log. **Measured on 2026-12-08, in the
+sweeps. **`scripts/schedule.sh` checks and forwards it** as `ANUBIS_SCHEDULE_SWEEP_HOURS` (24 by default; `ops/schedule/compose.yaml`
+takes it from the script alone, with no default of its own): the loop's own rule is applied before docker is asked anything, and a value that is
+neither `off` nor a whole number of hours of at least 1 (nine digits at most) is refused with **exit 1** and one line, like the script's other settings, `schedule:
+ANUBIS_SCHEDULE_SWEEP_HOURS must be off or a whole number of hours, at least 1 (nine digits at most)`: otherwise the container would restart and refuse again. To switch it off, run `ANUBIS_SCHEDULE_SWEEP_HOURS=off scripts/schedule.sh up`
+(a prefix of that one command, never an `export`: an exported variable would switch the sweep off at every later `up` of that shell; the browser suite's
+throwaway runner sets it; `ScheduleScriptTest` and `ComposeScheduleTest` pin it). `status` prints the setting the running container has (`schedule: sweep every 24 h` or `schedule: sweep off`, `unknown` when it cannot be read); the loop refuses a value that is neither (exit 64; the script has already refused it with 1), and with `restart: unless-stopped` the container then restarts and refuses again: `status` says `the runner is restarting` and shows the end of its log. **Measured on 2026-12-08, in the
 real runner:** a full sweep (8 repos × 5 packs, 40 results) took 305 s and peaked at 486 MiB of the container's 1 GiB, so it fits the 3000 s limit
 and the memory bound with room, and runs after the due run, never beside it. A sweep also sets and advances ratchet baselines like any kept run
 (`persistence.md` "The baseline rule").
@@ -179,7 +182,7 @@ All environment variables of the script; none is remembered.
 | `ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE` | `~/.config/anubis/github.token` (absolute) |
 | `ANUBIS_SCHEDULE_ALLOW_CUSTOM` | unset; `1` lifts the fuse's second rule only (below) |
 | `ANUBIS_SCHEDULE_FIRST_DELAY`, `ANUBIS_SCHEDULE_INTERVAL` | `300`, `3600` seconds (digits; the interval at least 60) |
-| `ANUBIS_SCHEDULE_SWEEP_HOURS` | `24`; read by **compose only** (the script neither sets nor checks it; the loop refuses what is not `off` or a whole number of hours, exit 64): the browser suite's runner sets `off` |
+| `ANUBIS_SCHEDULE_SWEEP_HOURS` | `24` hours of the daily sweep, or `off` (digits, at least 1, nine at most; anything else is refused with exit 1): the browser suite's runner sets `off` |
 | `ANUBIS_SCHEDULE_REPORT_URL` (with `--evidence` only) | `https://anubis.localhost:${ANUBIS_APP_PORT:-8491}`; the CLI's rule (`ReportUrl.parse`): https, a DNS name with a dot (no address), an optional port, no credentials, path, query or fragment |
 | `ANUBIS_STORE_PROJECT` | `anubis` |
 
@@ -238,8 +241,7 @@ target, no docker) are 2 and an image that does not build is 3. Nothing is store
 **The nightly e2e does this check automatically** (`e2e/README.md` "The runner", `e2e/tests/runner.spec.ts`): a stub Toadie
 (`e2e/stub-toadie/`), a network, two 0600 files and the runner's project `anubis-runner-e2e` on the suite's own store, all removed again;
 it proves the loop's first run, the networks, the mounted files' modes, a real `anubis run --due` reported to the stub and kept in the
-store, and the report app showing it. It sets `ANUBIS_SCHEDULE_SWEEP_HOURS=off`, the one variable that **only the compose file reads**
-(`ANUBIS_SWEEP_HOURS: ${ANUBIS_SCHEDULE_SWEEP_HOURS:-24}`; `scripts/schedule.sh` neither sets nor checks it), because the daily sweep reads
+store, and the report app showing it. It sets `ANUBIS_SCHEDULE_SWEEP_HOURS=off` (checked and forwarded by `scripts/schedule.sh` to the loop's `ANUBIS_SWEEP_HOURS`), because the daily sweep reads
 GitHub. What a stub cannot give it: a repo the runner can read (a due repo is an https address and the runner's git is https-only and
 hermetic), so its one due result is an `ERROR`. The recipe below is for a look by hand, from the repo root:
 
@@ -260,10 +262,10 @@ docker run -d --name anubis-check-stub --network anubis-check-toadie --network-a
 # 3. the settings: a project, a store project and a port of their own, the stub's network and name, the dummy files, short times
 export ANUBIS_STORE_PROJECT=anubis-check ANUBIS_STORE_PORT=25443
 export ANUBIS_SCHEDULE_PROJECT=anubis-check-schedule ANUBIS_SCHEDULE_TOADIE_NETWORK=anubis-check-toadie
-export ANUBIS_SCHEDULE_SWEEP_HOURS=off   # the daily sweep would fetch the eight repos of targets.yaml from GitHub
 export ANUBIS_SCHEDULE_TOADIE_URL=http://toadie-stub:8081 ANUBIS_SCHEDULE_FIRST_DELAY=20 ANUBIS_SCHEDULE_INTERVAL=180
 export ANUBIS_SCHEDULE_TOADIE_KEY_FILE=$PWD/build/runner-check/toadie.key ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE=$PWD/build/runner-check/github.token
-scripts/store.sh up && scripts/schedule.sh up && scripts/schedule.sh status
+# the daily sweep would fetch the eight repos of targets.yaml from GitHub: off, as a prefix of `up` alone (never an export)
+scripts/store.sh up && ANUBIS_SCHEDULE_SWEEP_HOURS=off scripts/schedule.sh up && scripts/schedule.sh status
 scripts/schedule.sh run-now --no-report-to-toadie
 ```
 

@@ -15,7 +15,7 @@ unmeasured and the result is an `ERROR`); `docs.v1`, `docs.v2` and `deps.v1` are
 known pairs of those two packs, whose repos are GitHub's, out of the run); the other two packs have nothing due. The key is a random
 throwaway file, mode 0600, that the runner mounts read-only and the stub reads from the same file; the GitHub token is a dummy one, 0600.
 The loop starts its run at once (`ANUBIS_SCHEDULE_FIRST_DELAY=0`) and the next one is an hour away; its daily sweep is off
-(`ANUBIS_SCHEDULE_SWEEP_HOURS=off`, which only `ops/schedule/compose.yaml` reads): the seed's kept sweep is days old, so the sweep would
+(`ANUBIS_SCHEDULE_SWEEP_HOURS=off`, a setting `scripts/schedule.sh` checks and forwards): the seed's kept sweep is days old, so the sweep would
 run, and it fetches the eight repos of `targets.yaml` from GitHub.
 
 ## Scenario: the runner container polls Toadie with the key it mounts and reports its due rows

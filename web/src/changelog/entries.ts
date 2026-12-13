@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.45.0",
+    "2026-12-14",
+    [
+      "An accessible account menu, a checked sweep setting",
+      "The account menu is now a popover: the language and theme controls are proper radio groups that the arrow keys move, Tab walks through them, and Escape closes it and returns focus to the button.",
+      "scripts/schedule.sh checks ANUBIS_SCHEDULE_SWEEP_HOURS itself (off, or a whole number of hours) before anything starts.",
+      "In CI only the build job saves the Gradle cache, so the nightly e2e no longer restores a partial one.",
+      "No verdict changes.",
+    ],
+    [
+      "Dostępne menu konta i sprawdzane ustawienie przeglądu",
+      "Menu konta jest teraz wyskakującym panelem: przełączniki języka i motywu są prawdziwymi grupami opcji, po których poruszają strzałki, Tab przechodzi przez nie po kolei, a Escape zamyka panel i przywraca fokus na przycisk.",
+      "scripts/schedule.sh sam sprawdza ANUBIS_SCHEDULE_SWEEP_HOURS (off albo pełna liczba godzin), zanim cokolwiek uruchomi.",
+      "W CI tylko zadanie build zapisuje pamięć podręczną Gradle, więc nocne e2e nie odtwarza już jej niepełnej wersji.",
+      "Żaden werdykt się nie zmienia.",
+    ],
+  ),
+  release(
     "0.44.0",
     "2026-12-13",
     [
