@@ -165,9 +165,9 @@ class SuppressionsTest {
     @Test
     fun `a bound is an error with no measurement, found before the first read`() {
         val tree = MemoryTree(mapOf("A.kt" to "0123456789", "B.kt" to "abc", "C.ts" to "x"))
-        refused(tree, Suppressions(maxFiles = 2), "the repo has 3 source files, over the 2 read")
+        refused(tree, Suppressions(maxFiles = 2), "the repo has 3 files to read, over the 2 read")
         refused(tree, Suppressions(maxBytes = 5), "A.kt is 10 bytes, over the 5 bytes read")
-        refused(tree, Suppressions(maxTotalBytes = 13), "the source files are 14 bytes in all, over the 13 read")
+        refused(tree, Suppressions(maxTotalBytes = 13), "the files to read are 14 bytes in all, over the 13 read")
         val atTheLimits = run(tree, Suppressions(maxFiles = 3, maxBytes = 10, maxTotalBytes = 14))
         assertNull(atTheLimits.error)
         assertEquals(3, measured(atTheLimits).getValue("source_files"))

@@ -8,6 +8,7 @@ import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.Direction
 import ch.nokillswit.anubis.model.Finding
 import ch.nokillswit.anubis.model.Measurement
+import ch.nokillswit.anubis.model.OwnFiles
 import ch.nokillswit.anubis.model.Provenance
 import ch.nokillswit.anubis.model.ReadsRepo
 import ch.nokillswit.anubis.model.RepoSource
@@ -51,7 +52,8 @@ class PyramidShape(private val bounds: ReadBounds = ReadBounds()) : Check, Reads
     private fun measure(source: RepoSource): CheckOutcome {
         val tree = source.tree
         val files = SourceFiles.of(tree, bounds.maxFiles, bounds.maxBytes, bounds.maxTotalBytes, TestFiles::isTestFile)
-        val e2eDirs = source.facts.e2e
+        // From the names alone, not `source.facts`: a malformed package.json must not cost the count (the facts parse it).
+        val e2eDirs = TestFiles.e2eConfigDirs(tree.files.map { it.path }.filter(OwnFiles::isOwn))
         val tally = ShapeTally(e2eDirs)
         SourceFiles.batches(files, bounds.batchBytes).forEach { batch ->
             tree.read(batch).forEach { (path, text) -> tally.add(path, TestFiles.shape(path, text, e2eDirs)) }

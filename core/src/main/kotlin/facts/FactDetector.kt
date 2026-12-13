@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis.facts
 
 import ch.nokillswit.anubis.checks.Budgets
+import ch.nokillswit.anubis.checks.TestFiles
 import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import ch.nokillswit.anubis.model.CiFacts
 import ch.nokillswit.anubis.model.DocsFacts
@@ -44,7 +45,6 @@ private val YAML_SPEC_KEY = Regex("(?m)^[\"']?(?:openapi|swagger)[\"']?\\s*:")
 /** JSON: `{"openapi": …` on the first line, or a key with at most four columns of indentation (an approximation of top level). */
 private val JSON_SPEC_KEY = Regex("(?m)^(?:\\{\\s*|[ \\t]{0,4})\"(?:openapi|swagger)\"\\s*:")
 
-private val E2E_CONFIG = Regex("^(?:playwright|cypress)[^/]*\\.config\\.\\w+$")
 
 private const val CLAUDE_DOCS = ".claude/docs/"
 private const val WORKFLOWS = ".github/workflows/"
@@ -124,7 +124,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             gradle = gradle,
             npm = npm,
             openApiSpecs = openApiSpecs(),
-            e2e = files.filter { E2E_CONFIG.matches(nameOf(it.path)) }.map { dirOf(it.path) }.distinct().sorted(),
+            e2e = TestFiles.e2eConfigDirs(paths),
             docs = docs(),
             ci = ci,
             dockerfiles = dockerfiles,

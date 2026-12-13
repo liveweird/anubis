@@ -21,13 +21,22 @@ internal class TestFileShape(val layer: TestLayer, val tests: Int)
  * outside `src` (`test/ATest.kt`), a `__tests__` directory's file without `.test.` in its name and Cypress's `*.cy.*` (the family
  * uses none); any other name a Playwright config's `testMatch` gives (Lettuce's `.perf.ts` files in `e2e/perf`); and a test file
  * that is not the repo's own ([ch.nokillswit.anubis.model.OwnFiles]: under `fixtures`, `samples`, `sample-data`, `examples` or
- * `testdata`). A script test is never an integration test, and a config at the repo's root makes every `.spec.` file of the repo
- * end-to-end.
+ * `testdata`); a Java test. A script test is never an integration test, and a config's `testDir` is not read: every `.spec.` file
+ * under the config's directory is end-to-end, so a config at the repo's root makes every `.spec.` file of the repo end-to-end.
  */
 internal object TestFiles {
     private const val TEST_NAME = ".test."
     private const val SPEC_NAME = ".spec."
     private const val ROOT = "."
+    private val E2E_CONFIG = Regex("^(?:playwright|cypress)[^/]*\\.config\\.\\w+$")
+
+    /**
+     * The directories, in order, that hold a Playwright or Cypress config among [paths] (the repo's own files; the root is `.`):
+     * from the names alone, so `pyramid-shape` needs no facts (which also parse manifests and workflows) and the facts' `e2e` is
+     * the same list.
+     */
+    fun e2eConfigDirs(paths: Collection<String>): List<String> =
+        paths.filter { E2E_CONFIG.matches(it.substringAfterLast('/')) }.map { it.substringBeforeLast('/', ROOT) }.distinct().sorted()
 
     /** Whether the file at [path] is a test file. A pure function of the path, so a commit and its directory give the same files. */
     fun isTestFile(path: String): Boolean = when (SourceFiles.language(path)) {

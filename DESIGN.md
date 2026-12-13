@@ -1441,7 +1441,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       integration (Toadie: about 87 of 1,573); `it.skip`, `it.only`, `it.todo`, `it.concurrent` and `test.fixme`; a test made in
       a loop; kotest; `*.cy.*`; a Playwright `testMatch` of another name (Lettuce's `e2e/perf/*.perf.ts`, seven files); a test
       file that is not the repo's own (`OwnFiles`: two `node:test` files under `sample-data` in Flow, 25 tests, and two in
-      Astrolabe, 32); a script test is never an integration test. BACKLOG holds each.
+      Astrolabe, 32); a script test is never an integration test; a Java test (`src/test/java`: the family writes none); a
+      config's `testDir` is not read, so every `.spec.` file under a Playwright config's directory is end-to-end (a
+      `web/playwright.config.ts` beside vitest files named `.spec.` would count them too; the family names those `.test.`).
+      BACKLOG holds each.
     - **Measurements**: `tests`, `unit_tests`, `integration_tests`, `e2e_tests`, `test_files`; `unit_share_pct`,
       `integration_share_pct`, `e2e_share_pct`; `inversions` (0 to 2: integration over unit, end-to-end over integration). A repo
       that declares no test has the counts at 0 and no share and no `inversions`, with a `LOW` finding: a later bar on them is

@@ -49,6 +49,14 @@ class PyramidShapeTest {
         "web/src/App.tsx" to "it(\"x\", () => {})\n",
     )
 
+    @Test
+    fun `a package json the facts cannot read does not cost the count, since the configs are found by name`() {
+        val outcome = run(mixed + ("web/package.json" to "{"))
+        assertNull(outcome.error)
+        assertEquals(10.0, outcome.value("tests"))
+        assertEquals(1.0, outcome.value("e2e_tests"))
+    }
+
     /** A tree with [unit], [integration] and [e2e] tests, the last under a Playwright config. */
     private fun layers(unit: Int, integration: Int, e2e: Int) = mapOf(
         "src/test/kotlin/ATest.kt" to kotlin(unit),
@@ -172,9 +180,9 @@ class PyramidShapeTest {
         val files = mapOf("src/test/kotlin/A.kt" to "0123456789", "src/test/kotlin/B.kt" to "012", "src/test/kotlin/C.kt" to "0") +
             (1..40).associate { "src/main/kotlin/M$it.kt" to "fun m$it() = $it // a main file longer than any bound here\n" }
         listOf(
-            ReadBounds(maxFiles = 2) to "the repo has 3 source files, over the 2 read",
+            ReadBounds(maxFiles = 2) to "the repo has 3 files to read, over the 2 read",
             ReadBounds(maxBytes = 5) to "src/test/kotlin/A.kt is 10 bytes, over the 5 bytes read",
-            ReadBounds(maxTotalBytes = 13) to "the source files are 14 bytes in all, over the 13 read",
+            ReadBounds(maxTotalBytes = 13) to "the files to read are 14 bytes in all, over the 13 read",
         ).forEach { (bounds, reason) ->
             val tree = MemoryTree(files)
             val outcome = run(tree, PyramidShape(bounds))
