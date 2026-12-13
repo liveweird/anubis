@@ -27,6 +27,27 @@ data class WorkflowRun(val id: Long, val createdAt: Instant)
 /** One job of a run; the times are null for a job that never started or never finished. */
 data class Job(val name: String, val conclusion: String?, val startedAt: Instant?, val completedAt: Instant?)
 
+/**
+ * One completed workflow run, as far as the flake rate needs it: when the run was created (its first attempt; a re-run does not
+ * move it), how its latest [attempt] ended ([conclusion]: `success`, `failure`, `cancelled`, `skipped`, `timed_out`, …), the commit
+ * it built and what triggered it.
+ */
+data class CompletedRun(
+    val id: Long,
+    val createdAt: Instant,
+    val conclusion: String?,
+    val attempt: Int,
+    val headSha: String,
+    val headBranch: String?,
+    val event: String,
+)
+
+/** One job of one [attempt] of a run: how it ended and, when a step of it failed, the name of the first step that did. */
+data class AttemptJob(val attempt: Int, val name: String, val conclusion: String?, val failedStep: String?)
+
+/** The jobs of every attempt of a run that one page lists; [total] is how many GitHub has (more than [jobs] when the page is full). */
+data class AttemptJobs(val total: Int, val jobs: List<AttemptJob>)
+
 /** One open pull request, as far as the checks need it. */
 data class PullRequest(val number: Int, val title: String, val createdAt: Instant)
 
@@ -49,6 +70,16 @@ interface GitHub {
 
     /** The jobs of run [runId] (its latest attempt). */
     fun jobs(repo: GitHubRepo, runId: Long): List<Job>
+
+    /**
+     * The newest [limit] (1 to 100) completed runs of [workflow] (a file name such as `ci.yml`) whose branch is named [branch],
+     * newest first, whatever they ended in and whatever triggered them: a caller filters (a pull request from a fork's branch of
+     * that name is listed too). One request; null: no such workflow.
+     */
+    fun completedRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<CompletedRun>?
+
+    /** The jobs of every attempt of run [runId], as far as one page of 100 lists them. One request. */
+    fun attemptJobs(repo: GitHubRepo, runId: Long): AttemptJobs
 
     /**
      * The oldest [limit] (1 to 100) open pull requests of [repo] opened by [author] (a login such as `dependabot[bot]`), oldest

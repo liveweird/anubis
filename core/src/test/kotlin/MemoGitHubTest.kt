@@ -1,5 +1,7 @@
 package ch.nokillswit.anubis
 
+import ch.nokillswit.anubis.github.AttemptJobs
+import ch.nokillswit.anubis.github.CompletedRun
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.github.GitHubException
 import ch.nokillswit.anubis.github.GitHubRepo
@@ -48,6 +50,13 @@ class MemoGitHubTest {
 
         override fun jobs(repo: GitHubRepo, runId: Long): List<Job> = count(repo, listOf(Job("n$runId", null, null, null)))
 
+        override fun completedRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<CompletedRun>? {
+            val run = CompletedRun(limit.toLong(), Instant.EPOCH, "success", 1, "abc", branch, "push")
+            return count(repo, listOf(run).takeIf { workflow != "missing.yml" })
+        }
+
+        override fun attemptJobs(repo: GitHubRepo, runId: Long): AttemptJobs = count(repo, AttemptJobs(runId.toInt(), emptyList()))
+
         override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> =
             count(repo, listOf(PullRequest(limit, author, Instant.EPOCH)))
 
@@ -67,12 +76,15 @@ class MemoGitHubTest {
             assertEquals("a.json", memo.file(repo, "a.json", "master"))
             assertEquals(listOf(WorkflowRun(20, Instant.EPOCH)), memo.successfulRuns(repo, "ci.yml", "master", 20))
             assertEquals(listOf(Job("n7", null, null, null)), memo.jobs(repo, 7))
+            val run = CompletedRun(100, Instant.EPOCH, "success", 1, "abc", "master", "push")
+            assertEquals(listOf(run), memo.completedRuns(repo, "ci.yml", "master", 100))
+            assertEquals(AttemptJobs(7, emptyList()), memo.attemptJobs(repo, 7))
             val pulls = memo.openPullRequests(repo, "dependabot[bot]", 100)
             assertEquals(listOf(PullRequest(100, "dependabot[bot]", Instant.EPOCH)), pulls)
             assertEquals(listOf(Release("v100", false, Instant.EPOCH)), memo.releases(repo, 100))
             assertEquals(Release("v1.2.3", false, Instant.EPOCH), memo.release(repo, "v1.2.3"))
         }
-        assertEquals(7, delegate.calls.get())
+        assertEquals(9, delegate.calls.get())
     }
 
     @Test
@@ -100,14 +112,20 @@ class MemoGitHubTest {
         memo.release(repo, "v1")
         memo.release(repo, "v2")
         memo.release(other, "v1")
-        assertEquals(19, delegate.calls.get())
+        memo.completedRuns(repo, "ci.yml", "master", 100)
+        memo.completedRuns(repo, "ci.yml", "master", 50)
+        memo.completedRuns(repo, "e2e.yml", "master", 100)
+        memo.attemptJobs(repo, 1)
+        memo.attemptJobs(repo, 2)
+        assertEquals(24, delegate.calls.get())
         repeat(2) {
             assertNull(memo.file(repo, "missing", "master"))
             assertNull(memo.successfulRuns(repo, "missing.yml", "master", 20))
+            assertNull(memo.completedRuns(repo, "missing.yml", "master", 100))
             assertNull(memo.releases(GitHubRepo("liveweird", "unreleased"), 100))
             assertNull(memo.release(repo, "v0"))
         }
-        assertEquals(23, delegate.calls.get())
+        assertEquals(29, delegate.calls.get())
     }
 
     @Test

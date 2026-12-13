@@ -4,6 +4,9 @@ import ch.nokillswit.anubis.checks.Budgets
 import ch.nokillswit.anubis.ci.CiArtifact
 import ch.nokillswit.anubis.ci.CiArtifacts
 import ch.nokillswit.anubis.ci.CiRun
+import ch.nokillswit.anubis.github.AttemptJob
+import ch.nokillswit.anubis.github.AttemptJobs
+import ch.nokillswit.anubis.github.CompletedRun
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.github.Job
 import ch.nokillswit.anubis.github.PullRequest
@@ -26,10 +29,10 @@ import java.time.ZoneOffset
 
 /**
  * The canned answers of the golden measurements (`fixtures/README.md`, [Goldens]): the clock, what GitHub says of each fixture repo
- * (its budgets file, its CI runs, its open Dependabot pull requests, and the releases of Gradle and of the actions its workflows
- * use) and what Maven Central and the npm registry say of the versions the fixture repos pin. They are the one place these answers
- * live, so a golden changes only when a check, a fixture repo or an answer here does. A repo with no entry has no runs and no pull
- * requests.
+ * (its budgets file, its CI runs, the successful ones and the completed ones with their attempts, its open Dependabot pull
+ * requests, and the releases of Gradle and of the actions its workflows use) and what Maven Central and the npm registry say of
+ * the versions the fixture repos pin. They are the one place these answers live, so a golden changes only when a check, a fixture
+ * repo or an answer here does. A repo with no entry has no runs and no pull requests.
  */
 internal object GoldenAnswers {
     val now: Instant = Instant.parse("2026-12-07T12:00:00Z")
@@ -79,10 +82,56 @@ internal object GoldenAnswers {
         "actions/cache" to listOf(release("v4.2.0", YEAR / 4), release("v3.4.0", -2 * YEAR)),
     )
 
+    /**
+     * The default branch's completed `ci.yml` runs of a fixture repo: [count] of them, one every [hours], the newest that long before
+     * [now], numbered from the oldest (run `n` has the id 1000 + n and builds commit `n`). The runs in [rerun] passed on their second
+     * attempt, after the `build` job failed at "Run tests"; those in [failed] failed; those in [retried] are a manual run of the
+     * commit of the run before them.
+     */
+    private class Completed(
+        val count: Int,
+        val hours: Long,
+        val rerun: Set<Int> = emptySet(),
+        val failed: Set<Int> = emptySet(),
+        val retried: Set<Int> = emptySet(),
+    )
+
+    private val completed = mapOf(
+        // Forty runs in twenty days, one of them green only on a re-run: 2.5%.
+        "kotlin-service" to Completed(count = 40, hours = 12, rerun = setOf(8)),
+        // Twenty-five daily runs, three flaky: two re-runs, and run 17, which failed and passed when run again as run 18: 12%.
+        "slow-ci" to Completed(count = 25, hours = 24, rerun = setOf(3, 11), failed = setOf(17), retried = setOf(18)),
+        // A run a week: four of the six are in the 30 days, too few for a rate.
+        "neglected" to Completed(count = 6, hours = 168, failed = setOf(5)),
+    )
+
+    private const val RUN_IDS = 1000L
+    private const val SHA_LENGTH = 40
+
+    private val failedThenPassed =
+        AttemptJobs(2, listOf(AttemptJob(1, "build", "failure", "Run tests"), AttemptJob(2, "build", "success", null)))
+
+    /** Commit [n] as a 40-character sha that starts with the number, so the 7 characters a finding shows tell the commits apart. */
+    private fun commit(n: Int) = "%07x".format(n).padEnd(SHA_LENGTH, '0')
+
+    /** The runs, newest first, as the API lists them. */
+    private fun Completed.listed(): List<CompletedRun> = (count downTo 1).map { n ->
+        CompletedRun(
+            id = RUN_IDS + n,
+            createdAt = now.minus(Duration.ofHours((count - n + 1) * hours)),
+            conclusion = if (n in failed) "failure" else "success",
+            attempt = if (n in rerun) 2 else 1,
+            headSha = commit(if (n in retried) n - 1 else n),
+            headBranch = "main",
+            event = if (n in retried) "workflow_dispatch" else "push",
+        )
+    }
+
     /** GitHub as it answers for the fixture repo [repo]: its own budgets file, when it has one, and the runs and pull requests above. */
     fun github(repo: String): GitHub {
         val budgets = TestGit.fixture(repo).resolve(Budgets.PATH).let { if (Files.exists(it)) Files.readString(it) else null }
         val seconds = builds[repo].orEmpty()
+        val window = completed[repo]
         val ids = seconds.indices.map { it + 1L }
         val runs = ids.reversed().map { WorkflowRun(it, start.plusSeconds(it * HOUR)) }
         return FakeGitHub(
@@ -93,6 +142,11 @@ internal object GoldenAnswers {
                 PullRequest(index + 1, "Bump a dependency", now.minus(Duration.ofDays(days)))
             },
             releases = releases,
+            completed = if (window == null) {
+                CompletedRuns()
+            } else {
+                CompletedRuns(mapOf("ci.yml" to window.listed()), window.rerun.associate { RUN_IDS + it to failedThenPassed })
+            },
         )
     }
 

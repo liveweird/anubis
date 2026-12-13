@@ -1,12 +1,20 @@
-# tests.v1 (DESIGN.md M2-5, Q11): how much of a repo's code its own tests cover, as the repo's CI measured it. The repo's workflow
-# uploads one artifact, anubis-reports (the trait ci-reports: a workflow names it), with Kover's XML for the JVM half and vitest's
-# coverage-summary.json for the web half; Anubis reads it from the newest successful default-branch push run that holds each half
-# (a docs-only run has no Kover report: the half comes from the run before), over GitHub's API and its artifact storage, and never
-# builds or runs anything. The bars are the user's decision (2026-12-12), provisional (measured on the pilots, Toadie jvm 98.1 / 80.71
-# and web 98.16 / 92.71, Hammurabi jvm 99 / 89.27 and web 99.42 / 96.78, lines / branches) and the pack is incubating: it may change
-# freely, no ADR can adopt it, and `--due` skips it, until the user confirms them; they are revisited when the other six repos
-# publish. A repo that publishes one half only, or a half with nothing to count, is an ERROR (nothing measured is never a pass), until
-# it publishes both. A change to the checks or thresholds is material: it ships as tests.v2 (DESIGN.md §5.3).
+# tests.v1 (DESIGN.md M2-5, Q11, Q17): how well a repo's tests guard it, in two checks. (1) coverage: how much of the code the repo's own
+# tests cover, as its CI measured it. The repo's workflow uploads one artifact, anubis-reports (the trait ci-reports: a workflow names
+# it), with Kover's XML for the JVM half and vitest's coverage-summary.json for the web half; Anubis reads it from the newest
+# successful default-branch push run that holds each half (a docs-only run has no Kover report: the half comes from the run before),
+# over GitHub's API and its artifact storage, and never builds or runs anything. A repo that publishes one half only, or a half with
+# nothing to count, is an ERROR (nothing measured is never a pass), until it publishes both. (2) flake-rate (M2-5b), for every repo:
+# how often the default branch's CI fails for a commit it also passes. Of the completed runs of ci.yml, e2e.yml and quality.yml
+# created in the last 30 days (the newest 100 of each; pushes, schedules and manual runs, never a pull request), a run is flaky when
+# it passed only on a re-run after a job of an earlier attempt failed, or failed while a later run of the same workflow passed on the
+# same commit; cancelled and skipped runs are left out, and with fewer than 20 runs the rate is not measured (an ERROR). GitHub cannot
+# tell a flaky test from a registry or network outage, so both count; the findings name the job and the step that failed. The bars
+# are provisional: the coverage bars are the user's decision (2026-12-12; measured on the pilots, Toadie jvm 98.1 / 80.71 and web
+# 98.16 / 92.71, Hammurabi jvm 99 / 89.27 and web 99.42 / 96.78, lines / branches), revisited when the other six repos publish; the
+# flake bar is proposed from the family's runs of 2026-12-13 (Toadie 0, Flow 2.9, Covenant 5.4, Astrolabe 6.9, Hammurabi 8.5, Astrid
+# 11.9, Adder 12.1 percent; Lettuce had too few runs) and waits for the user. The pack is incubating: it may change freely, no ADR
+# can adopt it, and `--due` skips it, until the user confirms the bars; from then on a change to the checks or thresholds is
+# material and ships as tests.v2 (DESIGN.md §5.3).
 id: tests.v1
 dimension: tests
 status: incubating
@@ -19,5 +27,9 @@ checks:
       - { measurement: web_line_pct, min: 90 }
       - { measurement: web_branch_pct, min: 75 }
       - { measurement: artifact_age_days, max: 14 }
+  - id: flake-rate
+    thresholds:
+      - { measurement: flake_pct, max: 5 }
 changelog:
   - "v1: initial, the coverage of the JVM and web code from the repo's CI artifact; provisional bars (material)"
+  - "v1: the flake rate of the default branch's CI runs of the last 30 days, for every repo; a provisional bar (material)"

@@ -40,6 +40,8 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
     private val runs = Memo<List<WorkflowRun>?>()
     private val jobs = Memo<List<Job>>()
     private val pulls = Memo<List<PullRequest>>()
+    private val completed = Memo<List<CompletedRun>?>()
+    private val attempts = Memo<AttemptJobs>()
     private val releaseLists = Memo<List<Release>?>()
     private val releasesByTag = Memo<Release?>()
 
@@ -52,6 +54,12 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
         runs.of(listOf(repo.key, workflow, branch, limit)) { delegate.successfulRuns(repo, workflow, branch, limit) }
 
     override fun jobs(repo: GitHubRepo, runId: Long): List<Job> = jobs.of(listOf(repo.key, runId)) { delegate.jobs(repo, runId) }
+
+    override fun completedRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<CompletedRun>? =
+        completed.of(listOf(repo.key, workflow, branch, limit)) { delegate.completedRuns(repo, workflow, branch, limit) }
+
+    override fun attemptJobs(repo: GitHubRepo, runId: Long): AttemptJobs =
+        attempts.of(listOf(repo.key, runId)) { delegate.attemptJobs(repo, runId) }
 
     override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> =
         pulls.of(listOf(repo.key, author, limit)) { delegate.openPullRequests(repo, author, limit) }
