@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.engine.Catalog
+import ch.nokillswit.anubis.engine.CheckGuidance
 import ch.nokillswit.anubis.engine.PackCatalogue
 import ch.nokillswit.anubis.engine.refusing
 import ch.nokillswit.anubis.github.GitHub
@@ -105,6 +106,21 @@ class PackCatalogueTest {
         assertEquals(listOf("line_pct", "branch_pct"), coverage.thresholds.map { it.measurement.name })
         assertEquals(emptyList(), flakes.appliesTo)
         assertEquals(listOf(Bound.AtMost(0.0)), flakes.thresholds.map { it.bound })
+    }
+
+    @Test
+    fun `an entry's check carries the guidance its source gives, and none when the source has none`() {
+        val guided = PackCatalogue(listOf(manifest("docs.v1")), measures) { check -> "Text for $check.".takeIf { check.value == "flakes" } }
+        val (coverage, flakes) = checkNotNull(guided.entry("docs.v1")).checks
+        assertNull(coverage.guidance)
+        assertEquals("Text for flakes.", flakes.guidance)
+        assertTrue(checkNotNull(catalogue.entry("docs.v1")).checks.all { it.guidance == null })
+    }
+
+    @Test
+    fun `the catalogue Anubis ships gives every check of every pack its text`() {
+        val shipped = PackCatalogue.builtIn()
+        assertTrue(shipped.entries.flatMap { it.checks }.all { it.guidance == CheckGuidance.of(it.id) && it.guidance != null })
     }
 
     @Test

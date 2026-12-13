@@ -151,6 +151,10 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   line each in `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
   id in Toadie (an ADMIN step on the running stack; `.claude/docs/pack-versions.md`), and the next hourly run reports it. The ADRs and the
   binding for five of them are drafted in `ops/adr-requests/M5-1-adopt-five-packs.md` (2026-12-13), for the user.
+- [new] **Tell the siblings where to read what they must comply with** A short paragraph for each sibling's always-loaded docs, asked of
+  their sessions through the user when the M5-1 ADRs go out: which packs their ADRs hold them to, that each check's "How to comply" is on
+  `https://anubis.localhost:8491/packs/<id>`, and that `~/Sources/anubis/scripts/check.sh <pack> .` checks the committed HEAD before a push
+  (`README.md`, "Checking a repo against a pack"). Draft: `ops/adr-requests/M5-1-adopt-five-packs.md`.
 - [new] **`doc-references` reads a build output or a placeholder as a broken reference** In the sweep of 2026-12-12, two of the
   family's broken references name a file the build writes and git ignores (vitest's coverage summary under web/coverage, Hammurabi and
   Toadie) and one a pattern (an outline fixture named format-N.json, Astrolabe); Lettuce's web README names src/api/client.ts, which may

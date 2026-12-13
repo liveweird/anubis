@@ -60,6 +60,10 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await expect(references).toContainText("broken_refs");
   await expect(references).toContainText("Every repo.");
   await expect(references).toContainText("broken_refs ≤ 0");
+  // The check's "How to comply" text (core's guidance/, shipped with the release) sits under its bounds, rendered as Markdown.
+  const comply = references.getByRole("region", { name: "How to comply" });
+  await expect(comply.getByRole("heading", { name: "What Anubis reads", level: 5 })).toBeVisible();
+  await expect(comply).toContainText("Every Markdown file");
   const alwaysLoaded = page.getByRole("region", { name: "always-loaded-docs" });
   await expect(alwaysLoaded).toContainText("always_loaded_bytes ≤ 36,000");
   await expect(alwaysLoaded).toContainText("missing_imports ≤ 0");

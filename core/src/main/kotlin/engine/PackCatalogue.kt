@@ -12,9 +12,16 @@ import ch.nokillswit.anubis.model.Trait
 
 /**
  * One check of a pack as the catalogue page tells it: what the check [measures] (sorted), the [appliesTo] traits a repo must all
- * have for it to apply (empty: every repo), and the pack's [thresholds] on it, in the pack's order.
+ * have for it to apply (empty: every repo), the pack's [thresholds] on it, in the pack's order, and the [guidance]: its "how to
+ * comply" text ([CheckGuidance], Markdown), or null when Anubis ships none for the check.
  */
-data class PackCheckEntry(val id: CheckId, val measures: List<String>, val appliesTo: List<Trait>, val thresholds: List<Threshold>)
+data class PackCheckEntry(
+    val id: CheckId,
+    val measures: List<String>,
+    val appliesTo: List<Trait>,
+    val thresholds: List<Threshold>,
+    val guidance: String?,
+)
 
 /** Another version of a pack's name: its [id], its [version] (`v1`) and where it is in its life cycle. */
 data class PackVersionRef(val id: PackId, val version: String, val status: PackStatus)
@@ -39,10 +46,14 @@ data class PackEntry(
 
 /**
  * Every pack version Anubis ships, read for a page rather than a run (DESIGN.md M2-9b): the manifests and what each check
- * [measures]. Deprecated packs are in it, since an ADR's link to one must keep working. Built once; it holds no store, no clock and
- * no client.
+ * [measures] and how to comply with it ([guidance]). Deprecated packs are in it, since an ADR's link to one must keep working. Built
+ * once; it holds no store, no clock and no client.
  */
-class PackCatalogue(manifests: List<PackManifest>, measures: Map<CheckId, Set<String>>) {
+class PackCatalogue(
+    manifests: List<PackManifest>,
+    measures: Map<CheckId, Set<String>>,
+    private val guidance: (CheckId) -> String? = { null },
+) {
     private class Numbered(val manifest: PackManifest, val name: String, val number: Int)
 
     /** Every pack version, by name and then newest version first. */
@@ -76,6 +87,7 @@ class PackCatalogue(manifests: List<PackManifest>, measures: Map<CheckId, Set<St
                 declared.sorted(),
                 pack.appliesTo[check].orEmpty().toList(),
                 pack.thresholds.filter { it.measurement.check == check },
+                guidance(check),
             )
         }
         return PackEntry(
@@ -96,6 +108,6 @@ class PackCatalogue(manifests: List<PackManifest>, measures: Map<CheckId, Set<St
 
     companion object {
         /** The packs and checks Anubis ships. */
-        fun builtIn(): PackCatalogue = PackCatalogue(PackManifests.builtInManifests(), Catalog.measures())
+        fun builtIn(): PackCatalogue = PackCatalogue(PackManifests.builtInManifests(), Catalog.measures(), CheckGuidance::of)
     }
 }

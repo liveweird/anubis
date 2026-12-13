@@ -40,7 +40,13 @@ data class PackDetailDto(
 )
 
 @Serializable
-data class PackCheckDto(val id: String, val measures: List<String>, val appliesTo: List<String>, val thresholds: List<PackThresholdDto>)
+data class PackCheckDto(
+    val id: String,
+    val measures: List<String>,
+    val appliesTo: List<String>,
+    val thresholds: List<PackThresholdDto>,
+    val guidance: String?,
+)
 
 @Serializable
 data class PackThresholdDto(val measurement: String, val kind: String, val limit: Double?)
@@ -77,6 +83,7 @@ private fun PackCheckEntry.toDto(): PackCheckDto = PackCheckDto(
     measures = measures,
     appliesTo = appliesTo.map { it.id },
     thresholds = thresholds.map { it.toDto() },
+    guidance = guidance,
 )
 
 private fun Threshold.toDto(): PackThresholdDto = PackThresholdDto(

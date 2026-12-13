@@ -67,6 +67,16 @@ The repo declares its CI budget; no job's p90 over the newest 20 successful runs
 ADR-0017 closes when this ADR is activated. Day one: Covenant, Lettuce, Toadie and Astrid declare no budget. Flow, Astrolabe and
 Adder have jobs over their alarm. Six repos use more than half a time-out, up to 93.7% (Astrid).
 
+## For the siblings: where to read what to do (0.43.0)
+
+Each ADR's text links the pack's page, whose checks each carry a "How to comply" text, and names the check a repo can run itself.
+The paragraph to ask of each sibling's session for its always-loaded docs, once its ADRs are active:
+
+> **Anubis's packs.** Hammurabi's ADRs hold this repo to Anubis's packs (`<the packs>`); the verdicts are in Toadie (this repo's entity
+> page). What each check reads and how to keep its bars: `https://anubis.localhost:8491/packs/<pack id>`, "How to comply". Before a
+> push, `~/Sources/anubis/scripts/check.sh <pack id> .` checks this checkout's committed HEAD in a container (the checks that read CI
+> need the repo's https URL instead of `.`).
+
 ## Toadie: the report key's check ids
 
 The user (ADMIN), or Toadie's session with the user's OK, adds `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v2` and

@@ -1631,6 +1631,11 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).
 - **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
+- **M5-5** (2026-12-13, the user) What a repo must do to comply, where its developers and agents read it, and a check before pushing.
+  **Built (0.43.0):** a "How to comply" text per check (`core/src/main/resources/guidance/<check>.markdown`, `CheckGuidance`; no bar in it,
+  so it never changes with a pack version) on the pack page (`.claude/docs/app.md`), linked from the run report and printed by `anubis try`;
+  `scripts/check.sh <pack|check> <path|https URL>`, `anubis try` in a one-off container of the runner's image (`.claude/docs/schedule.md`).
+  Still asked of the siblings, through the user: a paragraph in each one's docs that points at both (BACKLOG).
 - **M5-4** A runbook for a pack version bump: the superseding ADR, rebinding the `report` key's check ids in Toadie, retiring the old id.
   **Written (2026-12-13):** `.claude/docs/pack-versions.md`.
 - **Accept:** the Hammurabi weekly report and the Toadie entity pages reflect the assessor's verdicts for every sibling.

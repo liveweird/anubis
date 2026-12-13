@@ -5,7 +5,7 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.42.0**: `anubis run` with seven available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+Status: **0.43.0**: `anubis run` with seven available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs), `docs.v2` (`docs.v1` plus the links to a heading, the bare file names and directories the docs name, and the size of
 `AGENTS.md`) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
@@ -70,6 +70,27 @@ line, exit 3 unless a result is a `FAIL`): `--all` and a ratcheted `--repo` run 
 The store's container is `scripts/store.sh up` (needs Docker; it writes no file: starts
 Postgres 19 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
 subcommand removes it.
+
+## Checking a repo against a pack (for the family's repos)
+
+When a Hammurabi ADR holds a repo to a pack, its verdict shows in Toadie (the entity page) and Hammurabi (the ADR's Conformance panel),
+with an evidence link to the run in the report app. **What to change** is on the pack's page in the report app,
+`https://anubis.localhost:8491/packs/<pack id>`: each check's bars and a "How to comply" text (what Anubis reads, how to keep each
+measurement within its bar, when it cannot measure); the run report links every check to it. To check a repo yourself, before or after
+pushing, from any directory:
+
+```bash
+~/Sources/anubis/scripts/check.sh docs.v2 .                                    # this checkout's committed HEAD (uncommitted changes are not seen)
+~/Sources/anubis/scripts/check.sh conventions.v1 ~/Sources/covenant            # another checkout, by path
+~/Sources/anubis/scripts/check.sh tests.v1 https://github.com/liveweird/toadie   # the pushed default branch, the checks that read CI included
+~/Sources/anubis/scripts/check.sh ci-job-times https://github.com/liveweird/toadie  # one check of a pack
+```
+
+It runs `anubis try` in a one-off container of Anubis's runner image (built from that checkout; the first build takes a few minutes),
+with the checkout mounted read-only and the GitHub token, if `~/.config/anubis/github.token` exists, mounted read-only by path. It prints
+the verdict, each bar, and after a check that breaks or cannot measure, how to comply. Nothing is stored or reported to Toadie. Exit codes:
+0 PASS, 1 FAIL, 2 usage, 3 ERROR. A path checks the files only: a check that reads the repo's own GitHub data (its CI runs and artifacts, its Dependabot
+pull requests: `ci-durations`, `ci-job-times`, `coverage`, `test-times`, `flake-rate`, `dependabot-bumps`) needs the https URL. Details: `.claude/docs/schedule.md`, "Checking a repo by hand".
 
 ## The report app
 

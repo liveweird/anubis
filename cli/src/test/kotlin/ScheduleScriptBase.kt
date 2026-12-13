@@ -127,6 +127,10 @@ abstract class ScheduleScriptBase {
               network)
                 exit "${'$'}{STUB_NETWORK_EXIT:-0}"
                 ;;
+              build)
+                echo "stub image build output"
+                exit "${'$'}{STUB_IMAGE_BUILD_EXIT:-0}"
+                ;;
               run)
                 echo "stub run: ${'$'}*"
                 exit "${'$'}{STUB_RUN_EXIT:-0}"

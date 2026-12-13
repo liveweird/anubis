@@ -79,7 +79,7 @@ export default function ResultDetailPanel({ result }: { result: ResultSummary })
           <Title order={3} size="h4" mb="xs">
             {t("runs.detail.checks")}
           </Title>
-          {checks.length === 0 ? <Text c="dimmed">{t("runs.detail.noChecks")}</Text> : <ChecksList checks={checks} />}
+          {checks.length === 0 ? <Text c="dimmed">{t("runs.detail.noChecks")}</Text> : <ChecksList checks={checks} pack={result.pack} />}
         </section>
       )}
     </Stack>

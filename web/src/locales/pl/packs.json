@@ -28,7 +28,8 @@
     "everyRepo": "Każde repozytorium.",
     "traits": "Repozytoria, które mają wszystkie z: {{traits}}.",
     "thresholds": "Progi",
-    "noThresholds": "Żaden próg tego pakietu nie dotyczy tego sprawdzenia."
+    "noThresholds": "Żaden próg tego pakietu nie dotyczy tego sprawdzenia.",
+    "comply": "Jak spełnić wymagania"
   },
   "bound": {
     "AT_MOST": "{{measurement}} ≤ {{limit}}",

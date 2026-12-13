@@ -87,6 +87,10 @@ tasks.processResources {
         val packs = destinationDir.resolve("packs").apply { mkdirs() }
         val paths = packs.walkTopDown().filter { it.name == "pack.yaml" }.map { it.relativeTo(packs).invariantSeparatorsPath }.sorted()
         packs.resolve("index").writeText(paths.joinToString("") { "$it\n" })
+        // The same for the check guidance (`CheckGuidance`): the ids of its texts, one a line.
+        val guidance = destinationDir.resolve("guidance").apply { mkdirs() }
+        val ids = guidance.listFiles { file -> file.extension == "markdown" }.orEmpty().map { it.nameWithoutExtension }.sorted()
+        guidance.resolve("index").writeText(ids.joinToString("") { "$it\n" })
     }
 }
 
