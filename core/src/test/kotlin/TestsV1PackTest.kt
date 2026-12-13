@@ -58,7 +58,7 @@ class TestsV1PackTest {
         val found = Goldens.catalog("kotlin-service").pack(pack)!!
         assertEquals(PackStatus.INCUBATING, found.status)
         assertEquals("tests", found.dimension)
-        assertEquals(listOf(CiCoverage(FakeArtifacts(), GoldenAnswers.clock).id), found.checks)
+        assertEquals(listOf(CiCoverage.ID), found.checks)
         assertEquals(
             listOf(
                 "coverage.jvm_line_pct >= 90", "coverage.jvm_branch_pct >= 75", "coverage.web_line_pct >= 90",

@@ -1,0 +1,91 @@
+{
+    "check": "test-times",
+    "repo": "slow-ci",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-artifact",
+        "version": "anubis-reports-1"
+    },
+    "measurements": [
+        {
+            "name": "slowest_test_s",
+            "value": 42.5,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "tests_over_10s",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "slowest_class_s",
+            "value": 75.201,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "test_count",
+            "value": 5.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "classes_total_s",
+            "value": 75.201,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "artifact_age_days",
+            "value": 2.0,
+            "unit": "days",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "anubis-reports",
+            "line": null,
+            "severity": "LOW",
+            "message": "measured from run 4242 (commit 0123456789ab, uploaded 2026-12-05T12:00:00Z, 2.0 days ago): https://github.com/liveweird/slow-ci/actions/runs/4242"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "test ci.SlowTest > imports the archive took 42.5 s, over 10 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "test ci.SlowTest > rebuilds the index took 12 s, over 10 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "test ci.SlowTest > waits for the queue took 10.001 s, over 10 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "test ci.SlowTest > stays at the ceiling took 10 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "test ci.SlowTest > starts took 0.7 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "class ci.SlowTest took 75.201 s"
+        }
+    ]
+}

@@ -1,17 +1,15 @@
 package ch.nokillswit.anubis.ci
 
-import java.io.ByteArrayInputStream
-import javax.xml.XMLConstants
-import javax.xml.stream.XMLInputFactory
 import javax.xml.stream.XMLStreamConstants
 import javax.xml.stream.XMLStreamException
 import javax.xml.stream.XMLStreamReader
 
 /**
  * The whole-project coverage of Kover's XML report (JaCoCo's format): the `<counter type="LINE|BRANCH" missed=".." covered="..">`
- * that are direct children of `<report>`. Read with StAX, the report is untrusted: its DOCTYPE (JaCoCo writes one) is skipped and
- * never fetched, so a reference to any entity but the five predefined ones (declared in the DOCTYPE or not, internal or external) is a
- * parse error, and the size and the depth are bounded (and so, by the size, the number of elements: at most about a million). The
+ * that are direct children of `<report>`. Read with StAX through [UntrustedXml], the report is untrusted: its DOCTYPE (JaCoCo writes
+ * one) is skipped and never fetched, so a reference to any entity but the five predefined ones (declared in the DOCTYPE or not,
+ * internal or external) is a parse error, and the size and the depth are bounded (and so, by the size, the number of elements: at
+ * most about a million). The
  * size bound is [MAX_BYTES]: the parser holds an element's attributes and namespace declarations whole before it hands the element
  * over, so a count per element would come too late, and what a report can make the parser hold is bounded by its size instead
  * (measured on the JDK's parser: 16 MiB of `xmlns:` declarations in one element need over 300 MiB, 4 MiB about 135 MiB). The
@@ -32,7 +30,7 @@ internal object KoverReport {
         if (xml.size > MAX_BYTES) refuse()
         val counters = mutableMapOf<String, Coverage>()
         try {
-            val reader = factory().createXMLStreamReader(ByteArrayInputStream(xml))
+            val reader = UntrustedXml.reader(xml)
             try {
                 walk(reader, counters)
             } finally {
@@ -43,13 +41,6 @@ internal object KoverReport {
         }
         if (counters.isEmpty()) refuse()
         return CoverageReport(counters["LINE"], counters["BRANCH"])
-    }
-
-    private fun factory(): XMLInputFactory = XMLInputFactory.newDefaultFactory().apply {
-        setProperty(XMLInputFactory.SUPPORT_DTD, false)
-        setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
-        setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-        setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
     }
 
     private fun walk(reader: XMLStreamReader, counters: MutableMap<String, Coverage>) {

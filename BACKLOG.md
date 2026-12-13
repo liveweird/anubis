@@ -103,6 +103,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Turn evidence links on** `scripts/schedule.sh up --evidence` (after `scripts/app.sh up`) gives the hourly runner the report app's URL so its rows carry the links; it is given at every `up`.
 - [new] **M3-4: Hammurabi's `TOADIE_EVIDENCE_HOSTS` gains `anubis.localhost`** Through the Hammurabi session, with the user's OK, so
   the links are clickable there (until then Hammurabi shows only the host as text).
+- [new] **The nightly e2e restores a partial Gradle cache** Its red runs of 2026-12-11 and 2026-12-12 (#53) were Maven Central misses
+  in `:core:seedStore`, after a cache HIT: setup-java's `cache: gradle` keys on the build files only, and the first job to finish on a
+  new key saves it, often `gradle-vulnerability-scan` (only `:verifySettingsPluginAudit`, 59 MB against `build`'s 340 MB), so the
+  nightly downloads nearly every jar again. Let only `build` save (the scan job restores alone: `actions/cache/restore`), and run
+  `e2e/stack.ts`'s `./gradlew` through `scripts/gradle-retry.sh` as CI's other Gradle calls are.
 - [new] **Build-time budgets for the new jobs** `scripts/timings/budgets.json` exists since 0.21.0 (`build`,
   `gradle-vulnerability-scan`); `web`, `e2e-static` and `images` get their rows at ten green master runs (nine on 2026-12-08).
 - [new] **Tell the family about Temurin 21.0.13.1 and Node 26** Anubis took the 21.0.13.1+2 respin (JDK/JRE images and `mise.toml`) and

@@ -18,8 +18,9 @@ import java.time.Instant
  * run's memo) and one list per distinct action repository (shared too: about 15 for the family), plus one request per exact
  * version outside the newest hundred releases (none today). `coverage` adds at most 17 a repo (the default branch's is the memo's):
  * one listing of the default branch's push runs, at most five look-ups of a run's artifact, at most five checks that a run's commit
- * is on the branch, and the two requests of each of at most three downloads. Eight repos in one run are about 650 requests, and
- * about 790 with `coverage` (136 more). 3,000 is nearly four times that and below the 5,000 an hour a token may send, so a run
+ * is on the branch, and the two requests of each of at most three downloads. `test-times` shares those artifacts with `coverage`
+ * (`CiReports`), so the two together add at most 17 a repo too. Eight repos in one run are about 650 requests, and about 790 with
+ * `coverage` (136 more). 3,000 is nearly four times that and below the 5,000 an hour a token may send, so a run
  * that spends it ends with this error, not with GitHub's rate limit. The check that meets it is an `ERROR`.
  */
 const val MAX_REQUESTS = 3_000

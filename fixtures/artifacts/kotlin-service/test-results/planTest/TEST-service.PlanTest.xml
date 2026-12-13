@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="service.PlanTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-05T10:00:01" hostname="ci" time="1.250">
+  <properties/>
+  <testcase name="plans a week" classname="service.PlanTest" time="0.750"/>
+  <testcase name="plans a day" classname="service.PlanTest" time="0.500"/>
+  <system-out><![CDATA[a log line: <testcase name="not a test" time="99"/>]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

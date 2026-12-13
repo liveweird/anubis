@@ -119,8 +119,12 @@ class PackCatalogueTest {
     fun `the catalogue Anubis ships has every built-in pack, deprecated ones too, and each check's measurements`() {
         val shipped = PackCatalogue.builtIn()
         assertEquals(PackManifests.builtIn().map { it.id }.toSet(), shipped.entries.map { it.id }.toSet())
-        assertEquals(listOf("buildtime.v1", "buildtime.v0"), shipped.entries.filter { it.name == "buildtime" }.map { it.id.value })
-        assertTrue(checkNotNull(shipped.entry("buildtime.v1")).newest)
+        assertEquals(
+            listOf("buildtime.v2", "buildtime.v1", "buildtime.v0"),
+            shipped.entries.filter { it.name == "buildtime" }.map { it.id.value },
+        )
+        assertTrue(checkNotNull(shipped.entry("buildtime.v2")).newest)
+        assertFalse(checkNotNull(shipped.entry("buildtime.v1")).newest)
         assertFalse(checkNotNull(shipped.entry("buildtime.v0")).newest)
         val docs = checkNotNull(shipped.entry("docs.v1"))
         assertTrue(docs.description.startsWith("docs.v1 (DESIGN.md M2-6a)"), docs.description)
