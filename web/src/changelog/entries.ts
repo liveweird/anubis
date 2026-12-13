@@ -27,6 +27,26 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.41.0",
+    "2026-12-13",
+    [
+      "tests.v1 measures the shape of the test pyramid",
+      "tests.v1 (incubating) gains a third check, pyramid-shape: how many tests a repo declares in each layer (unit, integration, end-to-end), each layer's share, and whether a layer holds more tests than the one beneath it. Anubis reads it from the test files of the repo's snapshot: nothing is built or run, nothing is asked of GitHub, and every repo is measured.",
+      "The provisional layer rule: a Playwright spec (a `.spec.` file beside a Playwright config) is an end-to-end test; a Kotlin test file that names a test harness (Ktor's test host or a server engine, Testcontainers, a database library, a stub HTTP server, a server socket) holds integration tests; every other test, the vitest and node tests included, is a unit test.",
+      "On 2026-12-13 the nine repos hold 57% to 87% unit tests, 11% to 40% integration tests and 1.5% to 12% end-to-end tests. Eight are pyramids; Astrid has more end-to-end tests (155) than integration tests (137).",
+      "The rule agrees with the clock: in the JUnit reports of Toadie and Hammurabi the tests it calls integration take 96% and 97% of the JVM test time, 497 and 284 ms a test against 28 and 23 ms for the unit tests.",
+      "No bar yet: the check measures and decides nothing, so no verdict moves. The layer rule and a bar are the user's to confirm, and the time per layer is not measured yet.",
+    ],
+    [
+      "tests.v1 mierzy kształt piramidy testów",
+      "Pakiet tests.v1 (w inkubacji) zyskuje trzecie sprawdzenie, pyramid-shape: ile testów repozytorium deklaruje w każdej warstwie (jednostkowe, integracyjne, end-to-end), jaki jest udział każdej warstwy i czy któraś warstwa ma więcej testów niż ta pod nią. Anubis odczytuje to z plików testów w migawce repozytorium: niczego nie buduje ani nie uruchamia, o nic nie pyta GitHuba i mierzy każde repozytorium.",
+      "Tymczasowa reguła warstw: specyfikacja Playwrighta (plik `.spec.` obok konfiguracji Playwrighta) to test end-to-end; plik testów w Kotlinie, który odwołuje się do zaplecza testowego (testowy host Ktora lub silnik serwera, Testcontainers, biblioteka bazy danych, zaślepka serwera HTTP, gniazdo serwera), zawiera testy integracyjne; każdy inny test, także testy vitest i node, jest jednostkowy.",
+      "13.12.2026 dziewięć repozytoriów ma od 57% do 87% testów jednostkowych, od 11% do 40% integracyjnych i od 1,5% do 12% end-to-end. Osiem ma kształt piramidy; Astrid ma więcej testów end-to-end (155) niż integracyjnych (137).",
+      "Reguła zgadza się z zegarem: w raportach JUnit Toadie i Hammurabi testy uznane za integracyjne zajmują 96% i 97% czasu testów JVM, czyli 497 i 284 ms na test wobec 28 i 23 ms dla testów jednostkowych.",
+      "Progu jeszcze nie ma: sprawdzenie mierzy i o niczym nie decyduje, więc żaden werdykt się nie zmienia. Regułę warstw i próg potwierdzi użytkownik, a czas na warstwę nie jest jeszcze mierzony.",
+    ],
+  ),
+  release(
     "0.40.0",
     "2026-12-13",
     [
