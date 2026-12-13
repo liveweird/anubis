@@ -288,14 +288,19 @@ internal object KotlinTokens {
         return i
     }
 
+    /** The last segment of the annotation name that runs from [from] to [nameEnd], split at `. : [` (`kotlin.test.Test` is `Test`). */
+    fun simpleName(text: String, from: Int, nameEnd: Int): String {
+        val name = text.substring(from, nameEnd)
+        return name.substring(name.lastIndexOfAny(SEGMENT_BREAKS) + 1)
+    }
+
     /**
      * The text of the annotation `@` at [at] whose name ends at [nameEnd], or null when it is not `Suppress` or
      * `SuppressWarnings` (the last segment of the name, split at `. : [`). The text runs from the `@` through the first `)`
      * within [ANNOTATION_REACH] characters and on the line; without one it is the name.
      */
     fun suppressText(text: String, at: Int, nameEnd: Int): String? {
-        val name = text.substring(at + 1, nameEnd)
-        if (name.substring(name.lastIndexOfAny(SEGMENT_BREAKS) + 1) !in SUPPRESS_NAMES) return null
+        if (simpleName(text, at + 1, nameEnd) !in SUPPRESS_NAMES) return null
         val limit = minOf(text.length, at + ANNOTATION_REACH)
         var i = nameEnd
         while (i < limit && text[i] != ')' && text[i] != '\n') i++

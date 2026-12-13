@@ -530,7 +530,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases), `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`), `base-image-gap` (the base images of the repo's own Dockerfiles against Docker Hub's tags; joined the incubating pack in place) and `compose-image-gap` (the `image:` of the services of the repo's own compose files against the same tags; joined in place) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked; base and compose images without a digest |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
-| `tests.v1` (**M2-5a built, 0.38.0, incubating**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); not built: U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; pyramid ratios (not built) |
+| `tests.v1` (**M2-5a built, 0.38.0, incubating**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
 | `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
 | `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`) | slowest test and class (s), tests over 10 s, test count, the classes' total (s), the artifact's age (days) |
 
@@ -815,6 +815,13 @@ Not before M5.
   re-run; (4) the window is 30 days and under 20 runs the rate is not measured (Lettuce had 11: an `ERROR`); (5) only the default
   branch's own runs are read, never a pull request's (25 of the family's 62 runs that passed on a re-run in 30 days were on one);
   (6) an infrastructure failure counts like a flaky test (the API does not tell them apart).
+- **`pyramid-shape` defaults, taken overnight for the user to confirm** (2026-12-13, M2-5c; Q18): (1) the layers are read from
+  the snapshot's test files, not from a CI artifact, so every repo is measured and GitHub is asked nothing; (2) a test is one the
+  code declares (`@Test`; a bare `it(` or `test(`), run or not; (3) end-to-end is a `.spec.` file under a directory with a
+  Playwright or Cypress config; (4) a Kotlin test file whose code names a harness (Ktor's test host or a server engine,
+  Testcontainers, a database library, a stub HTTP server, a server socket, the JDK's HTTP client, Kafka) holds integration tests,
+  and every other test is a unit test, every `.test.` script file included; (5) no bar: the check measures and decides nothing;
+  (6) the time per layer is not measured (the JUnit XML holds the JVM tests of two repos). The pack stays `incubating`.
 - **A-CR-1** (2026-12-06): the `NOT_APPLICABLE` verdict and status, approved for Hammurabi (1.9.3) and Toadie (2.52.0) as a
   v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). **Live** (2026-12-07): Hammurabi 1.9.3 on `:8090`,
   Toadie 2.52.0 on `:8081`; Anubis sends it from 0.9.0 (the contract file and `results-request-not-applicable.json` copied
@@ -902,6 +909,16 @@ Not before M5.
   carries an old flake three times longer), whether the later pass counts (without it Astrid reads 4.8 and Covenant 2.7), every
   repo or the two pilots, and whether pull-request runs are read (a follow-up: paging, a fork guard, a measurement of its own). The
   numbers: M2-5b (§13).
+- **Q18** (2026-12-13, open) What a layer of the test pyramid is, and whether its shape gets a bar (`tests.v1`, M2-5c). Built with
+  six defaults (above, "`pyramid-shape` defaults"). For the user: (a) what an integration test is: a harness named in the test
+  file, as built; or with the family's helper names too (`PostgresTestSupport`, `sharedDatabaseForTests`, `PostgresTestDatabase`:
+  a test that reaches Postgres through a helper; Flow's integration share goes from 33.5 to 35.9, Anubis's from 12.0 to 14.1, the
+  others move by 1.2 at most); or without Ktor's in-process host (a `testApplication` test over in-memory fakes is then a unit
+  test, but so is a sibling's that reaches a real Postgres through a helper: Toadie reads 10.3 for 27.5); (b) the bar: none yet,
+  or `e2e_share_pct <= 15` (§6's sketch; all nine keep it, Astrid is at 12.2), `inversions <= 0` (Astrid breaks it: 155
+  end-to-end against 137 integration), `unit_share_pct >= 50` (all nine keep it, Hammurabi is at 57.1); (c) the time per layer,
+  which needs each repo's JUnit XML joined to its test files by class name, and has nothing for the web and Playwright tests; (d)
+  whether the web's tests get a layer of their own (a script test is never an integration test today). The numbers: M2-5c (§13).
 - Q1–Q5, Q7, Q9 and Q11–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
 ## 13. Milestones and work items
@@ -1278,7 +1295,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       test tasks, every test fast), `slow-ci` breaks them (three tests over 10 s, one at exactly 10 s that is not over), `neglected`
       has no artifact. Pinned by `BuildTimeV2PackTest`, `CiTestTimesTest`, `CiReportsTest`, `TestTimesTallyTest` and `JUnitReportTest`.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (0.38.0)**: the reader of a repo's CI artifact, the
-  check `coverage` and the pack `tests.v1` (incubating, the user's bars, below). **M2-5b built (0.40.0)**: the check `flake-rate` in the same pack (below). The pyramid shape (M2-5c) is not built.
+  check `coverage` and the pack `tests.v1` (incubating, the user's bars, below). **M2-5b built (0.40.0)**: the check `flake-rate` in the same pack (below). **M2-5c built (0.41.0)**: the check `pyramid-shape` in the same pack, measured without a bar (below).
   - **The seam** (the user, 2026-12-12: a self-hosted GitLab may replace GitHub one day): `CiArtifacts` (area `ci/`) finds and downloads a repo's
     artifact by name (`serves(address)`, `recent(address, name)`); its only implementation is `GitHubArtifacts`, in `github/`, over the
     `GitHub` client (the default branch) and `GitHubActionsArtifacts` (`pushRuns`, `runArtifacts`, `isOnBranch`, `downloadArtifact`: `KtorGitHubArtifacts`,
@@ -1299,7 +1316,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     JSON or time is one constant `ERROR`. The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken
     from an answer. **Requests a repo spends at most**: 1 (runs) + 5 (a run's artifacts) + 5 (comparisons) + 2 per download (3 at most) =
     17, and the default branch (1, the memo's, shared with the build-time checks); the 3,000 budget (`MAX_REQUESTS`) stands: eight repos are
-    about 650 requests without `coverage` and about 790 with it (`test-times` adds none beside `coverage`, and spends the same 17 at most when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight.
+    about 650 requests without `coverage` and about 790 with it (`test-times` adds none beside `coverage`, and spends the same 17 at most when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight. `pyramid-shape` (M2-5c) asks nothing: it reads the snapshot.
   - **The one new outbound host** (the user's OK, 2026-12-12): the download endpoint (`GET .../actions/artifacts/{id}/zip`, with the existing
     read token, verified to work on the public repos) answers 302 to a read-only, single-blob signed address of GitHub's own storage that
     lives about ten minutes. Anubis follows THAT redirect only, and only when the whole text of the address is `https://productionresultssa`
@@ -1395,6 +1412,55 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       `slow-ci` 25 runs, two re-runs and one later pass: 12, breaks it; `neglected` 4 runs in the window: not measured; `docs-only`
       no workflow: the `ERROR`). Four new goldens, none moved. Pinned by `CiFlakeRateTest`, `TestsV1PackTest`, `GitHubTest` and
       `MemoGitHubTest`.
+  - **M2-5c built (0.41.0)**: the check `pyramid-shape` (`PyramidShape`) in `tests.v1`, added in place (the pack is incubating,
+    §5.3): how many tests a repo declares in each layer of the pyramid. It has no bar: it measures and decides nothing (Q18).
+    - **What is read**: the test files of the snapshot and nothing else: no artifact, no request, no build. The JUnit XML of
+      `anubis-reports` cannot tell a layer (every class is `*Test`, one Gradle task, no tag, in all nine repos) and holds the JVM
+      tests of two repos; the files tell it for every repo. A test file is the repo's own (`OwnFiles`) and is a Kotlin file in a
+      Gradle source set of tests (`MainSources.inTestSourceSet`) or a TypeScript or JavaScript file whose name has `.test.` or
+      `.spec.` in it.
+    - **A test** is one the code declares, run or not: a Kotlin annotation whose last name segment is `Test`,
+      `ParameterizedTest`, `RepeatedTest`, `TestFactory` or `TestTemplate` (`KotlinTests`, over `KotlinLexing.code()`); a call of
+      a bare `it(` or `test(`, and an `it.each` or `test.each` once (`ScriptTests`, over `ScriptCode.mask`).
+    - **The layer rule** (provisional; `TestFiles`; the layer is the file's): **end-to-end** is a `.spec.` file under a directory
+      that holds a Playwright or Cypress config (`RepoFacts.e2e`); **integration** is a Kotlin test file whose code names a
+      harness (`KotlinTests.HARNESSES`: `io.ktor.server.testing.` and three Ktor server engines, `org.testcontainers.`,
+      `java.sql.`, `javax.sql.`, `io.r2dbc.`, `org.jetbrains.exposed.`, `org.flywaydb.`, `org.postgresql.`, `com.zaxxer.hikari.`,
+      WireMock, OkHttp's MockWebServer, `com.sun.net.httpserver.`, `java.net.ServerSocket`, `java.net.http.`,
+      `org.apache.kafka.`); **unit** is every other test, every `.test.` script file included.
+    - **Why this rule**: it is what the nine repos do (read 2026-12-13). `.spec.` appears only beside a Playwright config, and
+      `e2e/scripts/*.test.mjs` are `node:test` unit tests. The JVM tests have no naming or source set for a layer, and their
+      Testcontainers Postgres sits behind same-package helpers, so the file's own imports are what can be read. Tried and dropped:
+      an import of `org.testcontainers` (one file in the family), an import of Playwright's test package (Anubis's specs import
+      `test` from a helper), everything under the Playwright directory.
+    - **Against time** (the pilots' JUnit XML of 2026-12-12, joined to the files by class name; JVM tests only): the tests the
+      rule calls integration take 341.6 s of Hammurabi's 350.9 s (1,204 tests, 284 ms a test, against 411 unit tests at 23 ms) and
+      781.2 s of Toadie's 815.0 s (1,573 tests at 497 ms, against 1,212 at 28 ms).
+    - **Not seen, accepted**: a test that reaches a harness through a helper of another file reads as unit (Flow 146 tests,
+      Astrolabe 45, Anubis 44, Adder 21, Astrid 15, Hammurabi 1); a unit test that only names a database type reads as
+      integration (Toadie: about 87 of 1,573); `it.skip`, `it.only`, `it.todo`, `it.concurrent` and `test.fixme`; a test made in
+      a loop; kotest; `*.cy.*`; a Playwright `testMatch` of another name (Lettuce's `e2e/perf/*.perf.ts`, seven files); a test
+      file that is not the repo's own (`OwnFiles`: two `node:test` files under `sample-data` in Flow, 25 tests, and two in
+      Astrolabe, 32); a script test is never an integration test; a Java test (`src/test/java`: the family writes none); a
+      config's `testDir` is not read, so every `.spec.` file under a Playwright config's directory is end-to-end (a
+      `web/playwright.config.ts` beside vitest files named `.spec.` would count them too; the family names those `.test.`).
+      BACKLOG holds each.
+    - **Measurements**: `tests`, `unit_tests`, `integration_tests`, `e2e_tests`, `test_files`; `unit_share_pct`,
+      `integration_share_pct`, `e2e_share_pct`; `inversions` (0 to 2: integration over unit, end-to-end over integration). A repo
+      that declares no test has the counts at 0 and no share and no `inversions`, with a `LOW` finding: a later bar on them is
+      then `UNMEASURED`, never a pass. Findings: one `MEDIUM` for each inversion, one `LOW` for each directory with an e2e config
+      and no counted test under it (at most 50, then `and N more`).
+    - **Bounds and cost**: no request. Only test files are read, in batches, within `ReadBounds` (20,000 files, 4 MiB a file,
+      256 MiB in all; past one the check is an `ERROR`, never a partial count); the scanners are the linear ones of
+      `suppressions` and `complexity.v1` plus two counters. The family's largest is Astrolabe: 940 test files, 10.2 MiB.
+    - **Measured 2026-12-13** (unit / integration / e2e tests; shares): Toadie 4,061 / 1,573 / 95 (70.9 / 27.5 / 1.7); Hammurabi
+      1,730 / 1,215 / 86 (57.1 / 40.1 / 2.8); Flow 3,875 / 2,002 / 99 (64.8 / 33.5 / 1.7); Astrolabe 6,171 / 1,983 / 276 (73.2 /
+      23.5 / 3.3); Astrid 977 / 137 / 155 (77.0 / 10.8 / 12.2; one inversion); Adder 3,120 / 1,579 / 134 (64.6 / 32.7 / 2.8);
+      Covenant 945 / 376 / 69 (68.0 / 27.1 / 5.0); Lettuce 3,080 / 1,627 / 155 (63.3 / 33.5 / 3.2); Anubis 1,760 / 243 / 30 (86.6
+      / 12.0 / 1.5). Toadie's 2,785 declared JVM tests are the 2,785 of its JUnit XML.
+    - **Fixtures and goldens**: `kotlin-service` gained four test files (a pyramid: 5 / 2 / 1), `neglected` two (on its head: 1 /
+      3 / 0, one inversion), `suppressed` is read as it is (a test file with no test). Three new goldens, none moved. Pinned by
+      `PyramidShapeTest`, `TestFilesTest`, `KotlinTestsTest`, `ScriptTestsTest`, `MainSourcesTest` and `TestsV1PackTest`.
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts). **M2-6a built (0.11.0)**: `docs.v1`,
   `incubating` (**`available` since 0.21.0**, the user's bars, 2026-12-08), read from the snapshot only (no build, no network):
   - `doc-references`: in every own `.md`, relative links, path-shaped code spans rooted in the repo and `path:line` must name a

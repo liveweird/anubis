@@ -1,0 +1,66 @@
+{
+    "check": "pyramid-shape",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "pyramid-shape-1"
+    },
+    "measurements": [
+        {
+            "name": "tests",
+            "value": 8.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "unit_tests",
+            "value": 5.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "integration_tests",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "e2e_tests",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "unit_share_pct",
+            "value": 62.5,
+            "unit": "pct",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "integration_share_pct",
+            "value": 25.0,
+            "unit": "pct",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "e2e_share_pct",
+            "value": 12.5,
+            "unit": "pct",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "inversions",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "test_files",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        }
+    ],
+    "findings": []
+}

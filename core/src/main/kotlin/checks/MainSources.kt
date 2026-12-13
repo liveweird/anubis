@@ -27,11 +27,19 @@ internal object MainSources {
     fun isMain(path: String): Boolean {
         val dirs = path.split('/').dropLast(1)
         val name = path.substringAfterLast('/')
-        val testSet = dirs.windowed(2).any { (parent, set) -> parent == "src" && isTestSourceSet(set) }
+        val testSet = inTestSet(dirs)
         val excludedDir = dirs.any { it in TEST_DIRS || it in OUTPUT_DIRS }
         val excludedName = NAME_PARTS.any { it in name } || NAME_ENDS.any { name.endsWith(it) } || "/$path".endsWith("/api/schema.ts")
         return !testSet && !excludedDir && !excludedName
     }
+
+    /**
+     * Whether [path] is in a Gradle source set of tests under a `src` directory (`src/test`, `src/integrationTest`): where a repo's
+     * JVM tests live, the files `pyramid-shape` reads (DESIGN.md M2-5c). A `test` or `tests` directory elsewhere is not one.
+     */
+    fun inTestSourceSet(path: String): Boolean = inTestSet(path.split('/').dropLast(1))
+
+    private fun inTestSet(dirs: List<String>) = dirs.windowed(2).any { (parent, set) -> parent == "src" && isTestSourceSet(set) }
 
     /** A Gradle source set of tests: one of its camel-case words is `test` (`test`, `testFixtures`, `jvmTest`, `androidTestDebug`). */
     private fun isTestSourceSet(set: String) = set.split(CAMEL_WORDS).any { it.equals("test", ignoreCase = true) }

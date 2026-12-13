@@ -48,4 +48,16 @@ class MainSourcesTest {
         )
         assertEquals(listOf("src/main/A.kt", "src/jvmMain/A.kt"), main("src/main/A.kt", "src/jvmMain/A.kt"))
     }
+
+    @Test
+    fun `a test source set is under src, and a test directory elsewhere is not one`() {
+        listOf("src/test/A.kt", "app/src/jvmTest/kotlin/A.kt", "src/testFixtures/A.kt", "src/integrationTest/kotlin/A.kt").forEach {
+            assertEquals(true, MainSources.inTestSourceSet(it), it)
+        }
+        listOf(
+            "test/A.kt", "src/main/A.kt", "src/testimonials/A.kt", "web/src/__tests__/a.ts", "tests/src/A.kt", "src/A.kt", "A.kt",
+        ).forEach {
+            assertEquals(false, MainSources.inTestSourceSet(it), it)
+        }
+    }
 }

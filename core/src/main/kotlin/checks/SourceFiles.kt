@@ -35,10 +35,10 @@ internal object SourceFiles {
      */
     fun of(tree: RepoTree, maxFiles: Int, maxBytes: Int, maxTotalBytes: Long, which: (String) -> Boolean = { true }): List<RepoFile> {
         val files = tree.files.filter { language(it.path) != null && OwnFiles.isOwn(it.path) && which(it.path) }
-        if (files.size > maxFiles) refuse("the repo has ${files.size} source files, over the $maxFiles read")
+        if (files.size > maxFiles) refuse("the repo has ${files.size} files to read, over the $maxFiles read")
         files.firstOrNull { it.size > maxBytes }?.let { refuse("${it.path} is ${it.size} bytes, over the $maxBytes bytes read") }
         val total = files.sumOf { it.size }
-        if (total > maxTotalBytes) refuse("the source files are $total bytes in all, over the $maxTotalBytes read")
+        if (total > maxTotalBytes) refuse("the files to read are $total bytes in all, over the $maxTotalBytes read")
         return files
     }
 
