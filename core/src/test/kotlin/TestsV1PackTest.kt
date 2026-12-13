@@ -75,9 +75,9 @@ class TestsV1PackTest {
         result.thresholds.map { "${it.threshold}: ${it.outcome}" + (it.value?.let { value -> " at ${value.plain()}" } ?: "") }
 
     @Test
-    fun `the pack is incubating, bars on the coverage and the flake rate, none on the pyramid, only the coverage needs reports`() {
+    fun `the pack is available, bars on the coverage and the flake rate, none on the pyramid, only the coverage needs reports`() {
         val found = Goldens.catalog("kotlin-service").pack(pack)!!
-        assertEquals(PackStatus.INCUBATING, found.status)
+        assertEquals(PackStatus.AVAILABLE, found.status)
         assertEquals("tests", found.dimension)
         assertEquals(listOf(CiCoverage.ID, CiFlakeRate.ID, PyramidShape.ID), found.checks)
         assertEquals(

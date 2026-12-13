@@ -14,17 +14,16 @@
 # directory with such a config) is an end-to-end test; a Kotlin test file whose code names a test harness (Ktor's test host or a
 # server engine, Testcontainers, a database library, a stub HTTP server, a server socket, the JDK's HTTP client, Kafka) holds
 # integration tests; every other test is a unit test. It measures the tests of each layer, each layer's share and the inversions (a
-# layer with more tests than the one beneath it), and has no bar yet: it decides nothing. The bars are provisional: the coverage
-# bars are the user's decision (2026-12-12; measured on the pilots, Toadie jvm 98.1 / 80.71 and web 98.16 / 92.71, Hammurabi jvm 99
-# / 89.27 and web 99.42 / 96.78, lines / branches), revisited when the other six repos publish; the flake bar is proposed from the
-# family's runs of 2026-12-13 (Toadie 0, Flow 2.9, Covenant 5.4, Astrolabe 6.9, Hammurabi 8.5, Astrid 11.9, Adder 12.1 percent;
-# Lettuce had too few runs) and waits for the user, as do the layer rule and a bar on the shape (measured that day over nine repos:
-# 57 to 87 percent unit tests, 11 to 40 integration, 1.5 to 12 end-to-end). The pack is incubating: it may change freely, no ADR can
-# adopt it, and `--due` skips it, until the user confirms the bars; from then on a change to the checks or thresholds is material
-# and ships as tests.v2 (DESIGN.md §5.3).
+# layer with more tests than the one beneath it), and has no bar yet: it decides nothing. The bars are the user's: the coverage bars
+# (2026-12-12; measured on the pilots, Toadie jvm 98.1 / 80.71 and web 98.16 / 92.71, Hammurabi jvm 99 / 89.27 and web 99.42 / 96.78,
+# lines / branches), revisited when the other six repos publish; the flake bar flake_pct <= 5 and no bar on the shape (2026-12-13;
+# measured that day: Toadie 0, Flow 2.9, Covenant 5.4, Astrolabe 6.9, Hammurabi 8.5, Astrid 11.9, Adder 12.1 percent flaky, Lettuce
+# too few runs; over nine repos 57 to 87 percent unit tests, 11 to 40 integration, 1.5 to 12 end-to-end). The pack is available
+# (2026-12-13, 0.42.0): an ADR may adopt it, and from now on a change to the checks, the layer rule or the thresholds is material and
+# ships as tests.v2 (DESIGN.md §5.3).
 id: tests.v1
 dimension: tests
-status: incubating
+status: available
 checks:
   - id: coverage
     appliesTo: [ci-reports]
@@ -43,3 +42,4 @@ changelog:
   - "v1: initial, the coverage of the JVM and web code from the repo's CI artifact; provisional bars (material)"
   - "v1: the flake rate of the default branch's CI runs of the last 30 days, for every repo; a provisional bar (material)"
   - "v1: the shape of the test pyramid, the tests a repo declares by layer, for every repo; measured, no bar yet (material)"
+  - "v1: the user confirmed the bars (2026-12-13): flake_pct <= 5, no bar on the pyramid; available (non-material)"

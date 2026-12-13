@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.42.0",
+    "2026-12-13",
+    [
+      "tests.v1 is available",
+      "The user confirmed tests.v1's bars: the coverage bars of 0.38.0, a flake rate of at most 5% of the default branch's CI runs of the last 30 days, and no bar on the shape of the test pyramid. An ADR may now adopt the pack.",
+      "On 2026-12-13 the flake bar passes Toadie (0%) and Flow (2.9%); Covenant, Astrolabe, Hammurabi, Astrid and Adder are above it, and Lettuce had too few runs to measure.",
+      "pyramid-shape still measures and decides nothing. From now on a change to the checks, the layer rule or the bars ships as tests.v2.",
+    ],
+    [
+      "tests.v1 jest dostępny",
+      "Użytkownik potwierdził progi tests.v1: progi pokrycia z 0.38.0, odsetek niestabilnych przebiegów CI na gałęzi domyślnej z ostatnich 30 dni najwyżej 5% i brak progu dla kształtu piramidy testów. ADR może teraz przyjąć ten pakiet.",
+      "13.12.2026 próg niestabilności spełniają Toadie (0%) i Flow (2,9%); Covenant, Astrolabe, Hammurabi, Astrid i Adder są powyżej, a Lettuce miał za mało przebiegów, by go zmierzyć.",
+      "pyramid-shape nadal tylko mierzy i o niczym nie decyduje. Od teraz zmiana sprawdzeń, reguły warstw lub progów trafia do tests.v2.",
+    ],
+  ),
+  release(
     "0.41.0",
     "2026-12-13",
     [
