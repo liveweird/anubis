@@ -1,9 +1,9 @@
 package ch.nokillswit.anubis.ci
 
+import ch.nokillswit.anubis.model.plainText
 import java.math.BigDecimal
 import java.math.RoundingMode
 import javax.xml.stream.XMLStreamConstants
-import javax.xml.stream.XMLStreamException
 import javax.xml.stream.XMLStreamReader
 
 /** One test of a [JUnitSuite]: its [name] and how long it took, in whole milliseconds. */
@@ -19,13 +19,14 @@ internal class JUnitSuite(val name: String, val millis: Long, val cases: List<JU
  * `tests`, `failures` and the rest) is not read, and no text or CDATA is ever read, so a test's log can neither count nor break the
  * file: a test belongs to the suite it sits in, and a skipped or failed one counts like any other.
  *
- * The file is untrusted and the reader strict: anything unexpected is one constant [CiArtifactsException], never a guess (a wrong
- * PASS is worse than an `ERROR`), and the file is never echoed. Read with StAX through [UntrustedXml] (no DOCTYPE, no entity but
- * the five predefined ones), at most [MAX_BYTES] and 64 levels deep. A `<testsuite>` anywhere but the root or a root
- * `<testsuites>`'s direct child, a `<testcase>` that is not a direct child of a `<testsuite>`, a suite or a test with no `name` or no
- * `time`, and a `time` that is not plain decimal seconds (`[0-9]{1,7}` and an optional dot with `[0-9]{1,9}`: no sign, exponent,
- * separator, `NaN`, `Infinity` or digit but ASCII) are refused. A time is kept in whole milliseconds, half up; a name is cut at
- * [MAX_NAME] characters. The pilots' largest file is 0.64 MB (2026-12): a class that logs over 4 MiB is an `ERROR` that says so.
+ * The file is untrusted and the reader strict: anything unexpected is one constant [CiArtifactsException] without a cause, never a
+ * guess (a wrong PASS is worse than an `ERROR`), and the file is never echoed. Read with StAX through [UntrustedXml] (strict UTF-8,
+ * XML 1.0, no DOCTYPE, no entity but the five predefined ones), at most [MAX_BYTES] and 64 levels deep. Only elements and attributes
+ * in no namespace are read: `<a:testsuite>` is an unknown element and `a:time` is no `time`. A `<testsuite>` anywhere but the root
+ * or a root `<testsuites>`'s direct child, a `<testcase>` that is not a direct child of a `<testsuite>`, a suite or a test with no
+ * `name` or no `time`, and a `time` that is not plain decimal seconds (`[0-9]{1,7}` and an optional dot with `[0-9]{1,9}`: no sign,
+ * exponent, separator, `NaN`, `Infinity` or digit but ASCII) are refused. A time is kept in whole milliseconds, half up; a name is
+ * cut at [MAX_NAME] characters. The pilots' largest file is 0.64 MB (2026-12): a class that logs over 4 MiB is an `ERROR` that says so.
  */
 internal object JUnitReport {
     const val MAX_BYTES = 4 * 1024 * 1024
@@ -43,16 +44,7 @@ internal object JUnitReport {
     /** The classes of [xml], in file order; [CiArtifactsException] when it is no JUnit report, or is too large. */
     fun parse(xml: ByteArray): List<JUnitSuite> {
         if (xml.size > MAX_BYTES) throw CiArtifactsException(TOO_LARGE)
-        try {
-            val reader = UntrustedXml.reader(xml)
-            try {
-                return Walk(reader).suites()
-            } finally {
-                reader.close()
-            }
-        } catch (e: XMLStreamException) {
-            throw CiArtifactsException(PROBLEM, e)
-        }
+        return UntrustedXml.read(xml, PROBLEM) { Walk(it).suites() }
     }
 
     private fun refuse(): Nothing = throw CiArtifactsException(PROBLEM)
@@ -72,14 +64,14 @@ internal object JUnitReport {
         fun suites(): List<JUnitSuite> {
             while (reader.hasNext()) {
                 when (reader.next()) {
-                    XMLStreamConstants.START_ELEMENT -> start(reader.localName)
+                    XMLStreamConstants.START_ELEMENT -> start(reader.plainName())
                     XMLStreamConstants.END_ELEMENT -> end()
                 }
             }
             return suites
         }
 
-        private fun start(name: String) {
+        private fun start(name: String?) {
             depth++
             if (depth > MAX_DEPTH) refuse()
             if (depth == 1) {
@@ -109,7 +101,7 @@ internal object JUnitReport {
             depth--
         }
 
-        private fun text(attribute: String): String = reader.getAttributeValue(null, attribute) ?: refuse()
+        private fun text(attribute: String): String = reader.plainAttribute(attribute) ?: refuse()
     }
 
     private fun millis(time: String): Long {
@@ -117,10 +109,13 @@ internal object JUnitReport {
         return BigDecimal(time).movePointRight(MILLIS_SCALE).setScale(0, RoundingMode.HALF_UP).toLong()
     }
 
-    /** Never splits a surrogate pair (the rule of `Finding`'s message, at [MAX_NAME]): a lone half is not text. */
+    /**
+     * Never splits a surrogate pair (the rule of `Finding`'s message, at [MAX_NAME]): a lone half is not text. The name is made plain
+     * ([plainText]) after the cut, so a control or format character of the file is never held, even where no `Finding` carries it.
+     */
     private fun clamp(name: String): String {
-        if (name.length <= MAX_NAME) return name
+        if (name.length <= MAX_NAME) return plainText(name)
         val cut = if (name[MAX_NAME - 2].isHighSurrogate()) MAX_NAME - 2 else MAX_NAME - 1
-        return name.take(cut) + "…"
+        return plainText(name.take(cut)) + "…"
     }
 }

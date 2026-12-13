@@ -98,7 +98,9 @@ test("an older version names the newer one, and an id this release does not ship
   await page.getByRole("link", { name: "Open buildtime.v1" }).click();
   await expect(page).toHaveURL(/\/packs\/buildtime\.v1$/);
   await expect(page.getByRole("heading", { name: "buildtime.v1", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+  const otherVersions = page.getByRole("region", { name: "Other versions" });
+  await expect(otherVersions.getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+  await expect(otherVersions.getByRole("link", { name: "buildtime.v2" })).toBeVisible();
 
   await page.goto("/packs/nope.v9");
   await expect(page.getByRole("heading", { name: "No such pack version", level: 1 })).toBeVisible();

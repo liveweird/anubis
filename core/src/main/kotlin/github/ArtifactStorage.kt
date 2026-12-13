@@ -7,6 +7,9 @@ import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.runBlocking
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * The one other host Anubis reads from (DESIGN.md Q11): GitHub's storage for workflow artifacts. A download of an artifact is
@@ -30,11 +33,26 @@ internal class ArtifactStorage(private val client: HttpClient, private val spend
         return unreached(host) { fetch(address, host, maxBytes) }
     }
 
-    /** [call], whose own [GitHubException]s are kept; whatever else it throws is named by its class alone. */
+    /**
+     * [call], whose own [GitHubException]s are kept; whatever else it throws is named by its class alone, except an interruption and
+     * a cancellation: a check that timed out is cancelled with its thread interrupted inside the request, which says nothing about
+     * the host, so it is rethrown as it is (the flag restored, as `MemoGitHub` does) and the reader that is told is told "cut short".
+     */
     private fun <T> unreached(host: String, call: () -> T): T = try {
         call()
     } catch (expected: GitHubException) {
         throw expected
+    } catch (interrupted: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw interrupted
+    } catch (ignoredTimeout: SocketTimeoutException) {
+        // A socket's own time-out is an InterruptedIOException too, but it says the host was slow: it is named, as any failure is.
+        throw GitHubException("$host could not be reached (${ignoredTimeout.javaClass.simpleName})")
+    } catch (interrupted: InterruptedIOException) {
+        Thread.currentThread().interrupt()
+        throw interrupted
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (ignored: Exception) {
         // An IOException, a parser's own exception, anything: no cause is kept, on purpose, and only the class is named, as a
         // message of theirs would carry the signed address.

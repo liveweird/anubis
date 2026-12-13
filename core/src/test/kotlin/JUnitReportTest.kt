@@ -147,4 +147,48 @@ class JUnitReportTest {
         assertEquals("n".repeat(158) + "…", parse(suite(body = case(name = straddling))).single().cases.single().name)
         assertEquals("n".repeat(159) + "…", parse("""<testsuite name="${kept}n" time="1"/>""").single().name)
     }
+
+    @Test
+    fun `only elements and attributes in no namespace are read`() {
+        // A namespaced attribute is no attribute of that name: a test with only `a:time` lacks its time, and the plain one wins.
+        val declared = """xmlns:a="urn:a""""
+        assertEquals(problem, refused("""<testsuite $declared name="s" time="1"><testcase name="t" a:time="0.5"/></testsuite>"""))
+        assertEquals(problem, refused("""<testsuite $declared a:name="s" time="1"/>"""))
+        assertEquals(problem, refused("""<testsuite $declared name="s" a:time="1"/>"""))
+        assertEquals(
+            listOf("s 99000 t=99000"),
+            parse(
+                """<testsuite $declared name="s" a:time="0.001" time="99">
+                |<testcase a:name="x" name="t" a:time="1" time="99"/></testsuite>
+                """.trimMargin(),
+            ).shape(),
+        )
+        // A namespaced element is an unknown one: as the root it is refused, deeper it is ignored like any other.
+        assertEquals(problem, refused("""<a:testsuite xmlns:a="urn:a" name="s" time="1"/>"""))
+        assertEquals(problem, refused("""<testsuite xmlns="urn:a" name="s" time="1"/>"""))
+        assertEquals(problem, refused("""<a:testsuites xmlns:a="urn:a"/>"""))
+        assertEquals(
+            listOf("s 1000 t=500"),
+            parse(
+                """<testsuite $declared name="s" time="1"><a:testcase name="n" time="x"/><testcase name="t" time="0.5"/></testsuite>""",
+            ).shape(),
+        )
+        assertEquals(
+            listOf("s 1000 "),
+            parse("""<testsuites $declared><a:testsuite name="n" time="9"/><testsuite name="s" time="1"/></testsuites>""").shape(),
+        )
+        // An element that undoes the default namespace is in none.
+        assertEquals(listOf("s 1000 "), parse("""<testsuite xmlns="" name="s" time="1"/>""").shape())
+    }
+
+    @Test
+    fun `a name is plain text, whatever the file holds, where it is cut or not`() {
+        // XML 1.0 forbids the C0 controls, but allows DEL, the C1 ones and the format characters.
+        val odd = "a\u202Eb\u200Bc\u0085d\u007Fe"
+        assertEquals("a b c d e", parse(suite(body = case(name = odd))).single().cases.single().name)
+        assertEquals("a b c d e", parse("""<testsuite name="$odd" time="1"/>""").single().name)
+        val long = "x".repeat(JUnitReport.MAX_NAME + 10) + "\u200B"
+        assertEquals("x".repeat(159) + "…", parse(suite(body = case(name = long))).single().cases.single().name)
+        assertEquals("x ".repeat(79) + "x…", parse(suite(body = case(name = "x\u200B".repeat(100)))).single().cases.single().name)
+    }
 }

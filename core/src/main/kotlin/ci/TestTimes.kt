@@ -31,7 +31,8 @@ class TestTimes(
 /**
  * The [TestTimes] of the `TEST-*.xml` files handed to [add] one at a time, none of them kept (see [ArtifactZip.read]). The first
  * file [JUnitReport] refuses, or the bound of [TestTimes.MAX_TESTS], is the failure: no further file is read, and [result] throws
- * it, every time it is asked. [add] never throws, so it is safe as the callback of the zip reader.
+ * it, every time it is asked. [add] never throws (the reader's every exception is a [CiArtifactsException], which it keeps), so it
+ * is safe as the callback of the zip reader; [wants] says whether a next file is worth inflating whole.
  */
 internal class TestTimesTally {
     private var tests = 0
@@ -40,6 +41,9 @@ internal class TestTimesTally {
     private val slowestTests = Slowest(TestTimes.TOP_TESTS)
     private val slowestClasses = Slowest(TestTimes.TOP_CLASSES)
     private var failure: CiArtifactsException? = null
+
+    /** Whether the next file is worth reading: no failure has been kept yet. */
+    fun wants(): Boolean = failure == null
 
     /** Counts the tests of one file [xml]; a file that is not valid is kept as the failure, and the next files are not read. */
     fun add(xml: ByteArray) {
@@ -71,7 +75,10 @@ internal class TestTimesTally {
     private class Slowest(private val capacity: Int) {
         val items = mutableListOf<Timed>()
 
-        /** Takes the item unless the list is full and it is faster than the last; [name] is built only when it enters. */
+        /**
+         * Takes the item unless the list is full and it is faster than the last. [name] is built for every item that is not faster
+         * than the last of a full list, so also for one that ties with it and then sorts out behind it (by name) and is dropped.
+         */
         fun offer(millis: Long, name: () -> String) {
             if (items.size == capacity && millis < items.last().millis) return
             val timed = Timed(name(), millis)

@@ -8,7 +8,10 @@ import ch.nokillswit.anubis.ci.Timed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class TestTimesTallyTest {
     /** A file of class [name] whose tests are [tests], each a name to its time in seconds. */
@@ -68,6 +71,17 @@ class TestTimesTallyTest {
         val second = assertFailsWith<CiArtifactsException> { tally.result() }
         assertSame(first, second)
         assertEquals(JUnitReport.PROBLEM, first.message)
+        assertNull(first.cause)
+    }
+
+    @Test
+    fun `the tally wants the next file until a file has failed`() {
+        val tally = TestTimesTally()
+        assertTrue(tally.wants())
+        tally.add(file("a.A", "1", "x" to "1"))
+        assertTrue(tally.wants())
+        tally.add("not xml".toByteArray())
+        assertFalse(tally.wants())
     }
 
     @Test

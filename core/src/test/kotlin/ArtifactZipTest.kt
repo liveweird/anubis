@@ -3,13 +3,16 @@ package ch.nokillswit.anubis
 import ch.nokillswit.anubis.ci.ArtifactZip
 import ch.nokillswit.anubis.ci.CiArtifactsException
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ArtifactZipTest {
@@ -173,4 +176,43 @@ class ArtifactZipTest {
         val eight = FakeArtifacts.zipBytes((1..8).associate { "d$it/kover/report.xml" to big })
         assertEquals(second, refused(eight))
     }
+
+    @Test
+    fun `a JUnit file that is not wanted any more is skipped, counted and held to the bounds, never kept whole`() {
+        val handed = mutableListOf<String>()
+        var wanted = true
+        val files = ArtifactZip.read(
+            zip("a/TEST-a.xml" to "<a/>", "a/TEST-b.xml" to "<b/>", "a/TEST-c.xml" to "<c/>", "kover/report.xml" to "<k/>"),
+            { wanted },
+        ) {
+            handed += it.decodeToString()
+            wanted = handed.size < 2 && it.decodeToString() != "<b/>"
+        }
+        assertEquals(listOf("<a/>", "<b/>"), handed)
+        assertEquals(3, files.junitSuites)
+        assertEquals("<k/>", files.kover?.decodeToString())
+        // A skipped file is still inflated and counted: one over the bound is refused, skipped or not.
+        val over = ByteArray(ArtifactZip.MAX_ENTRY_BYTES + 1)
+        val bomb = FakeArtifacts.zipBytes(linkedMapOf("TEST-a.xml" to "<a/>".toByteArray(), "TEST-b.xml" to over))
+        val message = assertFailsWith<CiArtifactsException> { ArtifactZip.read(bomb, { false }) { handed += "never" } }.message
+        assertEquals("a file in the artifact inflates to more than 16 MiB", message)
+        assertEquals(listOf("<a/>", "<b/>"), handed)
+    }
+
+    @Test
+    fun `whatever the callback throws that is not the CI's is one constant refusal, never an unreadable zip or another type`() {
+        val file = zip("TEST-a.xml" to "<a/>")
+        val constant = "a TEST-*.xml in the artifact could not be read"
+        val thrown = listOf(IOException("io"), IllegalArgumentException("arg"), IllegalStateException("state"), ZipException("zip"))
+        thrown.forEach {
+            val refused = assertFailsWith<CiArtifactsException> { readThrowing(file, it) }
+            assertEquals(constant, refused.message)
+            assertNull(refused.cause)
+        }
+        val own = CiArtifactsException("its own")
+        assertSame(own, assertFailsWith<CiArtifactsException> { readThrowing(file, own) })
+        assertFailsWith<InterruptedException> { readThrowing(file, InterruptedException()) }
+    }
+
+    private fun readThrowing(zip: ByteArray, thrown: Throwable) = ArtifactZip.read(zip) { throw thrown }
 }

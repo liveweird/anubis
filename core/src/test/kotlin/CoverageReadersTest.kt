@@ -95,6 +95,33 @@ class CoverageReadersTest {
     }
 
     @Test
+    fun `only elements and attributes in no namespace are read`() {
+        val declared = """xmlns:a="urn:a""""
+        // A namespaced attribute is no attribute of that name: a counter with only `a:missed` lacks it, and the plain one wins.
+        assertEquals(kover, refusedXml("""<report $declared><counter type="LINE" a:missed="1" covered="2"/></report>"""))
+        assertEquals(kover, refusedXml("""<report $declared><counter type="LINE" missed="1" a:covered="2"/></report>"""))
+        assertEquals(
+            "2/3",
+            xml("""<report $declared><counter a:type="BRANCH" type="LINE" a:missed="9" missed="1" a:covered="9" covered="2"/></report>""")
+                .lines.shape(),
+        )
+        assertNull(xml("""<report $declared><counter a:type="LINE" type="BRANCH" missed="1" covered="2"/></report>""").lines)
+        // A counter that is only `a:type` is no LINE or BRANCH one, and a namespaced element is neither a report nor a counter.
+        assertEquals(kover, refusedXml("""<report $declared><counter a:type="LINE" missed="1" covered="2"/></report>"""))
+        assertEquals(kover, refusedXml("""<a:report $declared><counter type="LINE" missed="1" covered="2"/></a:report>"""))
+        assertEquals(kover, refusedXml("""<report xmlns="urn:a"><counter type="LINE" missed="1" covered="2"/></report>"""))
+        assertEquals(kover, refusedXml("""<report $declared><a:counter type="LINE" missed="1" covered="2"/></report>"""))
+        assertEquals(
+            "2/3",
+            xml(
+                """<report $declared><a:counter type="LINE" missed="9" covered="9"/>
+                |<counter type="LINE" missed="1" covered="2"/></report>
+                """.trimMargin(),
+            ).lines.shape(),
+        )
+    }
+
+    @Test
     fun `a report nested past 64 elements is refused, one at the bound is read, and a report as wide as the size bound allows is read`() {
         val line = """<counter type="LINE" missed="1" covered="2"/>"""
         val deep = { depth: Int -> "<report>" + "<a>".repeat(depth - 1) + "</a>".repeat(depth - 1) + line + "</report>" }

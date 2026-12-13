@@ -7,14 +7,18 @@ import ch.nokillswit.anubis.ci.CiReports
 import ch.nokillswit.anubis.ci.JUnitReport
 import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import java.time.Instant
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -165,6 +169,32 @@ class CiReportsTest {
     }
 
     @Test
+    fun `a refused part is kept without a cause, whatever the reader met, and is the same exception each time`() {
+        val odd = "<!DOCTYPE testsuite [\u0001]><testsuite name=\"s\" time=\"1\"/>"
+        val reports = CiReports(
+            FakeArtifacts(
+                artifact(
+                    9,
+                    "kover/report.xml" to "<report>",
+                    "coverage-summary.json" to "{ not json",
+                    "test-results/test/TEST-a.A.xml" to "<testsuite",
+                ),
+                listOf(artifact(8, "kover/report.xml" to "<!DOCTYPE report [\u0001]><report/>", "TEST-b.B.xml" to odd)),
+            ),
+        )
+        val (bad, odder) = reports.recent(address).toList()
+        listOf<Pair<String, () -> Any?>>(
+            badKover to bad::kover, badSummary to bad::coverageSummary, JUnitReport.PROBLEM to bad::testTimes,
+            badKover to odder::kover, JUnitReport.PROBLEM to odder::testTimes,
+        ).forEach { (message, part) ->
+            val first = assertFailsWith<CiArtifactsException> { part() }
+            assertEquals(message, first.message)
+            assertNull(first.cause, "what is kept for the run holds no parser's exception")
+            assertSame(first, assertFailsWith<CiArtifactsException> { part() })
+        }
+    }
+
+    @Test
     fun `a step cut short by anything but the CI is not repeated, and the next reader is told so`() {
         val cuts = AtomicInteger()
         val wire = object : CiArtifacts by FakeArtifacts(ci = "github-actions") {
@@ -198,6 +228,13 @@ class CiReportsTest {
         assertEquals(1, asks.get())
     }
 
+    /** Waits, without sleeping, until a thread is queued on [lock] (the second reader waiting for the first one's step). */
+    private fun awaitWaiter(lock: ReentrantLock) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS)
+        while (!lock.hasQueuedThreads() && System.nanoTime() < deadline) Thread.yield()
+        assertTrue(lock.hasQueuedThreads(), "the second reader never waited")
+    }
+
     @Test
     fun `two threads reading at once wait for one download and get the same artifact`() {
         val gate = CountDownLatch(1)
@@ -209,15 +246,14 @@ class CiReportsTest {
                 yield(full(9))
             }
         }
-        val reports = CiReports(wire)
+        val lock = ReentrantLock()
+        val reports = CiReports(wire) { lock }
         val pool = Executors.newFixedThreadPool(2)
         try {
             val ready = CountDownLatch(2)
             val go = CountDownLatch(1)
-            val threads = ConcurrentLinkedQueue<Thread>()
             val answers = List(2) {
                 pool.submit<Any> {
-                    threads += Thread.currentThread()
                     ready.countDown()
                     go.await(WAIT_SECONDS, TimeUnit.SECONDS)
                     reports.recent(address).first()
@@ -225,10 +261,8 @@ class CiReportsTest {
             }
             assertTrue(ready.await(WAIT_SECONDS, TimeUnit.SECONDS))
             go.countDown()
-            // One is in the download, held by the gate; the other is blocked on the first one's step.
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS)
-            while (threads.none { it.state == Thread.State.BLOCKED } && System.nanoTime() < deadline) Thread.sleep(1)
-            assertTrue(threads.any { it.state == Thread.State.BLOCKED }, "the second reader never waited")
+            // One is in the download, held by the gate; the other is queued on the first one's step.
+            awaitWaiter(lock)
             gate.countDown()
             val (one, two) = answers.map { it.get(WAIT_SECONDS, TimeUnit.SECONDS) }
             assertNotNull(one)
@@ -237,6 +271,74 @@ class CiReportsTest {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun `a waiter that is interrupted leaves without a step, and the next reader still downloads and is not told it was cut short`() {
+        val gate = CountDownLatch(1)
+        val inDownload = CountDownLatch(1)
+        val starts = AtomicInteger()
+        val wire = object : CiArtifacts by FakeArtifacts(ci = "github-actions") {
+            override fun recent(address: String, name: String) = sequence {
+                starts.incrementAndGet()
+                inDownload.countDown()
+                gate.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                yield(full(9))
+                // As a real download, which an interrupted thread cannot make: it throws at once, and a step that began would be cut.
+                if (Thread.interrupted()) throw InterruptedException()
+                yield(full(8))
+            }
+        }
+        val lock = ReentrantLock()
+        val reports = CiReports(wire) { lock }
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val holder = pool.submit<Any> { reports.recent(address).first() }
+            assertTrue(inDownload.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            val waiterThread = AtomicReference<Thread>()
+            val waiter = pool.submit<Any> {
+                waiterThread.set(Thread.currentThread())
+                reports.recent(address).toList()
+            }
+            awaitWaiter(lock)
+            // The abandoned check: its thread is interrupted while it waits for the monitor of a download it will not use.
+            waiterThread.get().interrupt()
+            val left = assertFailsWith<ExecutionException> { waiter.get(WAIT_SECONDS, TimeUnit.SECONDS) }
+            assertTrue(left.cause is InterruptedException, "the waiter left with an interruption: ${left.cause}")
+            gate.countDown()
+            holder.get(WAIT_SECONDS, TimeUnit.SECONDS)
+            val next = reports.recent(address).toList()
+            assertEquals(listOf(9L, 8L), next.map { it.run.id })
+            assertEquals(1, starts.get())
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a thread interrupted before it asks, or as it wins the lock, leaves without touching the look, the flag kept`() {
+        val artifacts = FakeArtifacts(full(9))
+        val interrupting = AtomicBoolean(false)
+        val lock = object : ReentrantLock() {
+            override fun lockInterruptibly() {
+                super.lockInterruptibly()
+                // An interrupt that comes as the lock is handed over: the lock is won with the flag set.
+                if (interrupting.get()) Thread.currentThread().interrupt()
+            }
+        }
+        val reports = CiReports(artifacts) { lock }
+        Thread.currentThread().interrupt()
+        assertFailsWith<InterruptedException> { reports.recent(address).first() }
+        assertEquals(emptyList(), artifacts.asked)
+        interrupting.set(true)
+        assertFailsWith<InterruptedException> { reports.recent(address).first() }
+        assertTrue(Thread.interrupted(), "the flag is still set for whoever called")
+        assertFalse(lock.isLocked, "the lock is released")
+        assertEquals(emptyList(), artifacts.asked)
+        // Nothing was touched: the next reader reads, with a request, and is not told "cut short".
+        interrupting.set(false)
+        assertEquals(9, reports.recent(address).first().run.id)
+        assertEquals(listOf(recent, "download run 9"), artifacts.asked)
     }
 
     @Test

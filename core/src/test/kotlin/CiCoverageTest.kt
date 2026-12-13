@@ -1,10 +1,12 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.CiCoverage
+import ch.nokillswit.anubis.checks.CiTestTimes
 import ch.nokillswit.anubis.ci.CiArtifact
 import ch.nokillswit.anubis.ci.CiArtifacts
 import ch.nokillswit.anubis.ci.CiArtifactsException
 import ch.nokillswit.anubis.ci.CiReports
+import ch.nokillswit.anubis.ci.JUnitReport
 import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
@@ -269,6 +271,29 @@ class CiCoverageTest {
             ),
             outcome.numbers(),
         )
+    }
+
+    @Test
+    fun `a JUnit file the JDK's parser throws something odd for costs the times and never the coverage, in any artifact`() {
+        // The audit's file: the JDK throws a MissingResourceException, not an XMLStreamException, for a control character in the DOCTYPE.
+        val odd = "<!DOCTYPE testsuite [\u0001]><testsuite name=\"s\" time=\"1\"/>"
+        val junit = "test-results/test/TEST-a.A.xml" to odd
+        val newest = artifact("kover/report.xml" to kover, junit, at = now.minusSeconds(12 * 3600), id = 9)
+        val older = artifact(webOnly, junit, at = now.minusSeconds(72 * 3600), id = 8)
+        val reports = CiReports(FakeArtifacts(newest, listOf(older)))
+        val outcome = CiCoverage(reports, clock).run(CheckContext(repo))
+        assertNull(outcome.error)
+        assertEquals(
+            mapOf(
+                "jvm_line_pct" to 90.0, "jvm_branch_pct" to 75.0, "web_line_pct" to 50.0, "web_branch_pct" to 25.0,
+                "artifact_age_days" to 3.0,
+            ),
+            outcome.numbers(),
+        )
+        // And the other way round: the times of the same artifacts are the constant refusal, and the coverage is read again from the memo.
+        val times = CiTestTimes(reports, clock).run(CheckContext(repo))
+        assertEquals(JUnitReport.PROBLEM, times.error)
+        assertEquals(outcome.numbers(), CiCoverage(reports, clock).run(CheckContext(repo)).numbers())
     }
 
     @Test

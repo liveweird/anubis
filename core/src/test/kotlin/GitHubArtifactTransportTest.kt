@@ -17,7 +17,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -189,6 +192,22 @@ class GitHubArtifactTransportTest {
         assertEquals("productionresultssa7.blob.core.windows.net could not be reached (HttpRequestTimeoutException)", late.message)
         assertFalse(late.message.orEmpty().contains("sig="))
         assertNull(late.cause)
+    }
+
+    @Test
+    fun `an interruption or a cancellation in the storage request is rethrown as it is, never read as the host being down`() {
+        listOf<Exception>(InterruptedException("stop"), InterruptedIOException("stop"), CancellationException("stop")).forEach { thrown ->
+            val cut = github(redirectTo(signed), failing(thrown))
+            // Inside the coroutine machinery the exception may be a copy of the same class, so the class is what is compared.
+            val seen = assertFailsWith<Exception> { cut.downloadArtifact(repo, 9, 1024) }
+            assertEquals(thrown.javaClass, seen.javaClass)
+            assertFalse(seen is GitHubException)
+            assertEquals(seen !is CancellationException, Thread.interrupted(), "the flag is restored for an interruption, not for a cancel")
+        }
+        // A socket's time-out is an InterruptedIOException as well, but no interruption: the host is named, the flag stays clear.
+        val slow = github(redirectTo(signed), failing(SocketTimeoutException("slow")))
+        assertEquals("productionresultssa7.blob.core.windows.net could not be reached (SocketTimeoutException)", failure(slow).message)
+        assertFalse(Thread.interrupted())
     }
 
     @Test
