@@ -1,5 +1,8 @@
 package ch.nokillswit.anubis
 
+import ch.nokillswit.anubis.github.AttemptJob
+import ch.nokillswit.anubis.github.AttemptJobs
+import ch.nokillswit.anubis.github.CompletedRun
 import ch.nokillswit.anubis.github.GitHubApi
 import ch.nokillswit.anubis.github.GitHubException
 import ch.nokillswit.anubis.github.GitHubRepo
@@ -216,6 +219,61 @@ class GitHubTest {
         assertEquals("per_page=100", requests.single().url.encodedQuery)
         assertEquals("GitHub answered 404 for /repos/liveweird/hammurabi/actions/runs/8/jobs", assertFailsWith<GitHubException> {
             gitHub().jobs(repo, 8)
+        }.message)
+    }
+
+    @Test
+    fun `the completed runs of a workflow on a branch carry how they ended, and a workflow that does not exist is null`() {
+        val path = "/repos/liveweird/hammurabi/actions/workflows/ci.yml/runs"
+        val body = """{"total_count":3,"workflow_runs":[
+            {"id":7,"created_at":"2026-12-06T10:00:00Z","conclusion":"success","run_attempt":2,"head_sha":"abc",
+             "head_branch":"master","event":"push","status":"completed"},
+            {"id":6,"created_at":"2026-12-05T10:00:00Z","conclusion":null,"run_attempt":1,"head_sha":"def",
+             "head_branch":null,"event":"pull_request","status":"completed"},
+            {"id":5,"created_at":"2026-12-04T10:00:00Z","run_attempt":1,"head_sha":"fed","event":"schedule"}]}"""
+        assertEquals(
+            listOf(
+                CompletedRun(7, Instant.parse("2026-12-06T10:00:00Z"), "success", 2, "abc", "master", "push"),
+                CompletedRun(6, Instant.parse("2026-12-05T10:00:00Z"), null, 1, "def", null, "pull_request"),
+                CompletedRun(5, Instant.parse("2026-12-04T10:00:00Z"), null, 1, "fed", null, "schedule"),
+            ),
+            gitHub(answers = mapOf(path to body)).completedRuns(repo, "ci.yml", "master", 100),
+        )
+        assertEquals("branch=master&status=completed&per_page=100", requests.single().url.encodedQuery)
+        assertNull(gitHub().completedRuns(repo, "quality.yml", "master", 100))
+        val client = gitHub()
+        listOf(0, 101).forEach { limit ->
+            assertEquals("a run listing is 1 to 100 long", assertFailsWith<IllegalArgumentException> {
+                client.completedRuns(repo, "ci.yml", "master", limit)
+            }.message)
+        }
+    }
+
+    @Test
+    fun `the jobs of every attempt of a run, each with its first failed step`() {
+        val body = """{"total_count":4,"jobs":[
+            {"name":"server","run_attempt":1,"conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},
+             {"name":"Build and test","conclusion":"failure"},{"name":"Upload reports","conclusion":"failure"},{"name":"Post"}]},
+            {"name":"web","run_attempt":1,"conclusion":"cancelled","steps":[{"name":"Checkout","conclusion":"success"},
+             {"name":"Test","conclusion":null}]},
+            {"name":"images","run_attempt":1},
+            {"name":"server","run_attempt":2,"conclusion":"success","steps":[]}]}"""
+        val jobs = gitHub(answers = mapOf("/repos/liveweird/hammurabi/actions/runs/7/jobs" to body)).attemptJobs(repo, 7)
+        assertEquals(
+            AttemptJobs(
+                4,
+                listOf(
+                    AttemptJob(1, "server", "failure", "Build and test"),
+                    AttemptJob(1, "web", "cancelled", null),
+                    AttemptJob(1, "images", null, null),
+                    AttemptJob(2, "server", "success", null),
+                ),
+            ),
+            jobs,
+        )
+        assertEquals("filter=all&per_page=100", requests.single().url.encodedQuery)
+        assertEquals("GitHub answered 404 for /repos/liveweird/hammurabi/actions/runs/8/jobs", assertFailsWith<GitHubException> {
+            gitHub().attemptJobs(repo, 8)
         }.message)
     }
 
