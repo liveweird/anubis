@@ -2,6 +2,7 @@ package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.CiCoverage
 import ch.nokillswit.anubis.checks.CiFlakeRate
+import ch.nokillswit.anubis.checks.PyramidShape
 import ch.nokillswit.anubis.ci.CiArtifact
 import ch.nokillswit.anubis.ci.CiArtifacts
 import ch.nokillswit.anubis.engine.Assessor
@@ -25,10 +26,13 @@ import ch.nokillswit.anubis.workspace.Workspace
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
- * `tests.v1` as the engine runs it: the `coverage` and `flake-rate` checks through the planner and the assessor, over the fixture
- * repos and the artifacts of [GoldenAnswers] (the fixture's own, or the [CiArtifact] a test passes: what a repo's CI uploaded).
+ * `tests.v1` as the engine runs it: the `coverage`, `flake-rate` and `pyramid-shape` checks through the planner and the assessor,
+ * over the fixture repos and the artifacts of [GoldenAnswers] (the fixture's own, or the [CiArtifact] a test passes: what a repo's CI
+ * uploaded).
  */
 class TestsV1PackTest {
     private val pack = PackId("tests.v1")
@@ -71,11 +75,11 @@ class TestsV1PackTest {
         result.thresholds.map { "${it.threshold}: ${it.outcome}" + (it.value?.let { value -> " at ${value.plain()}" } ?: "") }
 
     @Test
-    fun `the pack is incubating, holds the coverage and the flake rate to provisional bars, only the coverage needs reports`() {
+    fun `the pack is incubating, bars on the coverage and the flake rate, none on the pyramid, only the coverage needs reports`() {
         val found = Goldens.catalog("kotlin-service").pack(pack)!!
         assertEquals(PackStatus.INCUBATING, found.status)
         assertEquals("tests", found.dimension)
-        assertEquals(listOf(CiCoverage.ID, CiFlakeRate.ID), found.checks)
+        assertEquals(listOf(CiCoverage.ID, CiFlakeRate.ID, PyramidShape.ID), found.checks)
         assertEquals(
             listOf(
                 "coverage.jvm_line_pct >= 90", "coverage.jvm_branch_pct >= 75", "coverage.web_line_pct >= 90",
@@ -83,6 +87,7 @@ class TestsV1PackTest {
             ),
             found.thresholds.map { it.toString() },
         )
+        assertTrue(found.thresholds.none { it.measurement.check == PyramidShape.ID })
         assertEquals(mapOf(CiCoverage.ID to setOf(Trait.CI_REPORTS)), found.appliesTo)
     }
 
@@ -171,5 +176,29 @@ class TestsV1PackTest {
         assertEquals(Verdict.FAIL, two.verdict, two.toString())
         assertEquals(List(5) { "HOLDS" } + "BREAKS", two.thresholds.map { it.outcome.name })
         assertEquals("flake-rate.flake_pct <= 5: BREAKS at 10", decided(two).last())
+    }
+
+    @Test
+    fun `the pyramid is measured beside the bars and decides nothing`() {
+        val ids = listOf(CiCoverage.ID, CiFlakeRate.ID, PyramidShape.ID)
+        val keeping = assess("kotlin-service")
+        assertEquals(Verdict.PASS, keeping.verdict, keeping.toString())
+        assertEquals(6, keeping.thresholds.size)
+        assertEquals(ids, keeping.checks.map { it.check })
+        val pyramid = keeping.checks.last()
+        assertEquals(8.0, pyramid.measurement("tests")?.value)
+        assertEquals(62.5, pyramid.measurement("unit_share_pct")?.value)
+        assertEquals(12.5, pyramid.measurement("e2e_share_pct")?.value)
+        assertEquals(0.0, pyramid.measurement("inversions")?.value)
+        val upsideDown = assess("neglected", github = completed(20))
+        assertEquals(Verdict.PASS, upsideDown.verdict, upsideDown.toString())
+        assertEquals(100, upsideDown.score)
+        assertEquals(listOf(CiFlakeRate.ID, PyramidShape.ID), upsideDown.checks.map { it.check })
+        assertEquals(1.0, upsideDown.checks.last().measurement("inversions")?.value)
+        val untested = assess("suppressed", github = completed(20))
+        assertEquals(Verdict.PASS, untested.verdict, untested.toString())
+        assertEquals(0.0, untested.checks.last().measurement("tests")?.value)
+        assertEquals(1.0, untested.checks.last().measurement("test_files")?.value)
+        assertNull(untested.checks.last().measurement("unit_share_pct"))
     }
 }

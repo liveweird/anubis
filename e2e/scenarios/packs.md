@@ -57,8 +57,9 @@
 1. The account opens `/`.
    - *Expected*: the column headers of "Latest results by repo and pack" after Repo are links, api.v1, conv.v1, docs.v1, tests.v1.
 2. They follow the `docs.v1` header.
-   - *Expected*: the address is `/packs/docs.v1`, the heading is "docs.v1" and "Adopted by" names "ADR-0007, ADR-0031". (The seeded
-     `api.v1`, `conv.v1` and `tests.v1` are not shipped packs: their pages would say "No such pack version".)
+   - *Expected*: the address is `/packs/docs.v1`, the heading is "docs.v1" and "Adopted by" names "ADR-0007, ADR-0031". (Only the
+     `docs.v1` header is followed. The seeded `api.v1` and `conv.v1` are not shipped packs, so their pages would say "No such pack
+     version"; `tests.v1` is shipped, but the column is the seed's own `tests.v1` results, and the spec does not open its page.)
 
 ## Not covered here (and why)
 

@@ -40,7 +40,7 @@ class FactDetectorTest {
                     Trait.KOTLIN, Trait.TYPESCRIPT, Trait.GRADLE, Trait.NPM, Trait.KTOR, Trait.REACT, Trait.VITE, Trait.DOCKER,
                     Trait.COMPOSE, Trait.CI_REPORTS,
                 ),
-                languages = mapOf(Trait.KOTLIN to 1, Trait.TYPESCRIPT to 2),
+                languages = mapOf(Trait.KOTLIN to 3, Trait.TYPESCRIPT to 4),
                 gradle = GradleFacts(listOf("."), "gradle/libs.versions.toml"),
                 npm = listOf(
                     NpmPackage("web", "package-lock.json", listOf("@playwright/test", "react", "react-dom", "typescript", "vite")),

@@ -216,13 +216,6 @@ class SuppressionsTest {
         assertEquals(listOf(6), whole.batches)
     }
 
-    /** Records the size of each [RepoTree.read] request. */
-    private class BatchRecordingTree(private val inner: MemoryTree) : RepoTree by inner {
-        val batches = mutableListOf<Int>()
-
-        override fun read(files: List<RepoFile>): Map<String, String> = inner.read(files).also { batches += files.size }
-    }
-
     @Test
     fun `two runs over the same tree are equal`() {
         val files = mapOf("A.kt" to bare, "b.ts" to "// eslint-disable-next-line x\n", "c.js" to "/* @ts-ignore */\n")
