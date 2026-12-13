@@ -10,13 +10,12 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.41.0** = `pyramid-shape` in `tests.v1` (incubating): the tests a repo declares in each layer (unit,
-integration, e2e), read from its files; no bar yet. 0.40.0 was `flake-rate` in it: a CI that fails for a commit it also
-passes. 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each repo's CI artifact
+**Current release: 0.42.0** = `tests.v1` available (the user's bars: coverage, `flake_pct <= 5`, no bar on the
+`pyramid-shape` the pack gained in 0.41.0: the tests a repo declares in each layer). 0.40.0 was `flake-rate` in it: a CI that fails for a
+commit it also passes. 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each repo's CI artifact
 `anubis-reports`. 0.38.0 was `tests.v1` (incubating): `coverage` from it. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
 (GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.29.0 was store care:
-`scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.28.0 was runner hardening: a
-guarded lock takeover, a git floor, image labels, a 1 GiB fsize, a workspace that sweeps only a root marked as its own. 0.27.0 was
+`scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.27.0 was
 M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried

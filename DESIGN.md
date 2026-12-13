@@ -530,7 +530,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases), `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`), `base-image-gap` (the base images of the repo's own Dockerfiles against Docker Hub's tags; joined the incubating pack in place) and `compose-image-gap` (the `image:` of the services of the repo's own compose files against the same tags; joined in place) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked; base and compose images without a digest |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
-| `tests.v1` (**M2-5a built, 0.38.0, incubating**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
+| `tests.v1` (**available, 0.42.0**; **M2-5a built, 0.38.0**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
 | `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
 | `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`) | slowest test and class (s), tests over 10 s, test count, the classes' total (s), the artifact's age (days) |
 
@@ -845,6 +845,11 @@ Not before M5.
   push), every other registry `unresolved` and never fetched; the provisional bars are `libyears <= 1` and `unpinned <= 0`, no bar on
   `majors_behind` (provisional, for the user to confirm). `base-image-gap`'s `unresolved` gets no bar while `deps.v2` incubates (the user,
   2026-12-11); it is decided with the pack's other bars. `deps.v2`'s other bars (the compose images' `libyears <= 1` and `unpinned <= 0` included, taken the same way) and `complexity.v1`'s p90 bar (30 or 35) stay provisional.
+- **Confirmed by the user (2026-12-13):** `tests.v1`'s bars: `flake_pct <= 5` with the six `flake-rate` defaults above (every
+  repo, the later pass counted, 30 days and 20 runs, the default branch only, infrastructure counted), and no bar on `pyramid-shape`
+  (Q18 (b)); the coverage bars stand as set on 2026-12-12. `tests.v1` becomes `available` (0.42.0): an ADR may adopt it, and from
+  then on a change to its checks, the layer rule included, or its thresholds is material and ships as `tests.v2` (§5.3). Q18's
+  layer rule, the time per layer and a layer for the web's tests stay open.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -902,14 +907,16 @@ Not before M5.
   contract is one: summing could count an aggregate twice). From 0.39.0 the `TEST-*.xml` are read too (M2-4b), summed over every directory, as Gradle writes
   them (a `name` and a `time` in seconds on every suite and test); nothing more is asked of a repo. The reader is built (M2-5a, below); the other six repos are asked after the
   next release proves it on the two pilots, Lettuce last.
-- **Q17** (2026-12-13, open) What the flake rate counts, and its bar (`tests.v1`, M2-5b). Built with six defaults (above, "`flake-rate`
+- **Q17** (2026-12-13, **answered** the same day: the user kept the bar `flake_pct <= 5` and the six defaults as built; `tests.v1` is
+  `available` in 0.42.0) What the flake rate counts, and its bar (`tests.v1`, M2-5b). Built with six defaults (above, "`flake-rate`
   defaults"): `flake_pct <= 5`, every repo, the later pass counted, 30 days with at least 20 runs, the default branch only,
   infrastructure counted. For the user: the bar (5 passes Toadie and Flow of the seven repos measured on 2026-12-13; 10 passes
   Covenant, Astrolabe and Hammurabi too; none yet: measure for a month first), 30 or 90 days (90 measures Lettuce, and a quiet repo
   carries an old flake three times longer), whether the later pass counts (without it Astrid reads 4.8 and Covenant 2.7), every
   repo or the two pilots, and whether pull-request runs are read (a follow-up: paging, a fork guard, a measurement of its own). The
   numbers: M2-5b (§13).
-- **Q18** (2026-12-13, open) What a layer of the test pyramid is, and whether its shape gets a bar (`tests.v1`, M2-5c). Built with
+- **Q18** (2026-12-13, open for (a), (c) and (d); (b) **answered** the same day: no bar yet, the check measures and decides nothing) What
+  a layer of the test pyramid is, and whether its shape gets a bar (`tests.v1`, M2-5c). Built with
   six defaults (above, "`pyramid-shape` defaults"). For the user: (a) what an integration test is: a harness named in the test
   file, as built; or with the family's helper names too (`PostgresTestSupport`, `sharedDatabaseForTests`, `PostgresTestDatabase`:
   a test that reaches Postgres through a helper; Flow's integration share goes from 33.5 to 35.9, Anubis's from 12.0 to 14.1, the
@@ -919,7 +926,7 @@ Not before M5.
   end-to-end against 137 integration), `unit_share_pct >= 50` (all nine keep it, Hammurabi is at 57.1); (c) the time per layer,
   which needs each repo's JUnit XML joined to its test files by class name, and has nothing for the web and Playwright tests; (d)
   whether the web's tests get a layer of their own (a script test is never an integration test today). The numbers: M2-5c (§13).
-- Q1–Q5, Q7, Q9 and Q11–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
+- Q1–Q5, Q7, Q9, Q11–Q14 and Q17 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
 ## 13. Milestones and work items
 
@@ -1295,7 +1302,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       test tasks, every test fast), `slow-ci` breaks them (three tests over 10 s, one at exactly 10 s that is not over), `neglected`
       has no artifact. Pinned by `BuildTimeV2PackTest`, `CiTestTimesTest`, `CiReportsTest`, `TestTimesTallyTest` and `JUnitReportTest`.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (0.38.0)**: the reader of a repo's CI artifact, the
-  check `coverage` and the pack `tests.v1` (incubating, the user's bars, below). **M2-5b built (0.40.0)**: the check `flake-rate` in the same pack (below). **M2-5c built (0.41.0)**: the check `pyramid-shape` in the same pack, measured without a bar (below).
+  check `coverage` and the pack `tests.v1` (incubating, the user's bars, below; `available` from 0.42.0, when the user confirmed the flake bar and no bar on the pyramid). **M2-5b built (0.40.0)**: the check `flake-rate` in the same pack (below). **M2-5c built (0.41.0)**: the check `pyramid-shape` in the same pack, measured without a bar (below).
   - **The seam** (the user, 2026-12-12: a self-hosted GitLab may replace GitHub one day): `CiArtifacts` (area `ci/`) finds and downloads a repo's
     artifact by name (`serves(address)`, `recent(address, name)`); its only implementation is `GitHubArtifacts`, in `github/`, over the
     `GitHub` client (the default branch) and `GitHubActionsArtifacts` (`pushRuns`, `runArtifacts`, `isOnBranch`, `downloadArtifact`: `KtorGitHubArtifacts`,
@@ -1362,7 +1369,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     (`GoldenAnswers.artifacts`): `kotlin-service` both halves, above the bars (a Kover report with JaCoCo's DOCTYPE and counters at the package
     level that must not count, lines 94 and branches 80; the JUnit files of two test tasks (the second from 0.39.0); a summary, web 92 and 80), `slow-ci` the web coverage and, from 0.39.0, the JUnit XML of a slow suite, never a Kover report, `neglected` none (the `ERROR`). Three new
     goldens; the two `actions-update-gap` goldens of `kotlin-service` and `slow-ci` count one more dependency (the action is up to date); no released verdict moved.
-  - **`tests.v1`** (incubating; `packs/tests/v1/pack.yaml`): the check `coverage`, `appliesTo: [ci-reports]`, the user's provisional bars
+  - **`tests.v1`** (`available` from 0.42.0, incubating before; `packs/tests/v1/pack.yaml`): the check `coverage`, `appliesTo: [ci-reports]`, the user's provisional bars
     (2026-12-12): `jvm_line_pct >= 90`, `jvm_branch_pct >= 75`, `web_line_pct >= 90`, `web_branch_pct >= 75`, `artifact_age_days <= 14`.
     They sit under what the two pilots measure live (Toadie jvm 98.1 lines and 80.71 branches, web 98.16 and 92.71; Hammurabi jvm 99 and
     89.27, web 99.42 and 96.78) and are revisited when the other six repos publish. The model's rule is kept: **nothing measured is never a
@@ -1403,7 +1410,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       tells it apart) = 43, and the default branch (the memo's). Eight repos: 344, so a run of every pack is at
       most about 1,134 of the 3,000 (`MAX_REQUESTS`). Measured 2026-12-13: 53 for the eight (24 listings, 29 looks). None is shared
       with `ci-job-times`, which lists the successful runs, 20 a workflow.
-    - **The bar** (provisional, proposed 2026-12-13, for the user: Q17): `flake_pct <= 5`. Measured that day (counted runs, flaky by
+    - **The bar** (proposed 2026-12-13 and confirmed by the user the same day: Q17): `flake_pct <= 5`. Measured that day (counted runs, flaky by
       re-run + by later run, rate): Toadie 42, 0+0, 0; Flow 34, 0+1, 2.94; Covenant 37, 1+1, 5.41; Astrolabe 131, 8+1, 6.87;
       Hammurabi 117, 8+2, 8.55; Astrid 42, 2+3, 11.90; Adder 91, 10+1, 12.09; Lettuce 11 runs, not measured; Anubis itself 59, 1+0,
       1.69. The check has no `appliesTo`: every repo is judged, and for one without `anubis-reports` the coverage bars are
