@@ -84,7 +84,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
   `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a
-  checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
+  checkout), `facts/` (`FactDetector`: `RepoFacts`; `FileReads`: its reads, batched; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central, the npm registry, Docker Hub: fixed hosts, bounded, memoised, a request
   budget; Maven, semver and image-tag ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
   Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `AcceptanceReads`: the baseline acceptances the app shows; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); `PruneStatements`: retention of old runs; the migrations are `resources/db/migration`,

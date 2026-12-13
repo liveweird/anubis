@@ -523,7 +523,7 @@ class FactDetectorTest {
             override val links = emptyMap<String, String>()
             override fun head(path: String, maxBytes: Int): String? = null
         }
-        assertEquals("package.json is listed but cannot be read", assertFailsWith<RepoUnreadable> { FactDetector.detect(tree) }.message)
+        assertEquals("package.json is not a file of the tree", assertFailsWith<RepoUnreadable> { FactDetector.detect(tree) }.message)
     }
 
     @Test
