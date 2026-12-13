@@ -114,6 +114,23 @@ class PackRoutesTest {
         }
 
     @Test
+    fun `a check carries its how-to-comply text, and null when there is none`() = testApplication {
+        val http = client()
+        val times = http.get("/api/v1/packs/buildtime.v1").body<PackDetailDto>().checks.single { it.id == "ci-job-times" }
+        val guidance = checkNotNull(times.guidance)
+        assertTrue(guidance.startsWith("### What Anubis reads"), guidance)
+        assertTrue("scripts/timings/budgets.json" in guidance, guidance)
+        assertTrue(http.get("/api/v1/packs/docs.v2").body<PackDetailDto>().checks.all { it.guidance != null })
+    }
+
+    @Test
+    fun `a check Anubis ships no text for has guidance null, which is on the wire`() = testApplication {
+        val page = client(lifeCycle()).get("/api/v1/packs/life.v2")
+        assertEquals(null, page.body<PackDetailDto>().checks.single().guidance)
+        assertTrue(""""guidance":null""" in page.bodyAsText())
+    }
+
+    @Test
     fun `a ratchet's limit is null and a fixed bound's is the pack's`() = testApplication {
         val http = client()
         val conventions = http.get("/api/v1/packs/conventions.v1").body<PackDetailDto>()

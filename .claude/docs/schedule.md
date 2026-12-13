@@ -205,6 +205,33 @@ started by hand by mistake.
    `anubis`, for **any** project, `anubis-schedule` too. `ANUBIS_SCHEDULE_ALLOW_CUSTOM=1` lifts this second rule only (a deliberate
    use of the real key somewhere else, say Toadie on another network); it never lifts the first.
 
+## Checking a repo by hand (`scripts/check.sh`)
+
+`scripts/check.sh <pack|check> <path|https URL>` runs `anubis try <id> --repo <…>` in a **one-off container** of the runner's image, so a
+sibling repo can check itself with nothing of Anubis on the host (`~/Sources/anubis/scripts/check.sh docs.v2 .` from the sibling's
+checkout). Its stdout and exit code are `try`'s (0 PASS, 1 FAIL, 2 usage, 3 ERROR); the script's own refusals (a bad id, an unsupported
+target, no docker) are 2 and an image that does not build is 3. Nothing is stored or reported.
+
+- **The image** is the Dockerfile's `runner` stage built directly (`docker build --target runner --tag anubis-check-runner:latest`, with
+  the three build arguments `schedule.sh` passes, so the labels stay), not through the compose file: that file needs ten settings and
+  two files for a runner this container is not, and the tag is the script's own, so a branch's CLI never lands in the hourly runner's
+  `anubis-schedule` image. Build output goes to stderr; the layer cache makes a second run quick. Remove it with `docker image rm
+  anubis-check-runner:latest`; nothing else is left (`--rm`, no volume, no file on the host).
+- **The container** runs as the host user (`--user uid:gid`, as the runner: the mounted checkout and token are theirs), a read-only root,
+  `/tmp` a 512 MB tmpfs (a URL's shallow snapshot lands in `ANUBIS_WORKSPACE=/tmp/workspace`; the family's eight repos took 52 MB),
+  no capability, no new privilege, 1 GB, 256 processes, the runner's DNS bounds, and **the default network only**: GitHub's API and the
+  registries the checks reach, but no store, no Toadie network, no Toadie key.
+- **A path** (a directory inside a git work tree; its top level is used) is mounted read-only at `/repos/<name>` and the check reads the
+  **committed HEAD** (`GitWorkspace`: a repo with a `.git` is read in place at `HEAD`, uncommitted changes are not seen), so commit first.
+  The checks that read the CI from GitHub (coverage, flake-rate, test-times) need the repo's GitHub address (`GitHubRepo.of`), which a path does not give: use
+  its https URL for them. A linked worktree or a submodule (its `.git` is a file pointing outside the mount) is refused: check its main
+  checkout or its URL.
+- **An https URL** is shallow-fetched like the runner does (the pushed default branch), CI-based checks included; the container has no
+  git credentials, so only what git can read without them.
+- **The GitHub token** is the file `ANUBIS_GITHUB_TOKEN_FILE`, else `~/.config/anubis/github.token`, mounted read-only at
+  `/run/secrets/github.token` when it exists (never read, printed or copied by the script). Without it a note on stderr says GitHub-based
+  checks run unauthenticated (60 requests an hour) and may not measure. `CheckScriptTest` runs the script over a stub `docker`.
+
 ## A throwaway check
 
 **The nightly e2e does this check automatically** (`e2e/README.md` "The runner", `e2e/tests/runner.spec.ts`): a stub Toadie

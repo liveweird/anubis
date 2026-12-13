@@ -757,6 +757,12 @@ export interface components {
             appliesTo: string[];
             /** @description The pack's thresholds on this check, in the pack's order. */
             thresholds: components["schemas"]["PackThreshold"][];
+            /**
+             * @description How to comply with the check, as Markdown for a developer or a coding agent in the assessed repo: what the check reads, what
+             *     to change to keep its measurements within a pack's bars, and when it cannot measure. English, whatever the app's language;
+             *     at most 3,000 bytes; null when this release ships no text for the check. It names no bar: the bars are the pack's, in `thresholds`.
+             */
+            guidance: string | null;
         };
         PackThreshold: {
             measurement: string;

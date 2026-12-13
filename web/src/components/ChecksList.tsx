@@ -1,6 +1,8 @@
-import { Badge, Code, List, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Code, Group, List, Stack, Text, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router-dom";
 import type { ResultDetail } from "../api/runs";
+import { packPath } from "../authStore";
 import { formatNumber } from "../utils/report";
 import { BAD_TEXT } from "../tones";
 
@@ -9,13 +11,18 @@ type Finding = Check["findings"][number];
 
 const SEVERITY_COLORS: Record<Finding["severity"], string> = { LOW: "gray", MEDIUM: "orange", HIGH: "red" };
 
-function CheckBlock({ check }: { check: Check }) {
+function CheckBlock({ check, pack }: { check: Check; pack: string }) {
   const { t, i18n } = useTranslation();
   const provenance = check.provenance ? t("runs.detail.provenance", check.provenance) : null;
   const duration = check.durationMs === null ? t("runs.detail.noDuration") : t("runs.detail.duration", { ms: formatNumber(check.durationMs, i18n.language) });
   return (
     <Stack gap={4}>
-      <Title order={4} size="h5">{check.id}</Title>
+      <Group gap="sm" align="baseline">
+        <Title order={4} size="h5">{check.id}</Title>
+        <Anchor component={RouterLink} to={`${packPath(pack)}#check-${check.id}`} size="sm" aria-label={t("runs.detail.complyWith", { check: check.id })}>
+          {t("runs.detail.comply")}
+        </Anchor>
+      </Group>
       <Text size="sm" c="dimmed">
         {provenance ? `${duration} · ${provenance}` : duration}
       </Text>
@@ -54,12 +61,15 @@ function CheckBlock({ check }: { check: Check }) {
   );
 }
 
-/** A result's checks: how long each took, its error or why it did not apply, and its findings ("N of M kept": the store keeps the first 200). */
-export default function ChecksList({ checks }: { checks: Check[] }) {
+/**
+ * A result's checks: how long each took, its error or why it did not apply, and its findings ("N of M kept": the store keeps the first
+ * 200), and beside each a link to how to comply with it, on the page of the result's [pack].
+ */
+export default function ChecksList({ checks, pack }: { checks: Check[]; pack: string }) {
   return (
     <Stack gap="md">
       {checks.map((check) => (
-        <CheckBlock key={check.id} check={check} />
+        <CheckBlock key={check.id} check={check} pack={pack} />
       ))}
     </Stack>
   );

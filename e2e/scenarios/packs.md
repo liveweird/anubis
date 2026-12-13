@@ -25,6 +25,8 @@
      description (the leading comment of its `pack.yaml`) is shown; "Adopted by" names "ADR-0007, ADR-0031".
    - *Expected*: the check `doc-references` measures `broken_refs`, applies to "Every repo." and has "broken_refs ≤ 0"; the check
      `always-loaded-docs` has "always_loaded_bytes ≤ 36,000" and "missing_imports ≤ 0".
+   - *Expected*: under its bounds `doc-references` has a "How to comply" section (the check's text shipped with the release, rendered as Markdown):
+     a heading "What Anubis reads" and the sentence "Every Markdown file".
    - *Expected*: the changelog has two lines, the last ending "(non-material)"; a notice says "This version is not the newest of docs."
      (`docs.v2` is available) and "Other versions" links `docs.v2`.
 2. They open `/packs/docs.v2`.

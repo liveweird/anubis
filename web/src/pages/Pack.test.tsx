@@ -25,6 +25,7 @@ describe("Pack", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     await act(() => i18n.changeLanguage("en"));
   });
@@ -83,8 +84,57 @@ describe("Pack", () => {
     expect(within(gap).getByText("libyears ratchet: never worse than the baseline")).toBeInTheDocument();
   });
 
+  test("a check with a text has a How to comply section with it rendered as Markdown, one without has none", async () => {
+    serve();
+    renderPack();
+    await screen.findByRole("heading", { name: "docs.v1", level: 1 });
+
+    const references = screen.getByRole("heading", { name: "doc-references", level: 3 }).closest("section")!;
+    const comply = within(references).getByRole("heading", { name: "How to comply", level: 4 }).closest("section")!;
+    expect(within(comply).getByRole("heading", { name: "What Anubis reads", level: 5 })).toBeInTheDocument();
+    expect(within(comply).getByText("docs/guide.md", { selector: "code" })).toBeInTheDocument();
+    expect(within(comply).getByText("broken", { selector: "strong" })).toBeInTheDocument();
+    expect(within(comply).getAllByRole("listitem")).toHaveLength(1);
+
+    const gap = screen.getByRole("heading", { name: "gradle-update-gap", level: 3 }).closest("section")!;
+    expect(within(gap).queryByText("How to comply")).not.toBeInTheDocument();
+    expect(screen.getAllByText("How to comply")).toHaveLength(1);
+  });
+
+  test("a check's card has the anchor a run report's link leads to, and the card the fragment names scrolls into view", async () => {
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    serve();
+    renderWithProviders(
+      <Routes>
+        <Route path="/packs/:id" element={<Pack />} />
+      </Routes>,
+      { route: "/packs/docs.v1#check-gradle-update-gap" },
+    );
+
+    const title = await screen.findByRole("heading", { name: "gradle-update-gap", level: 3 });
+    expect(title).toHaveAttribute("id", "check-gradle-update-gap");
+    expect(scrolled).toEqual([title]);
+  });
+
+  test("a fragment that names no element scrolls nothing", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    serve();
+    renderWithProviders(
+      <Routes>
+        <Route path="/packs/:id" element={<Pack />} />
+      </Routes>,
+      { route: "/packs/docs.v1#check-nothing" },
+    );
+
+    await screen.findByRole("heading", { name: "docs.v1", level: 1 });
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   test("a check the pack puts no bar on says so", async () => {
-    serve(packDetail({ checks: [{ id: "lonely", measures: ["x"], appliesTo: [], thresholds: [] }] }));
+    serve(packDetail({ checks: [{ id: "lonely", measures: ["x"], appliesTo: [], thresholds: [], guidance: null }] }));
     renderPack();
 
     expect(await screen.findByText("No threshold of this pack is on this check.")).toBeInTheDocument();
@@ -176,6 +226,7 @@ describe("Pack", () => {
             measures: ["x"],
             appliesTo: [],
             thresholds: [{ measurement: "x", kind: "AT_LEAST", limit: 1 }, { measurement: "x", kind: "AT_MOST", limit: 9 }],
+            guidance: null,
           },
         ],
       }),
@@ -221,5 +272,6 @@ describe("Pack", () => {
     expect(screen.getByText("coverage_pct ≥ 36 000")).toBeInTheDocument();
     expect(screen.getByText("libyears, zapadka: nigdy gorzej niż wartość bazowa")).toBeInTheDocument();
     expect(screen.getByText("Rozwijany")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Jak spełnić wymagania", level: 4 })).toBeInTheDocument();
   });
 });
