@@ -11,7 +11,7 @@ A counted run is flaky when:
 
 ### How to keep each measurement within its bar
 
-- Each finding names the run, its commit, and the job and first failed step of the failed attempt. Fix that test or step; a re-run that goes green is what makes the run flaky, so do not hide the failure behind one.
+- Each finding names the run and its commit. A run that passed on a re-run names the job and first failed step of the failed attempt; a run that failed while a later run passed names the failed run and the run that passed. Fix that test or step; a re-run that goes green is what makes the run flaky, so do not hide the failure behind one.
 - GitHub does not say why a job failed, so a registry or network outage counts like a flaky test: pin or cache what the job downloads where you can.
 - A job cut by its time-out (GitHub concludes it `cancelled`), a test retried inside one run and pull requests are not seen.
 

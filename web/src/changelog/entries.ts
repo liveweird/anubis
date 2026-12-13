@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.43.0",
+    "2026-12-13",
+    [
+      "How to comply, and a check of your own repo",
+      "Every check has a \"How to comply\" text on its pack's page: what Anubis reads, how to keep each measurement within its bar, and when it cannot measure. A run report links each check to it.",
+      "`anubis try` prints the same text after a check that breaks or cannot measure.",
+      "`scripts/check.sh <pack|check> <path|https URL>` checks a repo against a pack in a one-off container of Anubis's image, with the checkout mounted read-only: a path checks the committed files, an https URL the pushed default branch with its CI. Nothing is stored or reported to Toadie.",
+      "No verdict changes: the packs, their checks and their bars are as they were.",
+    ],
+    [
+      "Jak spełnić wymagania i sprawdzenie własnego repozytorium",
+      "Każde sprawdzenie ma na stronie swojego pakietu tekst „Jak spełnić wymagania”: co Anubis odczytuje, jak utrzymać każdy pomiar w granicach progu i kiedy nie da się go zmierzyć. Raport przebiegu linkuje do niego przy każdym sprawdzeniu.",
+      "`anubis try` wypisuje ten sam tekst po sprawdzeniu, które przekracza próg albo nie może zmierzyć.",
+      "`scripts/check.sh <pakiet|sprawdzenie> <ścieżka|adres https>` sprawdza repozytorium względem pakietu w jednorazowym kontenerze z obrazem Anubisa, z kopią roboczą zamontowaną tylko do odczytu: ścieżka sprawdza zatwierdzone pliki, adres https wypchniętą gałąź domyślną razem z jej CI. Nic nie jest zapisywane ani zgłaszane do Toadie.",
+      "Żaden werdykt się nie zmienia: pakiety, ich sprawdzenia i progi są takie jak wcześniej.",
+    ],
+  ),
+  release(
     "0.42.0",
     "2026-12-13",
     [

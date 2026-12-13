@@ -11,8 +11,8 @@ The gap is the time between the last push of your tag and of the newest tag of i
 
 - Raise the tags of the oldest images. The findings list the ten largest gaps with file and line.
 - `unpinned` counts the images with no digest: `image: postgres:17.2@sha256:<64 hex digits>`. A digest is never resolved or dated; the tag beside it gives the version, and a bumped tag needs a bumped digest.
-- An image counts in `unresolved` when it is on another registry than Docker Hub, has no version tag (`latest`, or none), has a tag that Docker Hub does not list, or uses a variable that has no default.
+- An image counts in `unresolved` when it is on another registry than Docker Hub, has no version tag (`latest`, or none), has a tag that Docker Hub does not list, names a digest with no tag, lives in a repository whose tag list spans more than one Docker Hub page, or uses a variable that has no default.
 
 ### When it cannot measure
 
-An ERROR when the repo has no compose file or more than 100; a compose file is over 64 KiB, is not valid YAML, has several YAML documents, or has no mapping of services, which names the file; the files name more than 20 distinct images; none of the images can be placed; or Docker Hub does not answer.
+In a pack the check applies only to a repo that has a compose file; a repo without one is NOT_APPLICABLE. Run alone, no compose file is an ERROR. It is an ERROR when the repo has more than 100 compose files; a compose file is over 64 KiB, is not valid YAML, has several YAML documents, has a top level that is not a mapping, or has `services` that is present but not a mapping (a file with no `services`, or an empty one, just names no image); a file uses a YAML tag other than `!reset` or `!override`, a directive, more than 20 anchors and aliases, nesting over 32 levels, or a line over 64 KiB; the files name more than 20 distinct images; none of the images can be placed; or Docker Hub does not answer. The finding names the file.

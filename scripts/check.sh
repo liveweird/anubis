@@ -84,6 +84,13 @@ repo_arg="$target"
 mounts=()
 if [ -f "$token_file" ]; then
   check_mountable "the GitHub token file" "$token_file"
+  # The CLI refuses a token its group or others can read (`SecretFile`); say so here, before a build, as `schedule.sh` does.
+  [ -r "$token_file" ] || die "the GitHub token file $token_file is not readable"
+  listing="$(ls -ld "$token_file")"
+  case "${listing:4:6}" in
+    ------) ;;
+    *) die "the GitHub token file $token_file can be reached by its group or others: chmod 600 it" ;;
+  esac
   mounts+=(--volume "$token_file:/run/secrets/github.token:ro" --env ANUBIS_GITHUB_TOKEN_FILE=/run/secrets/github.token)
 else
   echo "check: no GitHub token file ($token_file): GitHub-based checks run unauthenticated (60 requests an hour) and may not measure" >&2
@@ -121,11 +128,12 @@ docker build --target runner --tag "$image" \
 }
 
 # The host user's uid:gid, as the runner: the mounted checkout and token are theirs. A read-only root; /tmp (the workspace of a fetched
-# URL) is a tmpfs of 512 MB, ample for a shallow snapshot (the family's eight repos took 52 MB, `.claude/docs/schedule.md`).
+# URL) is a tmpfs of 256 MB, ample for a shallow snapshot (the family's eight repos took 52 MB, `.claude/docs/schedule.md`), and well
+# inside the 1 GB (a tmpfs's pages count against it, beside the JVM's half); the runner's 1 GiB bound on a file a run writes.
 code=0
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  --read-only --tmpfs /tmp:size=512m \
+  --read-only --tmpfs /tmp:size=256m --ulimit fsize=1073741824 \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --memory 1g --pids-limit 256 \
   --dns-search . --dns-option ndots:0 \

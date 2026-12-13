@@ -218,8 +218,8 @@ target, no docker) are 2 and an image that does not build is 3. Nothing is store
   `anubis-schedule` image. Build output goes to stderr; the layer cache makes a second run quick. Remove it with `docker image rm
   anubis-check-runner:latest`; nothing else is left (`--rm`, no volume, no file on the host).
 - **The container** runs as the host user (`--user uid:gid`, as the runner: the mounted checkout and token are theirs), a read-only root,
-  `/tmp` a 512 MB tmpfs (a URL's shallow snapshot lands in `ANUBIS_WORKSPACE=/tmp/workspace`; the family's eight repos took 52 MB),
-  no capability, no new privilege, 1 GB, 256 processes, the runner's DNS bounds, and **the default network only**: GitHub's API and the
+  `/tmp` a 256 MB tmpfs (a URL's shallow snapshot lands in `ANUBIS_WORKSPACE=/tmp/workspace`; the family's eight repos took 52 MB; its
+  pages count against the memory, beside the JVM's half), no file over 1 GiB (the runner's `fsize`), no capability, no new privilege, 1 GB, 256 processes, the runner's DNS bounds, and **the default network only**: GitHub's API and the
   registries the checks reach, but no store, no Toadie network, no Toadie key.
 - **A path** (a directory inside a git work tree; its top level is used) is mounted read-only at `/repos/<name>` and the check reads the
   **committed HEAD** (`GitWorkspace`: a repo with a `.git` is read in place at `HEAD`, uncommitted changes are not seen), so commit first.
@@ -229,7 +229,8 @@ target, no docker) are 2 and an image that does not build is 3. Nothing is store
 - **An https URL** is shallow-fetched like the runner does (the pushed default branch), CI-based checks included; the container has no
   git credentials, so only what git can read without them.
 - **The GitHub token** is the file `ANUBIS_GITHUB_TOKEN_FILE`, else `~/.config/anubis/github.token`, mounted read-only at
-  `/run/secrets/github.token` when it exists (never read, printed or copied by the script). Without it a note on stderr says GitHub-based
+  `/run/secrets/github.token` when it exists (never read, printed or copied by the script); one its group or others can read is refused
+  (exit 2, `chmod 600 it`), as the CLI would refuse it. Without it a note on stderr says GitHub-based
   checks run unauthenticated (60 requests an hour) and may not measure. `CheckScriptTest` runs the script over a stub `docker`.
 
 ## A throwaway check

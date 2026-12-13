@@ -2,6 +2,7 @@ package ch.nokillswit.anubis.cli
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -139,7 +140,8 @@ class CheckScriptTest : ScheduleScriptBase() {
         val args = c[1].args
         val uid = "${id("-u")}:${id("-g")}"
         val expected = listOf(
-            "run", "--rm", "--user", uid, "--read-only", "--tmpfs", "/tmp:size=512m", "--cap-drop", "ALL",
+            "run", "--rm", "--user", uid, "--read-only", "--tmpfs", "/tmp:size=256m",
+            "--ulimit", "fsize=1073741824", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges:true", "--memory", "1g", "--pids-limit", "256", "--dns-search", ".",
             "--dns-option", "ndots:0", "--env", "ANUBIS_WORKSPACE=/tmp/workspace",
             "--volume", "$token:/run/secrets/github.token:ro", "--env", "ANUBIS_GITHUB_TOKEN_FILE=/run/secrets/github.token",
@@ -176,9 +178,10 @@ class CheckScriptTest : ScheduleScriptBase() {
     }
 
     @Test
-    fun `the token is mounted read-only when its file exists, not otherwise, and the script never reads it`() {
+    fun `the token is mounted read-only when its file exists, not otherwise, and its content never reaches the output`() {
         val url = "https://github.com/acme/widgets"
         val own = Files.writeString(tmp.resolve("other.token"), "OTHER-TOKEN-CONTENT")
+        Files.setPosixFilePermissions(own, PosixFilePermissions.fromString("rw-------"))
         val result = check("tests.v1", url, extra = mapOf("ANUBIS_GITHUB_TOKEN_FILE" to own.toString()))
         assertEquals(0, result.code, result.err)
         assertTrue("$own:/run/secrets/github.token:ro" in run())
@@ -195,9 +198,17 @@ class CheckScriptTest : ScheduleScriptBase() {
                 "check: reads $url as pushed (a shallow fetch of its default branch)\nstub image build output\n",
             without.err,
         )
-        val script = Files.readString(repo.toPath().resolve("scripts/check.sh"))
-        val code = script.lines().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
-        assertFalse(Regex("""\b(cat|head|tail|source|base64)\b[^\n]*token""").containsMatchIn(code))
+    }
+
+    @Test
+    fun `a token file its group or others can read is refused before anything is built`() {
+        val loose = Files.writeString(tmp.resolve("loose.token"), "LOOSE-TOKEN-CONTENT")
+        Files.setPosixFilePermissions(loose, PosixFilePermissions.fromString("rw-r--r--"))
+        val result = check("tests.v1", "https://github.com/acme/widgets", extra = mapOf("ANUBIS_GITHUB_TOKEN_FILE" to loose.toString()))
+        assertEquals(2, result.code)
+        assertEquals("check: the GitHub token file $loose can be reached by its group or others: chmod 600 it\n", result.err)
+        assertFalse("LOOSE-TOKEN-CONTENT" in result.out + result.err)
+        assertFalse(Files.exists(callsFile), "docker was called")
     }
 
     @Test

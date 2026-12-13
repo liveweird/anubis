@@ -14,4 +14,4 @@ The gap of a dependency is the time between the release of the version you use a
 
 ### When it cannot measure
 
-An ERROR: the repo has no `gradle/libs.versions.toml`; the catalog or the lockfile has a line the reader refuses (a `[bundles]` table or any table other than `versions`, `libraries` and `plugins`, a multi-line value, an escape, a rich version, an unknown key, a `version.ref` that is not in `[versions]`; the message names the line); or Maven Central does not answer.
+An ERROR: the repo has no `gradle/libs.versions.toml`; the catalog or the lockfile has a line the reader refuses (a `[bundles]` table or any table other than `versions`, `libraries` and `plugins`, a multi-line value, an escape, a rich version, an unknown key, a `version.ref` that is not in `[versions]`; the message names the line: remove the `[bundles]` or other table the reader refuses, or rewrite the line in a form it reads); or Maven Central does not answer.

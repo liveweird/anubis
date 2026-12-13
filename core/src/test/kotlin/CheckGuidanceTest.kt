@@ -31,7 +31,7 @@ class CheckGuidanceTest {
             val text = text(id)
             assertTrue(text.toByteArray().size <= CheckGuidance.MAX_BYTES, "$id is ${text.toByteArray().size} bytes")
             assertTrue(text.endsWith("\n") && !text.startsWith("\n"), "$id does not start and end as a file of text")
-            headings(text).forEach { assertTrue(it.startsWith("###"), "$id has a heading above the third level: $it") }
+            headings(text).forEach { assertTrue(it.startsWith("### "), "$id has a heading that is not of the third level: $it") }
         }
     }
 

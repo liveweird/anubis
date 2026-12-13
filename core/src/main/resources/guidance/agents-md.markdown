@@ -6,7 +6,7 @@ The size in bytes of the root `AGENTS.md` and of the largest own `AGENTS.md` bel
 
 - `agents_md_bytes` is the root file's size. Keep it within the pack's bar: shorten it, and move long reference material into documents the file points to by name, to be read when needed.
 - `nested_agents_md_bytes` is the largest `AGENTS.md` in a subdirectory. Keep these short as well.
-- Files under `node_modules`, `build`, `.gradle` and directories of fixtures, samples, examples or test data are not the repo's own and are not counted.
+- Files in directories named `fixtures`, `samples`, `sample-data`, `examples`, `testdata`, `node_modules`, `build` or `.gradle` (case-sensitive), and in test resources (`src/test/resources`, `src/<name>Test/resources`), are not the repo's own and are not counted.
 
 ### When it cannot measure
 

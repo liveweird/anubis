@@ -10,13 +10,13 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.42.0** = `tests.v1` available (the user's bars: coverage, `flake_pct <= 5`, no bar on the
-`pyramid-shape` the pack gained in 0.41.0: the tests a repo declares in each layer). 0.40.0 was `flake-rate` in it: a CI that fails for a
-commit it also passes. 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each repo's CI artifact
-`anubis-reports`. 0.38.0 was `tests.v1` (incubating): `coverage` from it. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
-(GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.29.0 was store care:
-`scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.27.0 was
-M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
+**Current release: 0.43.0** = how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page, linked
+from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
+(`coverage`, `flake-rate`, `pyramid-shape` without a bar). 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each
+repo's CI artifact `anubis-reports`. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
+(GitHub releases, 3000 requests a run) and `npm-lock-sync`.
+0.27.0 was
+M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
@@ -58,6 +58,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
 - Author a pack: `anubis new pack <name>.v<N> [--packs DIR]` writes the manifest's skeleton (incubating, never overwrites), then
   `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
+- Check a repo by hand (a sibling's too): `scripts/check.sh <pack|check> <path|https URL>`, `anubis try` in a one-off container (`schedule.md`).
 - The hourly runner, a container (`anubis run --due` against Toadie's network): `scripts/schedule.sh up [--evidence]|status|run-now|down`
   (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
   `scripts/schedule.sh baseline list|accept ARGS…` re-accepts a ratchet's baseline in a one-off container on the store's network (Q15).

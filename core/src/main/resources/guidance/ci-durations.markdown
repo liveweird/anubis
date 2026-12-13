@@ -25,4 +25,4 @@ Declare a budget for every CI job whose time matters:
 
 ### When it cannot measure
 
-The check is an ERROR when the repo is not on github.com, when none of the three workflow files exists on the default branch, or when `budgets.json` is not valid JSON, has no `budgets.ci` object, or has a row without a usable `alarm`. Fix the file, or add the workflow.
+The check is an ERROR when the repo is not on github.com, when none of the three workflow files exists on the default branch, or when `budgets.json` is not valid JSON, has no `budgets.ci` object, has a row without a usable `alarm`, or has a `trend.window` that is not a whole number from 1 to 20. Fix the file, or add the workflow.
