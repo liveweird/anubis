@@ -297,7 +297,8 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Changelog", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: `v${APP_VERSION}` })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { name: `v${APP_VERSION}`, level: 2 })).toBeInTheDocument();
-    expect(screen.queryByTitle("What's new")).toBeNull();
+    // The page marks the version seen in an effect after it renders, so the dot clears a moment after the heading appears.
+    await waitFor(() => expect(screen.queryByTitle("What's new")).toBeNull());
     expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
   });
 
