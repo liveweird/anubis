@@ -1,0 +1,10 @@
+{
+  "builds": [100, 110, 120],
+  "bumps": [45, 3],
+  "completed": {
+    "about": "A run a week: four of the six are in the 30 days, too few for a rate.",
+    "count": 6,
+    "hours": 168,
+    "failed": [5]
+  }
+}

@@ -5,7 +5,7 @@ updated.
 
 - `repos/` holds the sample repos, one directory each. A check, a pack or the fact detector runs over a directory as over a repo.
 - `artifacts/` holds, per fixture repo, the files its CI's artifact `anubis-reports` would hold (a Kover XML with JaCoCo's DOCTYPE, a
-  JUnit files, a vitest summary); the canned CI of `GoldenAnswers` zips a repo's directory into the artifact of a successful push run, and a
+  JUnit files, a vitest summary); the canned CI of `GoldenAnswers.kt` zips a repo's directory into the artifact of a successful push run, and a
   repo with no directory has no artifact; `<repo>.older-1` and `<repo>.older-2` are the artifacts of the two runs before it (only
   `kotlin-service` has them), for the median of `test-times`.
 - `expected/` holds the golden measurements: one JSON file per check and fixture repo, `expected/<check>/<repo>.json`, with what that
@@ -13,10 +13,29 @@ updated.
   compares byte for byte, so a check that changes what it measures on a repo fails there until the golden is rewritten and the diff
   is reviewed.
 
-GitHub's answers (the budgets file, the CI runs, the successful ones and the completed ones with their attempts, the open Dependabot pull requests, the releases of Gradle and of the actions, the
-artifact of the newest successful run) and the
-registries' (Maven Central, npm, Docker Hub) are not fetched: they are the canned ones of `core/src/test/kotlin/GoldenAnswers.kt`, the one place they
-live, with a fixed clock.
+- `answers/` holds the canned answers of GitHub and the registries, as data (below).
+
+GitHub's answers (the budgets file, the CI runs, the successful ones and the completed ones with their attempts, the open Dependabot
+pull requests, the releases of Gradle and of the actions, the artifact of the newest successful run) and the registries' (Maven Central,
+npm, Docker Hub) are not fetched: they are the files of `answers/`, with a fixed clock.
+
+## The answers
+
+`answers/` is read by `core/src/test/kotlin/AnswerFiles.kt` (decoded strictly: a key nobody reads is an error) and handed to the checks
+by `GoldenAnswers.kt`, which `GoldensTest` and `./gradlew :core:updateGoldens` both use, so they cannot disagree. A time is an
+absolute UTC instant; only the distances between them (and to the clock) matter, so the releases sit around 1970 on purpose, far from
+anything real. A map keeps the order of its file, which is the order the registry answers in.
+
+| File | What it says | Same for every repo |
+|---|---|---|
+| `clock.json` | `now`: the clock of every golden | yes |
+| `github-releases.json` | the releases of each repository (`owner/name`) in the API's order, newest by date first. A backport of an old line is published after the newest major (Gradle 8.14.4, the checkout action's 2.8.0): the newest release is the highest version, never the latest date. A release candidate has `"prerelease": true`, and is never the newest | yes |
+| `maven.json` | the publication time of each version of each module (`group:artifact`): Ktor and Kotlin as the repos pin them, a little behind; the CLI library is absent on purpose, so it is unresolved | yes |
+| `npm.json` | the `latest` tag and the publication time of each version of each package: React a major behind and TypeScript old for `neglected`, the rest current | yes |
+| `docker-hub.json` | the last push of each tag of each repository (`namespace/name`): Node, an exact line (24.22.3, its newest 24.24.0 ninety days after it) under a higher line (26.15.0) pushed before it, an older line (20.19.5) far behind, the floating tags of both, another flavour, a flavourless tag, a pre-release (never measured against a flavoured tag), a name that is no version and `latest`; Temurin, whose 21 line is rebuilt after the highest line's last push (26.0.2.1_1), for the JDK and the JRE; Postgres, an old line far behind a newer one that has a patch of its own (18.2, 18.3); and Mailpit, whose tags have a `v` in front | yes |
+| `<repo>/github.json` | what GitHub says of one fixture repo: `builds`, the seconds each successful `ci.yml` run's `build` job took (oldest first, one run an hour from 2026-12-01); `bumps`, the days each open Dependabot pull request has waited (oldest first); `completed`, the default branch's completed `ci.yml` runs as a series: `count` of them, one every `hours`, the newest that long before the clock, numbered from the oldest (run `n` has the id 1000 + `n` and builds commit `n`); those in `rerun` passed on their second attempt after the `build` job failed at "Run tests", those in `failed` failed, those in `retried` are a manual run of the commit of the run before them | no: a repo with no file has no runs and no pull requests |
+
+The repo's own budgets file is read from the repo (`repos/<repo>`), and the artifact of its CI from `artifacts/`; neither is in `answers/`.
 
 ## The repos
 
@@ -40,8 +59,8 @@ the checks of build files and of CI job times).
 ## Adding a repo or a golden
 
 1. Add the repo's directory under `repos/`. Give it only what the flaw needs, and say in its own README what is wrong with it.
-2. If a check reads GitHub or a registry for it, add its answers to `GoldenAnswers.kt`: the runs (the successful ones, and the completed ones the flake rate reads) and bumps by repo name, the
-   releases of each version it pins.
+2. If a check reads GitHub or a registry for it, add its answers to `answers/`: `<repo>/github.json` for the runs (the successful ones,
+   and the completed ones the flake rate reads) and the bumps, and the releases or tags of each version it pins to the registry files.
 3. Add the goldens: `./gradlew :core:updateGoldens --args="<check>/<repo> ..."` adds those pairs; with no arguments it rewrites
    every golden there is. Read the diff it leaves and commit it with the change that caused it; never edit a golden by hand.
 4. Add a row to the table above.

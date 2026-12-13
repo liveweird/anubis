@@ -1,0 +1,10 @@
+{
+  "builds": [200, 250, 300],
+  "bumps": [12],
+  "completed": {
+    "about": "Forty runs in twenty days, one of them green only on a re-run: 2.5%.",
+    "count": 40,
+    "hours": 12,
+    "rerun": [8]
+  }
+}

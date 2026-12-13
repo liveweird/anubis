@@ -1,0 +1,11 @@
+{
+  "builds": [700, 650, 720],
+  "completed": {
+    "about": "Twenty-five daily runs, three flaky: two re-runs, and run 17, which failed and passed when run again as run 18: 12%.",
+    "count": 25,
+    "hours": 24,
+    "rerun": [3, 11],
+    "failed": [17],
+    "retried": [18]
+  }
+}

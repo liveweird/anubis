@@ -10,12 +10,12 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.45.0** = the account menu a popover, `ANUBIS_SCHEDULE_SWEEP_HOURS` checked by `schedule.sh`.
+**Current release: 0.46.0** = batched reads in `doc-references` and the fact detector; the goldens' answers in `fixtures/answers`.
+0.45.0 was the account menu a popover, `ANUBIS_SCHEDULE_SWEEP_HOURS` checked by `schedule.sh`.
 0.44.0 was `test-times` (`buildtime.v2`): the median of up to three runs; a test JVM's first test apart (`jvm_first_test_s`, no bar). 0.43.0 was how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page,
 linked from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
 (`coverage`, `flake-rate`, `pyramid-shape` without a bar). 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each
-repo's CI artifact `anubis-reports`. 0.27.0 was M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code.
-0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
+repo's CI artifact `anubis-reports`. 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
@@ -84,7 +84,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
   `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a
-  checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
+  checkout), `facts/` (`FactDetector`: `RepoFacts`; `FileReads`: its reads, batched; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central, the npm registry, Docker Hub: fixed hosts, bounded, memoised, a request
   budget; Maven, semver and image-tag ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
   Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `AcceptanceReads`: the baseline acceptances the app shows; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); `PruneStatements`: retention of old runs; the migrations are `resources/db/migration`,

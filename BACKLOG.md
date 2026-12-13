@@ -15,8 +15,9 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Bars no fixture breaks** `npm-update-gap.majors_behind <= 5` and `always-loaded-docs.always_loaded_bytes <= 36000` (the
   ratchet on `suppressions.count` only with a baseline, in `ConventionsPackTest`): `GoldensTest` asks for a breaking repo per
   check, not per bar.
-- [new] **The goldens' canned answers as files** They are Kotlin (`core/src/test/kotlin/GoldenAnswers.kt`); as data beside each
-  fixture repo they could also let `anubis try` run offline.
+- [new] **`anubis try` offline** The canned answers of the goldens are data now (`fixtures/answers`, read by the tests' `AnswerFiles.kt`), so a
+  loader in `core` (or the CLI) could answer GitHub and the registries from a directory of them: `anubis try <check> --repo <path>
+  --answers DIR` without a token or a network. Nothing of it is built.
 - [new] **Not measured by docs yet** OpenAPI paths == routes (Q11). A sibling that names another repo's file bare (Astrid's
   `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes `~/Sources/<repo>/path`.
 - [new] **docs.v2: other file extensions** `doc-targets` reads bare names with a source extension an own file has; `.sh`, `.yaml`,
@@ -34,8 +35,11 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   (a `// eslint-disable` inside a string counts, a directive on a later line of its block comment is missed, `@[A Suppress]`).
   The own-files rule leaves out any directory named `build`, `samples`, `examples`, `testdata` (…) wherever it sits, so a Kotlin
   package of that name is not read (shared with docs.v1 and the fact detector).
-- [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
-  they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
+- [new] **Still one git process per file** `doc-references` and the fact detector now read in batches (`RepoTree.read`);
+  these still read file by file through `ManifestFiles.read` or `GitTree.head`: the imports `always-loaded-docs` follows (a breadth-first
+  walk, one file per step), the loops of `actions-update-gap`, `base-image-gap` and `compose-image-gap` over at most 100 files (each parses
+  a file before it reads the next, so a bound is reported in file order), the symlink targets of `GitTree` (up to 1,000, one `cat-file`
+  each) and a spec of the fact detector over 4 KiB (read to its head only, which a whole-file batch would not).
 - [new] **`buildtime.v2` to available** The user confirms the bars (no test over 10 s, the artifact at most 14 days old) once more
   repos publish JUnit XML. Toadie cut its tests over 10 s from 12 to 3 (its PR #282, 2026-12-13; the slowest 20.6 s). From 0.44.0
   a JVM's first test is held to no bar, but Toadie's Postgres start is paid by the first test that uses the database, which in one
