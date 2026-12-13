@@ -25,7 +25,7 @@ other agents"); no key travels in a message. The steps for any later version bum
 - **freshnessDays 8**: the hourly runner re-reports every known pair once its last attempt is 7 days old (DESIGN.md §10.1).
 - **The bar in prose** is the pack's; the ADR links the pack's page in the report app, `https://anubis.localhost:8491/packs/<id>`
   (shown as a link in Hammurabi once M3-4 adds the host to `TOADIE_EVIDENCE_HOSTS`), and the manifest at the release,
-  `https://github.com/liveweird/anubis/blob/v0.42.0/packs/<name>/<version>/pack.yaml`.
+  `https://github.com/liveweird/anubis/blob/v0.43.0/packs/<name>/<version>/pack.yaml`.
 - **`complyBy` 2027-01-15** (the user, 2026-12-13): most repos break at least one of the five on day one, and the date gives each
   repo's session about a month to fix its own drift before it counts as non-compliant.
 

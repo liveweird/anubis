@@ -37,7 +37,15 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
   they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
 - [new] **`buildtime.v2` to available** The user confirms the bars (no test over 10 s, the artifact at most 14 days old) once more
-  repos publish JUnit XML; Toadie breaks them today (12 tests over 10 s, the slowest 23.6 s): tell its session, through the user.
+  repos publish JUnit XML. Toadie cut its tests over 10 s from 12 to 3 (its PR #282, 2026-12-13; the slowest 20.6 s), and two of
+  the three are slow only because they run first in their JVM (next item).
+- [new] **`test-times`: a JVM's cold start and the runners' noise** (Toadie's session, 2026-12-13) Each test JVM's cold start (a
+  Postgres container, migrations, the app's boot and first login: 12 to 20 s on a CI runner) is charged to whichever test runs first
+  in it; Toadie's two AnnotationKey tests take 20.6 and 19.6 s that way and about 0.4 s on their own. And one commit varies a lot
+  between runners: four master runs gave 815 to 1026 test-seconds and 12 to 18 tests over 10 s. Options: hold each test's MEDIAN
+  over the (at most three) artifacts `CiReports` already downloads, steadier at no extra request; and for the cold start, either
+  report it apart or leave each JVM's first test out (Gradle's `TEST-*.xml` names no fork, so "first in its JVM" is a guess from
+  the timestamps when forks run in parallel). The pack is incubating, so either may change v2 itself; the user decides.
 - [new] **Test times of the web suites, and a repo with one half** `test-times` reads Gradle's `TEST-*.xml` only; vitest's JUnit reporter
   writes another file name and JavaScript numbers, so it needs a line in the contract and a rule in the reader. Until then a repo
   that publishes reports with no JUnit XML is an `ERROR` in `buildtime.v2`, as a missing half is in `tests.v1`: decide both together
