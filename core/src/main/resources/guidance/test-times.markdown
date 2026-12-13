@@ -1,13 +1,13 @@
 ### What Anubis reads
 
-The JUnit XML of the artifact `anubis-reports` that the repo's own CI uploads: every `TEST-*.xml` in the zip, in any directory, as Gradle writes them (`build/test-results/test/TEST-<class>.xml`), summed. Anubis lists the 20 newest successful runs on the default branch that a push triggered (never a pull request's), asks the newest 5 for the artifact, and downloads at most 3; the newest artifact that holds a `TEST-*.xml` is used. Upload `anubis-reports` from a workflow that runs on every push to the default branch. Nothing is built or run, and only JVM tests are read.
+The JUnit XML of the artifact `anubis-reports` that the repo's own CI uploads: every `TEST-*.xml` in the zip, in any directory, as Gradle writes them (`build/test-results/test/TEST-<class>.xml`), summed. Anubis lists the 20 newest successful runs on the default branch that a push triggered (never a pull request's), asks the newest 5 for the artifact, and downloads at most 3. Each number is the median of the runs whose artifact holds a `TEST-*.xml` with a test (with two, the strict one of the two middle values). Upload `anubis-reports` from a workflow that runs on every push to the default branch. Nothing is built or run, and only JVM tests are read.
 
 ### How to keep each measurement within its bar
 
 - Upload the test results with `actions/upload-artifact` as part of the artifact named `anubis-reports` (the `coverage` check explains the step), from the runs on the default branch.
 - Every suite and test needs a `name` and a `time` in plain seconds. A suite or test without them, or a `time` with a sign, an exponent or a separator, is refused. So is XML with a DOCTYPE that has an internal subset (`[ ... ]`), an entity other than the five predefined ones, an encoding other than UTF-8, or a version other than 1.0.
-- `slowest_test_s` is the slowest test and `tests_over_10s` counts the tests strictly over 10 seconds. The findings name the slowest tests and classes: speed them up or split them. `classes_total_s` is the sum of the classes' times, not the wall-clock time of the run, and a job's time-out stays with `ci-job-times`.
-- `artifact_age_days` is the age of the artifact used; push to the default branch regularly and set `retention-days` so the artifact does not expire.
+- `slowest_test_s` is the slowest test and `tests_over_10s` counts the tests strictly over 10 seconds, except the first test of each test JVM: it carries the JVM's start (a database container, migrations, the app's boot), so it is shown apart as `jvm_first_test_s` and held to no bar. Anubis tells it from the classes' start times and durations in each test task's directory, and only when every class there has a `timestamp` with a fraction of a second. The findings of the newest run name the slowest tests, the JVM-first ones and the slowest classes: speed them up or split them. `classes_total_s` is the sum of the classes' times, not the wall-clock time of the run, and a job's time-out stays with `ci-job-times`.
+- `artifact_age_days` is the age of the newest artifact used; push to the default branch regularly and set `retention-days` so the artifact does not expire.
 
 ### When it cannot measure
 

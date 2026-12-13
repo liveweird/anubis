@@ -532,7 +532,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` (**available, 0.42.0**; **M2-5a built, 0.38.0**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
 | `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
-| `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`) | slowest test and class (s), tests over 10 s, test count, the classes' total (s), the artifact's age (days) |
+| `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`): the median over the newest (at most three) runs that hold them, each test JVM's first test left out of the bars | slowest test and class (s), tests over 10 s, test count, the classes' total (s), jvm_first_test_s (no bar), the artifact's age (days) |
 
 The checkup dimensions 6 (UI consistency), 7 (authn/authz) and 9 (infrastructure) can become packs later. Authn/authz stays
 with `security-auditor` until then.
@@ -1259,11 +1259,31 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       test's own time is held to a fixed ceiling instead (10 s, the check's constant, in the measurement's name), and a job's time-out
       stays `ci-job-times`'. **JVM only for now**: Gradle writes the XML, the web suites write none.
     - **Measurements**: `slowest_test_s`, `tests_over_10s` (strictly over: a test of 10.000 s is not), `slowest_class_s`, `test_count`,
-      `classes_total_s` (the sum of the classes' times, not wall-clock: forks run side by side) and `artifact_age_days`, summed over
-      every `TEST-*.xml` of the artifact, whatever its directory (Toadie has two test tasks). They come from the newest of the three
-      newest artifacts that holds a `TEST-*.xml` (a docs-only run uploads none). When none does, or the files hold no test, the times
-      are left out with a finding, never 0, and the pack is an `ERROR` (nothing measured is never a pass). Findings: the run, the ten
-      slowest tests (`MEDIUM` when over the ceiling, and how many more are over it) and the five slowest classes.
+      `classes_total_s` (the sum of the classes' times, not wall-clock: forks run side by side), `jvm_first_test_s` (no bar) and
+      `artifact_age_days`, summed over every `TEST-*.xml` of an artifact, whatever its directory (Toadie has two test tasks).
+      **The median** (2026-12-13, after Toadie's session: one commit varies a lot between runners, four master runs gave 12 to 18 tests
+      over 10 s): every one of the newest three artifacts is read (each is downloaded once for both checks by `CiReports`, and a repo's 17
+      requests at most stand), and each number is the median over the runs that hold a `TEST-*.xml` with at least one test; with
+      two runs, the strict side of the two middle values by the number's direction (the higher, for everything but `test_count`,
+      whose better direction is higher: the lower); `artifact_age_days` is the newest of those runs'.
+      A docs-only run uploads none and is passed over. When no run holds times, or the files hold no test, the times are left out
+      with a finding, never 0, and the pack is an `ERROR` (nothing measured is never a pass). A later artifact that fails ends the
+      look there, what was read is used and a finding says why. **A JVM's first test** carries the JVM's cold start (a database
+      container, migrations, the app's boot: 12 to 20 s on a CI runner) and so says nothing of the test: it is counted in
+      `test_count` but left out of `slowest_test_s` and `tests_over_10s`, and the slowest of them is `jvm_first_test_s` (left out
+      when a run has none; the median is over the runs that have one). Gradle names no fork in `TEST-*.xml`, so `JvmStarts` tells
+      from each class's `timestamp` (the start, UTC, with a fraction of a second) and `time`, within ONE test task's directory: sort the classes by start, keep
+      each fork's end; a class that starts before every fork so far has ended found none free and opened a JVM (a class that starts
+      exactly at a fork's end reuses it); its first `<testcase>` in file order is the JVM's first test. The rule errs towards
+      strictness only: a fork it misses stays under the bars, and a directory where a class has no start with a fraction of a
+      second (a `timestamp` to the second only, as older Gradle writes it, cannot tell classes apart; or none at all) is not judged at all. A class with no test holds its fork too. Held aside until every
+      file has been seen, the classes' first tests are bounded (at most 5,000 classes; past that nothing is taken out). Toadie's own
+      artifact (run 49156187710): the rule finds two forks in its main test task, as the second class starts 15 ms after the first has
+      ended, so a cold start charged to a JVM's second class stays under the bars (AnnotationKeyTest: the class took 24.5 s, its first
+      test 19.6 s). Findings: a
+      "measured from" line for each run measured, a `LOW` one that the times are the median of N run(s) (naming them), then the newest
+      run's own: the ten slowest tests (`MEDIUM` when over the ceiling, and how many more are over it), a `LOW` one for each of its
+      JVM-first tests and the five slowest classes.
     - **The reader** (`JUnitReport`; StAX through `UntrustedXml`, the one hardened factory `KoverReport` uses too; hardened further
       after the security audit of 0.39.0: the bytes are decoded as strict UTF-8 first, with a BOM allowed, and a declaration must say XML 1.0 and UTF-8,
       and before the parser sees a character the text holds at most one declaration, at its start and with `version="1.0"` first, and no DOCTYPE
@@ -1299,8 +1319,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       provisional bars (2026-12-12): `slowest_test_s <= 10`, `tests_over_10s <= 0`, `artifact_age_days <= 14`. Measured 2026-12-12:
       Hammurabi 1,615 tests in 209 files, the slowest test 4.5 s and class 14.3 s, none over 10 s (keeps them); Toadie 2,785 tests in
       265 files, the slowest test 23.6 s and class 28.5 s, 12 over 10 s (breaks them). Fixtures: `kotlin-service` keeps the bars (two
-      test tasks, every test fast), `slow-ci` breaks them (three tests over 10 s, one at exactly 10 s that is not over), `neglected`
-      has no artifact. Pinned by `BuildTimeV2PackTest`, `CiTestTimesTest`, `CiReportsTest`, `TestTimesTallyTest` and `JUnitReportTest`.
+      test tasks, every test fast; three artifacts, `fixtures/artifacts/kotlin-service.older-1` and `.older-2` the older runs 4241
+      and 4240, so the median is exercised), `slow-ci` breaks them (three tests over 10 s, one at exactly 10 s that is not over; its
+      first test, a fast one, is the JVM's), `neglected` has no artifact. Pinned by `BuildTimeV2PackTest`, `CiTestTimesTest`,
+      `CiReportsTest`, `TestTimesTallyTest`, `JUnitReportTest` and the goldens.
 - **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (0.38.0)**: the reader of a repo's CI artifact, the
   check `coverage` and the pack `tests.v1` (incubating, the user's bars, below; `available` from 0.42.0, when the user confirmed the flake bar and no bar on the pyramid). **M2-5b built (0.40.0)**: the check `flake-rate` in the same pack (below). **M2-5c built (0.41.0)**: the check `pyramid-shape` in the same pack, measured without a bar (below).
   - **The seam** (the user, 2026-12-12: a self-hosted GitLab may replace GitHub one day): `CiArtifacts` (area `ci/`) finds and downloads a repo's
@@ -1323,7 +1345,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     JSON or time is one constant `ERROR`. The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken
     from an answer. **Requests a repo spends at most**: 1 (runs) + 5 (a run's artifacts) + 5 (comparisons) + 2 per download (3 at most) =
     17, and the default branch (1, the memo's, shared with the build-time checks); the 3,000 budget (`MAX_REQUESTS`) stands: eight repos are
-    about 650 requests without `coverage` and about 790 with it (`test-times` adds none beside `coverage`, and spends the same 17 at most when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight. `pyramid-shape` (M2-5c) asks nothing: it reads the snapshot.
+    about 650 requests without `coverage` and about 790 with it (`test-times` reads all three artifacts for its median where `coverage` stops at the first that holds both halves, so beside `coverage` it can add up to two downloads, within the same 17 a repo at most, and spends the same 17 when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight. `pyramid-shape` (M2-5c) asks nothing: it reads the snapshot.
   - **The one new outbound host** (the user's OK, 2026-12-12): the download endpoint (`GET .../actions/artifacts/{id}/zip`, with the existing
     read token, verified to work on the public repos) answers 302 to a read-only, single-blob signed address of GitHub's own storage that
     lives about ten minutes. Anubis follows THAT redirect only, and only when the whole text of the address is `https://productionresultssa`

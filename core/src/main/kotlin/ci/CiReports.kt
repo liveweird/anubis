@@ -62,7 +62,10 @@ class CiReports internal constructor(private val artifacts: CiArtifacts, private
     }
 
     companion object {
-        /** The artifacts downloaded per repo at most: the newest, and two more to find what it lacks. */
+        /**
+         * The artifacts downloaded per repo at most: the newest, and two more, read to find what `coverage` lacks and for the
+         * median of `test-times`.
+         */
         const val MAX_DOWNLOADS = 3
 
         /** What a reader is told when an earlier read of the artifacts was cut short. */

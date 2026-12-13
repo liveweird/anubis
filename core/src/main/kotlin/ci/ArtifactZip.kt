@@ -42,13 +42,14 @@ object ArtifactZip {
 
     /**
      * The files of [zip]; [CiArtifactsException] when it is not a readable zip or is over a bound. Each `TEST-*.xml` is handed to
-     * [suite] as it is inflated, in the zip's order, and not kept, as long as [wanted] says so (asked before each file: the files
+     * [suite] with its directory (the entry's path without the file name, `/` as the separator, empty at the top of the zip) as it
+     * is inflated, in the zip's order, and not kept, as long as [wanted] says so (asked before each file: the files
      * after it are still inflated and counted, against the bounds, and counted in [ArtifactFiles.junitSuites], but skipped, not
      * kept whole). [suite] is meant not to throw; whatever it throws that is not a [CiArtifactsException] (an `IOException`, an
      * `IllegalArgumentException`: the zip reader's own) is one constant [CiArtifactsException] that fails the artifact, never "not a
      * readable zip" and never an exception of another type.
      */
-    fun read(zip: ByteArray, wanted: () -> Boolean = { true }, suite: (ByteArray) -> Unit): ArtifactFiles {
+    fun read(zip: ByteArray, wanted: () -> Boolean = { true }, suite: (String, ByteArray) -> Unit): ArtifactFiles {
         // The zip reader answers "no entries" to bytes that are no zip at all.
         if (zip.size < SIGNATURE.size || !SIGNATURE.indices.all { zip[it] == SIGNATURE[it] }) unreadable(null)
         val scan = Scan(wanted, suite)
@@ -71,7 +72,7 @@ object ArtifactZip {
     private fun refuse(why: String): Nothing = throw CiArtifactsException(why)
 
     /** The entries seen so far: how many, how much they inflated to, and the files kept; the JUnit files go to [suite]. */
-    private class Scan(private val wanted: () -> Boolean, private val suite: (ByteArray) -> Unit) {
+    private class Scan(private val wanted: () -> Boolean, private val suite: (String, ByteArray) -> Unit) {
         var kover: ByteArray? = null
         var summary: ByteArray? = null
         var suites = 0
@@ -96,7 +97,7 @@ object ArtifactZip {
                     suites++
                     if (wanted()) {
                         val bytes = keep(stream)
-                        refusingUnexpected(SUITE_FAILED) { suite(bytes) }
+                        refusingUnexpected(SUITE_FAILED) { suite(path.substringBeforeLast('/', ""), bytes) }
                     } else {
                         skip(stream)
                     }

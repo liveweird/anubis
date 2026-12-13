@@ -10,11 +10,11 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.43.0** = how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page, linked
-from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
+**Current release: 0.44.0** = `test-times` (`buildtime.v2`): the median of up to three runs; a test JVM's first test apart
+(`jvm_first_test_s`, no bar). 0.43.0 was how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page,
+linked from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
 (`coverage`, `flake-rate`, `pyramid-shape` without a bar). 0.39.0 was `buildtime.v2` (incubating): `test-times` from the JUnit XML of each
-repo's CI artifact `anubis-reports`. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
-(GitHub releases, 3000 requests a run) and `npm-lock-sync`.
+repo's CI artifact `anubis-reports`.
 0.27.0 was
 M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.25.0 was the account menu, theme
 and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;

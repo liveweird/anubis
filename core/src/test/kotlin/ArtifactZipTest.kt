@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class ArtifactZipTest {
     private fun zip(vararg files: Pair<String, String>) = FakeArtifacts.zip(linkedMapOf(*files))
 
-    private fun read(zip: ByteArray) = ArtifactZip.read(zip) {}
+    private fun read(zip: ByteArray) = ArtifactZip.read(zip) { _, _ -> }
 
     private fun refused(bytes: ByteArray) = assertFailsWith<CiArtifactsException> { read(bytes) }.message
 
@@ -114,13 +114,14 @@ class ArtifactZipTest {
         // A JUnit file over the bound is refused by the zip before anything is handed over.
         var handed = 0
         val junit = FakeArtifacts.zipBytes(mapOf("test-results/test/TEST-big.xml" to over))
-        assertEquals(message, assertFailsWith<CiArtifactsException> { ArtifactZip.read(junit) { handed++ } }.message)
+        assertEquals(message, assertFailsWith<CiArtifactsException> { ArtifactZip.read(junit) { _, _ -> handed++ } }.message)
         assertEquals(0, handed)
     }
 
     @Test
-    fun `each JUnit file is handed over in the zip's order, and no other file is`() {
+    fun `each JUnit file is handed over in the zip's order with its directory, and no other file is`() {
         val handed = mutableListOf<String>()
+        val directories = mutableListOf<String>()
         val files = ArtifactZip.read(
             zip(
                 "test-results/test/TEST-a.AMain.xml" to "<a/>",
@@ -131,10 +132,21 @@ class ArtifactZipTest {
                 "TEST-c.json" to "<c/>",
                 "test-results/TEST-d.xml/" to "",
             ),
-        ) { handed += it.decodeToString() }
+        ) { directory, bytes ->
+            directories += directory
+            handed += bytes.decodeToString()
+        }
         assertEquals(listOf("<a/>", "<b/>"), handed)
+        assertEquals(listOf("test-results/test", "test-results/planTest"), directories)
         assertEquals(2, files.junitSuites)
         assertEquals("<k/>", files.kover?.decodeToString())
+    }
+
+    @Test
+    fun `a JUnit file at the top of the zip has the empty directory, and a backslash is a slash in the directory`() {
+        val directories = mutableListOf<String>()
+        ArtifactZip.read(zip("TEST-a.xml" to "<a/>", "x\\y/TEST-b.xml" to "<b/>")) { directory, _ -> directories += directory }
+        assertEquals(listOf("", "x/y"), directories)
     }
 
     @Test
@@ -184,9 +196,9 @@ class ArtifactZipTest {
         val files = ArtifactZip.read(
             zip("a/TEST-a.xml" to "<a/>", "a/TEST-b.xml" to "<b/>", "a/TEST-c.xml" to "<c/>", "kover/report.xml" to "<k/>"),
             { wanted },
-        ) {
-            handed += it.decodeToString()
-            wanted = handed.size < 2 && it.decodeToString() != "<b/>"
+        ) { _, bytes ->
+            handed += bytes.decodeToString()
+            wanted = handed.size < 2 && bytes.decodeToString() != "<b/>"
         }
         assertEquals(listOf("<a/>", "<b/>"), handed)
         assertEquals(3, files.junitSuites)
@@ -194,7 +206,7 @@ class ArtifactZipTest {
         // A skipped file is still inflated and counted: one over the bound is refused, skipped or not.
         val over = ByteArray(ArtifactZip.MAX_ENTRY_BYTES + 1)
         val bomb = FakeArtifacts.zipBytes(linkedMapOf("TEST-a.xml" to "<a/>".toByteArray(), "TEST-b.xml" to over))
-        val message = assertFailsWith<CiArtifactsException> { ArtifactZip.read(bomb, { false }) { handed += "never" } }.message
+        val message = assertFailsWith<CiArtifactsException> { ArtifactZip.read(bomb, { false }) { _, _ -> handed += "never" } }.message
         assertEquals("a file in the artifact inflates to more than 16 MiB", message)
         assertEquals(listOf("<a/>", "<b/>"), handed)
     }
@@ -214,5 +226,5 @@ class ArtifactZipTest {
         assertFailsWith<InterruptedException> { readThrowing(file, InterruptedException()) }
     }
 
-    private fun readThrowing(zip: ByteArray, thrown: Throwable) = ArtifactZip.read(zip) { throw thrown }
+    private fun readThrowing(zip: ByteArray, thrown: Throwable) = ArtifactZip.read(zip) { _, _ -> throw thrown }
 }

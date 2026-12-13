@@ -178,21 +178,25 @@ internal object GoldenAnswers {
     /**
      * The CI as it answers for the fixture repo [repo]: the files under `fixtures/artifacts/<repo>` zipped as the artifact
      * `anubis-reports` of a successful push run 4242 on the default branch, uploaded two days before [now]; a repo with no such
-     * directory has no artifact.
+     * directory has no artifact. The directories `<repo>.older-1` and `<repo>.older-2`, when there are any, are the artifacts of the
+     * runs 4241 and 4240 before it, uploaded a day apart (the median of `test-times` reads up to three).
      */
     fun artifacts(repo: String): CiArtifacts {
-        val dir = Path.of(System.getProperty("repo.root"), "fixtures", "artifacts", repo)
-        val files = if (Files.isDirectory(dir)) {
-            Files.walk(dir).use { paths ->
-                paths.filter(Files::isRegularFile).toList().sortedBy { it.relativeTo(dir).invariantSeparatorsPathString }
-                    .associate { it.relativeTo(dir).invariantSeparatorsPathString to Files.readAllBytes(it) }
-            }
-        } else {
-            null
+        val newest = artifact(repo, 4242, 2)
+        val older = listOfNotNull(artifact("$repo.older-1", 4241, 3, repo), artifact("$repo.older-2", 4240, 4, repo))
+        return FakeArtifacts(newest, older, ci = "github-actions")
+    }
+
+    private fun artifact(directory: String, id: Long, daysOld: Long, repo: String = directory): CiArtifact? {
+        val dir = Path.of(System.getProperty("repo.root"), "fixtures", "artifacts", directory)
+        if (!Files.isDirectory(dir)) return null
+        val files = Files.walk(dir).use { paths ->
+            paths.filter(Files::isRegularFile).toList().sortedBy { it.relativeTo(dir).invariantSeparatorsPathString }
+                .associate { it.relativeTo(dir).invariantSeparatorsPathString to Files.readAllBytes(it) }
         }
-        val created = now.minus(Duration.ofDays(2))
-        val run = CiRun(4242, "0123456789abcdef0123456789abcdef01234567", created, "https://github.com/liveweird/$repo/actions/runs/4242")
-        return FakeArtifacts(files?.let { CiArtifact(run, FakeArtifacts.zipBytes(it)) }, ci = "github-actions")
+        val sha = "0123456789abcdef0123456789abcdef01234567"
+        val run = CiRun(id, sha, now.minus(Duration.ofDays(daysOld)), "https://github.com/liveweird/$repo/actions/runs/$id")
+        return CiArtifact(run, FakeArtifacts.zipBytes(files))
     }
 
     private fun daysAgo(days: Long): Instant = now.minus(Duration.ofDays(days))

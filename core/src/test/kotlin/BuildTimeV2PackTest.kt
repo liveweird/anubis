@@ -88,7 +88,7 @@ class BuildTimeV2PackTest {
         assertEquals(Verdict.PASS, result.verdict, result.toString())
         assertEquals(
             jobLines + listOf(
-                "test-times.slowest_test_s <= 10: HOLDS at 0.75", "test-times.tests_over_10s <= 0: HOLDS at 0",
+                "test-times.slowest_test_s <= 10: HOLDS at 0.7", "test-times.tests_over_10s <= 0: HOLDS at 0",
                 "test-times.artifact_age_days <= 14: HOLDS at 2",
             ),
             decided(result),
