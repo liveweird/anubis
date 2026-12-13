@@ -1229,6 +1229,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       slowest tests (`MEDIUM` when over the ceiling, and how many more are over it) and the five slowest classes.
     - **The reader** (`JUnitReport`; StAX through `UntrustedXml`, the one hardened factory `KoverReport` uses too; hardened further
       after the security audit of 0.39.0: the bytes are decoded as strict UTF-8 first, with a BOM allowed, and a declaration must say XML 1.0 and UTF-8,
+      and before the parser sees a character the text holds at most one declaration, at its start and with `version="1.0"` first, and no DOCTYPE
+      with an internal subset (a second declaration would select the JDK's XML 1.1 scanner, quadratic on line ends in an attribute: 7 s a 4 MiB file),
       so no control character of XML 1.1 and no other charset gets in and the JDK's `[Fatal Error]` line never reaches the runner's log; only elements and
       attributes in no namespace are read, so `a:time` is no `time` and `<x:testsuite>` is an unknown element; every exception the parser throws, a
       `MissingResourceException` included, is the reader's constant `ERROR` with NO cause, since a parser's exception pins the parser, its tables and

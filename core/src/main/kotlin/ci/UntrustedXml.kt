@@ -19,6 +19,8 @@ import javax.xml.stream.XMLStreamReader
  */
 internal object UntrustedXml {
     private const val BOM = '﻿'
+    private val DECLARATION = Regex("<\\?[xX][mM][lL](?=[\\s?])")
+    private val VERSION_1_0 = Regex("<\\?xml\\s+version\\s*=\\s*(\"1\\.0\"|'1\\.0')")
 
     /**
      * What [use] answers over a reader of [xml]; the reader is closed after it. Anything wrong with the XML, and every exception the
@@ -26,16 +28,44 @@ internal object UntrustedXml {
      * [CiArtifactsException] [use] throws itself stands.
      */
     fun <T> read(xml: ByteArray, problem: String, use: (XMLStreamReader) -> T): T = refusingUnexpected(problem) {
-        val reader = factory().createXMLStreamReader(StringReader(decode(xml)))
+        val text = decode(xml)
+        if (!opensPlainly(text)) throw CiArtifactsException(problem)
+        val reader = factory().createXMLStreamReader(StringReader(text))
         try {
-            val encoding = reader.characterEncodingScheme
-            if (reader.version.let { it != null && it != "1.0" } || encoding?.equals("UTF-8", ignoreCase = true) == false) {
+            // The version was read before the parser ([opensPlainly]); the encoding a declaration names must be what was decoded.
+            if (reader.characterEncodingScheme?.equals("UTF-8", ignoreCase = true) == false) {
                 throw CiArtifactsException(problem)
             }
             use(reader)
         } finally {
             reader.close()
         }
+    }
+
+    /**
+     * Whether [text] may reach the parser at all, read before it does, in linear time: at most one XML declaration (any `<?xml`, in
+     * any case, is a declaration's target), at the very start and saying version 1.0 first, as the XML spec orders it; and no
+     * DOCTYPE with an internal subset. A second declaration right behind the first would let a file say 1.1 to the JDK, which
+     * then reads it with its XML 1.1 scanner (quadratic on line ends in an attribute value: 7 s a 4 MiB file), while the reader's
+     * own `version` answers 1.0; an internal subset is never needed (Kover's DOCTYPE has none) and, cut short, makes the JDK print
+     * on the process's error stream.
+     */
+    private fun opensPlainly(text: String): Boolean {
+        val declarations = DECLARATION.findAll(text).take(2).map { it.range.first }.toList()
+        val declared = when {
+            declarations.isEmpty() -> true
+            declarations.size > 1 || declarations.first() != 0 -> false
+            else -> VERSION_1_0.matchesAt(text, 0)
+        }
+        return declared && !hasInternalSubset(text)
+    }
+
+    /** Whether [text]'s first DOCTYPE opens a `[` before its `>` (or before the end, when it has none). */
+    private fun hasInternalSubset(text: String): Boolean {
+        val doctype = text.indexOf("<!DOCTYPE")
+        if (doctype < 0) return false
+        val end = text.indexOf('>', doctype).takeIf { it >= 0 } ?: text.length
+        return text.indexOf('[', doctype) in doctype until end
     }
 
     private fun decode(xml: ByteArray): String {

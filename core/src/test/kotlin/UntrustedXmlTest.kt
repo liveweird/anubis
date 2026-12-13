@@ -125,6 +125,33 @@ class UntrustedXmlTest {
     }
 
     @Test
+    fun `only one declaration reaches the parser, at the start and saying 1_0 first, and no DOCTYPE with an internal subset`() {
+        // A second declaration would switch the JDK to its XML 1.1 scanner (quadratic on line ends in an attribute value) while the
+        // reader's version said 1.0: refused before the parser sees a character, a 1 MiB attribute of carriage returns or not.
+        val returns = "\r".repeat(1 shl 20)
+        val twice = """<?xml version="1.1"?><?xml version="1.0"?><testsuite name="s" time="1" x="$returns"/>"""
+        assertEquals(junit, junitRefusal(twice.toByteArray()))
+        listOf(
+            """ <?xml version="1.0"?>$validSuite""",
+            """<?xml encoding="UTF-8" version="1.0"?>$validSuite""",
+            """<?xml version="1.0"?><?XML version="1.0"?>$validSuite""",
+            """$validSuite<?xMl version="1.0"?>""",
+            """<!DOCTYPE testsuite [<!ENTITY a "b">]>$validSuite""",
+            """<!DOCTYPE testsuite [""",
+            """<!DOCTYPE testsuite""",
+        ).forEach { assertEquals(junit, junitRefusal(it.toByteArray()), it) }
+        assertEquals("", errorOutput { junitRefusal("<!DOCTYPE testsuite [".toByteArray()) }, "a subset cut short is never parsed")
+        assertEquals(1, JUnitReport.parse("<?xml version='1.0'?>$validSuite".toByteArray()).size)
+        assertEquals(1, JUnitReport.parse("""<?xml-stylesheet href="a.xsl"?>$validSuite""".toByteArray()).size)
+        val bracketLater = """<!DOCTYPE testsuite SYSTEM "t.dtd">""" +
+            """<testsuite name="s[1]" time="1"><testcase name="t" time="0.5"/></testsuite>"""
+        assertEquals("s[1]", JUnitReport.parse(bracketLater.toByteArray()).single().name)
+        val jacoco = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+            """<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">"""
+        assertEquals(2, KoverReport.parse("$jacoco$validReport".toByteArray()).lines?.covered)
+    }
+
+    @Test
     fun `XML 1_1 cannot carry a control character into a name`() {
         val name = "a\u001Bb\u0085c\u0001d"
         val file = """<?xml version="1.1"?><testsuite name="$name" time="1"/>""".toByteArray()
