@@ -1,7 +1,8 @@
-# M5-1: five ADRs that adopt Anubis's available packs (draft, 2026-12-13)
+# M5-1: five ADRs that adopt Anubis's available packs (2026-12-13)
 
-**Status: a draft for the user.** Nothing here has been sent to Hammurabi's or Toadie's session, and nothing on the running
-stacks has changed. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
+**Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
+Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
+`tests.v1` and `docs.v2`. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
 ## What is asked
@@ -25,8 +26,8 @@ other agents"); no key travels in a message. The steps for any later version bum
 - **The bar in prose** is the pack's; the ADR links the pack's page in the report app, `https://anubis.localhost:8491/packs/<id>`
   (shown as a link in Hammurabi once M3-4 adds the host to `TOADIE_EVIDENCE_HOSTS`), and the manifest at the release,
   `https://github.com/liveweird/anubis/blob/v0.42.0/packs/<name>/<version>/pack.yaml`.
-- **For the user to choose: `complyBy`.** Most repos break at least one of the five on day one. With no date, Toadie shows them
-  `NON_COMPLIANT` from the first report. With a date, each repo gets time to fix its own drift first.
+- **`complyBy` 2027-01-15** (the user, 2026-12-13): most repos break at least one of the five on day one, and the date gives each
+  repo's session about a month to fix its own drift before it counts as non-compliant.
 
 ## The five decisions
 
