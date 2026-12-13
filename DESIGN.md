@@ -1627,7 +1627,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 ### M5 Rollout
 
 - **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4. **Drafted (2026-12-13)**
-  for the five available packs over the eight repos, with the day-one verdicts, for the user: `ops/adr-requests/M5-1-adopt-five-packs.md`.
+  for the five available packs over the eight repos, with the day-one verdicts: `ops/adr-requests/M5-1-adopt-five-packs.md`. The user
+  (2026-12-13): `complyBy` 2027-01-15, staged: `deps.v1` and `conventions.v1` first (sent that day), then `tests.v1` and `docs.v2`, then
+  `buildtime.v1` superseding ADR-0017.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).
 - **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
