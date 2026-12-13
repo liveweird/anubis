@@ -52,7 +52,7 @@ kotlinx-serialization = "1.13.0"
 # below (read reactor-netty's Netty version off its published pom: 1.4.0, in the 2026.0.0 train, is built on 4.2.20; 4.2.21
 # (2026-11-25) is the patch after it, which puts back the glibc floor that 4.2.20's native transports had raised to 2.33 by mistake);
 # `:core:checkDependencyAlignment` fails on drift.
-netty = "4.2.21.Final"
+netty = "4.2.22.Final"
 # The R2DBC PostgreSQL driver (the store's reads and writes, through Exposed); the family's line (Astrolabe, Hammurabi).
 r2dbc-postgresql = "1.1.3.RELEASE"
 # Bounded pooling over the plain R2DBC factory (the store keeps a pool of two for the length of one call); the family's line.
