@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.46.0",
+    "2026-12-14",
+    [
+      "Fewer git processes per check",
+      "doc-references and the repo-fact detector read a repo's files in one git process instead of one per file, within the same bounds and reporting the same errors in the same order.",
+      "The canned GitHub and registry answers that the goldens are measured against are now data files under fixtures/answers.",
+      "No verdict changes: every golden is byte-identical.",
+    ],
+    [
+      "Mniej procesów git na sprawdzenie",
+      "doc-references i wykrywanie cech repozytorium czytają pliki w jednym procesie git zamiast jednego na plik, w tych samych granicach i zgłaszając te same błędy w tej samej kolejności.",
+      "Przygotowane odpowiedzi GitHuba i rejestrów, względem których mierzone są wzorce, są teraz plikami danych w fixtures/answers.",
+      "Żaden werdykt się nie zmienia: każdy wzorzec jest identyczny co do bajtu.",
+    ],
+  ),
+  release(
     "0.45.0",
     "2026-12-14",
     [
