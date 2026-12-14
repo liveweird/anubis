@@ -16,7 +16,7 @@ detekt = "1.23.8"
 # runs out of heap, this is the first suspect.
 exposed = "1.6.1"
 # Flyway migrates the store's schema (`core/src/main/resources/db/migration`); Astrolabe's line (Hammurabi runs 13.12.0).
-flyway = "13.13.0"
+flyway = "13.14.0"
 # The YAML parser (M1-3a: the pack manifests under packs/), the user's choice (2026-12-06): it reads YAML into the same
 # kotlinx.serialization types the JSON code uses. 0.79.0 was the version Hammurabi resolves; 0.104.0 since 2026-12-08 (Dependabot; it
 # asks for kotlinx-serialization 1.9.0 and snakeyaml-engine-kmp 4.0.1, both signed by the keys that signed the versions before).
@@ -52,7 +52,7 @@ kotlinx-serialization = "1.13.0"
 # below (read reactor-netty's Netty version off its published pom: 1.4.0, in the 2026.0.0 train, is built on 4.2.20; 4.2.21
 # (2026-11-25) is the patch after it, which puts back the glibc floor that 4.2.20's native transports had raised to 2.33 by mistake);
 # `:core:checkDependencyAlignment` fails on drift.
-netty = "4.2.21.Final"
+netty = "4.2.22.Final"
 # The R2DBC PostgreSQL driver (the store's reads and writes, through Exposed); the family's line (Astrolabe, Hammurabi).
 r2dbc-postgresql = "1.1.3.RELEASE"
 # Bounded pooling over the plain R2DBC factory (the store keeps a pool of two for the length of one call); the family's line.
