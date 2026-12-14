@@ -46,7 +46,7 @@ bound to an id it still has records for leaves them `STALE`. Until a pack is bou
 2. **The old pairs go by themselves:** a known pair is forgotten when 6.9 answers `RULE_NOT_ACTIVE` or `UNKNOWN_RULE` (DESIGN.md §7.2).
 3. **Deprecate the old version** once no ADR in force names it: `status: deprecated` and a non-material changelog line, in a
    release. A deprecated pack is still polled and runnable, but leaves the daily sweep, and `GoldensTest` keeps its pins.
-   A version that no ADR ever adopted (`docs.v1` beside `docs.v2`) can be deprecated as soon as its successor is adopted.
+   A version that no ADR ever adopted (`docs.v1` and `docs.v2` beside `docs.v3`) can be deprecated as soon as its successor is adopted.
 
 **The first uses:** `buildtime.v0` → `buildtime.v1` under ADR-0017, and the first adoption of `deps.v1`, `conventions.v1`,
-`docs.v2` and `tests.v1` (M5-1).
+`docs.v3` and `tests.v1` (M5-1).

@@ -27,6 +27,24 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.48.0",
+    "2026-12-14",
+    [
+      "docs.v3 (incubating): fewer false broken references",
+      "doc-paths and doc-names replace doc-references and doc-targets in docs.v3. A path inside a whole directory the repo's own .gitignore files ignore, and that the commit holds nothing of, is a build output, not a broken reference; a link is never excused.",
+      "A name with the token N (format-N.json) holds only when a real file of that directory has digits there.",
+      "Bare names of scripts and configuration files (sh, sql, json, yaml, yml, toml) are read too.",
+      "docs.v1 and docs.v2 are unchanged. docs.v3 keeps docs.v2's bars and is incubating: no ADR adopts it and the hourly run does not report it to Toadie.",
+    ],
+    [
+      "docs.v3 (w inkubacji): mniej fałszywych zerwanych odwołań",
+      "doc-paths i doc-names zastępują w docs.v3 doc-references i doc-targets. Ścieżka wewnątrz całego katalogu, który ignorują pliki .gitignore repozytorium i z którego commit nie zawiera niczego, jest wynikiem budowania, a nie zerwanym odwołaniem; link nigdy nie jest usprawiedliwiony.",
+      "Nazwa z symbolem N (format-N.json) jest poprawna tylko wtedy, gdy prawdziwy plik w tym katalogu ma w tym miejscu cyfry.",
+      "Odczytywane są też gołe nazwy skryptów i plików konfiguracyjnych (sh, sql, json, yaml, yml, toml).",
+      "docs.v1 i docs.v2 się nie zmieniają. docs.v3 zachowuje progi docs.v2 i jest w inkubacji: żaden ADR go nie przyjmuje, a cogodzinny przebieg nie zgłasza go do Toadie.",
+    ],
+  ),
+  release(
     "0.47.0",
     "2026-12-14",
     [

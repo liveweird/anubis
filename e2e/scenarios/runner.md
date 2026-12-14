@@ -24,7 +24,7 @@ run, and it fetches the eight repos of `targets.yaml` from GitHub.
    - *Expected*: 401 (the stub enforces the key).
 2. The spec waits (up to 120 s) until the stub has received a 6.9 report.
    - *Expected*: the only call the stub turned away is that keyless one (the mounted key is the one it reads); it was polled once for each of the seven packs that
-     are not incubating (`buildtime.v0`, `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v1`, `docs.v2`, `tests.v1`; not `complexity.v1`, `deps.v2` or `buildtime.v2`),
+     are not incubating (`buildtime.v0`, `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v1`, `docs.v2`, `tests.v1`; not `complexity.v1`, `deps.v2`, `buildtime.v2` or `docs.v3`),
      answered 403 for `deps.v1`, `docs.v1` and `docs.v2` and with two items for `conventions.v1`.
    - *Expected*: exactly one report, of a run id `anubis-<UTC stamp>-<6 hex>`, with two rows, `ADR-9001` and `ADR-9002` of `conventions.v1`
      by entity id 901 and 902, each an `ERROR` checked within the last ten minutes with a message that says the thresholds were not

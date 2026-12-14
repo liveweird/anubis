@@ -1,0 +1,4 @@
+# What the web build and its tests write.
+coverage
+dist
+/src/gen/

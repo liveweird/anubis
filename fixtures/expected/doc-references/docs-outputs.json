@@ -1,0 +1,97 @@
+{
+    "check": "doc-references",
+    "repo": "docs-outputs",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "markdown-references-1"
+    },
+    "measurements": [
+        {
+            "name": "refs",
+            "value": 13.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "docs",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_links",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_paths",
+            "value": 7.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_lines",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "broken_refs",
+            "value": 8.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "docs/guide.md",
+            "line": 5,
+            "severity": "MEDIUM",
+            "message": "`web/coverage/coverage-summary.json` names no file of the repo"
+        },
+        {
+            "path": "docs/guide.md",
+            "line": 5,
+            "severity": "MEDIUM",
+            "message": "the link ../web/coverage/index.html names no file of the repo"
+        },
+        {
+            "path": "docs/guide.md",
+            "line": 6,
+            "severity": "MEDIUM",
+            "message": "`web/out/report.json` names no file of the repo"
+        },
+        {
+            "path": "docs/guide.md",
+            "line": 6,
+            "severity": "MEDIUM",
+            "message": "`web/src/out/report.json` names no file of the repo"
+        },
+        {
+            "path": "docs/guide.md",
+            "line": 10,
+            "severity": "MEDIUM",
+            "message": "`data/outline/format-N.json` names no file of the repo"
+        },
+        {
+            "path": "docs/guide.md",
+            "line": 11,
+            "severity": "MEDIUM",
+            "message": "`data/outline/version-N.json` names no file of the repo"
+        },
+        {
+            "path": "web/README.md",
+            "line": 3,
+            "severity": "MEDIUM",
+            "message": "`src/gen/types.ts` names no file of the repo"
+        },
+        {
+            "path": "web/README.md",
+            "line": 4,
+            "severity": "MEDIUM",
+            "message": "`src/api/client.ts` names no file of the repo"
+        }
+    ]
+}

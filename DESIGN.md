@@ -524,6 +524,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
 | `docs.v2` (**M2-6c built, 0.33.0, incubating**; **`available` since 0.35.0**, the user's bars, 2026-12-11) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
+| `docs.v3` (**M2-6d built, 0.48.0, incubating**) | `docs.v2`'s bars, measured by `doc-paths` in place of `doc-references` (a path under a directory the repo's own `.gitignore` ignores, and a number pattern a file fits, are not broken) and by `doc-names` in place of `doc-targets` (bare names of scripts, SQL and configuration files; a directory git ignores is not missing) | `docs.v2`'s, and ignored references, pattern references, pattern names, ignored directories |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
@@ -796,6 +797,10 @@ Not before M5.
   file, 256 MiB in all, beyond them an `ERROR`; (7) no `appliesTo`: a repo without Kotlin, TypeScript or JavaScript passes on
   zeros, with a finding; (8) the scanners are approximations with known misses (KDoc of `KotlinSuppressions` and
   `ScriptSuppressions`; BACKLOG).
+- **`docs.v3` defaults, for the user to confirm** (2026-12-14, M2-6d): (1) every bar is docs.v2's; (2) only a whole ignored
+  directory that the commit holds nothing of, under a directory it has, excuses a path, never a pattern for single files; (3) the number placeholder is `N`
+  alone, verified against a real file; (4) bare names of `sh`, `sql`, `json`, `yaml`, `yml` and `toml` files are read, `md` and
+  the rest are not; (5) the check ids `doc-paths` and `doc-names`, frozen once the pack is available.
 - **`docs.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-6a): (1) `broken_refs <= 0` (`<= 2` would
   pass five repos instead of one); (2) one shared bar of 36,000 bytes for the always-loaded docs (alternative: each repo's own
   number, as `buildtime` does); (3) `AGENTS.md` and nested `CLAUDE.md` are outside the always-loaded set (nested is measured
@@ -1619,8 +1624,46 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       5; 1,663 (the four broken anchors are real: a heading that was renamed). Astrolabe 39, 0, 1029, 13, 82, 5; 2,488. Covenant 16, 0,
       168, 8, 55, 2; 23,838. Flow 30, 0, 700, 11, 69, 6; 2,449. Hammurabi 9, 0, 324, 15, 56, 5; 2,463. Lettuce 14, 0, 454, 7, 110, 7;
       17,143. Toadie 14, 0, 614, 11, 96, 18; 37,367 (over the bar). Anubis itself: 0 broken, 3 unresolved, `AGENTS.md` absent.
-    - Not yet: file names with other extensions (`.sh`, `.yaml`, `.json`), directories read against `.gitignore` (so `web/dist`
-      is no finding), the nested `AGENTS.md` as a bar.
+    - Not yet: the nested `AGENTS.md` as a bar. File names with other extensions and directories read against `.gitignore` came
+      with M2-6d.
+  - **M2-6d built (0.48.0)**: `docs.v3`, `incubating`: docs.v2's bars, measured by two NEW checks in place of docs.v2's two
+    scanners. As in M2-6c none is edited: the manifest has no per-pack option of a check, one list of findings cannot serve two
+    rules, and more bare names would move docs.v2's ratchet on a repo that did not change. `doc-references` and `doc-targets`
+    measure for docs.v1 and docs.v2 as before (their goldens and pins are untouched; the scans are shared code, and the new rules
+    are an option only the new checks pass). What prompted it: 3 of the family's 14 broken references in the sweep of 2026-12-12
+    were not drift (two files the build writes and git ignores, one file name that is a pattern).
+    - `doc-paths` is `doc-references` with two cases in which a code span that names no file is not broken. A link is never
+      excused (it is dead on GitHub whatever git ignores), a span with an elision neither.
+      - **An ignored output.** The path's directories are walked from the top against the commit's own `.gitignore` files
+        (`IgnoreRules`): the regular files of that name on the way, the deepest first, in each the last matching line winning, `!`
+        taking a directory back, nothing below an ignored directory taken back, as git decides. When the first ignored directory
+        holds nothing in the tree and its parent directory is there (a path through a directory the commit lacks, such as an old module's,
+        stays broken, whatever the ignore line), the span counts as `ignored_refs` (no bar), with a LOW finding that names the
+        directory and the line. It extends the rule for `node_modules`, `build` and `.gradle` to what the repo itself declares. It is decided from
+        the commit alone, by Anubis's own reader: git is not asked (it would need a work tree, and reads ignore files outside the
+        commit, the repo's local exclude file and a global one, which differ per machine) and no library is added. The files are
+        read one at a time, as the walk needs them (a handful a run), not in a batch: reading ahead would open files git's own
+        decision never opens. Only a subset of the syntax is read and everything else falls on the
+        strict side: a pattern for single files, a line with a backslash, `[` or `**` inside a name, and a path with `.` or `..`
+        leave the reference broken, and a `!` line that is not understood takes everything back. Held against `git check-ignore`
+        on about 33,000 directories of the nine repos, and in `IgnoreRulesTest` against real git: Anubis calls no directory
+        ignored that git does not.
+      - **A number pattern.** A file name with the token `N` holds when a file or symlink directly in that directory has digits
+        in its place; it counts as `pattern_refs` (no bar), with no finding and no line check. Verified, not skipped.
+    - `doc-names` is `doc-targets` with: bare names of six more extensions (`sh`, `sql`, `json`, `yaml`, `yml`, `toml`; a closed
+      list, each read only when an own file has it); the number pattern on a bare name (`pattern_names`); a directory span that
+      git ignores counted as `ignored_dirs`, not `missing_dirs`, with no finding. Measured and left out: `md`, `txt` and
+      `properties`, whose unresolved names are table columns, exported files and JSON paths.
+    - Thresholds: docs.v2's, provisional until the user confirms (§12). A new version starts without a baseline, so each repo's
+      first kept run sets the one for `unresolved_names`.
+    - Measured 2026-12-14 on the siblings' HEADs (broken references under docs.v2 then docs.v3; unresolved names; missing
+      directories): Adder 1, 1; 13, 16; 5, 0. Astrid 3, 3; 5, 10; 5, 3.
+      Astrolabe 2, 1; 13, 13; 5, 0. Covenant 0, 0; 8, 9; 2, 0. Flow 2, 2; 11, 16; 6, 0. Hammurabi 2, 1; 15, 16; 5, 0. Lettuce 2, 2; 7, 11;
+      7, 2. Toadie 2, 1; 11, 12; 18, 16. The 11 references still broken are real (stale lines, deleted files, another repo's file written
+      bare, a path relative to a directory only the prose names). docs.v3 gives the same verdict and score as docs.v2 for all nine repos.
+      Anubis itself: docs.v2 and docs.v3 PASS; 5 and 22 unresolved names.
+    - Not yet: a pattern for single files as a reason (also the `.gitignore` of `*` inside a kept directory); bare names of other
+      extensions; the nested `AGENTS.md` as a bar.
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
   `conventions.v1` (`incubating`, **`available` since 0.21.0** with Q15's `anubis baseline accept`; the user chose the pack, §12):
   - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every
@@ -1704,7 +1747,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 - **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4. **Drafted (2026-12-13)**
   for the five available packs over the eight repos, with the day-one verdicts: `ops/adr-requests/M5-1-adopt-five-packs.md`. The user
-  (2026-12-13): `complyBy` 2027-01-15, staged: `deps.v1` and `conventions.v1` first (sent that day), then `tests.v1` and `docs.v2`, then
+  (2026-12-13): `complyBy` 2027-01-15, staged: `deps.v1` and `conventions.v1` first (sent that day), then `tests.v1` and `docs.v3`
+  (2026-12-14: `docs.v3` takes `docs.v2`'s place in wave 2 once it is available; `docs.v2` is then not adopted), then
   `buildtime.v1` superseding ADR-0017.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).

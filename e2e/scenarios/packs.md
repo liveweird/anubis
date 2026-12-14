@@ -3,9 +3,9 @@
 - **Spec**: [tests/packs.spec.ts](../tests/packs.spec.ts)
 - **Actors**: the one account, signed in through the API (`login`), and a signed-out visitor who signs in through the form
 - **Owns** (exclusive state): nothing, read-only. The pages list the packs the app's release ships (`packs/`: `buildtime.v0`,
-  `buildtime.v1`, `buildtime.v2` (incubating), `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `deps.v2` (incubating), `docs.v1`, `docs.v2`, `tests.v1`, `tests.v2` (incubating)) and "adopted
+  `buildtime.v1`, `buildtime.v2` (incubating), `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `deps.v2` (incubating), `docs.v1`, `docs.v2`, `docs.v3` (incubating), `tests.v1`, `tests.v2` (incubating)) and "adopted
   by" is read from the seeded known pairs (`core/src/test/kotlin/SeedStore.kt`): `docs.v1` under ADR-0007 and ADR-0031, `deps.v1` under ADR-0012,
-  every other pack, `buildtime.v2`, `deps.v2`, `docs.v2` and `tests.v1` included, under none.
+  every other pack, `buildtime.v2`, `deps.v2`, `docs.v2`, `docs.v3` and `tests.v1` included, under none.
 
 ## Scenario: the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them
 
@@ -14,8 +14,8 @@
      "derived, never declared".
    - *Expected*: the group headings are buildtime, complexity, conventions, deps, docs, tests. The table "Versions of buildtime" has three rows, `buildtime.v2`
      (marked "newest", Incubating) above `buildtime.v1` (Available) and `buildtime.v0`.
-   - *Expected*: the table "Versions of docs" has two rows, `docs.v2` (marked "newest", Available) above `docs.v1`; `docs.v1`'s row has the
-     dimension `docs` and "ADR-0007, ADR-0031"; `conventions.v1`'s is a dash read as "Not adopted as far as Toadie's due work shows".
+   - *Expected*: the table "Versions of docs" has three rows, `docs.v3` (marked "newest", Incubating) above `docs.v2` (Available) and `docs.v1`;
+     `docs.v1`'s row has the dimension `docs` and "ADR-0007, ADR-0031"; `conventions.v1`'s is a dash read as "Not adopted as far as Toadie's due work shows".
    - *Expected*: the table "Versions of deps" has two rows, `deps.v2` (marked "newest", Incubating) above `deps.v1`, whose row has "ADR-0012".
 
 ## Scenario: a pack's page has its description, its checks with their bounds, its changelog and the rules that adopted it
@@ -31,7 +31,10 @@
      (`docs.v2` is available) and "Other versions" links `docs.v2`.
 2. They open `/packs/docs.v2`.
    - *Expected*: `doc-references` has "broken_refs ≤ 0"; `doc-targets` has "broken_anchors ≤ 0" and "unresolved_names ratchet: never worse than
-     the baseline"; `agents-md` has "agents_md_bytes ≤ 32,768".
+     the baseline"; `agents-md` has "agents_md_bytes ≤ 32,768"; no notice says "This version is not the newest of docs." (`docs.v3`
+     incubates, so the app skips it as a successor).
+   - Then they open `/packs/docs.v3`: `doc-paths` has "broken_refs ≤ 0" and `doc-names` has "unresolved_names ratchet: never worse than the
+     baseline".
 3. They open `/packs/conventions.v1`, `/packs/deps.v1` and `/packs/buildtime.v1`.
    - *Expected*: `conventions.v1`'s check `suppressions` has "count ratchet: never worse than the baseline" and "unjustified ≤ 0";
      `deps.v1`'s `gradle-update-gap` applies to "Repos that have all of: gradle.", "Adopted by" names ADR-0012 and no notice says

@@ -495,7 +495,7 @@ class CliTest {
         assertEquals(
             listOf(
                 "buildtime.v0", "buildtime.v1", "buildtime.v2", "complexity.v1", "conventions.v1", "deps.v1", "deps.v2", "docs.v1",
-                "docs.v2", "tests.v1", "tests.v2",
+                "docs.v2", "docs.v3", "tests.v1", "tests.v2",
             ),
             env.catalog.packs.map { it.id.value },
         )
