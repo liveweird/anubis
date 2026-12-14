@@ -40,7 +40,7 @@
   `react-markdown` ^10.1.0 and `remark-gfm` ^4.0.1 (approved by the user, 2026-12-08, for the changelog page; Adder's renderer and ranges, the only
   markdown packages; `npm install` added 96 packages to the lockfile, all their transitive remark/unified/micromark tree, and changed no existing
   version; `npm audit --omit=dev` reports none; `MarkdownView` renders the "document" variant only, with no raw HTML).
-  Node is pinned in `mise.toml` and `.nvmrc` (26.14.0 since 2026-12-08, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
+  Node is pinned in `mise.toml` and `.nvmrc` (26.15.0 since 2026-12-14, 26.14.0 from 2026-12-08, together; the Dockerfile's `node:` tag is the same pin, held by `ComposeAppTest`).
 - **New to the family:** a dependency no sibling has verified gets its provenance checked another way. clikt-core 5.2.1
   (2026-12-06): its jar's SHA-1 equals the `.sha1` Maven Central publishes. That is the same repository, not independent
   proof; a PGP check of the `.asc` was not possible (no `gpg` on the machine). The M3-1 stack (2026-12-07) added 134 checksum
