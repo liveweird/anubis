@@ -3,8 +3,8 @@
 The repo's own Markdown files (`*.md`), outside fenced code blocks and HTML comments, for three kinds of reference that `doc-paths` does not read:
 
 - **Anchors.** A link `file.md#heading` or `#heading` to a heading of an own Markdown document. Headings become anchors the way GitHub makes them (lower case, spaces as `-`, repeated headings numbered `-1`, `-2`), and an `id=` or `name=` attribute of an HTML tag is an anchor too. `#top` and line anchors (`#L12`) are not counted.
-- **Bare file names.** A code span that is one file name, such as `Main.kt`, `gates.sh` or `Foo.kt:12`. Its extension is a Kotlin, TypeScript or JavaScript source extension, or `sh`, `sql`, `json`, `yaml`, `yml` or `toml`, and an own file of the repo has that extension. It holds when any file or symlink of the repo has that name, anywhere. A name with `N` between `-`, `_` or `.` (`format-N.json`) holds when a file has digits there (`format-1.json`); it counts as `pattern_names`.
-- **Directories.** A code span shaped like a directory path, such as `src/main/` or `docs/guide`. One that names no directory is `missing_dirs`, unless a committed `.gitignore` ignores it and the commit holds nothing of it (`web/dist`): that one is `ignored_dirs`.
+- **Bare file names.** A code span that is one file name, such as `Main.kt`, `gates.sh` or `Foo.kt:12`. Its extension is a Kotlin, TypeScript or JavaScript source extension, or `sh`, `sql`, `json`, `yaml`, `yml` or `toml`, and an own file of the repo has that extension. It holds when any file or symlink of the repo has that name, anywhere. A name with a part `N`, set off by `-`, `_` or `.` or at its start or end (`format-N.json`, `N.json`), holds when a file has digits there (`format-1.json`); it counts as `pattern_names`.
+- **Directories.** A code span shaped like a directory path, such as `src/main/` or `docs/guide`. One that names no directory is `missing_dirs`, unless a committed `.gitignore` ignores it, the commit holds nothing of it and its parent is there (`web/dist`): that one is `ignored_dirs`.
 
 ### How to keep each measurement within its bar
 

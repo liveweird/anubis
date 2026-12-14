@@ -14,8 +14,9 @@ import ch.nokillswit.anubis.model.ReadsRepo
  *
  * - **An ignored output (rule I).** The path lies under a directory that a committed `.gitignore` ignores ([IgnoreRules]: the
  *   commit's own files only, the last matching line of the deepest file deciding, `!` taking a directory back, nothing below an
- *   ignored directory taken back) and the commit holds nothing of it. It counts in `refs` and `ignored_refs`, not in
- *   `broken_paths`, and a LOW finding names the directory and the `.gitignore` line.
+ *   ignored directory taken back) and the commit holds nothing of it, under a directory the commit has (a path through a directory
+ *   the commit lacks is broken). It counts in `refs` and `ignored_refs`, not in `broken_paths`, and a LOW finding names the
+ *   directory and the `.gitignore` line.
  * - **A number pattern (rule P).** A file name with the token `N` (`format-N.json`) holds when a file or symlink directly in
  *   that directory has digits in its place ([NumberPattern]). It counts in `refs` and `pattern_refs`, with no finding; a `:line`
  *   on it is not checked. Tried before the first.

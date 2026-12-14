@@ -798,7 +798,7 @@ Not before M5.
   zeros, with a finding; (8) the scanners are approximations with known misses (KDoc of `KotlinSuppressions` and
   `ScriptSuppressions`; BACKLOG).
 - **`docs.v3` defaults, for the user to confirm** (2026-12-14, M2-6d): (1) every bar is docs.v2's; (2) only a whole ignored
-  directory that the commit holds nothing of excuses a path, never a pattern for single files; (3) the number placeholder is `N`
+  directory that the commit holds nothing of, under a directory it has, excuses a path, never a pattern for single files; (3) the number placeholder is `N`
   alone, verified against a real file; (4) bare names of `sh`, `sql`, `json`, `yaml`, `yml` and `toml` files are read, `md` and
   the rest are not; (5) the check ids `doc-paths` and `doc-names`, frozen once the pack is available.
 - **`docs.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-6a): (1) `broken_refs <= 0` (`<= 2` would
@@ -1637,8 +1637,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       - **An ignored output.** The path's directories are walked from the top against the commit's own `.gitignore` files
         (`IgnoreRules`): the regular files of that name on the way, the deepest first, in each the last matching line winning, `!`
         taking a directory back, nothing below an ignored directory taken back, as git decides. When the first ignored directory
-        holds nothing in the tree, the span counts as `ignored_refs` (no bar), with a LOW finding that names the directory and the
-        line. It extends the rule for `node_modules`, `build` and `.gradle` to what the repo itself declares. It is decided from
+        holds nothing in the tree and its parent directory is there (a path through a directory the commit lacks, such as an old module's,
+        stays broken, whatever the ignore line), the span counts as `ignored_refs` (no bar), with a LOW finding that names the
+        directory and the line. It extends the rule for `node_modules`, `build` and `.gradle` to what the repo itself declares. It is decided from
         the commit alone, by Anubis's own reader: git is not asked (it would need a work tree, and reads ignore files outside the
         commit, the repo's local exclude file and a global one, which differ per machine) and no library is added. The files are
         read one at a time, as the walk needs them (a handful a run), not in a batch: reading ahead would open files git's own

@@ -59,6 +59,18 @@ class PathExcusesTest {
     }
 
     @Test
+    fun `a path through a directory the commit lacks is not excused, under an unanchored or an anchored pattern`() {
+        val tree = mapOf("web/App.tsx" to "x", "web/sub/y.ts" to "x")
+        val unanchored = excuses(tree + ("web/.gitignore" to "dist\n"))
+        assertNull(unanchored.ignored("", segments("web/oldmodule/dist/app.js"), true))
+        assertNull(unanchored.ignored("", segments("web/oldmodule/dist"), false))
+        assertEquals(IgnoredDir("web/sub/dist", "web/.gitignore", 1), unanchored.ignored("", segments("web/sub/dist/app.js"), true))
+        val anchored = excuses(tree + (".gitignore" to "web/**/dist/\n"))
+        assertNull(anchored.ignored("", segments("web/oldmodule/dist/app.js"), true))
+        assertEquals(IgnoredDir("web/sub/dist", ".gitignore", 1), anchored.ignored("", segments("web/sub/dist/app.js"), true))
+    }
+
+    @Test
     fun `a span with an elision excuses nothing`() {
         val files = mapOf("web/.gitignore" to "coverage\n", "web/App.tsx" to "x", "data/format-1.json" to "x")
         val excuses = excuses(files)

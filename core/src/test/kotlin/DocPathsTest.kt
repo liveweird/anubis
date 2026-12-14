@@ -77,6 +77,16 @@ class DocPathsTest {
     }
 
     @Test
+    fun `a path through a directory the commit lacks is broken, whatever the ignore line says`() {
+        for (ignore in listOf("dist\n", "web/**/dist/\n", "/web/oldmodule/dist/\n")) {
+            val outcome = run(withDoc("`web/oldmodule/dist/app.js`", mapOf(".gitignore" to ignore)))
+            assertEquals(1, broken(outcome), ignore)
+            assertEquals(0, measured(outcome).getValue("ignored_refs"), ignore)
+        }
+        assertEquals(0, broken(run(withDoc("`web/sub/dist/app.js`", mapOf(".gitignore" to "dist\n", "web/sub/y.ts" to "x")))))
+    }
+
+    @Test
     fun `a link is never excused, nor a span with an elision`() {
         val ignore = mapOf(".gitignore" to "coverage\n")
         val link = run(withDoc("[report](web/coverage/index.html)", ignore))
@@ -97,10 +107,10 @@ class DocPathsTest {
     @Test
     fun `a later line takes a directory back and the last matching line wins`() {
         val doc = "`web/out/x.json` `web/src/out/x.json`"
-        val taken = run(withDoc(doc, mapOf(".gitignore" to "out/\n!**/src/**/out/\n")))
+        val taken = run(withDoc(doc, mapOf(".gitignore" to "out/\n!**/src/**/out/\n", "web/src/y.ts" to "x")))
         assertEquals(mapOf("refs" to 2, "ignored_refs" to 1, "pattern_refs" to 0), counts(taken))
         assertEquals("README.md:1: `web/src/out/x.json` names no file of the repo", lines(taken).first())
-        val swapped = run(withDoc(doc, mapOf(".gitignore" to "!**/src/**/out/\nout/\n")))
+        val swapped = run(withDoc(doc, mapOf(".gitignore" to "!**/src/**/out/\nout/\n", "web/src/y.ts" to "x")))
         assertEquals(mapOf("refs" to 2, "ignored_refs" to 2, "pattern_refs" to 0), counts(swapped))
         assertEquals(0, broken(swapped))
     }
@@ -127,7 +137,7 @@ class DocPathsTest {
         assertEquals(1, broken(logs))
         val star = mapOf(".gitignore" to "web/out/*\n")
         assertEquals(1, broken(run(withDoc("`web/out/x.json`", star))))
-        assertEquals(0, broken(run(withDoc("`web/out/sub/x.json`", star))))
+        assertEquals(0, broken(run(withDoc("`web/out/sub/x.json`", star + ("web/out/keep.txt" to "x")))))
     }
 
     @Test

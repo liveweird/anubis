@@ -193,7 +193,7 @@ class PackRoutesTest {
         assertEquals(HttpStatusCode.OK, list.status)
         assertFalse("jdbc" in list.bodyAsText() || "password" in list.bodyAsText())
         val packs = list.body<PackListDto>().items
-        assertEquals(11, packs.size)
+        assertEquals(12, packs.size)
         assertTrue(packs.all { it.adoptedBy == null })
         assertTrue(""""adoptedBy":null""" in list.bodyAsText())
 

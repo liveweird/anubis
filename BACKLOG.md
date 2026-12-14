@@ -166,6 +166,10 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
+- [new] **Every release starts CI with a cold Gradle cache** setup-java's `cache: gradle` keys on the build files, and a release bumps
+  `version` in `build.gradle.kts`, so the first runs of each release download every jar again; on 2026-12-13/14 that met the plugin
+  portal's and Maven Central's outages four times (one rerun each). Keep the version out of the hashed files (a `gradle.properties` the
+  key ignores) or add a restore key on the previous cache.
 - [new] **Tell the siblings their account menu is a `role="menu"` holding radiogroups** Anubis's account menu is a Mantine popover now
   (a labelled dialog: Tab order, Escape returns focus to the trigger, Up/Down move a segment); Adder, which it was ported from, and
   any other sibling with the same `Menu.Dropdown` around language and theme SegmentedControls have the ARIA violation (axe flags it).

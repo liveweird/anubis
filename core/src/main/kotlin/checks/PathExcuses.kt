@@ -19,15 +19,22 @@ internal class PathExcuses(private val tree: RepoTree, private val paths: RepoPa
 
     /**
      * The directory git ignores that excuses the unresolved span: the first ignored directory on the way of a rooting that holds
-     * nothing in the tree. [namesFile] says whether the span's last segment is a file (it is never asked about, only its
-     * directories are).
+     * nothing in the tree, under a directory the tree has. [namesFile] says whether the span's last segment is a file (it is never
+     * asked about, only its directories are).
      */
     fun ignored(docDir: String, segments: List<String>, namesFile: Boolean): IgnoredDir? {
         if (Markdown.ELISION in segments) return null
         return paths.rootings(docDir, segments).orEmpty().firstNotNullOfOrNull { rooting ->
-            rules.firstIgnored(if (namesFile) rooting.dropLast(1) else rooting)?.takeIf { !paths.exists(it.dir.split('/')) }
+            rules.firstIgnored(if (namesFile) rooting.dropLast(1) else rooting)?.takeIf { holdsNothingUnder(it.dir.split('/')) }
         }
     }
+
+    /**
+     * Whether the ignored directory [dir] is a place a build could have made: it holds nothing in the tree, and the directory
+     * above it is there. A path through a directory the commit lacks (an old module's) is broken, not ignored. A top-level
+     * directory of a span that is ours exists, so none is ever excused here.
+     */
+    private fun holdsNothingUnder(dir: List<String>): Boolean = !paths.exists(dir) && paths.exists(dir.dropLast(1))
 
     /** Whether the unresolved file span is a number pattern that a file or symlink directly in its directory fits. */
     fun fitsPattern(docDir: String, segments: List<String>): Boolean {

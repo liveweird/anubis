@@ -19,8 +19,8 @@ import ch.nokillswit.anubis.model.ReadsRepo
  * - **A number pattern (rule Q).** A counted name that no file has, and that is a pattern ([NumberPattern]: `format-N.json`)
  *   that the base name of some file fits, counts in `names` and `pattern_names`, with no finding.
  * - **A directory git ignores (rule D).** A directory span that names no directory, whose first ignored directory a committed
- *   `.gitignore` ignores and the commit holds nothing of ([IgnoreRules], as in [DocPaths]), counts in `dirs` and `ignored_dirs`,
- *   not `missing_dirs`, with no finding. A span with an elision is missing as before.
+ *   `.gitignore` ignores and the commit holds nothing of, under a directory the commit has ([IgnoreRules], as in [DocPaths]),
+ *   counts in `dirs` and `ignored_dirs`, not `missing_dirs`, with no finding. A span with an elision is missing as before.
  *
  * A `.gitignore` is read only when a missing directory needs it, within [ignore]: over a bound is an error, never a partial count.
  *

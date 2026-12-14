@@ -135,6 +135,14 @@ class NamedTargetsTest {
     }
 
     @Test
+    fun `a directory under a directory the commit lacks is missing, even when its own name is ignored`() {
+        val outcome = run(ignores + ("README.md" to "`web/oldmodule/dist`"))
+        assertEquals(1, measured(outcome).getValue("missing_dirs"))
+        assertEquals(0, measured(outcome).getValue("ignored_dirs"))
+        assertEquals(listOf("README.md:1: `web/oldmodule/dist` names no directory of the repo"), lines(outcome))
+    }
+
+    @Test
     fun `a gitignore over its bound is an error, and the refusals of the documents and links are those of doc-targets`() {
         val files = ignores + ("README.md" to "`web/dist`")
         val over = run(files, NamedTargets(ignore = IgnoreBounds(maxBytes = 3)))
