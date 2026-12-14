@@ -1,0 +1,11 @@
+{
+    "check": "flake-rate-v2",
+    "repo": "docs-only",
+    "error": "none of ci.yml, e2e.yml, quality.yml exists on main",
+    "provenance": {
+        "source": "github-actions-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [],
+    "findings": []
+}

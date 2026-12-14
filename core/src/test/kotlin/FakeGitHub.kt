@@ -10,12 +10,14 @@ import ch.nokillswit.anubis.github.Release
 import ch.nokillswit.anubis.github.WorkflowRun
 
 /**
- * What GitHub says of the completed runs: each workflow's [listings] (newest first) and the jobs of each run's attempts. One
- * constructor parameter of [FakeGitHub], which has no room for two more (detekt's `LongParameterList`).
+ * What GitHub says of the completed runs: each workflow's [listings] (newest first), the jobs of each run's attempts, and the
+ * workflow files at a commit (`<path>@<sha>`; a null text is a file that is not there). One constructor parameter of [FakeGitHub],
+ * which has no room for more (detekt's `LongParameterList`).
  */
 internal class CompletedRuns(
     val listings: Map<String, List<CompletedRun>> = emptyMap(),
     val attempts: Map<Long, AttemptJobs> = emptyMap(),
+    val files: Map<String, String?> = emptyMap(),
 )
 
 /**
@@ -38,7 +40,8 @@ internal class FakeGitHub(
 
     override fun file(repo: GitHubRepo, path: String, ref: String): String? {
         asked += "file $path@$ref"
-        return budgets
+        val key = "$path@$ref"
+        return if (completed.files.containsKey(key)) completed.files[key] else budgets
     }
 
     override fun successfulRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<WorkflowRun>? {

@@ -76,7 +76,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, `MemoGitHub`: one
   memo per run, the token file; `GitHubArtifacts`), `ci/` (`CiArtifacts`: the seam to a CI's artifacts; `CiReports`: each artifact read once a run; `ArtifactZip`, the Kover, vitest and JUnit readers), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
   `ToadieReport`: a run to rows, `ReportUrl`, `EvidenceLinks`: the evidence links), `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks:
-  `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs`
+  `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs; `JobTimeOuts`: a cancelled job that ran to its limit); `DocReferences`, `AlwaysLoadedDocs`
   (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `FunctionSizes` (`KotlinFunctions`,
   `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptTypes`, `TypeArguments`, `ScriptCode`, `MainSources`; the read bounds are `ReadBounds`'s, as for `Suppressions`); `GradleUpdateGap`,

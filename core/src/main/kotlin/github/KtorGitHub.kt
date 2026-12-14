@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -184,13 +185,25 @@ private data class AttemptJobDto(
     val name: String,
     @SerialName("run_attempt") val attempt: Int,
     val conclusion: String? = null,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
     val steps: List<StepDto> = emptyList(),
 ) {
-    fun job() = AttemptJob(attempt, name, conclusion, steps.firstOrNull { it.conclusion == "failure" }?.name)
+    fun job(): AttemptJob {
+        val started = startedAt?.let(Instant::parse)
+        val completed = completedAt?.let(Instant::parse)
+        // A job queued and cancelled before a runner took it may carry both times and no step that started: it never ran.
+        val ran = if (started != null && completed != null && steps.any { it.startedAt != null }) {
+            Duration.between(started, completed).takeUnless { it.isNegative }
+        } else {
+            null
+        }
+        return AttemptJob(attempt, name, conclusion, steps.firstOrNull { it.conclusion == "failure" }?.name, ran)
+    }
 }
 
 @Serializable
-private data class StepDto(val name: String, val conclusion: String? = null)
+private data class StepDto(val name: String, val conclusion: String? = null, @SerialName("started_at") val startedAt: String? = null)
 
 /** A release as the API lists it; a draft, or one without a publication date, is not a release anybody can use. */
 @Serializable

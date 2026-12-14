@@ -13,6 +13,7 @@ import ch.nokillswit.anubis.checks.ComposeImageGap
 import ch.nokillswit.anubis.checks.DependabotBumps
 import ch.nokillswit.anubis.checks.DocReferences
 import ch.nokillswit.anubis.checks.DocTargets
+import ch.nokillswit.anubis.checks.FlakeRules
 import ch.nokillswit.anubis.checks.GradleUpdateGap
 import ch.nokillswit.anubis.checks.GradleWrapperGap
 import ch.nokillswit.anubis.checks.KotlinFunctions
@@ -79,7 +80,7 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
                 DocReferences(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
                 GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(), BaseImageGap(images),
                 ComposeImageGap(images), CiCoverage(reports, clock), CiTestTimes(reports, clock),
-                CiFlakeRate(github, clock), PyramidShape(),
+                CiFlakeRate(github, clock), CiFlakeRate(github, clock, FlakeRules.V2), PyramidShape(),
             )
         }
     }

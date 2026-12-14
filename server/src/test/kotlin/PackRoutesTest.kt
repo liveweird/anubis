@@ -64,7 +64,7 @@ class PackRoutesTest {
         assertEquals(
             listOf(
                 "buildtime.v2", "buildtime.v1", "buildtime.v0", "complexity.v1", "conventions.v1", "deps.v2", "deps.v1", "docs.v2",
-                "docs.v1", "tests.v1",
+                "docs.v1", "tests.v2", "tests.v1",
             ),
             packs.map { it.id },
         )
@@ -72,11 +72,11 @@ class PackRoutesTest {
             PackSummaryDto("docs.v1", "docs", "v1", "docs", "AVAILABLE", false, listOf("ADR-0007", "ADR-0031")),
             packs.single { it.id == "docs.v1" },
         )
-        assertEquals(listOf(true, false, false, true, true, true, false, true, false, true), packs.map { it.newest })
+        assertEquals(listOf(true, false, false, true, true, true, false, true, false, true, false), packs.map { it.newest })
         assertEquals(
             listOf(
                 emptyList(), emptyList(), listOf("ADR-0002"), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
-                listOf("ADR-0007", "ADR-0031"), emptyList(),
+                listOf("ADR-0007", "ADR-0031"), emptyList(), emptyList(),
             ),
             packs.map { it.adoptedBy },
         )
@@ -193,7 +193,7 @@ class PackRoutesTest {
         assertEquals(HttpStatusCode.OK, list.status)
         assertFalse("jdbc" in list.bodyAsText() || "password" in list.bodyAsText())
         val packs = list.body<PackListDto>().items
-        assertEquals(10, packs.size)
+        assertEquals(11, packs.size)
         assertTrue(packs.all { it.adoptedBy == null })
         assertTrue(""""adoptedBy":null""" in list.bodyAsText())
 
