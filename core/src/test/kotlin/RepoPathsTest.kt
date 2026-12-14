@@ -93,6 +93,27 @@ class RepoPathsTest {
     }
 
     @Test
+    fun `the rootings of a span are the root, the doc's directory, both or none`() {
+        assertEquals(listOf(listOf("src", "main", "Gone.kt")), paths.rootings("", listOf("src", "main", "Gone.kt")))
+        assertEquals(listOf(listOf("docs", "assets", "x.png")), paths.rootings("docs", listOf("assets", "x.png")))
+        assertEquals(
+            listOf(listOf("src", "App.tsx"), listOf("web", "src", "App.tsx")),
+            paths.rootings("web", listOf("src", "App.tsx")),
+        )
+        assertNull(paths.rootings("docs", listOf("elsewhere", "Foo.kt")))
+        assertNull(paths.rootings("", emptyList()))
+    }
+
+    @Test
+    fun `the rootings follow a symlinked directory, stop at an elision, and refuse what cannot be followed or is too deep`() {
+        assertEquals(listOf(listOf("shared", "gone.md")), linked.rootings("", listOf("shared-link", "gone.md")))
+        assertEquals(listOf(listOf("shared", "…", "x.md")), linked.rootings("", listOf("deep-link", "…", "x.md")))
+        assertNull(linked.rootings("", listOf("outside-link", "x.md")))
+        assertNull(linked.rootings("", listOf("outside-link", "…", "x.md")))
+        assertNull(paths.rootings("", List(RepoPaths.MAX_SEGMENTS + 1) { "a" } + "b.kt"))
+    }
+
+    @Test
     fun `an unresolved span that names no file, or goes through foreign code, is not counted`() {
         assertNull(span("", "src/gone/"))
         assertNull(span("", "src/main/nothing", claimsFile = false))

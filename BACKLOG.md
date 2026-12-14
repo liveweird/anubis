@@ -20,10 +20,18 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   --answers DIR` without a token or a network. Nothing of it is built.
 - [new] **Not measured by docs yet** OpenAPI paths == routes (Q11). A sibling that names another repo's file bare (Astrid's
   `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes `~/Sources/<repo>/path`.
-- [new] **docs.v2: other file extensions** `doc-targets` reads bare names with a source extension an own file has; `.sh`, `.yaml`,
-  `.json`, `.sql` and the like (`gates.sh`, `compose.yaml`) are not read yet.
-- [new] **docs.v2: directories against `.gitignore`** a doc names `web/dist`, `web/.eslintcache` or `e2e/stack-logs/`, which the
-  build or a run makes and git ignores: each is a LOW `missing_dirs` finding and no bar. Reading `.gitignore` would drop them.
+- [new] **`docs.v3` to available** The user confirms docs.v3's bars (docs.v2's) and the defaults of DESIGN.md §12 once a few
+  daily sweeps have measured it beside docs.v2. Then one release makes it available (`.claude/docs/pack-versions.md`, step 1.4),
+  the user binds the id in Toadie, and wave 2 of M5-1 adopts it (`ops/adr-requests/M5-1-adopt-five-packs.md`).
+- [new] **The siblings' eleven real broken references** They stay broken under docs.v3: stale lines, deleted files, another
+  repo's file written bare, a path relative to a directory only the prose names. The list is in
+  `ops/adr-requests/M5-1-adopt-five-packs.md`; each is asked of its repo's session through the user.
+- [new] **docs.v3: what is not a reason, and not read, yet** A `.gitignore` line that ignores files one by one excuses nothing (a
+  pattern such as `*.log`, or the keep-the-directory idiom, a `.gitignore` of `*` inside it); no measured case yet. Bare names
+  with md, txt, css, html and other extensions are not read: measured 2026-12-14, md alone adds 25 unresolved names in Flow (22 of
+  them one table column whose name ends in .md), 13 in Astrid and 12 in Hammurabi (files a feature exports).
+- [new] **Deprecate `docs.v1` and `docs.v2`** once an ADR has adopted docs.v3 and none in force names the older two
+  (`.claude/docs/pack-versions.md`, step 4.3).
 - [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
   is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
 - [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
@@ -37,7 +45,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   package of that name is not read (shared with docs.v1 and the fact detector).
 - [new] **Still one git process per file** `doc-references` and the fact detector now read in batches (`RepoTree.read`);
   these still read file by file through `ManifestFiles.read` or `GitTree.head`: the imports `always-loaded-docs` follows (a breadth-first
-  walk, one file per step), the loops of `actions-update-gap`, `base-image-gap` and `compose-image-gap` over at most 100 files (each parses
+  walk, one file per step), the `.gitignore` files `doc-paths` and `doc-names` read, one for each directory on the way of a reference that does not resolve (a
+  handful a run, on purpose: DESIGN.md M2-6d), the loops of `actions-update-gap`, `base-image-gap` and `compose-image-gap` over at most 100 files (each parses
   a file before it reads the next, so a bound is reported in file order), the symlink targets of `GitTree` (up to 1,000, one `cat-file`
   each) and a spec of the fact detector over 4 KiB (read to its head only, which a whole-file batch would not).
 - [new] **`buildtime.v2` to available** The user confirms the bars (no test over 10 s, the artifact at most 14 days old) once more
@@ -154,12 +163,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   their sessions through the user when the M5-1 ADRs go out: which packs their ADRs hold them to, that each check's "How to comply" is on
   `https://anubis.localhost:8491/packs/<id>`, and that `~/Sources/anubis/scripts/check.sh <pack> .` checks the committed HEAD before a push
   (`README.md`, "Checking a repo against a pack"). Draft: `ops/adr-requests/M5-1-adopt-five-packs.md`.
-- [new] **`doc-references` reads a build output or a placeholder as a broken reference** In the sweep of 2026-12-12, two of the
-  family's broken references name a file the build writes and git ignores (vitest's coverage summary under web/coverage, Hammurabi and
-  Toadie) and one a pattern (an outline fixture named format-N.json, Astrolabe); Lettuce's web README names src/api/client.ts, which may
-  be relative to the README's own directory. Each would hold a repo below `docs.v2` once an ADR adopts it (M5-1): a rule for ignored outputs,
-  placeholders and paths relative to the doc's own directory, or a reason in the doc, before or with the adoption. A new rule is
-  material for an available pack (`docs.v3`).
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).

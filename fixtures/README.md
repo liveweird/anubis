@@ -43,6 +43,7 @@ The repo's own budgets file is read from the repo (`repos/<repo>`), and the arti
 |---|---|
 | `docs-drift` | its docs point at 13 things, 4 of them broken (a link, two paths, a line past the end of a file); a `CLAUDE.md` imports a file that is not there |
 | `docs-only` | docs and no source, no `CLAUDE.md`, no CI: the checks that need a CI file or source answer with a finding or an error |
+| `docs-outputs` | docs that name what the build writes and git ignores, a file by a number pattern and scripts by their bare names: `doc-references` counts 8 broken references and `doc-paths` 4 (three paths lie under a directory a committed `.gitignore` ignores and one is a pattern a file fits; a link, a directory a later `!` line takes back, a pattern no file fits and a file that is not there stay broken); `doc-names` reads `gates.sh` and counts `web/dist` as ignored, not missing; `docs.v1` and `docs.v2` fail on it |
 | `docs-stale` | docs that went stale where `doc-references` cannot see it: six anchors, two of them broken (a heading that was renamed, `#usage-2` past the two `Usage` headings), a file name and a directory nothing has, and an `AGENTS.md` of 36,135 bytes; every reference `docs.v1` reads is true, so it passes |
 | `kotlin-cli` | a Gradle repo with no suppression, no npm and no Dependabot; one dependency (clikt) the canned Maven Central does not know, so it counts as unresolved |
 | `kotlin-service` | the repo that mostly keeps its bars: docs that are true, a budgets file, runs within it, dependencies a little behind, one Dependabot bump waiting 12 days, a Gradle wrapper and its actions a little behind (a SHA-pinned action with its version comment), a lockfile that records its ranges, a Dockerfile whose base images are all pinned by digest and a little behind (an `ARG` default, `--platform`, a stage reference), a compose file whose images are pinned by digest and a little behind (a `${VAR:-default}` tag, a `v`-prefixed tag, a service that builds its own); its job has no time-out; a workflow that uploads the artifact `anubis-reports`, whose files hold both halves (the JVM and the web coverage) and the JUnit XML of two test tasks, every test fast; forty default-branch runs in twenty days, one of which passed only on a re-run (a flake rate of 2.5%); eight tests in a pyramid: five unit tests (two in Kotlin, three in vitest), two Kotlin tests against a database and one Playwright spec |
@@ -76,6 +77,9 @@ check's bug fix moved it. Otherwise the change is a material one (DESIGN.md §5.
 
 - A name git ignores (`build/`, `out/`, `bin/`, `logs/`, `*.log`, `.env`, `*.local`) exists on your disk and not in CI's checkout:
   a fixture must not contain one.
+- `docs-outputs` has `.gitignore` files of its own. Git applies them inside this checkout too, so never add a file they ignore;
+  and Gradle's default excludes keep a `.gitignore` out of an input directory, so the `Test` task of `core` takes their texts as
+  an input of its own (`fixtureIgnoreFiles`).
 - The directory reader skips `.git`, `node_modules`, `build` and `.gradle`.
 - A code span in a fixture's README that looks like a path is a reference `doc-references` checks: write it only when it is meant.
 - A lockfile's `resolved` must start with `https://registry.npmjs.org/`, or the check does not read the package.

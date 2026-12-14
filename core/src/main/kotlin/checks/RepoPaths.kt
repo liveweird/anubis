@@ -79,14 +79,27 @@ internal class RepoPaths(files: List<RepoFile>, private val links: Map<String, S
      * [claimsFile] and does not go through somebody else's code.
      */
     fun span(docDir: String, segments: List<String>, claimsFile: Boolean): Resolution? {
+        val real = rootings(docDir, segments) ?: return null
+        return judge(segments, real, Markdown.ELISION in segments, claimsFile)
+    }
+
+    /**
+     * The paths the span [segments] may mean in a doc of [docDir]: from the root when its first segment is a top-level entry, from
+     * the doc's directory when it is an entry there, each with its symlinked directories followed (up to the first elision, which
+     * stands for real ones). Null when it is not ours: neither rooting exists, or one cannot be followed.
+     */
+    fun rootings(docDir: String, segments: List<String>): List<List<String>>? {
         val dir = segmentsOf(docDir)
         val candidates = if (segments.size > MAX_SEGMENTS) emptyList() else listOfNotNull(
             segments.takeIf { exists(segments.take(1)) },
             (dir + segments).takeIf { dir.isNotEmpty() && exists(dir + segments.first()) },
         )
         val elided = Markdown.ELISION in segments
-        val real = candidates.map { realOf(it, elided) }
-        return if (candidates.isEmpty() || null in real) null else judge(segments, real.filterNotNull(), elided, claimsFile)
+        val real = candidates.map { candidate ->
+            val head = if (elided) candidate.takeWhile { it != Markdown.ELISION } else candidate
+            symlinks.resolve(head, followLast = elided).segments?.let { it + candidate.drop(head.size) }
+        }
+        return if (candidates.isEmpty() || null in real) null else real.filterNotNull()
     }
 
     private fun judge(segments: List<String>, candidates: List<List<String>>, elided: Boolean, claimsFile: Boolean): Resolution? {
@@ -98,15 +111,10 @@ internal class RepoPaths(files: List<RepoFile>, private val links: Map<String, S
         }
     }
 
-    /** [candidate] with its symlinked directories followed (up to the first elision, which stands for real ones); null if it cannot be. */
-    private fun realOf(candidate: List<String>, elided: Boolean): List<String>? {
-        val head = if (elided) candidate.takeWhile { it != Markdown.ELISION } else candidate
-        return symlinks.resolve(head, followLast = elided).segments?.let { it + candidate.drop(head.size) }
-    }
-
     private fun segmentsOf(dir: String) = dir.split('/').filter { it.isNotEmpty() }
 
-    private fun exists(segments: List<String>): Boolean = segments.joinToString("/").let { it in byPath || it in links || it in dirs }
+    /** Whether a file, a symlink or a directory lies at [segments]. */
+    fun exists(segments: List<String>): Boolean = segments.joinToString("/").let { it in byPath || it in links || it in dirs }
 
     /** Whether some file lies at, or under, [segments] (see [ElidedPath]). */
     private fun matches(segments: List<String>): Boolean {

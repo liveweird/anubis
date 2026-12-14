@@ -1,5 +1,8 @@
 package ch.nokillswit.anubis.checks
 
+import ch.nokillswit.anubis.model.OwnFiles
+import ch.nokillswit.anubis.model.RepoTree
+
 /**
  * The bare file names a document writes in code spans (DESIGN.md M2-6c): `Main.kt`, `build.gradle.kts`, `Foo.kt:12`, one segment
  * (no `/`) of `[A-Za-z0-9_.@+-]` that does not start with a dot and ends in `.ext` (letters and digits), with an optional `:N` or
@@ -15,6 +18,23 @@ internal object DocNames {
         val name = if (colon < 0) span else span.substring(0, colon)
         val lines = colon < 0 || PathText.lineNumbers(span.substring(colon + 1)) != null
         return name.takeIf { span.length <= Markdown.MAX_PATH_CHARS && lines && isFileName(it) }
+    }
+
+    /** The extensions of the own source files of [tree]: the bare names `doc-targets` reads end in one of them. */
+    fun sourceExtensions(tree: RepoTree): Set<String> = tree.files
+        .filter { SourceFiles.language(it.path) != null && OwnFiles.isOwn(it.path) }
+        .mapTo(HashSet()) { extension(it.path) }
+
+    /** The extensions, besides the source ones, whose bare names `doc-names` reads (docs.v3: a closed list). */
+    val MORE_EXTENSIONS = setOf("sh", "sql", "json", "yaml", "yml", "toml")
+
+    /**
+     * The extensions of the own files of [tree] whose bare names `doc-names` reads: a source extension or one of [MORE_EXTENSIONS],
+     * as the text after the last dot of a file's name (a name without a dot has none).
+     */
+    fun extensions(tree: RepoTree): Set<String> = tree.files.filter { OwnFiles.isOwn(it.path) }.mapNotNullTo(HashSet()) { file ->
+        val name = file.path.substringAfterLast('/')
+        extension(name).takeIf { '.' in name && (SourceFiles.language(file.path) != null || it in MORE_EXTENSIONS) }
     }
 
     /** The text after the last dot of [name]: `kt` for `Main.kt`. */

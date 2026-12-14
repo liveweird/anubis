@@ -10,10 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.47.0** = `tests.v2` (incubating): `flake-rate-v2` counts time-outs, reads past 40 re-runs.
-0.46.0 was batched reads in `doc-references` and the fact detector; the goldens' answers in `fixtures/answers`.
-0.45.0 was the account menu a popover, `ANUBIS_SCHEDULE_SWEEP_HOURS` checked by `schedule.sh`.
-0.44.0 was `test-times` (`buildtime.v2`): the median of up to three runs; a test JVM's first test apart (`jvm_first_test_s`, no bar). 0.43.0 was how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page,
+**Current release: 0.48.0** = `docs.v3` (incubating): `doc-paths` and `doc-names` read the repo's `.gitignore`, the pattern `N`, more bare names.
+0.47.0 was `tests.v2` (incubating): `flake-rate-v2` counts time-outs, reads past 40 re-runs.
+0.46.0 batched the reads of `doc-references` and the fact detector. 0.44.0: `test-times` the median of up to three runs, a JVM's
+first test apart. 0.43.0 was how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page,
 linked from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
 (`coverage`, `flake-rate`, `pyramid-shape` without a bar). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
@@ -77,7 +77,7 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
   memo per run, the token file; `GitHubArtifacts`), `ci/` (`CiArtifacts`: the seam to a CI's artifacts; `CiReports`: each artifact read once a run; `ArtifactZip`, the Kover, vitest and JUnit readers), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
   `ToadieReport`: a run to rows, `ReportUrl`, `EvidenceLinks`: the evidence links), `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks:
   `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs; `JobTimeOuts`: a cancelled job that ran to its limit); `DocReferences`, `AlwaysLoadedDocs`
-  (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `Suppressions`
+  (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `DocPaths`, `NamedTargets` (docs.v3: `PathExcuses`, `IgnoreRules`, `NumberPattern`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `FunctionSizes` (`KotlinFunctions`,
   `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptTypes`, `TypeArguments`, `ScriptCode`, `MainSources`; the read bounds are `ReadBounds`'s, as for `Suppressions`); `GradleUpdateGap`,
   `NpmUpdateGap`, `DependabotBumps`, `GradleWrapperGap`, `ActionsUpdateGap` (`WorkflowUses`, `ReleaseGap`), `NpmLockSync`, `YamlGuard`, `YamlWalk` (the guard before kaml: the events of its own parser, counted), `BaseImageGap` (`Dockerfiles`: `DockerfileText`, `BuildArgs`, `ShellWords`; `ImageReferences`, `ImageGap`, `ImageDependencies`), `ComposeImageGap` (`ComposeFiles`), `CiCoverage`, `CiTestTimes`, `CiFlakeRate`, `PyramidShape`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,

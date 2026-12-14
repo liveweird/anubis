@@ -2,7 +2,8 @@
 
 **Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
 Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
-`tests.v1` and `docs.v2`. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
+`tests.v1` and `docs.v3` (2026-12-14: `docs.v3` takes `docs.v2`'s place once it is available, in a later release; if it is not by
+then, `tests.v1` goes alone and `docs.v3` follows). Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
 ## What is asked
@@ -12,10 +13,10 @@ other agents"); no key travels in a message. The steps for any later version bum
 | `deps.v1` | new | 7 keep it; Lettuce breaks it |
 | `conventions.v1` | new | 5 keep it; Adder, Astrid, Toadie break it |
 | `tests.v1` | new | Toadie and Flow keep it; 5 break it; Lettuce is an `ERROR` |
-| `docs.v2` | new | Covenant keeps it; 7 break it |
+| `docs.v3` | new | Covenant keeps it; 7 break it |
 | `buildtime.v1` | **supersedes ADR-0017** (`buildtime.v0`) | none keeps it; Hammurabi was an `ERROR` (a GitHub timeout) |
 
-`docs.v1` is not adopted: `docs.v2` holds all its checks and bars, and two versions of one pack never share a scope.
+`docs.v1` and `docs.v2` are not adopted: `docs.v3` holds their bars, and two versions of one pack never share a scope.
 
 ## The same in all five ADRs
 
@@ -24,8 +25,9 @@ other agents"); no key travels in a message. The steps for any later version bum
   'flow', 'hammurabi', 'lettuce', 'toadie'] RETURN s` (entities 21–28).
 - **freshnessDays 8**: the hourly runner re-reports every known pair once its last attempt is 7 days old (DESIGN.md §10.1).
 - **The bar in prose** is the pack's; the ADR links the pack's page in the report app, `https://anubis.localhost:8491/packs/<id>`
-  (shown as a link in Hammurabi once M3-4 adds the host to `TOADIE_EVIDENCE_HOSTS`), and the manifest at the release,
-  `https://github.com/liveweird/anubis/blob/v0.43.0/packs/<name>/<version>/pack.yaml`.
+  (shown as a link in Hammurabi once M3-4 adds the host to `TOADIE_EVIDENCE_HOSTS`), and the manifest at the release that made the pack available,
+  `https://github.com/liveweird/anubis/blob/<tag>/packs/<name>/<version>/pack.yaml` (`v0.43.0` for the packs available then;
+  `docs.v3`'s is the tag of the release that makes it available, not `v0.43.0`).
 - **`complyBy` 2027-01-15** (the user, 2026-12-13): most repos break at least one of the five on day one, and the date gives each
   repo's session about a month to fix its own drift before it counts as non-compliant.
 
@@ -52,14 +54,14 @@ Flow passes (2.9%), Covenant 5.6%, Astrolabe 7.8%, Hammurabi 8.5%, Adder 12.1% a
 had too few runs to measure (an `ERROR`). Only Toadie and Hammurabi publish `anubis-reports` today; for the other six the
 coverage bars are `NOT_APPLICABLE` until they do.
 
-### `docs.v2`: the docs agents load are true and small
+### `docs.v3`: the docs agents load are true and small
 
-No reference in the docs to a file, line or heading that does not exist; the always-loaded docs (`CLAUDE.md` and its imports) at
-most 36,000 bytes; the root `AGENTS.md` at most 32,768 bytes; the names the docs give that resolve to nothing never more than the
-accepted baseline. Day one: 1 to 3 broken references in seven repos. Most are stale paths. A few are a generated file, such as
-vitest's coverage summary under web/coverage (Hammurabi, Toadie), or a placeholder, such as an outline fixture named format-N.json
-(Astrolabe); BACKLOG.md holds the question whether `docs.v2` should read them. Astrid, Lettuce
-and Toadie are also over the always-loaded bar (58,126, 91,585 and 52,342 bytes), and Toadie's `AGENTS.md` is 37,367 bytes.
+No reference in the docs to a file, line or heading that does not exist, where a file under a directory the repo's own `.gitignore`
+ignores (and holds nothing of in git) and a file name with the number placeholder N that a real file fits are not counted; the
+always-loaded docs at most 36,000 bytes; the root `AGENTS.md` at most 32,768 bytes; the names that resolve to nothing never more than
+the baseline, which each repo's first run of docs.v3 sets. Day one (2026-12-14): 1 to 3 broken references in seven repos, all real (the
+list below); Astrid, Lettuce and Toadie are also over the always-loaded bar (58,126, 91,585 and 52,342 bytes), and Toadie's
+`AGENTS.md` is 37,367 bytes.
 
 ### `buildtime.v1`: CI stays within its own budget (supersedes ADR-0017)
 
@@ -67,6 +69,28 @@ The repo declares its CI budget; no job's p90 over the newest 20 successful runs
 `timeout-minutes` at p90, and every job has a time-out. It replaces `buildtime.v0` (the median of 5 runs) on the same scope, so
 ADR-0017 closes when this ADR is activated. Day one: Covenant, Lettuce, Toadie and Astrid declare no budget. Flow, Astrolabe and
 Adder have jobs over their alarm. Six repos use more than half a time-out, up to 93.7% (Astrid).
+
+## The eleven references to fix (docs.v3, 2026-12-14)
+
+They are broken under `docs.v2` as well, so none waits for `docs.v3`. Each doc is the sibling's own file (written `~/Sources/<repo>/path`, which Anubis
+does not read); what it names is in words.
+
+| Repo | Doc and line | It names | What to do |
+|---|---|---|---|
+| adder | `~/Sources/adder/.claude/docs/audit-status.md` line 94 | the server's Gradle file with the lines 228 to 620; the file has 318 lines | update the line range |
+| astrid | `~/Sources/astrid/api-guidelines/API-GUIDELINES.md` line 435 | a reports doc that Astrid does not have (Flow does) | write it with its repo, or drop it |
+| astrid | `~/Sources/astrid/docs/knowledge/flow-reuse-manifest.md` line 138 | Flow's OpenAPI conformance test | write it with its repo |
+| astrid | `~/Sources/astrid/docs/knowledge/vocabulary-library-plan.md` line 42 | Lettuce's list toolbar component | write it with its repo |
+| astrolabe | `~/Sources/astrolabe/.claude/docs/web-internals.md` line 125 | the API check script, which lives under the web directory | write the path from the root |
+| flow | `~/Sources/flow/.claude/docs/build-times.md` line 701 | a compose cache file, deleted in commit 965d631a | drop the code span or the mention |
+| flow | `~/Sources/flow/.claude/docs/build-times.md` line 1198 | Lettuce's end-to-end sessions file | write it with its repo |
+| hammurabi | `~/Sources/hammurabi/.claude/docs/audit-status.md` line 70 | line 160 of an end-to-end spec that has 158 lines | fix the line |
+| lettuce | `~/Sources/lettuce/.claude/docs/performance.md` line 169 | the performance session file, which lives under the e2e directory | write the path from the root |
+| lettuce | `~/Sources/lettuce/web/README.md` line 41 | an API client file that does not exist under the web source | fix or drop |
+| toadie | `~/Sources/toadie/.claude/docs/persistence.md` line 619 | Lettuce's migrations doc | write it with its repo |
+
+No longer counted under docs.v3, nothing to do: Hammurabi's ci doc (line 33) and Toadie's testing doc (line 218) name vitest's coverage
+summary, which the web `.gitignore` ignores; Astrolabe's outlines doc (line 24) names the outline fixture pattern, and a fitting file is there.
 
 ## For the siblings: where to read what to do (0.43.0)
 
@@ -80,13 +104,15 @@ The paragraph to ask of each sibling's session for its always-loaded docs, once 
 
 ## Toadie: the report key's check ids
 
-The user (ADMIN), or Toadie's session with the user's OK, adds `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v2` and
+The user (ADMIN), or Toadie's session with the user's OK, adds `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v3` (once it is available) and
 `tests.v1` to the `anubis-runner` client's check ids (`PUT /api/v1/integration-clients/{id}/check-ids`, or Integration clients in
-the UI), keeping `buildtime.v0` until ADR-0017 has closed. Bind first, then activate the ADRs. The next hourly run then reports
+the UI), keeping `buildtime.v0` until ADR-0017 has closed (a bound `docs.v2` may stay: with no ADR it has no due work). Bind first, then activate the ADRs. The next hourly run then reports
 every record that is due. Until then it logs `skipped, the report key is not bound to it` for each pack (`scripts/schedule.sh
 status`). The key itself does not change and never moves.
 
 ## Where the numbers come from
 
 The newest kept sweep, 2026-12-12 20:18 UTC (`buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v2`; the report app's
-`/api/v1/overview`), and `anubis try tests.v1` on each repo, 2026-12-13 (read-only, a throwaway workspace).
+`/api/v1/overview`), and `anubis try tests.v1` on each repo, 2026-12-13 (read-only, a throwaway workspace). The docs.v3 numbers are
+`scripts/check.sh docs.v3` on each repo's HEAD, 2026-12-14 (adder a96bc26, astrid 05d6468, astrolabe 768baa1e, covenant b6095cb, flow fb4395ac,
+hammurabi c11f39b4, lettuce 98788884, toadie 2409b90d).
