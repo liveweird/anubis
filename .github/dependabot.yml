@@ -13,6 +13,12 @@ updates:
     groups:
       gradle-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # The YAML engine kaml reads with moves with kaml, never alone (`gradle/libs.versions.toml`: `YamlGuard` counts the parser's
+      # events to match what kaml builds). kaml 0.104.0, the newest, still asks for 4.0.1 (closed: #64, 4.0.1 -> 5.0.0); lift this once a
+      # kaml release asks for 5.
+      - dependency-name: "it.krzeminski:snakeyaml-engine-kmp"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
