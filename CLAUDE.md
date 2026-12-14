@@ -34,7 +34,7 @@ Every release from 0.1.0, in EN and PL: `web/src/changelog/entries.ts` (the app'
 ## Donors
 
 Hammurabi is the primary donor for the build, gates, CI and docs shape (`~/Sources/hammurabi`, 2026-12-06); the versions
-follow the family's newest line (Astrolabe: Gradle 9.9.3, Kotlin 2.5.0). **Port, don't reinvent**: when Anubis needs a
+follow the family's newest line (Gradle 9.9.4, Hammurabi's; Kotlin 2.5.0, Astrolabe's). **Port, don't reinvent**: when Anubis needs a
 capability a sibling already has (the Toadie client transport, `ci-times.mjs`'s logic), port it.
 
 ## Commands

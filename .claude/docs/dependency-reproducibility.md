@@ -131,5 +131,5 @@ checksums equals the one Astrolabe or Hammurabi already recorded for the same co
 reliance on one local cache; it does not authenticate publisher identity. Signature verification is not enabled.
 
 The control behavior and commands follow Gradle's official documentation for
-[dependency locking](https://docs.gradle.org/9.9.3/userguide/dependency_locking.html) and
-[dependency verification](https://docs.gradle.org/9.9.3/userguide/dependency_verification.html).
+[dependency locking](https://docs.gradle.org/9.9.4/userguide/dependency_locking.html) and
+[dependency verification](https://docs.gradle.org/9.9.4/userguide/dependency_verification.html).
