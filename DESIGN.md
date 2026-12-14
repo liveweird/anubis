@@ -531,6 +531,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` (**available, 0.42.0**; **M2-5a built, 0.38.0**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
+| `tests.v2` (**incubating**, M2-5b) | `tests.v1`'s `coverage` and `pyramid-shape` and bars unchanged, and `flake-rate-v2` for `flake-rate`: the same bar `flake_pct <= 5`, a job cut by its time-out read as a failure, and no `ERROR` over 40 runs that passed on a re-run (the newest 40 are looked into); `flake-rate` stays what `tests.v1` bars | `tests.v1`'s, and the flaky runs a time-out made so, the time-outs not read, the re-runs left unlooked, the days the rate reads |
 | `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
 | `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`): the median over the newest (at most three) runs that hold them, each test JVM's first test left out of the bars | slowest test and class (s), tests over 10 s, test count, the classes' total (s), jvm_first_test_s (no bar), the artifact's age (days) |
 
@@ -850,6 +851,10 @@ Not before M5.
   (Q18 (b)); the coverage bars stand as set on 2026-12-12. `tests.v1` becomes `available` (0.42.0): an ADR may adopt it, and from
   then on a change to its checks, the layer rule included, or its thresholds is material and ships as `tests.v2` (§5.3). Q18's
   layer rule, the time per layer and a layer for the web's tests stay open.
+- **Approved by the user (2026-12-14):** two fixes to `flake-rate`, built as `flake-rate-v2` in `tests.v2` (incubating; M2-5b): a job
+  cancelled after it ran for its `timeout-minutes` is a time-out and a failure, and more than 40 runs that passed on a re-run are no
+  `ERROR` (the newest 40 are looked into, the rest are measured as unlooked). `tests.v1` is untouched. The bars of `tests.v2` (the same
+  `flake_pct <= 5`) are for the user to confirm before it becomes `available`.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -1202,7 +1207,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
     build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
     Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for
-    the family, shared through the run's memo; `coverage` adds at most 17 a repo and `flake-rate` at most 43, so eight repos stay under about 1,134, M2-5): the next request is an error, so a check ends as an `ERROR`, never a hang.
+    the family, shared through the run's memo; `coverage` adds at most 17 a repo and `flake-rate` at most 43, so eight repos stay under about 1,134, M2-5; `flake-rate-v2` (`tests.v2`) adds at most 60 workflow-file reads a repo to those, so about 1,614, M2-5b): the next request is an error, so a check ends as an `ERROR`, never a hang.
     **The repo's text chooses which repository the token reads** (an action's `owner/name` is a request to that repository), which
     is safe only while the token is public-only, the documented requirement: a wider one (BACKLOG.md's `Actions: read`) would need
     its answers for private repositories dropped first. A finding's text is made plain when it is built (control characters become
@@ -1345,7 +1350,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     JSON or time is one constant `ERROR`. The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken
     from an answer. **Requests a repo spends at most**: 1 (runs) + 5 (a run's artifacts) + 5 (comparisons) + 2 per download (3 at most) =
     17, and the default branch (1, the memo's, shared with the build-time checks); the 3,000 budget (`MAX_REQUESTS`) stands: eight repos are
-    about 650 requests without `coverage` and about 790 with it (`test-times` reads all three artifacts for its median where `coverage` stops at the first that holds both halves, so beside `coverage` it can add up to two downloads, within the same 17 a repo at most, and spends the same 17 when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight. `pyramid-shape` (M2-5c) asks nothing: it reads the snapshot.
+    about 650 requests without `coverage` and about 790 with it (`test-times` reads all three artifacts for its median where `coverage` stops at the first that holds both halves, so beside `coverage` it can add up to two downloads, within the same 17 a repo at most, and spends the same 17 when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight; `flake-rate-v2` shares those requests through the run's memo and adds at most 60 reads of workflow files a repo (about 1,614 for eight). `pyramid-shape` (M2-5c) asks nothing: it reads the snapshot.
   - **The one new outbound host** (the user's OK, 2026-12-12): the download endpoint (`GET .../actions/artifacts/{id}/zip`, with the existing
     read token, verified to work on the public repos) answers 302 to a read-only, single-blob signed address of GitHub's own storage that
     lives about ten minutes. Anubis follows THAT redirect only, and only when the whole text of the address is `https://productionresultssa`
@@ -1419,9 +1424,9 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       repos, 30 days to 2026-12-13), 28 failed at an image build (14), a dependency download (6), the Gradle plugin audit (7) or an
       image scan (1), and 6 at a step that runs tests. A CI that needs a re-run costs the same whoever is at fault, so both count;
       the finding names the job and its first failed step. **Not seen**: a job cut by its own `timeout-minutes` (GitHub concludes it
-      `cancelled`, like a cancelled run: Astrolabe's `images`, run 41228792457), a test that passes on a retry inside one run
+      `cancelled`, like a cancelled run: Astrolabe's `images`, run 41228792457; `flake-rate-v2` reads it, below), a test that passes on a retry inside one run
       (Playwright's `retries`, `scripts/gradle-retry.sh`), and every pull request (25 of the family's 62 runs that passed on a
-      re-run after a failure; 30 were on a default branch, 7 on another branch). BACKLOG holds each.
+      re-run after a failure; 30 were on a default branch, 7 on another branch). BACKLOG holds each (the time-out is `flake-rate-v2`'s, below).
     - **Measurements**: `flake_pct` (flaky of counted runs, the one with a bar), `flaky_runs`, `passed_on_rerun`,
       `passed_on_later_run`, `failed_runs` (every counted run whose latest attempt failed) and `runs_considered`. Findings: one
       `MEDIUM` per flaky run at its workflow file, newest first (`run 123 (abc1234) passed on attempt 2; failed before: images
@@ -1441,6 +1446,55 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       `slow-ci` 25 runs, two re-runs and one later pass: 12, breaks it; `neglected` 4 runs in the window: not measured; `docs-only`
       no workflow: the `ERROR`). Four new goldens, none moved. Pinned by `CiFlakeRateTest`, `TestsV1PackTest`, `GitHubTest` and
       `MemoGitHubTest`.
+  - **`tests.v2`, `flake-rate-v2` (incubating; the user approved both fixes, 2026-12-14)**: `flake-rate` read as it should be, in a
+    pack of its own, because `tests.v1` is `available` and about to be adopted, so nothing it bars may move (§5.3).
+    - **Why a new check id, not new measurements on `flake-rate`**: a check yields one outcome per repo. Fix 1 changes which runs are
+      flaky, so it changes `flake_pct`, the very measurement `tests.v1` bars; fix 2 turns an `ERROR` (over 40 re-runs) into a verdict,
+      and a check cannot be an `ERROR` for one pack and a verdict for another. New v2-only measurements beside an unchanged
+      `flake_pct` would leave v2 barring a second rate and still failing over 40. So `CiFlakeRate` takes its rules (`FlakeRules.V1`:
+      `flake-rate`, byte for byte what it was; `V2`: `flake-rate-v2`), the catalogue has both, and `tests.v2` is `tests.v1` with
+      `flake-rate-v2` in the place of `flake-rate` (same bar `flake_pct <= 5`, `coverage` and `pyramid-shape` unchanged). The two share
+      their GitHub requests through the run's memo, so a run of both packs asks no more than the dearer. The v1 goldens and the pinned
+      verdicts of `tests.v1` did not move; `fixtures/expected/flake-rate-v2/` are new (the same numbers plus four measurements).
+    - **A time-out is a failure**: GitHub concludes a job cut by `timeout-minutes` as `cancelled`, like a run a newer push cancelled.
+      A job of an earlier attempt that is `cancelled`, ran (its `started_at` to `completed_at`, now `AttemptJob.ran`, and only when
+      one of its steps started: a job queued a long time and cancelled before a runner took it never ran) and ran for at
+      least its limit is a time-out (`JobTimeOuts`); the limit is the job's `timeout-minutes` read from the workflow file at the
+      **run's commit** (`GitHub.file` at the `head_sha`, `WorkflowJobs.find` as `ci-job-times` finds a job, a matrix leg and a job of a
+      reusable workflow included), and GitHub's 360 minutes when the job declares none. Astrolabe's `images` (run 41228792457): attempt
+      1 ran from 18:19:03 to 18:54:03 against a limit of 30 minutes, cancelled; a newer push's cancellation stops a job earlier. A run
+      that passed on a re-run after such a job is flaky (the finding says `failed before: images (timed out after 35 min)`), the same
+      as after a failed job. A limit that cannot be read (no such file at the commit, not a workflow, a job the file does not declare,
+      an expression or a merge key, or the reads spent) is **not guessed**: one `LOW` finding a run names each job and why, the
+      measurement `timeouts_unread`, and the run is read as `flake-rate` reads it (not flaky). A job that never ran is not asked
+      about, and a run with a failed job already is flaky, so neither costs a read. **Not seen still**: a time-out of a run that
+      ended `cancelled` and was never re-run (cancelled runs are left out of the count), and a later pass over a timed-out run.
+    - **Over 40 re-runs is no `ERROR`**: the newest 40 runs that passed on a re-run (across the three workflows, newest first by
+      creation, then id) are looked into, and the rate is read over the runs from the oldest of them on, of every workflow. Every run it
+      counts has had its attempts looked at, so none is counted clean unseen; the older re-runs and the runs before them are left out
+      of numerator and denominator alike. Counting them as clean would read a busy repo's rate low (a wrong `PASS`), and counting
+      them as flaky would read it high; leaving the window short keeps the rate true to what was looked at, and it can never
+      come to under 40 counted runs (the 40 re-runs are counted runs), so the 20 it needs are there. **A floor on the window**: a
+      repo whose newest 40 re-runs are mostly of cancelled runs may reach back only a few days, and a rate over those days would
+      push the older flakes out of sight (41 re-runs in 2 days put 12 real flakes of days 5 to 28 out of the window, and the pack
+      passes). So when the cut leaves under 7 days, `flake_pct` is **not measured**, with a `LOW` finding that says why, and the
+      pack's bar is an `ERROR`, as `flake-rate` is over 40 today. **The 7 days are provisional, for the user to confirm** with the
+      bars. The measurement `reruns_unlooked` (re-runs older than the newest 40), `window_days` and a `LOW` finding are reported
+      either way. `window_days` is to a tenth of a day (under a day is a fraction, 0.4), 30 when nothing cut the window, and
+      otherwise the shortest reach: the oldest run of the newest cut listing (a listing of 100 runs that does not reach back 30
+      days), or the oldest looked re-run, whichever is more recent. The floor applies to the re-run cut only; a cut listing alone
+      is measured and said in its finding, as in `flake-rate`.
+    - **Why the cap stays 40**: raising it costs a request a run (the look is the only way to tell a re-run of a cancelled run from a
+      retry), and the cap's whole use is to bound them; v2 no longer fails on it. Flow had 16 re-runs in October and the busiest
+      repo measured 10 failing ones.
+    - **Requests**: `flake-rate-v2` shares `flake-rate`'s listings and looks (3 + 40 = 43 a repo, memoised) and adds at most 60 reads
+      of workflow files a repo (`JobTimeOuts.MAX_READS`: a commit's workflow and the reusable workflows it calls, memoised per commit,
+      the reads counted: over it a limit is unread; the reads go to the newest runs first, so the oldest are the ones left unread).
+      A run of both packs on eight repos: at most about 790 + 344 + 480 = 1,614 of the
+      3,000 (`MAX_REQUESTS`); `--due` does not poll an incubating pack, so the hourly runner asks none of these.
+    - **Measurements**: `flake-rate`'s six, and `passed_after_timeout` (flaky runs a time-out made so; a subset of
+      `passed_on_rerun`), `timeouts_unread`, `reruns_unlooked` and `window_days`. The changelog of `packs/tests/v2/pack.yaml` marks
+      each change material or not. Pinned by `CiFlakeRateV2Test`, `JobTimeOutsTest`, `TestsV2PackTest` and `GitHubTest`.
   - **M2-5c built (0.41.0)**: the check `pyramid-shape` (`PyramidShape`) in `tests.v1`, added in place (the pack is incubating,
     §5.3): how many tests a repo declares in each layer of the pyramid. It has no bar: it measures and decides nothing (Q18).
     - **What is read**: the test files of the snapshot and nothing else: no artifact, no request, no build. The JUnit XML of

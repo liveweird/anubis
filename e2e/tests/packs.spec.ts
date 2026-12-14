@@ -2,7 +2,7 @@ import { APP_PASSWORD } from "../stack.ts";
 import { accountButton, expect, login, submitSignIn, test } from "./helpers.ts";
 
 // What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0, v1 and v2, complexity.v1, conventions.v1, deps.v1 and v2,
-// docs.v1 and v2, tests.v1) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
+// docs.v1 and v2, tests.v1 and v2) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
 // under ADR-0012; every other pack has none.
 
 test("the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them", async ({ page }) => {

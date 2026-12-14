@@ -3,7 +3,7 @@
 - **Spec**: [tests/packs.spec.ts](../tests/packs.spec.ts)
 - **Actors**: the one account, signed in through the API (`login`), and a signed-out visitor who signs in through the form
 - **Owns** (exclusive state): nothing, read-only. The pages list the packs the app's release ships (`packs/`: `buildtime.v0`,
-  `buildtime.v1`, `buildtime.v2` (incubating), `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `deps.v2` (incubating), `docs.v1`, `docs.v2`, `tests.v1` (incubating)) and "adopted
+  `buildtime.v1`, `buildtime.v2` (incubating), `complexity.v1` (incubating), `conventions.v1`, `deps.v1`, `deps.v2` (incubating), `docs.v1`, `docs.v2`, `tests.v1`, `tests.v2` (incubating)) and "adopted
   by" is read from the seeded known pairs (`core/src/test/kotlin/SeedStore.kt`): `docs.v1` under ADR-0007 and ADR-0031, `deps.v1` under ADR-0012,
   every other pack, `buildtime.v2`, `deps.v2`, `docs.v2` and `tests.v1` included, under none.
 

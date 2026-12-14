@@ -2,6 +2,7 @@ package ch.nokillswit.anubis.github
 
 import ch.nokillswit.anubis.secrets.SecretFile
 import java.nio.file.Path
+import java.time.Duration
 import java.time.Instant
 
 /** A repository on github.com, as the API names it (`owner/name`). */
@@ -42,8 +43,11 @@ data class CompletedRun(
     val event: String,
 )
 
-/** One job of one [attempt] of a run: how it ended and, when a step of it failed, the name of the first step that did. */
-data class AttemptJob(val attempt: Int, val name: String, val conclusion: String?, val failedStep: String?)
+/**
+ * One job of one [attempt] of a run: how it ended, when a step of it failed the name of the first step that did, and how long it
+ * [ran] (from its start to its end; null for a job that never started, never finished or had no step that started).
+ */
+data class AttemptJob(val attempt: Int, val name: String, val conclusion: String?, val failedStep: String?, val ran: Duration? = null)
 
 /** The jobs of every attempt of a run that one page lists; [total] is how many GitHub has (more than [jobs] when the page is full). */
 data class AttemptJobs(val total: Int, val jobs: List<AttemptJob>)
