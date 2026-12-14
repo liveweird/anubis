@@ -25,6 +25,14 @@ Maven Central misses in `:core:seedStore`. Now **only `build` saves**: `gradle-v
 only, unless it resolves the whole graph as `build` does. After a change of the build files the first nightly may still start cold, until a
 `build` run on `master` has saved the new key.
 
+**The key** is setup-java's `cache-dependency-path`, one list in both workflows (`GRADLE_CACHE_KEY_FILES`, a workflow-level `env` of
+`ci.yml` and of `e2e.yml`, kept equal or they never share a cache): the lockfiles (`*gradle.lockfile`, `*/*gradle.lockfile`),
+`gradle/libs.versions.toml`, `gradle/verification-metadata.xml`, the wrapper's properties, `gradle.properties` and `settings.gradle.kts`,
+the files that decide which jars and which Gradle are downloaded. Not setup-java's default `**/*.gradle*`: it takes in
+`build.gradle.kts`, so a release's `version` bump made a new key and every release's first runs downloaded every jar again (on
+2026-12-13/14 four of them met a plugin-portal or Maven Central outage). A change of a dependency still starts cold (setup-java has no
+restore key), and so does the first run after a change of the list.
+
 ## Local gates vs CI
 
 The store's tests need Docker (Testcontainers): the runner has it, and `scripts/gates.sh` exports `DOCKER_HOST` for OrbStack's
