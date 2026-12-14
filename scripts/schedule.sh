@@ -48,7 +48,9 @@
 # Settings (environment): ANUBIS_SCHEDULE_PROJECT (compose project, default anubis-schedule), ANUBIS_SCHEDULE_TOADIE_NETWORK
 # (toadie_default), ANUBIS_SCHEDULE_TOADIE_URL (http://toadie-app:8081), ANUBIS_SCHEDULE_TOADIE_KEY_FILE
 # (~/.config/anubis/toadie-report.key), ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE (~/.config/anubis/github.token),
-# ANUBIS_SCHEDULE_ALLOW_CUSTOM (1 lifts the fuse's second rule), ANUBIS_SCHEDULE_FIRST_DELAY (300) and ANUBIS_SCHEDULE_INTERVAL (3600, at least 60) in seconds, ANUBIS_SCHEDULE_REPORT_URL (the
+# ANUBIS_SCHEDULE_ALLOW_CUSTOM (1 lifts the fuse's second rule), ANUBIS_SCHEDULE_FIRST_DELAY (300) and ANUBIS_SCHEDULE_INTERVAL (3600, at least 60) in seconds, ANUBIS_SCHEDULE_SWEEP_HOURS (24: `off` or a whole
+# number of hours, at least 1, nine digits at most; anything else is refused with exit 1, before docker is asked anything; the loop's
+# daily advisory sweep, which the browser suite's throwaway runner switches off), ANUBIS_SCHEDULE_REPORT_URL (the
 # evidence links' base, used with --evidence only: https://anubis.localhost:$ANUBIS_APP_PORT, 8491) and ANUBIS_STORE_PROJECT (anubis).
 set -euo pipefail
 # Character ranges below mean ASCII ranges, whatever the user's locale.
@@ -63,6 +65,7 @@ key_file="${ANUBIS_SCHEDULE_TOADIE_KEY_FILE:-${HOME:-/nonexistent}/.config/anubi
 token_file="${ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE:-${HOME:-/nonexistent}/.config/anubis/github.token}"
 first_delay="${ANUBIS_SCHEDULE_FIRST_DELAY:-300}"
 interval="${ANUBIS_SCHEDULE_INTERVAL:-3600}"
+sweep_hours="${ANUBIS_SCHEDULE_SWEEP_HOURS:-24}"
 app_port="${ANUBIS_APP_PORT:-8491}"
 report_url="${ANUBIS_SCHEDULE_REPORT_URL:-https://anubis.localhost:$app_port}"
 # The store as the runner reaches it on the store's network: the alias of `ops/postgres/compose.yaml` (`ops/schedule/compose.yaml` says the same).
@@ -110,6 +113,18 @@ check_seconds() { # <variable name> <value> <minimum>
   [ "$2" -ge "$3" ] || die "$1 must be at least $3 seconds"
 }
 
+# The daily sweep's setting, the loop's own rule (`whole_hours_or_off` in ops/schedule/anubis-due): `off`, or a whole number of hours of
+# nine digits at most with a non-zero digit (at least 1). Refused with `die` like the other settings: the loop would refuse it with 64 and the
+# container would restart and refuse again, so the script says so before anything is built or started.
+check_sweep_hours() { # <variable name> <value>
+  case "$2" in
+    off) return 0 ;;
+    '' | *[!0-9]* | ??????????*) ;;
+    *[1-9]*) return 0 ;;
+  esac
+  die "$1 must be off or a whole number of hours, at least 1 (nine digits at most)"
+}
+
 # A path the user gave is absolute (compose would otherwise read it as a volume name).
 check_absolute() { # <variable name> <value>
   case "$2" in
@@ -137,6 +152,7 @@ check_settings() {
   esac
   check_seconds ANUBIS_SCHEDULE_FIRST_DELAY "$first_delay" 0
   check_seconds ANUBIS_SCHEDULE_INTERVAL "$interval" 60
+  check_sweep_hours ANUBIS_SCHEDULE_SWEEP_HOURS "$sweep_hours"
   check_absolute ANUBIS_SCHEDULE_TOADIE_KEY_FILE "$key_file"
   check_absolute ANUBIS_SCHEDULE_GITHUB_TOKEN_FILE "$token_file"
   [ -n "$toadie_url" ] || die "ANUBIS_SCHEDULE_TOADIE_URL is empty"
@@ -254,6 +270,7 @@ compose() {
     ANUBIS_SCHEDULE_EVIDENCE_URL="$evidence_url" \
     ANUBIS_SCHEDULE_FIRST_DELAY="$first_delay" \
     ANUBIS_SCHEDULE_INTERVAL="$interval" \
+    ANUBIS_SCHEDULE_SWEEP_HOURS="$sweep_hours" \
     ANUBIS_SCHEDULE_HOST_TOADIE_KEY="$key_file" \
     ANUBIS_SCHEDULE_HOST_GITHUB_TOKEN="$token_file" \
     ANUBIS_SCHEDULE_VERSION="$version" \

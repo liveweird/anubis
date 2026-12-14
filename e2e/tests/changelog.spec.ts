@@ -31,11 +31,11 @@ test("the what's-new dot leads to the changelog, whose newest entry is the curre
   await expect(page.getByTitle("What's new")).toHaveCount(0);
 });
 
-test("the account menu's Changelog item opens the changelog, and the release notes follow the interface language", async ({ page }) => {
+test("the account popover's Changelog link opens the changelog, and the release notes follow the interface language", async ({ page }) => {
   await login(page, "/runs");
 
   await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Changelog (What's new)" }).click();
+  await page.getByRole("link", { name: "Changelog (What's new)" }).click();
   await expect(page).toHaveURL(/\/changelog$/);
   await expect(page.getByRole("heading", { name: "Changelog", level: 1 })).toBeVisible();
   const newest = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 2 }) }).first();

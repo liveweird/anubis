@@ -1,6 +1,8 @@
 package ch.nokillswit.anubis.facts
 
 import ch.nokillswit.anubis.checks.Budgets
+import ch.nokillswit.anubis.checks.ReadBounds
+import ch.nokillswit.anubis.checks.TestFiles
 import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import ch.nokillswit.anubis.model.CiFacts
 import ch.nokillswit.anubis.model.DocsFacts
@@ -44,7 +46,6 @@ private val YAML_SPEC_KEY = Regex("(?m)^[\"']?(?:openapi|swagger)[\"']?\\s*:")
 /** JSON: `{"openapi": …` on the first line, or a key with at most four columns of indentation (an approximation of top level). */
 private val JSON_SPEC_KEY = Regex("(?m)^(?:\\{\\s*|[ \\t]{0,4})\"(?:openapi|swagger)\"\\s*:")
 
-private val E2E_CONFIG = Regex("^(?:playwright|cypress)[^/]*\\.config\\.\\w+$")
 
 private const val CLAUDE_DOCS = ".claude/docs/"
 private const val WORKFLOWS = ".github/workflows/"
@@ -86,16 +87,19 @@ private val DEPENDABOT = setOf(".github/dependabot.yml", ".github/dependabot.yam
 
 /** The facts of a repo (DESIGN.md M2-1): a pure function of its tree, so a directory and its commit give equal facts. */
 object FactDetector {
-    /** The facts of [tree]; a breached bound of [limits] or a file that cannot be read is [RepoUnreadable]. */
-    fun detect(tree: RepoTree, limits: Limits = Limits()): RepoFacts = Detection(tree, limits).facts()
+    /**
+     * The facts of [tree]; a breached bound of [limits] or a file that cannot be read is [RepoUnreadable]. The files are read in
+     * batches of at most [batchBytes] ([FileReads]), which never changes which bound fails first.
+     */
+    fun detect(tree: RepoTree, limits: Limits = Limits(), batchBytes: Long = ReadBounds.BATCH_BYTES): RepoFacts =
+        Detection(limits, FileReads(tree, limits, batchBytes), tree.files).facts()
 }
 
-private class Detection(private val tree: RepoTree, private val limits: Limits) {
+private class Detection(private val limits: Limits, private val reads: FileReads, listed: List<RepoFile>) {
     /** Only the repo's own files are evidence: [OwnFiles.isOwn]. */
-    private val files: List<RepoFile> = tree.files.filter { OwnFiles.isOwn(it.path) }.sortedBy { it.path }
-    private val sizes: Map<String, Long> = files.associate { it.path to it.size }
-    private val paths: Set<String> = sizes.keys
-    private var reads = 0
+    private val files: List<RepoFile> = listed.filter { OwnFiles.isOwn(it.path) }.sortedBy { it.path }
+    private val byPath: Map<String, RepoFile> = files.associateBy { it.path }
+    private val paths: Set<String> = byPath.keys
 
     fun facts(): RepoFacts {
         val languages = LANGUAGE_EXTENSIONS.mapNotNull { (trait, extensions) ->
@@ -116,7 +120,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             if ("vite" in dependencies) add(Trait.VITE)
             if (dockerfiles.isNotEmpty()) add(Trait.DOCKER)
             if (composeFiles.isNotEmpty()) add(Trait.COMPOSE)
-            if (ci.workflows.any { uploadsReportsArtifact(workflowText(it)) }) add(Trait.CI_REPORTS)
+            if (uploadsReports(ci.workflows)) add(Trait.CI_REPORTS)
         }
         return RepoFacts(
             traits = traits.toSortedSet(),
@@ -124,7 +128,7 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
             gradle = gradle,
             npm = npm,
             openApiSpecs = openApiSpecs(),
-            e2e = files.filter { E2E_CONFIG.matches(nameOf(it.path)) }.map { dirOf(it.path) }.distinct().sorted(),
+            e2e = TestFiles.e2eConfigDirs(paths),
             docs = docs(),
             ci = ci,
             dockerfiles = dockerfiles,
@@ -140,18 +144,27 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
     private fun hasKtor(gradle: GradleFacts): Boolean {
         val catalog = listOfNotNull(gradle.versionCatalog)
         val buildScripts = files.filter { nameOf(it.path) in GRADLE_BUILD_FILES }.map { it.path }
-        return (catalog + buildScripts).any { KTOR_GROUP in readWhole(it) }
+        val plan = reads.plan((catalog + buildScripts).map { whole(byPath.getValue(it)) })
+        return (catalog + buildScripts).any { KTOR_GROUP in plan.take() }
     }
 
-    private fun npm(): List<NpmPackage> = files.filter { nameOf(it.path) == "package.json" }.map { file ->
-        val dir = dirOf(file.path)
-        val beside = { name: String -> if (dir == ".") name else "$dir/$name" }
-        NpmPackage(dir, LOCKFILES.firstOrNull { beside(it) in paths }, dependencyNames(file.path, readWhole(file.path)))
-    }.sortedBy { it.dir }
+    private fun npm(): List<NpmPackage> {
+        val manifests = files.filter { nameOf(it.path) == "package.json" }
+        val plan = reads.plan(manifests.map(::whole))
+        return manifests.map { file ->
+            val dir = dirOf(file.path)
+            val beside = { name: String -> if (dir == ".") name else "$dir/$name" }
+            NpmPackage(dir, LOCKFILES.firstOrNull { beside(it) in paths }, dependencyNames(file.path, plan.take()))
+        }.sortedBy { it.dir }
+    }
 
-    private fun openApiSpecs(): List<String> = files.map { it.path }.filter(::isSpecCandidate).filter { path ->
-        val key = if (extensionOf(path) == "json") JSON_SPEC_KEY else YAML_SPEC_KEY
-        key.containsMatchIn(read(path, minOf(SPEC_HEAD_BYTES, limits.maxReadBytes)))
+    private fun openApiSpecs(): List<String> {
+        val candidates = files.filter { isSpecCandidate(it.path) }
+        val plan = reads.plan(candidates.map { Want(it, minOf(SPEC_HEAD_BYTES, limits.maxReadBytes), strict = false) })
+        return candidates.map { it.path }.filter { path ->
+            val key = if (extensionOf(path) == "json") JSON_SPEC_KEY else YAML_SPEC_KEY
+            key.containsMatchIn(plan.take())
+        }
     }
 
     private fun docs() = DocsFacts(
@@ -167,23 +180,18 @@ private class Detection(private val tree: RepoTree, private val limits: Limits) 
         dependabot = paths.any { it in DEPENDABOT },
     )
 
-    /** A workflow's text up to the read bound: a longer tail is not looked at (no workflow of this agreement is that long). */
-    private fun workflowText(path: String): String =
-        sizes.getValue(path).let { size -> if (size == 0L) "" else read(path, minOf(size, limits.maxReadBytes.toLong()).toInt()) }
+    /**
+     * Whether any of [workflows] uploads the artifact, each read up to the read bound: a longer tail is not looked at (no workflow
+     * of this agreement is that long). An empty one is not read, and says nothing.
+     */
+    private fun uploadsReports(workflows: List<String>): Boolean {
+        val listed = workflows.map { byPath.getValue(it) }.filter { it.size > 0 }
+        val plan = reads.plan(listed.map { Want(it, limits.maxReadBytes, strict = false) })
+        return listed.any { uploadsReportsArtifact(plan.take()) }
+    }
 
     /** A whole file (a file over the read bound is [RepoUnreadable]: half a manifest would be a wrong answer). */
-    private fun readWhole(path: String): String {
-        val size = sizes.getValue(path)
-        if (size > limits.maxReadBytes) throw RepoUnreadable("$path is larger than ${limits.maxReadBytes} bytes")
-        return read(path, size.toInt())
-    }
-
-    private fun read(path: String, maxBytes: Int): String {
-        reads++
-        if (reads > limits.maxReads) throw RepoUnreadable("reading the repo takes more than ${limits.maxReads} file reads")
-        return tree.head(path, maxBytes) ?: throw RepoUnreadable("$path is listed but cannot be read")
-    }
-
+    private fun whole(file: RepoFile) = Want(file, limits.maxReadBytes, strict = true)
 }
 
 /**

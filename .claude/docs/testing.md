@@ -31,7 +31,7 @@ Test classes are named `*Test`; test names are sentences in backticks that state
   `Test` input of both modules; tests that need git history build it in a temp dir through `TestGit` (hermetic).
 - **Goldens** (from M2-10, `GoldensTest`): `fixtures/expected/<check>/<repo>.json` is what that check measures on that fixture
   repo (measurements, findings, provenance or the error), compared byte for byte; GitHub's and the registries' answers are the
-  canned ones of `core/src/test/kotlin/GoldenAnswers.kt`. Every check has a golden, every fixture repo is used, and every check a
+  canned ones of `fixtures/answers/` (data files, read by `AnswerFiles.kt`). Every check has a golden, every fixture repo is used, and every check a
   pack puts a bar on has a repo that keeps its bars and one that breaks one. After a change that is meant, run
   `./gradlew :core:updateGoldens` and review the diff (`--args="<check>/<repo>"` adds one); never edit a golden by hand. What the
   released packs decide about the fixture repos is pinned by hand in `GoldensTest` and never regenerated: if a line moves, the

@@ -9,8 +9,8 @@ import java.util.zip.ZipInputStream
 /**
  * What an artifact holds that Anubis reads, by file name wherever it sits in the zip: the Kover report (`kover/report.xml`), the
  * vitest coverage summary (`coverage-summary.json`) (each null when the zip has none), and how many JUnit suites (`TEST-*.xml`)
- * there are (counted, never read: the next release reads them). A contract has one report and one summary: a zip with two of
- * either is refused by [ArtifactZip.read], so these are never an aggregate and a part of it.
+ * there are (counted here; each is handed to the reader as it is inflated, and none is kept). A contract has one report and one
+ * summary: a zip with two of either is refused by [ArtifactZip.read], so these are never an aggregate and a part of it.
  */
 class ArtifactFiles(val kover: ByteArray?, val coverageSummary: ByteArray?, val junitSuites: Int)
 
@@ -22,8 +22,10 @@ class ArtifactFiles(val kover: ByteArray?, val coverageSummary: ByteArray?, val 
  * inflated). An entry's name is only compared, never made a path: `\` is read as `/`.
  *
  * What is held in memory at once: the zip itself (at most [MAX_ARTIFACT_BYTES]), the one Kover report and the one summary (each at
- * most [MAX_ENTRY_BYTES] each, and a few times that while the one being read grows and is copied out), and one 8 KiB buffer; an entry
- * that is skipped is never kept. The parsers hold what they build on top.
+ * most [MAX_ENTRY_BYTES] each, and a few times that while the one being read grows and is copied out), one `TEST-*.xml` on top of
+ * that (a `TEST-*.xml` of up to [MAX_ENTRY_BYTES] is held whole while it is inflated and handed over, then dropped; the reader
+ * refuses one over its own, smaller bound), and one 8 KiB buffer; an entry that is skipped is
+ * never kept. The parsers hold what they build on top.
  */
 object ArtifactZip {
     private const val MIB = 1024 * 1024
@@ -36,12 +38,21 @@ object ArtifactZip {
     private const val SUMMARY = "coverage-summary.json"
     private const val SUITE_PREFIX = "TEST-"
     private const val SUITE_SUFFIX = ".xml"
+    private const val SUITE_FAILED = "a TEST-*.xml in the artifact could not be read"
 
-    /** The files of [zip]; [CiArtifactsException] when it is not a readable zip or is over a bound. */
-    fun read(zip: ByteArray): ArtifactFiles {
+    /**
+     * The files of [zip]; [CiArtifactsException] when it is not a readable zip or is over a bound. Each `TEST-*.xml` is handed to
+     * [suite] with its directory (the entry's path without the file name, `/` as the separator, empty at the top of the zip) as it
+     * is inflated, in the zip's order, and not kept, as long as [wanted] says so (asked before each file: the files
+     * after it are still inflated and counted, against the bounds, and counted in [ArtifactFiles.junitSuites], but skipped, not
+     * kept whole). [suite] is meant not to throw; whatever it throws that is not a [CiArtifactsException] (an `IOException`, an
+     * `IllegalArgumentException`: the zip reader's own) is one constant [CiArtifactsException] that fails the artifact, never "not a
+     * readable zip" and never an exception of another type.
+     */
+    fun read(zip: ByteArray, wanted: () -> Boolean = { true }, suite: (String, ByteArray) -> Unit): ArtifactFiles {
         // The zip reader answers "no entries" to bytes that are no zip at all.
         if (zip.size < SIGNATURE.size || !SIGNATURE.indices.all { zip[it] == SIGNATURE[it] }) unreadable(null)
-        val scan = Scan()
+        val scan = Scan(wanted, suite)
         try {
             ZipInputStream(ByteArrayInputStream(zip)).use { stream ->
                 generateSequence { stream.nextEntry }.forEach { scan.take(stream, it) }
@@ -60,8 +71,8 @@ object ArtifactZip {
 
     private fun refuse(why: String): Nothing = throw CiArtifactsException(why)
 
-    /** The entries seen so far: how many, how much they inflated to, and the files kept. */
-    private class Scan {
+    /** The entries seen so far: how many, how much they inflated to, and the files kept; the JUnit files go to [suite]. */
+    private class Scan(private val wanted: () -> Boolean, private val suite: (String, ByteArray) -> Unit) {
         var kover: ByteArray? = null
         var summary: ByteArray? = null
         var suites = 0
@@ -82,10 +93,16 @@ object ArtifactZip {
                     if (summary != null) refuse("the artifact holds a second coverage summary ($SUMMARY), the contract is one")
                     summary = keep(stream)
                 }
-                else -> {
-                    skip(stream)
-                    if (name.startsWith(SUITE_PREFIX) && name.endsWith(SUITE_SUFFIX)) suites++
+                name.startsWith(SUITE_PREFIX) && name.endsWith(SUITE_SUFFIX) -> {
+                    suites++
+                    if (wanted()) {
+                        val bytes = keep(stream)
+                        refusingUnexpected(SUITE_FAILED) { suite(path.substringBeforeLast('/', ""), bytes) }
+                    } else {
+                        skip(stream)
+                    }
                 }
+                else -> skip(stream)
             }
         }
 

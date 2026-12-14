@@ -1,0 +1,73 @@
+{
+    "check": "flake-rate-v2",
+    "repo": "neglected",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [
+        {
+            "name": "flaky_runs",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "passed_on_rerun",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "passed_on_later_run",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "failed_runs",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "runs_considered",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "passed_after_timeout",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "timeouts_unread",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "reruns_unlooked",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "window_days",
+            "value": 30.0,
+            "unit": "days",
+            "direction": "HIGHER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".github/workflows",
+            "line": null,
+            "severity": "LOW",
+            "message": "4 run(s) of ci.yml on main in the last 30 days ended in success or failure; a rate needs 20: flake_pct is not measured"
+        }
+    ]
+}

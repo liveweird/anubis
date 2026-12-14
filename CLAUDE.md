@@ -10,14 +10,12 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.38.0** = `tests.v1` (incubating): coverage from each repo's CI artifact `anubis-reports`. 0.37.0 was
-`compose-image-gap` and `YamlGuard`. 0.36.0 was `base-image-gap` (Docker Hub, 300 requests a run). 0.35.1 moved the app to `127.0.0.1:8491`. 0.35.0 was `docs.v2` `available` (the user's bars), the brand teal at AA (shade 9 in both schemes), the release in
-the images' `org.opencontainers.image.version`. 0.34.0 was `deps.v2` (incubating): `deps.v1` plus `gradle-wrapper-gap`, `actions-update-gap`
-(GitHub releases, 3000 requests a run) and `npm-lock-sync`. 0.33.0 was `docs.v2` (`doc-targets`, `agents-md`). 0.32.0 was a faster overview read. 0.29.0 was store care:
-`scripts/store.sh backup|backups|verify|restore` and `anubis store prune`. 0.28.0 was runner hardening: a
-guarded lock takeover, a git floor, image labels, a 1 GiB fsize, a workspace that sweeps only a root marked as its own. 0.27.0 was
-M2-6b, `complexity.v1` (incubating): function length and decision points in Kotlin and TS main code. 0.26.0 was runner health (store V5/V6 `run_attempts`, the overview's Runner line, `schedule.sh status`). 0.25.0 was the account menu, theme
-and `/changelog`. 0.24.0 was M2-9b, the catalogue pages (`/packs`, `/packs/<id>`; "adopted by" from the known pairs). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
+**Current release: 0.48.0** = `docs.v3` (incubating): `doc-paths` and `doc-names` read the repo's `.gitignore`, the pattern `N`, more bare names.
+0.47.0 was `tests.v2` (incubating): `flake-rate-v2` counts time-outs, reads past 40 re-runs.
+0.46.0 batched the reads of `doc-references` and the fact detector. 0.44.0: `test-times` the median of up to three runs, a JVM's
+first test apart. 0.43.0 was how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page,
+linked from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
+(`coverage`, `flake-rate`, `pyramid-shape` without a bar). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
 `ANUBIS_SWEEP_HOURS`). 0.22.0 was M2-8 + M5-2, the known pairs (store V4 `known_pairs`): the hourly run adds the pairs last tried
 7 or more days ago (`--known-older-than 7`, at most 16 repos a run); a pair is forgotten when 6.9 says it is gone.
 0.21.0 was the user's bars (2026-12-08): `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` are
@@ -58,6 +56,7 @@ Gradle wrapper: `./gradlew`. JDK 21 toolchain (the dev JDK is pinned in `mise.to
 - Package and run the CLI: `./gradlew :cli:installDist`, then `cli/build/install/anubis/bin/anubis --help`.
 - Author a pack: `anubis new pack <name>.v<N> [--packs DIR]` writes the manifest's skeleton (incubating, never overwrites), then
   `anubis validate` and `anubis try <id> --repo <path> --packs packs`.
+- Check a repo by hand (a sibling's too): `scripts/check.sh <pack|check> <path|https URL>`, `anubis try` in a one-off container (`schedule.md`).
 - The hourly runner, a container (`anubis run --due` against Toadie's network): `scripts/schedule.sh up [--evidence]|status|run-now|down`
   (`.claude/docs/schedule.md`); `up` starts real reports to the user's Toadie, so only with the user's OK. Nothing of Anubis runs on the host.
   `scripts/schedule.sh baseline list|accept ARGS…` re-accepts a ratchet's baseline in a one-off container on the store's network (Q15).
@@ -75,17 +74,17 @@ Three Gradle modules (Kotlin/JVM, group `ch.nokillswit`, one version in the root
 - **`core`** — the engine as a library (DESIGN.md §4.2), by area: `model/` (C1–C9: `Bound.Ratchet` and `Baselines`, which the evaluator judges a ratchet against), `engine/` (`Catalog`, `PackCatalogue`: the catalogue pages' source,
   `Planner`, `CheckRuntime`: time-out and exceptions become `ERROR`; `Evaluator`; `Assessor`, which turns a plan into a `Run`),
   `report/` (`TextReport`, `JsonReport`), `github/` (the read-only `GitHub` API, `KtorGitHub` over OkHttp, `MemoGitHub`: one
-  memo per run, the token file; `GitHubArtifacts`), `ci/` (`CiArtifacts`: the seam to a CI's artifacts; `ArtifactZip` and the Kover and vitest readers, `CiCoverage`'s), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
+  memo per run, the token file; `GitHubArtifacts`), `ci/` (`CiArtifacts`: the seam to a CI's artifacts; `CiReports`: each artifact read once a run; `ArtifactZip`, the Kover, vitest and JUnit readers), `toadie/` (the `Toadie` client of 6.8/6.9, `KtorToadie`, `DueWork`: due items to a plan,
   `ToadieReport`: a run to rows, `ReportUrl`, `EvidenceLinks`: the evidence links), `secrets/` (`SecretFile`: a `0600` one-token file), `checks/` (the built-in checks:
-  `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs); `DocReferences`, `AlwaysLoadedDocs`
-  (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `Suppressions`
+  `CiDurations`, `Budgets`, `CiSamples`; `CiJobTimes` and `WorkflowJobs` (job time-outs; `JobTimeOuts`: a cancelled job that ran to its limit); `DocReferences`, `AlwaysLoadedDocs`
+  (with `Markdown`, `Inline`, `Unfenced`, `PathText`: linear scanners; `RepoPaths`, `Symlinks`, `ElidedPath`); `AgentsMd`; `DocTargets` (with `DocAnchors`, `DocLinks`, `DocNames`); `DocPaths`, `NamedTargets` (docs.v3: `PathExcuses`, `IgnoreRules`, `NumberPattern`); `Suppressions`
   (with `SourceFiles`, `KotlinLexer`, `KotlinSuppressions`, `ScriptSuppressions`: linear scanners); `FunctionSizes` (`KotlinFunctions`,
   `ScriptFunctions`: function length and decision points, with `FunctionScanner`, `KotlinFunctionScan`, `ScriptFunctionScan`, `ScriptTypes`, `TypeArguments`, `ScriptCode`, `MainSources`; the read bounds are `ReadBounds`'s, as for `Suppressions`); `GradleUpdateGap`,
-  `NpmUpdateGap`, `DependabotBumps`, `GradleWrapperGap`, `ActionsUpdateGap` (`WorkflowUses`, `ReleaseGap`), `NpmLockSync`, `YamlGuard`, `YamlWalk` (the guard before kaml: the events of its own parser, counted), `BaseImageGap` (`Dockerfiles`: `DockerfileText`, `BuildArgs`, `ShellWords`; `ImageReferences`, `ImageGap`, `ImageDependencies`), `ComposeImageGap` (`ComposeFiles`), `CiCoverage`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
+  `NpmUpdateGap`, `DependabotBumps`, `GradleWrapperGap`, `ActionsUpdateGap` (`WorkflowUses`, `ReleaseGap`), `NpmLockSync`, `YamlGuard`, `YamlWalk` (the guard before kaml: the events of its own parser, counted), `BaseImageGap` (`Dockerfiles`: `DockerfileText`, `BuildArgs`, `ShellWords`; `ImageReferences`, `ImageGap`, `ImageDependencies`), `ComposeImageGap` (`ComposeFiles`), `CiCoverage`, `CiTestTimes`, `CiFlakeRate`, `PyramidShape`, and the hand-read manifests they use: `VersionCatalog`, `SettingsLockfile`, `NpmLock`,
   `ManifestFiles`; each check declares its `measures`), `manifest/` (`PackManifests`: the pack YAML; `Targets`: `targets.yaml`;
   `PackValidator`: `anubis validate`'s rules; `PackSkeleton`: the text `anubis new pack` writes; `GitPacks`: a release's packs read from git), `git/` (`Git`: the one git runner,
   hermetic, bounded, input on stdin), `workspace/` (`GitWorkspace`, `GitTree`, `DirectoryTree`: a repo's files without a
-  checkout), `facts/` (`FactDetector`: `RepoFacts`; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
+  checkout), `facts/` (`FactDetector`: `RepoFacts`; `FileReads`: its reads, batched; the own-files rule is `model/OwnFiles`), `http/` (`BoundedBody`: every HTTP
   answer is read within a bound), `registry/` (Maven Central, the npm registry, Docker Hub: fixed hosts, bounded, memoised, a request
   budget; Maven, semver and image-tag ordering), `store/` (the history store on Postgres: `Store`, `PostgresStore` (Exposed on R2DBC,
   Flyway), `History`, `PostgresHistory`: the SELECT-only read side the app uses, `StoreUrl`; `AcceptanceReads`: the baseline acceptances the app shows; `PairStatements`: the known pairs; `Attempts`, `AttemptStatements`: every run's attempt (V5, V6); `PruneStatements`: retention of old runs; the migrations are `resources/db/migration`,
@@ -158,6 +157,7 @@ and the doc is fixed in the same change. The always-loaded set (this file plus t
 | `.claude/docs/persistence.md` | the store, a migration, a baseline, anything that talks to Postgres |
 | `.claude/docs/app.md` | the report app's image, compose file or `scripts/app.sh`, its files and certificate, the evidence links |
 | `.claude/docs/schedule.md` | the hourly runner: `scripts/schedule.sh`, `ops/schedule/`, the runner stage of the Dockerfile, a throwaway check of it |
+| `.claude/docs/pack-versions.md` | a pack's next version or its adoption: the ADR, the key's check ids |
 
 A new doc under `.claude/docs/` gets a row here, not an `@` import.
 

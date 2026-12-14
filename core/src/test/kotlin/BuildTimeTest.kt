@@ -206,8 +206,9 @@ class BuildTimeTest {
         val catalog = Catalog.builtIn(testClients(), Clock.systemUTC())
         assertEquals(
             listOf(
-                PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("complexity.v1"), PackId("conventions.v1"), PackId("deps.v1"),
-                PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"), PackId("tests.v1"),
+                PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("buildtime.v2"), PackId("complexity.v1"), PackId("conventions.v1"),
+                PackId("deps.v1"), PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"), PackId("docs.v3"),
+                PackId("tests.v1"), PackId("tests.v2"),
             ),
             catalog.packs.map { it.id },
         )

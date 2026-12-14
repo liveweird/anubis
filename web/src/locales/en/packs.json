@@ -28,7 +28,8 @@
     "everyRepo": "Every repo.",
     "traits": "Repos that have all of: {{traits}}.",
     "thresholds": "Thresholds",
-    "noThresholds": "No threshold of this pack is on this check."
+    "noThresholds": "No threshold of this pack is on this check.",
+    "comply": "How to comply"
   },
   "bound": {
     "AT_MOST": "{{measurement}} ≤ {{limit}}",

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ci.SlowTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-05T10:00:00.137Z" hostname="ci" time="75.201">
+  <properties/>
+  <testcase name="starts" classname="ci.SlowTest" time="0.700"/>
+  <testcase name="imports the archive" classname="ci.SlowTest" time="42.500"/>
+  <testcase name="rebuilds the index" classname="ci.SlowTest" time="12.000"/>
+  <testcase name="waits for the queue" classname="ci.SlowTest" time="10.001"/>
+  <testcase name="stays at the ceiling" classname="ci.SlowTest" time="10.000"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

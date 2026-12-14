@@ -1,0 +1,49 @@
+{
+    "check": "pyramid-shape",
+    "repo": "suppressed",
+    "error": null,
+    "provenance": {
+        "source": "repo-files",
+        "version": "pyramid-shape-1"
+    },
+    "measurements": [
+        {
+            "name": "tests",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "unit_tests",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "integration_tests",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "e2e_tests",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "test_files",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".",
+            "line": null,
+            "severity": "LOW",
+            "message": "no test was found in 1 test file(s): the shares and the inversions are not measured"
+        }
+    ]
+}

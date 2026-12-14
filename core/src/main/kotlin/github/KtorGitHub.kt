@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -18,9 +19,14 @@ import java.time.Instant
  * run's memo) and one list per distinct action repository (shared too: about 15 for the family), plus one request per exact
  * version outside the newest hundred releases (none today). `coverage` adds at most 17 a repo (the default branch's is the memo's):
  * one listing of the default branch's push runs, at most five look-ups of a run's artifact, at most five checks that a run's commit
- * is on the branch, and the two requests of each of at most three downloads. Eight repos in one run are about 650 requests, and
- * about 790 with `coverage` (136 more). 3,000 is nearly four times that and below the 5,000 an hour a token may send, so a run
- * that spends it ends with this error, not with GitHub's rate limit. The check that meets it is an `ERROR`.
+ * is on the branch, and the two requests of each of at most three downloads. `test-times` shares those artifacts with `coverage`
+ * (`CiReports`), so the two together add at most 17 a repo too. `flake-rate` adds at most 43 a repo (the default branch's is the
+ * memo's): one listing of the completed runs of each of the three workflows (none is the build-time checks', which list the
+ * successful runs) and one look at the attempts of each run that passed on a re-run, 40 at most (a repo with more is an `ERROR`
+ * before any is asked); the family's eight spent 53 in all on 2026-12-13. Eight repos in one run are about 650 requests, about
+ * 790 with `coverage` (136 more) and at most about 1,134 with `flake-rate` too (344 more). 3,000 is over two and a half times
+ * that and below the 5,000 an hour a token may send, so a run that spends it ends with this error, not with GitHub's rate
+ * limit. The check that meets it is an `ERROR`.
  */
 const val MAX_REQUESTS = 3_000
 
@@ -49,6 +55,21 @@ class KtorGitHub internal constructor(private val api: GitHubApi) : GitHub {
     override fun jobs(repo: GitHubRepo, runId: Long): List<Job> =
         json.decodeFromString(JobsDto.serializer(), api.get("/repos/$repo/actions/runs/$runId/jobs", mapOf("per_page" to "100")))
             .jobs.map { Job(it.name, it.conclusion, it.startedAt?.let(Instant::parse), it.completedAt?.let(Instant::parse)) }
+
+    override fun completedRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<CompletedRun>? {
+        require(limit in 1..MAX_PAGE) { "a run listing is 1 to $MAX_PAGE long" }
+        val query = mapOf("branch" to branch, "status" to "completed", "per_page" to limit.toString())
+        return api.getOrNull("/repos/$repo/actions/workflows/$workflow/runs", query)?.let { body ->
+            json.decodeFromString(CompletedRunsDto.serializer(), body).runs.map { it.run() }
+        }
+    }
+
+    // filter=all: the jobs of every attempt (GitHub's default, latest, lists only the last attempt's).
+    override fun attemptJobs(repo: GitHubRepo, runId: Long): AttemptJobs {
+        val query = mapOf("filter" to "all", "per_page" to MAX_PAGE.toString())
+        val listed = json.decodeFromString(AttemptJobsDto.serializer(), api.get("/repos/$repo/actions/runs/$runId/jobs", query))
+        return AttemptJobs(listed.total, listed.jobs.map { it.job() })
+    }
 
     // The issues endpoint lists pull requests too, each with a `pull_request` key; an issue has none.
     override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> {
@@ -138,6 +159,51 @@ private data class JobDto(
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
 )
+
+@Serializable
+private data class CompletedRunsDto(@SerialName("workflow_runs") val runs: List<CompletedRunDto>)
+
+@Serializable
+private data class CompletedRunDto(
+    val id: Long,
+    @SerialName("created_at") val createdAt: String,
+    val conclusion: String? = null,
+    @SerialName("run_attempt") val attempt: Int,
+    @SerialName("head_sha") val headSha: String,
+    @SerialName("head_branch") val headBranch: String? = null,
+    val event: String,
+) {
+    fun run() = CompletedRun(id, Instant.parse(createdAt), conclusion, attempt, headSha, headBranch, event)
+}
+
+@Serializable
+private data class AttemptJobsDto(@SerialName("total_count") val total: Int, val jobs: List<AttemptJobDto>)
+
+/** A job as the API lists it; the first of its steps that failed is where it broke (the steps after it are skipped or clean up). */
+@Serializable
+private data class AttemptJobDto(
+    val name: String,
+    @SerialName("run_attempt") val attempt: Int,
+    val conclusion: String? = null,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
+    val steps: List<StepDto> = emptyList(),
+) {
+    fun job(): AttemptJob {
+        val started = startedAt?.let(Instant::parse)
+        val completed = completedAt?.let(Instant::parse)
+        // A job queued and cancelled before a runner took it may carry both times and no step that started: it never ran.
+        val ran = if (started != null && completed != null && steps.any { it.startedAt != null }) {
+            Duration.between(started, completed).takeUnless { it.isNegative }
+        } else {
+            null
+        }
+        return AttemptJob(attempt, name, conclusion, steps.firstOrNull { it.conclusion == "failure" }?.name, ran)
+    }
+}
+
+@Serializable
+private data class StepDto(val name: String, val conclusion: String? = null, @SerialName("started_at") val startedAt: String? = null)
 
 /** A release as the API lists it; a draft, or one without a publication date, is not a release anybody can use. */
 @Serializable

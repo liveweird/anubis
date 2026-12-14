@@ -40,6 +40,9 @@ class GoldensTest {
         "buildtime.v0 docs-only" to listOf(
             "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
+        "buildtime.v0 docs-outputs" to listOf(
+            "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
+        ),
         "buildtime.v0 docs-stale" to listOf(
             "ERROR", "ci-durations.budget_declared >= 1: UNMEASURED", "ci-durations.jobs_over_alarm <= 0: UNMEASURED",
         ),
@@ -63,6 +66,10 @@ class GoldensTest {
             "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
         ),
         "buildtime.v1 docs-only" to listOf(
+            "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
+            "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
+        ),
+        "buildtime.v1 docs-outputs" to listOf(
             "ERROR", "ci-job-times.budget_declared >= 1: UNMEASURED", "ci-job-times.jobs_p90_over_alarm <= 0: UNMEASURED",
             "ci-job-times.timeout_use_pct <= 50: UNMEASURED", "ci-job-times.jobs_timeout_unknown <= 0: UNMEASURED",
         ),
@@ -98,6 +105,10 @@ class GoldensTest {
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
         ),
+        "docs.v1 docs-outputs" to listOf(
+            "FAIL", "doc-references.broken_refs <= 0: BREAKS at 8", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
+        ),
         "docs.v1 docs-stale" to listOf(
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0",
@@ -131,6 +142,11 @@ class GoldensTest {
             "PASS", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
             "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
             "doc-targets.unresolved_names ratchet: HOLDS at 0", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
+        ),
+        "docs.v2 docs-outputs" to listOf(
+            "FAIL", "doc-references.broken_refs <= 0: BREAKS at 8", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
+            "always-loaded-docs.missing_imports <= 0: HOLDS at 0", "doc-targets.broken_anchors <= 0: HOLDS at 0",
+            "doc-targets.unresolved_names ratchet: HOLDS at 1", "agents-md.agents_md_bytes <= 32768: HOLDS at 0",
         ),
         "docs.v2 docs-stale" to listOf(
             "FAIL", "doc-references.broken_refs <= 0: HOLDS at 0", "always-loaded-docs.always_loaded_bytes <= 36000: HOLDS at 0",
@@ -168,6 +184,9 @@ class GoldensTest {
         "conventions.v1 docs-only" to listOf(
             "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
         ),
+        "conventions.v1 docs-outputs" to listOf(
+            "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
+        ),
         "conventions.v1 docs-stale" to listOf(
             "PASS", "suppressions.unjustified <= 0: HOLDS at 0", "suppressions.count ratchet: HOLDS at 0",
         ),
@@ -192,6 +211,11 @@ class GoldensTest {
             "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
         ),
         "deps.v1 docs-only" to listOf(
+            "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
+            "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
+            "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "deps.v1 docs-outputs" to listOf(
             "PASS", "gradle-update-gap.libyears <= 3: NOT_APPLICABLE", "gradle-update-gap.majors_behind <= 2: NOT_APPLICABLE",
             "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
             "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
@@ -225,6 +249,51 @@ class GoldensTest {
             "ERROR", "gradle-update-gap.libyears <= 3: UNMEASURED", "gradle-update-gap.majors_behind <= 2: UNMEASURED",
             "npm-update-gap.libyears <= 6: NOT_APPLICABLE", "npm-update-gap.majors_behind <= 5: NOT_APPLICABLE",
             "dependabot-bumps.oldest_bump_days <= 30: HOLDS at 0",
+        ),
+        "tests.v1 docs-drift" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v1 docs-only" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v1 docs-outputs" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v1 docs-stale" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v1 kotlin-cli" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v1 kotlin-service" to listOf(
+            "PASS", "coverage.jvm_line_pct >= 90: HOLDS at 94", "coverage.jvm_branch_pct >= 75: HOLDS at 80",
+            "coverage.web_line_pct >= 90: HOLDS at 92", "coverage.web_branch_pct >= 75: HOLDS at 80",
+            "coverage.artifact_age_days <= 14: HOLDS at 2", "flake-rate.flake_pct <= 5: HOLDS at 2.5",
+        ),
+        "tests.v1 neglected" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v1 slow-ci" to listOf(
+            "FAIL", "coverage.jvm_line_pct >= 90: UNMEASURED", "coverage.jvm_branch_pct >= 75: UNMEASURED",
+            "coverage.web_line_pct >= 90: BREAKS at 25", "coverage.web_branch_pct >= 75: UNMEASURED",
+            "coverage.artifact_age_days <= 14: HOLDS at 2", "flake-rate.flake_pct <= 5: BREAKS at 12",
+        ),
+        "tests.v1 suppressed" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
         ),
     )
 

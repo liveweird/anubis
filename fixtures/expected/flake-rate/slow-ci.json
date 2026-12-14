@@ -1,0 +1,67 @@
+{
+    "check": "flake-rate",
+    "repo": "slow-ci",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-api",
+        "version": "2022-11-28"
+    },
+    "measurements": [
+        {
+            "name": "flake_pct",
+            "value": 12.0,
+            "unit": "pct",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "flaky_runs",
+            "value": 3.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "passed_on_rerun",
+            "value": 2.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "passed_on_later_run",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "failed_runs",
+            "value": 1.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "runs_considered",
+            "value": 25.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": ".github/workflows/ci.yml",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "run 1017 (0000011) failed; run 1018 passed later on the same commit"
+        },
+        {
+            "path": ".github/workflows/ci.yml",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "run 1011 (000000b) passed on attempt 2; failed before: build (Run tests)"
+        },
+        {
+            "path": ".github/workflows/ci.yml",
+            "line": null,
+            "severity": "MEDIUM",
+            "message": "run 1003 (0000003) passed on attempt 2; failed before: build (Run tests)"
+        }
+    ]
+}

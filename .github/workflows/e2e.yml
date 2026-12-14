@@ -16,6 +16,19 @@ on:
 permissions:
   contents: read
 
+# The Gradle cache's key (setup-java's `cache-dependency-path`): the files that decide which jars and which Gradle are downloaded, NOT
+# setup-java's default `**/*.gradle*`, which takes in `build.gradle.kts` and so starts every release (a `version` bump) cold. The
+# same list in ci.yml and e2e.yml, or they never share a cache (`.claude/docs/ci.md`, "The Gradle cache").
+env:
+  GRADLE_CACHE_KEY_FILES: |
+    *gradle.lockfile
+    */*gradle.lockfile
+    gradle/libs.versions.toml
+    gradle/verification-metadata.xml
+    gradle/wrapper/gradle-wrapper.properties
+    gradle.properties
+    settings.gradle.kts
+
 jobs:
   e2e:
     runs-on: ubuntu-24.04
@@ -37,6 +50,10 @@ jobs:
           distribution: temurin
           java-version: 21.0.13
           cache: gradle
+          cache-dependency-path: ${{ env.GRADLE_CACHE_KEY_FILES }}
+          # Restore only: the `build` job of ci.yml is the one that saves the Gradle cache (a full one), so a seed that needs few jars
+          # never saves a partial one over its key.
+          cache-read-only: true
 
       - name: Install e2e deps
         working-directory: e2e

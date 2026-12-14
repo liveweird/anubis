@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Fixture data, nothing runs: only the web half goes up, a docs-only run builds no server.
+      # Fixture data, nothing runs: the web coverage and the JUnit XML go up, never a Kover report.
       - uses: actions/upload-artifact@v7
         with:
           name: anubis-reports

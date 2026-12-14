@@ -9,10 +9,10 @@ import { expect, login, test } from "./helpers.ts";
 // of one repo on a host no resolver answers, so the run reads nothing: every threshold is unmeasured and the result is an ERROR, which is
 // still a whole run (a git over https, as the runner's hermetic git speaks, cannot be given a repo from a file or a stub, and a test
 // reaches no GitHub). docs.v1 and deps.v1 are answered 403 (the key is not bound to them): the runner skips them, as it does the real
-// Toadie's; the other two packs have nothing due, and the incubating complexity.v1 is not polled. The daily sweep is switched off
+// Toadie's; the other three packs have nothing due, and the incubating ones (complexity.v1, deps.v2, buildtime.v2, docs.v3) are not polled. The daily sweep is switched off
 // (stack.ts): it would fetch the eight repos of targets.yaml from GitHub.
 const RUN_ID = /^anubis-\d{8}T\d{6}Z-[0-9a-f]{6}$/;
-const PACKS_POLLED = ["buildtime.v0", "buildtime.v1", "conventions.v1", "deps.v1", "docs.v1", "docs.v2"];
+const PACKS_POLLED = ["buildtime.v0", "buildtime.v1", "conventions.v1", "deps.v1", "docs.v1", "docs.v2", "tests.v1"];
 
 interface Row {
   rule: string;

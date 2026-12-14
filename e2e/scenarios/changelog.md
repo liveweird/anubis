@@ -19,10 +19,10 @@
 4. They open the overview, and a fresh load of it.
    - *Expected*: the dot stays cleared (the device remembers).
 
-## Scenario: the account menu's Changelog item opens the changelog, and the release notes follow the interface language
+## Scenario: the account popover's Changelog link opens the changelog, and the release notes follow the interface language
 
-1. The account signs in on a fresh device and opens the account menu.
-   - *Expected*: its **Changelog** item is named "Changelog (What's new)".
+1. The account signs in on a fresh device and opens the account popover (a dialog, not an ARIA menu).
+   - *Expected*: its **Changelog** link is named "Changelog (What's new)".
 2. They choose it.
    - *Expected*: the address is `/changelog` with the **Changelog** heading, and the newest entry's text names Anubis.
 3. They open the menu again and pick **Polski**.

@@ -389,6 +389,18 @@ describe("RunReport detail", () => {
     expect(items[1]).toHaveTextContent("README.md Low no CI badge");
   });
 
+  test("each check links to how to comply with it, on the page of its result's pack, in Polish too", async () => {
+    serve();
+    renderReport(`/runs/${RUN_ID}#hammurabi/buildtime.v0`);
+
+    const link = await screen.findByRole("link", { name: "How to comply with ci-times" });
+    expect(link).toHaveTextContent("How to comply");
+    expect(link).toHaveAttribute("href", "/packs/buildtime.v0#check-ci-times");
+
+    await act(() => i18n.changeLanguage("pl"));
+    expect(screen.getByRole("link", { name: "Jak spełnić wymagania: ci-times" })).toHaveAttribute("href", "/packs/buildtime.v0#check-ci-times");
+  });
+
   test("a check that errored, did not apply or did not run says why, and one without findings lists none", async () => {
     const detail = resultDetail(hammurabi, {
       checks: [

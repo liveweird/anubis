@@ -26,6 +26,14 @@ describe("MarkdownView", () => {
     expect(screen.getByRole("link", { name: "docs" }).closest(`.${classes.document}`)).not.toBeNull();
   });
 
+  test("under a heading of its own, third-level headings render as fifth-level ones and the others stay", () => {
+    renderWithProviders(<MarkdownView underHeading>{"### Reads\n\ntext\n\n## Other"}</MarkdownView>);
+
+    expect(screen.getByRole("heading", { level: 5, name: "Reads" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Other" })).toBeInTheDocument();
+  });
+
   test("a javascript: link renders no javascript: href", () => {
     renderWithProviders(<MarkdownView>{"[x](javascript:alert(1))"}</MarkdownView>);
 

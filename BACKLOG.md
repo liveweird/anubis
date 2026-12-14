@@ -15,30 +15,56 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Bars no fixture breaks** `npm-update-gap.majors_behind <= 5` and `always-loaded-docs.always_loaded_bytes <= 36000` (the
   ratchet on `suppressions.count` only with a baseline, in `ConventionsPackTest`): `GoldensTest` asks for a breaking repo per
   check, not per bar.
-- [new] **The goldens' canned answers as files** They are Kotlin (`core/src/test/kotlin/GoldenAnswers.kt`); as data beside each
-  fixture repo they could also let `anubis try` run offline.
+- [new] **`anubis try` offline** The canned answers of the goldens are data now (`fixtures/answers`, read by the tests' `AnswerFiles.kt`), so a
+  loader in `core` (or the CLI) could answer GitHub and the registries from a directory of them: `anubis try <check> --repo <path>
+  --answers DIR` without a token or a network. Nothing of it is built.
 - [new] **Not measured by docs yet** OpenAPI paths == routes (Q11). A sibling that names another repo's file bare (Astrid's
   `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes `~/Sources/<repo>/path`.
-- [new] **docs.v2: other file extensions** `doc-targets` reads bare names with a source extension an own file has; `.sh`, `.yaml`,
-  `.json`, `.sql` and the like (`gates.sh`, `compose.yaml`) are not read yet.
-- [new] **docs.v2: directories against `.gitignore`** a doc names `web/dist`, `web/.eslintcache` or `e2e/stack-logs/`, which the
-  build or a run makes and git ignores: each is a LOW `missing_dirs` finding and no bar. Reading `.gitignore` would drop them.
+- [new] **`docs.v3` to available** The user confirms docs.v3's bars (docs.v2's) and the defaults of DESIGN.md §12 once a few
+  daily sweeps have measured it beside docs.v2. Then one release makes it available (`.claude/docs/pack-versions.md`, step 1.4),
+  the user binds the id in Toadie, and wave 2 of M5-1 adopts it (`ops/adr-requests/M5-1-adopt-five-packs.md`).
+- [new] **The siblings' eleven real broken references** They stay broken under docs.v3: stale lines, deleted files, another
+  repo's file written bare, a path relative to a directory only the prose names. The list is in
+  `ops/adr-requests/M5-1-adopt-five-packs.md`; each is asked of its repo's session through the user.
+- [new] **docs.v3: what is not a reason, and not read, yet** A `.gitignore` line that ignores files one by one excuses nothing (a
+  pattern such as `*.log`, or the keep-the-directory idiom, a `.gitignore` of `*` inside it); no measured case yet. Bare names
+  with md, txt, css, html and other extensions are not read: measured 2026-12-14, md alone adds 25 unresolved names in Flow (22 of
+  them one table column whose name ends in .md), 13 in Astrid and 12 in Hammurabi (files a feature exports).
+- [new] **Deprecate `docs.v1` and `docs.v2`** once an ADR has adopted docs.v3 and none in force names the older two
+  (`.claude/docs/pack-versions.md`, step 4.3).
 - [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
   is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
-- [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
-  nothing was due for `buildtime.v0`); the first run with results is the real store's first Flyway migration and the first eight-repo
-  run in the container: check `scripts/schedule.sh status` and the memory peak against the 1 GiB limit.
+- [new] **The runner's memory peak** The first due runs with results went out on 2026-12-13 (wave 1: 16 results, 12 PASS, 4 FAIL); what
+  is left is the memory peak of an eight-repo run against the container's 1 GiB limit (`docker stats` during a `run-now`).
 - [new] **The store, next** a tolerance for noisy ratchets.
 - [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
   grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses
   (a `// eslint-disable` inside a string counts, a directive on a later line of its block comment is missed, `@[A Suppress]`).
   The own-files rule leaves out any directory named `build`, `samples`, `examples`, `testdata` (…) wherever it sits, so a Kotlin
   package of that name is not read (shared with docs.v1 and the fact detector).
-- [new] **One git process per file, still** `doc-references` and the fact detector read file by file through `GitTree.head`;
-  they could use `RepoTree.read` (one `git cat-file --batch`) once their bound-reporting order is kept.
-- [new] **M2-4b: test times** Both pilots upload the JUnit XML in `anubis-reports` and the reader of the artifact exists (the download, the
-  bounded zip, StAX; `ArtifactZip` counts the `TEST-*.xml` files and nothing parses them): add the JUnit reader and `test-times`
-  (the slowest classes, tests near their time-out) as a check of `buildtime.v2`, since a new check in `buildtime.v1` would be material.
+- [new] **Still one git process per file** `doc-references` and the fact detector now read in batches (`RepoTree.read`);
+  these still read file by file through `ManifestFiles.read` or `GitTree.head`: the imports `always-loaded-docs` follows (a breadth-first
+  walk, one file per step), the `.gitignore` files `doc-paths` and `doc-names` read, one for each directory on the way of a reference that does not resolve (a
+  handful a run, on purpose: DESIGN.md M2-6d), the loops of `actions-update-gap`, `base-image-gap` and `compose-image-gap` over at most 100 files (each parses
+  a file before it reads the next, so a bound is reported in file order), the symlink targets of `GitTree` (up to 1,000, one `cat-file`
+  each) and a spec of the fact detector over 4 KiB (read to its head only, which a whole-file batch would not).
+- [new] **`buildtime.v2` to available** The user confirms the bars (no test over 10 s, the artifact at most 14 days old) once more
+  repos publish JUnit XML. Toadie cut its tests over 10 s from 12 to 3 (its PR #282, 2026-12-13; the slowest 20.6 s). From 0.44.0
+  a JVM's first test is held to no bar, but Toadie's Postgres start is paid by the first test that uses the database, which in one
+  of its two forks is the second class (AnnotationKeyTest, 19.6 s): that test stays under the bar unless Toadie's tests start the
+  database in each JVM's first class.
+- [new] **Test times of the web suites, and a repo with one half** `test-times` reads Gradle's `TEST-*.xml` only; vitest's JUnit reporter
+  writes another file name and JavaScript numbers, so it needs a line in the contract and a rule in the reader. Until then a repo
+  that publishes reports with no JUnit XML is an `ERROR` in `buildtime.v2`, as a missing half is in `tests.v1`: decide both together
+  (`appliesTo: [ci-reports, gradle]` is the other option).
+- [new] **Flakes on pull requests** `flake-rate` reads the default branch only. Of the family's 62 runs that passed on a re-run after a failure (30 days to 2026-12-13), 25 were on a pull request (Anubis: 7 of its 8). Reading them needs a listing without the branch filter (up to three pages a workflow), a fork guard and a higher cap on the looks, and a measurement of its own: a pull request's plain failures are the code's, and adding them LOWERS the rate of six repos.
+- [new] **Infrastructure against tests in the flake rate** GitHub does not say why a job failed: of the 34 jobs that failed before a re-run passed, 28 failed at an image build, a dependency download or a scan and 6 at a step that runs tests. The finding names the step, so a table of step names could split `flake_pct`; until then both count.
+- [new] **`tests.v2` is incubating** `flake-rate-v2` reads a time-out as a failure and looks into the newest 40 re-runs instead of an `ERROR` (DESIGN.md M2-5b). The user confirms its bars (`flake_pct <= 5` as in `tests.v1`), the provisional floor of 7 days under which `flake_pct` is not measured when over 40 re-runs cut the window (`MIN_WINDOW_DAYS`), and whether `timeouts_unread` or `reruns_unlooked` get a bar; then it becomes `available` and an ADR supersedes the one that adopted `tests.v1` (`.claude/docs/pack-versions.md`).
+- [new] **Flaky tests inside a run** A test that passes on a retry inside one run (Playwright's `retries`, `scripts/gradle-retry.sh`, a "bounded retry" step) never shows in GitHub's attempts. Playwright's report and the JUnit XML could give a `flaky_tests` count from `anubis-reports`; that needs a line in the contract (Q11).
+- [new] **`tests.v1`'s layer rule (Q18)** `pyramid-shape` measures and decides nothing (no bar: the user, 2026-12-13): the user confirms what an integration test is (a harness named in the test file, as built; with the family's helper names; or without Ktor's in-process host). `tests.v1` is available, so a new rule ships in `tests.v2` (incubating, with `flake-rate-v2`). The numbers of 2026-12-13 and the rule's known errors (a database reached through a helper of another file reads as unit, a file that only names a database type as integration): DESIGN.md M2-5c.
+- [new] **Test time per layer** `pyramid-shape` counts tests, not seconds. The JUnit XML of `anubis-reports` gives the JVM tests' time by class; joined to the test files by class name it put 96% (Toadie) and 97% (Hammurabi) of the JVM test time in the integration layer (2026-12-12). It needs a bounded map of class to seconds in `TestTimesTally`, the `package` and classes of each test file, and a count of the classes that match no file; the web and Playwright times need a line in the contract (Q11).
+- [new] **Tests the pyramid's scanners do not see** Java tests (`src/test/java`), a Playwright config's `testDir` (every `.spec.` file under the config's directory is end-to-end), `it.skip`, `it.only`, `it.todo`, `it.concurrent` and `test.fixme` calls, a test made in a loop, kotest specs, Cypress's `*.cy.*`, a Playwright `testMatch` of another name (Lettuce's `e2e/perf/*.perf.ts`), `__tests__` files without `.test.` in the name, a Kotlin test outside `src`, a test file under a sample directory (`sample-data` in Flow and Astrolabe: 57 `node:test` tests). The script counts were checked against Anubis's own suites only: compare them with a runner's count (vitest's JSON reporter, `playwright test --list`) when a repo publishes one.
+- [new] **A script test is never an integration test** By the layer rule every `.test.` file is a unit test, so a vitest test that renders a whole page over a stubbed `fetch` counts like a pure one, and a repo of script tests only reads any Playwright test as an inversion. Decide with Q18 whether the web tests get a layer of their own.
 - [new] **A persisted packument cache** npm packuments are large (vite 39 MB); keep them between runs (ETag, 304) once the
   store exists.
 - [new] **`ci-job-times` reads workflows with the old limits** kaml's own 100 aliases and 3 Mi code points (so its 4 MiB read bound is
@@ -83,7 +109,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   newer one, is an `ERROR` (no tag dates it), not `unresolved`; an action that tags a line without releasing it would need this too.
 - [new] **A wider GitHub token would let a repo's text read private repositories** `actions-update-gap` asks GitHub about the repository an
   action's `uses:` names, so a repo's own text picks which repository the token reads. That is safe while the token is public-only (the
-  documented requirement). Before the token is widened (`Actions: read` for M2-4b, say), the answers for private repositories must be dropped
+  documented requirement). Before the token is widened (for a private repository's artifacts, say), the answers for private repositories must be dropped
   first (a `private` flag on the answer, or a check of the repository's visibility), and the DESIGN M2-3b note updated.
 - [new] **deps.v2 to available** The user confirms the bars (wrapper libyears <= 1, actions libyears <= 1 and majors behind <= 1, no lockfile out of
   sync, Docker base image libyears <= 1 and none without a digest, compose image libyears <= 1 and none without a digest; all eight siblings pass
@@ -93,8 +119,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **A readable repo for the runner e2e** The runner's git is https-only and hermetic, so the stub Toadie's due repo cannot be a
   fixture and the e2e's one result is an `ERROR`; a seam that points `GitWorkspace.remoteOf` at the fixtures (an `ANUBIS_*` variable the
   runner image never sets, refused outside a throwaway) would give the run real verdicts.
-- [new] **`ANUBIS_SCHEDULE_SWEEP_HOURS` is read by compose alone** The nightly e2e's runner needs its daily sweep off (a sweep reads GitHub);
-  promote it to a checked setting of `scripts/schedule.sh` (with a test each) or keep it the test seam it is.
 - [new] **A waived repo's numbers marked "waived"** (§7.2's last point) The known pairs keep measuring a waived record, but Anubis
   cannot read waivers (a `report` key cannot); the report could mark it from Toadie's 6.9 answer or a future contract field.
 - [new] **https to `toadie-app`** (R2, the user's choice 2026-12-08) The runner still sends Toadie's report key over plain http on
@@ -113,8 +137,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   and `up` checks leave open (a LAN host answering the bare name while Toadie is down). Through the user and Toadie's session.
 - [new] **Q11: read each repo's CI artifact `anubis-reports`** The user decided option A (2026-12-11): the Kover XML, the JUnit XML and the web
   `coverage-summary.json` its CI uploads (kept 14 days), read instead of building on a builder of Anubis's (needed by M2-5 (`tests.v1`), the tool
-  parts of M2-6 and OpenAPI paths == routes). **The reader is built (M2-5a, unreleased)**: the seam `CiArtifacts`, `GitHubArtifacts`, the bounded
-  zip, the Kover and vitest readers and the check `coverage`; the existing read token lists and downloads (verified 2026-12-12). `tests.v1` (incubating, the user's bars) is written. Next: release it; M2-4b (test times from the JUnit XML); then ask the other six (through the user); Lettuce last (no coverage
+  parts of M2-6 and OpenAPI paths == routes). **The reader is built (M2-5a, 0.38.0)**: the seam `CiArtifacts`, `GitHubArtifacts`, the bounded
+  zip, the Kover and vitest readers and the check `coverage`; the existing read token lists and downloads (verified 2026-12-12). `tests.v1` (incubating, the user's bars) is written. `test-times` reads the JUnit XML from 0.39.0 (M2-4b, `buildtime.v2`). Next: ask the other six (through the user); Lettuce last (no coverage
   tool in CI). A GitLab port, if ever, is one class and one host the user approves (DESIGN.md M2-5a).
   **Both pilots publish it (2026-12-12)**: Hammurabi's master ci run 48968558250 (merge 638ec7e; `reports/kover/report.xml`,
   `test-results/test/TEST-*.xml`, `coverage-summary.json`; a docs-only run has the web half only, a failed server build no Kover XML; its
@@ -129,13 +153,19 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Q10: one page for every exception** asked of Hammurabi's session through the user (2026-12-08).
 - [new] **Q8 at M4-0** the provider is reached with an API key (the user's file, mounted read-only); the model, budget and transport
   from the prototype's measurements.
-- [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0` only, so the hourly
-  `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1` and `conventions.v1` (one `skipped, the report key is not bound` line each in
-  `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
-  id in Toadie (an ADMIN step on the running stack; M5-4's runbook), and the next hourly run reports it.
+- [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0`, `deps.v1` and `conventions.v1`
+  (wave 1, 2026-12-13), so the hourly `--due` skips `buildtime.v1`, `docs.v1`, `docs.v2` and `tests.v1` (one `skipped, the report key is not bound`
+  line each in `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
+  id in Toadie (an ADMIN step on the running stack; `.claude/docs/pack-versions.md`), and the next hourly run reports it. The ADRs and the
+  binding for five of them are drafted in `ops/adr-requests/M5-1-adopt-five-packs.md` (2026-12-13), for the user.
+- [new] **Tell the siblings where to read what they must comply with** A short paragraph for each sibling's always-loaded docs, asked of
+  their sessions through the user when the M5-1 ADRs go out: which packs their ADRs hold them to, that each check's "How to comply" is on
+  `https://anubis.localhost:8491/packs/<id>`, and that `~/Sources/anubis/scripts/check.sh <pack> .` checks the committed HEAD before a push
+  (`README.md`, "Checking a repo against a pack"). Draft: `ops/adr-requests/M5-1-adopt-five-packs.md`.
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
-- [new] **The account menu holds radiogroups inside `role="menu"`** Ported from the siblings (Adder): the language and theme
-  SegmentedControls sit in a Mantine `Menu.Dropdown`, which ARIA does not allow (axe would flag it), and Up/Down cannot move a segment;
-  a family-wide fix (a popover instead of a menu) belongs with the siblings (0.25.0 review).
+- [new] **Tell the siblings their account menu is a `role="menu"` holding radiogroups** Anubis's account menu is a Mantine popover now
+  (a labelled dialog: Tab order, Escape returns focus to the trigger, Up/Down move a segment); Adder, which it was ported from, and
+  any other sibling with the same `Menu.Dropdown` around language and theme SegmentedControls have the ARIA violation (axe flags it).
+  Through the user, so the siblings can port `web/src/components/AccountMenu.tsx`.

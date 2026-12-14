@@ -9,6 +9,7 @@ import ch.nokillswit.anubis.model.CheckKind
 import ch.nokillswit.anubis.model.CheckOutcome
 import ch.nokillswit.anubis.model.ReadsRepo
 import ch.nokillswit.anubis.model.RepoRef
+import ch.nokillswit.anubis.model.RepoTree
 import ch.nokillswit.anubis.model.Severity
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +19,7 @@ import kotlin.test.assertTrue
 class DocReferencesTest {
     private val repo = RepoRef.of("https://github.com/liveweird/docs")
 
-    private fun run(tree: MemoryTree, check: DocReferences = DocReferences()): CheckOutcome =
+    private fun run(tree: RepoTree, check: DocReferences = DocReferences()): CheckOutcome =
         check.run(CheckContext(repo, LazyRepoSource(FakeWorkspace(mapOf(repo.name to tree)), repo)))
 
     private fun run(files: Map<String, String>, check: DocReferences = DocReferences()) = run(MemoryTree(files), check)
@@ -291,5 +292,82 @@ class DocReferencesTest {
     fun `two runs over the same tree measure the same`() {
         val files = sources + ("README.md" to "[a](gone.md) `src/Gone.kt` `src/Main.kt:9`")
         assertEquals(run(files), run(files))
+    }
+
+    /** The error of [files] under the bounds, which must be the same however the documents are batched (one byte or the default). */
+    private fun refusal(files: Map<String, String>, maxBytes: Int, maxTotalBytes: Long): String? {
+        val single = run(files, DocReferences(maxBytes = maxBytes, maxTotalBytes = maxTotalBytes, batchBytes = 1)).error
+        assertEquals(single, run(files, DocReferences(maxBytes = maxBytes, maxTotalBytes = maxTotalBytes)).error)
+        return single
+    }
+
+    private fun total(bytes: Long) = "the Markdown files read are over $bytes bytes in all"
+
+    @Test
+    fun `of two bounds a document breaks, the total is reported before its size`() {
+        val files = mapOf("a.md" to "x".repeat(10), "b.md" to "x".repeat(20))
+        assertEquals(total(25), refusal(files, maxBytes = 15, maxTotalBytes = 25))
+        assertEquals("b.md is 20 bytes, over the 15 bytes read", refusal(files, maxBytes = 15, maxTotalBytes = 30))
+    }
+
+    @Test
+    fun `of two documents that break a bound, the first in path order is reported`() {
+        val twenty = mapOf("a.md" to "x".repeat(20), "b.md" to "x".repeat(20))
+        assertEquals("a.md is 20 bytes, over the 15 bytes read", refusal(twenty, maxBytes = 15, maxTotalBytes = 30))
+        val late = mapOf("a.md" to "x".repeat(10), "b.md" to "x".repeat(10), "c.md" to "x".repeat(30))
+        assertEquals(total(25), refusal(late, maxBytes = 20, maxTotalBytes = 25))
+        assertEquals("c.md is 30 bytes, over the 20 bytes read", refusal(late, maxBytes = 20, maxTotalBytes = 100))
+    }
+
+    @Test
+    fun `the files a document points into are counted before the next document is`() {
+        val doc = "`src/Main.kt:1`"
+        val files = mapOf("README.md" to doc, "src/Main.kt" to "x".repeat(10), "z.md" to "x".repeat(30))
+        assertEquals(total(24), refusal(files, maxBytes = 20, maxTotalBytes = 24))
+        assertEquals("z.md is 30 bytes, over the 20 bytes read", refusal(files, maxBytes = 20, maxTotalBytes = 100))
+        val big = files + ("src/Main.kt" to "x".repeat(25))
+        assertEquals("src/Main.kt is 25 bytes, over the 20 bytes read", refusal(big, maxBytes = 20, maxTotalBytes = 100))
+    }
+
+    @Test
+    fun `the files a document points into are counted in the order its spans name them`() {
+        val doc = "`src/One.kt:1` `web/Two.kt:1`"
+        val files = mapOf("README.md" to doc, "src/One.kt" to "x".repeat(50), "web/Two.kt" to "x".repeat(5))
+        assertEquals("src/One.kt is 50 bytes, over the 40 bytes read", refusal(files, maxBytes = 40, maxTotalBytes = 1000))
+        val second = files + mapOf("src/One.kt" to "x".repeat(5), "web/Two.kt" to "x".repeat(50))
+        assertEquals("web/Two.kt is 50 bytes, over the 40 bytes read", refusal(second, maxBytes = 40, maxTotalBytes = 1000))
+        val both = files + mapOf("src/One.kt" to "x".repeat(10), "web/Two.kt" to "x".repeat(10))
+        assertEquals(total(48), refusal(both, maxBytes = 40, maxTotalBytes = 48))
+        assertEquals(null, refusal(both, maxBytes = 40, maxTotalBytes = 49))
+        val reversed = files + mapOf("README.md" to "`web/Two.kt:1` `src/One.kt:1`", "web/Two.kt" to "x".repeat(50))
+        assertEquals("web/Two.kt is 50 bytes, over the 40 bytes read", refusal(reversed, maxBytes = 40, maxTotalBytes = 1000))
+    }
+
+    @Test
+    fun `a document that is not read is never fetched, and the rest come in batches`() {
+        val ten = "x".repeat(10)
+        val three = BatchRecordingTree(MemoryTree(mapOf("a.md" to ten, "b.md" to ten, "c.md" to ten)))
+        assertEquals(null, run(three, DocReferences(batchBytes = 20)).error)
+        assertEquals(listOf(2, 1), three.batches)
+        val whole = BatchRecordingTree(MemoryTree(mapOf("a.md" to ten, "b.md" to ten, "c.md" to ten)))
+        run(whole)
+        assertEquals(listOf(3), whole.batches)
+        val big = BatchRecordingTree(MemoryTree(mapOf("a.md" to ten, "b.md" to ten, "c.md" to ten + ten + ten)))
+        assertEquals("c.md is 30 bytes, over the 20 bytes read", run(big, DocReferences(maxBytes = 20)).error)
+        assertEquals(listOf(2, 0), big.batches)
+        val bigger = BatchRecordingTree(MemoryTree(mapOf("a.md" to ten, "b.md" to ten, "c.md" to ten)))
+        assertEquals(total(25), run(bigger, DocReferences(maxTotalBytes = 25)).error)
+        assertEquals(listOf(2, 0), bigger.batches)
+    }
+
+    @Test
+    fun `the files the paths with a line point into are read once for all documents, in batches`() {
+        val doc = "`src/Main.kt:1` `src/util/Text.kt:1` `src/Main.kt:2` `src/Empty.kt:1` `src/gone.kt:1` `src/Main.kt`"
+        val tree = BatchRecordingTree(MemoryTree(sources + mapOf("README.md" to doc, "docs/a.md" to doc)))
+        assertEquals(4, measured(run(tree)).getValue("broken_refs"))
+        assertEquals(listOf(2, 3), tree.batches)
+        val narrow = BatchRecordingTree(MemoryTree(sources + mapOf("README.md" to doc, "docs/a.md" to doc)))
+        run(narrow, DocReferences(batchBytes = 6))
+        assertEquals(listOf(1, 1, 1, 1, 1), narrow.batches)
     }
 }

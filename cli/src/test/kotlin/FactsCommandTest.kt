@@ -56,7 +56,7 @@ class FactsCommandTest {
             """
             kotlin-service  facts
               traits    ci-reports, compose, docker, gradle, kotlin, ktor, npm, react, typescript, vite
-              languages kotlin 1, typescript 2
+              languages kotlin 3, typescript 4
               gradle    modules .; version catalog gradle/libs.versions.toml
               npm       web (lockfile package-lock.json, 5 dependencies)
               openapi   src/main/resources/openapi/documentation.yaml

@@ -277,9 +277,9 @@ class FunctionChecksTest {
                 "src/Other.${language.other}" to "a".repeat(1000), "src/test/T.${language.extension}" to "a".repeat(1000),
             )
             val tree = MemoryTree(files)
-            refused(language, tree, ReadBounds(maxFiles = 2), "the repo has 3 source files, over the 2 read")
+            refused(language, tree, ReadBounds(maxFiles = 2), "the repo has 3 files to read, over the 2 read")
             refused(language, tree, ReadBounds(maxBytes = 5), "${language.path("A")} is 10 bytes, over the 5 bytes read")
-            refused(language, tree, ReadBounds(maxTotalBytes = 13), "the source files are 14 bytes in all, over the 13 read")
+            refused(language, tree, ReadBounds(maxTotalBytes = 13), "the files to read are 14 bytes in all, over the 13 read")
             val atTheLimits = run(language, tree, ReadBounds(maxFiles = 3, maxBytes = 10, maxTotalBytes = 14))
             assertNull(atTheLimits.error)
         }

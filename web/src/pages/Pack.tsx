@@ -1,16 +1,18 @@
 import { Alert, Anchor, Card, Center, Code, Group, List, Loader, Stack, Text, Title } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useParams } from "react-router-dom";
 import { hasStatus } from "../api/http";
 import { getPack, type PackCheck, type PackDetail, type PackThreshold } from "../api/packs";
 import { PACKS_PATH, packPath } from "../authStore";
+import MarkdownView from "../components/MarkdownView";
 import PackStatusBadge from "../components/PackStatusBadge";
 import ProblemAlert from "../components/ProblemAlert";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { descriptionParagraphs, newerVersion } from "../utils/packs";
-import { formatNumber } from "../utils/report";
+import { cardIdFromHash, formatNumber } from "../utils/report";
 
 /** One bound as a plain sentence: `broken_refs ≤ 0`, `line_pct ≥ 90`, or the ratchet's rule (its limit is each repo's baseline). */
 function Bound({ threshold }: { threshold: PackThreshold }) {
@@ -22,7 +24,7 @@ function Bound({ threshold }: { threshold: PackThreshold }) {
   );
 }
 
-/** What one check measures, when it applies and the pack's bounds on it. */
+/** What one check measures, when it applies, the pack's bounds on it and, when Anubis ships it, how to comply with it. */
 function CheckCard({ check }: { check: PackCheck }) {
   const { t } = useTranslation();
   return (
@@ -54,13 +56,28 @@ function CheckCard({ check }: { check: PackCheck }) {
             ))}
           </List>
         )}
+        {check.guidance !== null && (
+          <Stack gap={4} component="section" aria-labelledby={`check-${check.id}-comply`}>
+            <Title order={4} size="sm" id={`check-${check.id}-comply`}>{t("packs.checks.comply")}</Title>
+            <MarkdownView underHeading>{check.guidance}</MarkdownView>
+          </Stack>
+        )}
       </Stack>
     </Card>
   );
 }
 
+/**
+ * The sections of the page. The card the address's fragment names (`#check-doc-references`, where the run report's "How to comply" links
+ * lead) scrolls into view once the pack is here: the page is built after its data, so the browser's own jump to a fragment finds nothing.
+ */
 function Sections({ pack }: { pack: PackDetail }) {
   const { t } = useTranslation();
+  const { hash } = useLocation();
+  const [target] = useState(() => cardIdFromHash(hash));
+  useEffect(() => {
+    if (target !== null) document.getElementById(target)?.scrollIntoView();
+  }, [target]);
   const newer = newerVersion(pack);
   return (
     <Stack gap="lg">

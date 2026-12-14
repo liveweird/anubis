@@ -73,6 +73,8 @@
     "measurements": "Pomiary",
     "measurementsTable": "Pomiary: {{name}}",
     "checks": "Kontrole",
+    "comply": "Jak spełnić wymagania",
+    "complyWith": "Jak spełnić wymagania: {{check}}",
     "noThresholds": "Brak progów.",
     "noMeasurements": "Brak pomiarów.",
     "noChecks": "Brak kontroli.",
