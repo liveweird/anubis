@@ -1,5 +1,5 @@
 import { APP_PASSWORD } from "../stack.ts";
-import { accountButton, expect, FULL_RUN, login, signInButton, signOutItem, submitSignIn, test } from "./helpers.ts";
+import { accountButton, expect, FULL_RUN, login, signInButton, signOutButton, submitSignIn, test } from "./helpers.ts";
 
 test("the sign-in page switches to Polish and the choice follows the sign-in", async ({ page }) => {
   await page.goto("/login");
@@ -19,7 +19,7 @@ test("a run report switches to Polish and back, and the choice survives a reload
   await login(page, `/runs/${FULL_RUN}`);
   await expect(page.getByRole("article", { name: "widgets/docs.v1" })).toContainText("−25 since last");
 
-  // The language is in the account menu, which stays open while a language is picked.
+  // The language is in the account menu, which stays open while a language is picked (a popover, not a menu).
   await accountButton(page).click();
   await page.getByText("Polski", { exact: true }).click();
   await expect(page.getByRole("heading", { name: `Uruchomienie ${FULL_RUN}`, level: 1 })).toBeVisible();
@@ -38,5 +38,5 @@ test("a run report switches to Polish and back, and the choice survives a reload
   await page.getByText("English", { exact: true }).click();
   await expect(page.getByRole("heading", { name: `Run ${FULL_RUN}`, level: 1 })).toBeVisible();
   await expect(page.getByRole("article", { name: "widgets/docs.v1" })).toContainText("−25 since last");
-  await expect(signOutItem(page)).toBeVisible();
+  await expect(signOutButton(page)).toBeVisible();
 });

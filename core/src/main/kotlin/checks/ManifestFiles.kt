@@ -35,8 +35,13 @@ object ManifestFiles {
 
     /** The text of [file], a file of [tree] the caller already holds (no search of the tree); refused as [read] refuses. */
     fun read(tree: RepoTree, file: RepoFile, maxBytes: Int): String {
-        if (file.size > maxBytes) refuse("${file.path} is ${file.size} bytes, over the $maxBytes bytes read")
+        checkSize(file, maxBytes)
         return tree.head(file.path, file.size.toInt()) ?: refuse("${file.path} is listed but cannot be read")
+    }
+
+    /** [UnreadableManifest] when [file] is over [maxBytes]: the one message of every whole-file read. */
+    fun checkSize(file: RepoFile, maxBytes: Int) {
+        if (file.size > maxBytes) refuse("${file.path} is ${file.size} bytes, over the $maxBytes bytes read")
     }
 
     private fun refuse(reason: String): Nothing = throw UnreadableManifest(reason)

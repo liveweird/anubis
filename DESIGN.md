@@ -524,14 +524,17 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
 | `docs.v2` (**M2-6c built, 0.33.0, incubating**; **`available` since 0.35.0**, the user's bars, 2026-12-11) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
+| `docs.v3` (**M2-6d built, 0.48.0, incubating**) | `docs.v2`'s bars, measured by `doc-paths` in place of `doc-references` (a path under a directory the repo's own `.gitignore` ignores, and a number pattern a file fits, are not broken) and by `doc-names` in place of `doc-targets` (bare names of scripts, SQL and configuration files; a directory git ignores is not missing) | `docs.v2`'s, and ignored references, pattern references, pattern names, ignored directories |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
 | `deps.v2` (**built, 0.34.0, incubating**) | `deps.v1`'s three checks and bars unchanged, plus `gradle-wrapper-gap` (the wrapper's version against the releases of `gradle/gradle` on GitHub), `actions-update-gap` (every `uses:` of the workflows against the action's releases), `npm-lock-sync` (whether each `package-lock.json` records the ranges of its `package.json`), `base-image-gap` (the base images of the repo's own Dockerfiles against Docker Hub's tags; joined the incubating pack in place) and `compose-image-gap` (the `image:` of the services of the repo's own compose files against the same tags; joined in place) | libyears, majors behind, outdated, unresolved; ranges out of sync, unlocked; base and compose images without a digest |
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
-| `tests.v1` | S-tool: coverage from the repo's own reports (Kover, vitest); U-script: **pyramid shape** (counts and time per layer: unit, integration, e2e); U-script: flake rate from CI reruns (GitHub API) | line/branch %, pyramid ratios, flake % |
-| `buildtime.v1` (**M2-4a built, 0.10.0, incubating**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); M2-4b, the slowest test classes and tests near their time-out, needs JUnit XML in the siblings' CI artifacts | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
+| `tests.v1` (**available, 0.42.0**; **M2-5a built, 0.38.0**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
+| `tests.v2` (**incubating**, M2-5b) | `tests.v1`'s `coverage` and `pyramid-shape` and bars unchanged, and `flake-rate-v2` for `flake-rate`: the same bar `flake_pct <= 5`, a job cut by its time-out read as a failure, and no `ERROR` over 40 runs that passed on a re-run (the newest 40 are looked into); `flake-rate` stays what `tests.v1` bars | `tests.v1`'s, and the flaky runs a time-out made so, the time-outs not read, the re-runs left unlooked, the days the rate reads |
+| `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
+| `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`): the median over the newest (at most three) runs that hold them, each test JVM's first test left out of the bars | slowest test and class (s), tests over 10 s, test count, the classes' total (s), jvm_first_test_s (no bar), the artifact's age (days) |
 
 The checkup dimensions 6 (UI consistency), 7 (authn/authz) and 9 (infrastructure) can become packs later. Authn/authz stays
 with `security-auditor` until then.
@@ -794,6 +797,10 @@ Not before M5.
   file, 256 MiB in all, beyond them an `ERROR`; (7) no `appliesTo`: a repo without Kotlin, TypeScript or JavaScript passes on
   zeros, with a finding; (8) the scanners are approximations with known misses (KDoc of `KotlinSuppressions` and
   `ScriptSuppressions`; BACKLOG).
+- **`docs.v3` defaults, for the user to confirm** (2026-12-14, M2-6d): (1) every bar is docs.v2's; (2) only a whole ignored
+  directory that the commit holds nothing of, under a directory it has, excuses a path, never a pattern for single files; (3) the number placeholder is `N`
+  alone, verified against a real file; (4) bare names of `sh`, `sql`, `json`, `yaml`, `yml` and `toml` files are read, `md` and
+  the rest are not; (5) the check ids `doc-paths` and `doc-names`, frozen once the pack is available.
 - **`docs.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-6a): (1) `broken_refs <= 0` (`<= 2` would
   pass five repos instead of one); (2) one shared bar of 36,000 bytes for the always-loaded docs (alternative: each repo's own
   number, as `buildtime` does); (3) `AGENTS.md` and nested `CLAUDE.md` are outside the always-loaded set (nested is measured
@@ -801,13 +808,26 @@ Not before M5.
 - **`buildtime.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-4a): (1) the bar per job is the p90
   of the newest 20 successful runs within the repo's own alarm (not v0's median of 5); (2) time-out headroom p90 ≤ 50% of
   `timeout-minutes` (DESIGN's figure; 75% would pass Covenant, Lettuce, Adder and Astrolabe on this measure); (3) per-test timing
-  (M2-4b) waits for the siblings' CI to upload JUnit XML, which only the user can ask for; (4) v1 replaces v0 under ADR-0017
+  (M2-4b) waits for the siblings' CI to upload JUnit XML, which only the user can ask for (built in 0.39.0: `test-times`, `buildtime.v2`); (4) v1 replaces v0 under ADR-0017
   only later, by a superseding ADR once v1 is `available`, never both on one scope.
 - **`deps.v1` defaults, taken overnight for the user to confirm** (2026-12-07, M2-3): (1) the two public registries are read
   directly (not deps.dev, a third-party aggregator); (2) the provisional thresholds above; (3) Dependabot is not mandated;
   (4) deliberate major holds (`typescript`, `@types/node`, ignored in some repos' Dependabot) still count, which `majors
   behind <= 5` leaves room for; (5) reproducibility is "same sha + same registry answers" (a commit-date cutoff would read an
   idle repo as current forever). The pack stays `incubating` until the user sets its thresholds.
+- **`flake-rate` defaults, taken overnight for the user to confirm** (2026-12-13, M2-5b; Q17): (1) the bar `flake_pct <= 5` (`<= 10`
+  would pass Covenant, Astrolabe and Hammurabi too; the family measured 0 to 12.1); (2) the check applies to every repo, so a repo
+  without `anubis-reports` is judged on it alone; (3) a run that failed and passed later on the same commit counts, not only a
+  re-run; (4) the window is 30 days and under 20 runs the rate is not measured (Lettuce had 11: an `ERROR`); (5) only the default
+  branch's own runs are read, never a pull request's (25 of the family's 62 runs that passed on a re-run in 30 days were on one);
+  (6) an infrastructure failure counts like a flaky test (the API does not tell them apart).
+- **`pyramid-shape` defaults, taken overnight for the user to confirm** (2026-12-13, M2-5c; Q18): (1) the layers are read from
+  the snapshot's test files, not from a CI artifact, so every repo is measured and GitHub is asked nothing; (2) a test is one the
+  code declares (`@Test`; a bare `it(` or `test(`), run or not; (3) end-to-end is a `.spec.` file under a directory with a
+  Playwright or Cypress config; (4) a Kotlin test file whose code names a harness (Ktor's test host or a server engine,
+  Testcontainers, a database library, a stub HTTP server, a server socket, the JDK's HTTP client, Kafka) holds integration tests,
+  and every other test is a unit test, every `.test.` script file included; (5) no bar: the check measures and decides nothing;
+  (6) the time per layer is not measured (the JUnit XML holds the JVM tests of two repos). The pack stays `incubating`.
 - **A-CR-1** (2026-12-06): the `NOT_APPLICABLE` verdict and status, approved for Hammurabi (1.9.3) and Toadie (2.52.0) as a
   v1 change request (`ops/contract-requests/A-CR-1-not-applicable.md`). **Live** (2026-12-07): Hammurabi 1.9.3 on `:8090`,
   Toadie 2.52.0 on `:8081`; Anubis sends it from 0.9.0 (the contract file and `results-request-not-applicable.json` copied
@@ -831,6 +851,15 @@ Not before M5.
   push), every other registry `unresolved` and never fetched; the provisional bars are `libyears <= 1` and `unpinned <= 0`, no bar on
   `majors_behind` (provisional, for the user to confirm). `base-image-gap`'s `unresolved` gets no bar while `deps.v2` incubates (the user,
   2026-12-11); it is decided with the pack's other bars. `deps.v2`'s other bars (the compose images' `libyears <= 1` and `unpinned <= 0` included, taken the same way) and `complexity.v1`'s p90 bar (30 or 35) stay provisional.
+- **Confirmed by the user (2026-12-13):** `tests.v1`'s bars: `flake_pct <= 5` with the six `flake-rate` defaults above (every
+  repo, the later pass counted, 30 days and 20 runs, the default branch only, infrastructure counted), and no bar on `pyramid-shape`
+  (Q18 (b)); the coverage bars stand as set on 2026-12-12. `tests.v1` becomes `available` (0.42.0): an ADR may adopt it, and from
+  then on a change to its checks, the layer rule included, or its thresholds is material and ships as `tests.v2` (§5.3). Q18's
+  layer rule, the time per layer and a layer for the web's tests stay open.
+- **Approved by the user (2026-12-14):** two fixes to `flake-rate`, built as `flake-rate-v2` in `tests.v2` (incubating; M2-5b): a job
+  cancelled after it ran for its `timeout-minutes` is a time-out and a failure, and more than 40 runs that passed on a re-run are no
+  `ERROR` (the newest 40 are looked into, the rest are measured as unlooked). `tests.v1` is untouched. The bars of `tests.v2` (the same
+  `flake_pct <= 5`) are for the user to confirm before it becomes `available`.
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -885,9 +914,29 @@ Not before M5.
   `anubis-reports-frontend`, plus a `planTest` suite) and Hammurabi (master run 48968558250: at the zip's root; a docs-only run has the web
   half only, a failed server build no Kover XML). Anubis reads the successful push runs of the default branch (never a pull
   request's, never a fork's), each half from the newest that holds it, three downloads at most; a part that is missing is "not measured", never 0; two Kover reports or two summaries are an `ERROR` (the
-  contract is one: summing could count an aggregate twice). The reader is built (M2-5a, below); the other six repos are asked after the
+  contract is one: summing could count an aggregate twice). From 0.39.0 the `TEST-*.xml` are read too (M2-4b), summed over every directory, as Gradle writes
+  them (a `name` and a `time` in seconds on every suite and test); nothing more is asked of a repo. The reader is built (M2-5a, below); the other six repos are asked after the
   next release proves it on the two pilots, Lettuce last.
-- Q1–Q5, Q7, Q9 and Q11–Q14 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
+- **Q17** (2026-12-13, **answered** the same day: the user kept the bar `flake_pct <= 5` and the six defaults as built; `tests.v1` is
+  `available` in 0.42.0) What the flake rate counts, and its bar (`tests.v1`, M2-5b). Built with six defaults (above, "`flake-rate`
+  defaults"): `flake_pct <= 5`, every repo, the later pass counted, 30 days with at least 20 runs, the default branch only,
+  infrastructure counted. For the user: the bar (5 passes Toadie and Flow of the seven repos measured on 2026-12-13; 10 passes
+  Covenant, Astrolabe and Hammurabi too; none yet: measure for a month first), 30 or 90 days (90 measures Lettuce, and a quiet repo
+  carries an old flake three times longer), whether the later pass counts (without it Astrid reads 4.8 and Covenant 2.7), every
+  repo or the two pilots, and whether pull-request runs are read (a follow-up: paging, a fork guard, a measurement of its own). The
+  numbers: M2-5b (§13).
+- **Q18** (2026-12-13, open for (a), (c) and (d); (b) **answered** the same day: no bar yet, the check measures and decides nothing) What
+  a layer of the test pyramid is, and whether its shape gets a bar (`tests.v1`, M2-5c). Built with
+  six defaults (above, "`pyramid-shape` defaults"). For the user: (a) what an integration test is: a harness named in the test
+  file, as built; or with the family's helper names too (`PostgresTestSupport`, `sharedDatabaseForTests`, `PostgresTestDatabase`:
+  a test that reaches Postgres through a helper; Flow's integration share goes from 33.5 to 35.9, Anubis's from 12.0 to 14.1, the
+  others move by 1.2 at most); or without Ktor's in-process host (a `testApplication` test over in-memory fakes is then a unit
+  test, but so is a sibling's that reaches a real Postgres through a helper: Toadie reads 10.3 for 27.5); (b) the bar: none yet,
+  or `e2e_share_pct <= 15` (§6's sketch; all nine keep it, Astrid is at 12.2), `inversions <= 0` (Astrid breaks it: 155
+  end-to-end against 137 integration), `unit_share_pct >= 50` (all nine keep it, Hammurabi is at 57.1); (c) the time per layer,
+  which needs each repo's JUnit XML joined to its test files by class name, and has nothing for the web and Playwright tests; (d)
+  whether the web's tests get a layer of their own (a script test is never an integration test today). The numbers: M2-5c (§13).
+- Q1–Q5, Q7, Q9, Q11–Q14 and Q17 are answered (above); Q7 by M1-2 (the eight repos imported as entities, ids 21–28).
 
 ## 13. Milestones and work items
 
@@ -1095,7 +1144,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     other parser directives (`syntax`, `check`), which are not read.
   - `compose-image-gap` (new trait `compose`: a compose file of the repo's own; `appliesTo: compose`): the `image:` of every service of
     every `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` and `compose.<x>.yaml` / `docker-compose.<x>.yml` of
-    them (`e2e/compose.sso.yaml`, `perf/docker-compose.perf.yaml`; any case; the repo's own, `OwnFiles`; at most 100 files of 64 KiB and
+    them (an SSO stack's file under `e2e`, a perf stack's under `perf`; any case; the repo's own, `OwnFiles`; at most 100 files of 64 KiB and
     20 distinct references) against Docker Hub, through the SAME `ImageRegistry` as `base-image-gap` (one client, one 300-request budget,
     one memo: an image both checks name is asked once) and the same code (`ImageDependencies`: the distinct references, the 21st refused as
     it is met, `unpinned`; `ImageReferences`, `ImageGap`, `ImageTag`), so the measurements, findings and `unresolved` are `base-image-gap`'s
@@ -1163,7 +1212,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     The GitHub client sends at most 3,000 requests in a run (`MAX_REQUESTS`; a normal eight-repo run sends about 650: per repo the
     build-time checks' default branch, budgets file, runs of up to three workflows and the jobs of each newest 20, and the
     Dependabot list, about 75; `deps.v2` adds the Gradle releases once and one list per distinct action repository, about 15 for
-    the family, shared through the run's memo): the next request is an error, so a check ends as an `ERROR`, never a hang.
+    the family, shared through the run's memo; `coverage` adds at most 17 a repo and `flake-rate` at most 43, so eight repos stay under about 1,134, M2-5; `flake-rate-v2` (`tests.v2`) adds at most 60 workflow-file reads a repo to those, so about 1,614, M2-5b): the next request is an error, so a check ends as an `ERROR`, never a hang.
     **The repo's text chooses which repository the token reads** (an action's `owner/name` is a request to that repository), which
     is safe only while the token is public-only, the documented requirement: a wider one (BACKLOG.md's `Actions: read`) would need
     its answers for private repositories dropped first. A finding's text is made plain when it is built (control characters become
@@ -1213,16 +1262,84 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     never passes by omission. YAML anchors are accepted, as GitHub accepts them. Measured 2026-12-07
     (budget, jobs over alarm, % of time-out): Hammurabi 1, 0, 32 (PASS); Covenant 0, 0, 35; Toadie 0, 0, 77; Lettuce 0, 0, 54;
     Astrid 0, 0, 94; Astrolabe 1, 1, 60; Adder 1, 1, 52; Flow 1, 4, 83 (FAIL). A GitHub 5xx is an `ERROR` for that run.
-  - **M2-4b** (not built): the slowest test classes and tests near their time-out, from the JUnit XML of the artifact `anubis-reports` (Q11):
-    both pilots upload it, `ArtifactZip` already counts the `TEST-*.xml` files and nothing reads them yet; the next release adds the reader and
-    `test-times`. Running the suites on an isolated builder would time the wrong machine, so it never did.
-- **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (unreleased, after 0.37.0)**: the reader of a repo's CI artifact, the
-  check `coverage` and the pack `tests.v1` (incubating, the user's bars, below).
+  - **M2-4b built (0.39.0)**, as the check `test-times` in **`buildtime.v2`** (incubating; `buildtime.v1` is untouched, §5.3): how long a
+    repo's tests take, read from the JUnit XML (`TEST-*.xml`) of the artifact `anubis-reports` (Q11, M2-5a). Running the suites on a
+    builder of Anubis's would time the wrong machine, so it never did.
+    - **Not "near their time-out"**: JUnit XML records no time-out and neither pilot sets one per test, so that cannot be measured. A
+      test's own time is held to a fixed ceiling instead (10 s, the check's constant, in the measurement's name), and a job's time-out
+      stays `ci-job-times`'. **JVM only for now**: Gradle writes the XML, the web suites write none.
+    - **Measurements**: `slowest_test_s`, `tests_over_10s` (strictly over: a test of 10.000 s is not), `slowest_class_s`, `test_count`,
+      `classes_total_s` (the sum of the classes' times, not wall-clock: forks run side by side), `jvm_first_test_s` (no bar) and
+      `artifact_age_days`, summed over every `TEST-*.xml` of an artifact, whatever its directory (Toadie has two test tasks).
+      **The median** (2026-12-13, after Toadie's session: one commit varies a lot between runners, four master runs gave 12 to 18 tests
+      over 10 s): every one of the newest three artifacts is read (each is downloaded once for both checks by `CiReports`, and a repo's 17
+      requests at most stand), and each number is the median over the runs that hold a `TEST-*.xml` with at least one test; with
+      two runs, the strict side of the two middle values by the number's direction (the higher, for everything but `test_count`,
+      whose better direction is higher: the lower); `artifact_age_days` is the newest of those runs'.
+      A docs-only run uploads none and is passed over. When no run holds times, or the files hold no test, the times are left out
+      with a finding, never 0, and the pack is an `ERROR` (nothing measured is never a pass). A later artifact that fails ends the
+      look there, what was read is used and a finding says why. **A JVM's first test** carries the JVM's cold start (a database
+      container, migrations, the app's boot: 12 to 20 s on a CI runner) and so says nothing of the test: it is counted in
+      `test_count` but left out of `slowest_test_s` and `tests_over_10s`, and the slowest of them is `jvm_first_test_s` (left out
+      when a run has none; the median is over the runs that have one). Gradle names no fork in `TEST-*.xml`, so `JvmStarts` tells
+      from each class's `timestamp` (the start, UTC, with a fraction of a second) and `time`, within ONE test task's directory: sort the classes by start, keep
+      each fork's end; a class that starts before every fork so far has ended found none free and opened a JVM (a class that starts
+      exactly at a fork's end reuses it); its first `<testcase>` in file order is the JVM's first test. The rule errs towards
+      strictness only: a fork it misses stays under the bars, and a directory where a class has no start with a fraction of a
+      second (a `timestamp` to the second only, as older Gradle writes it, cannot tell classes apart; or none at all) is not judged at all. A class with no test holds its fork too. Held aside until every
+      file has been seen, the classes' first tests are bounded (at most 5,000 classes; past that nothing is taken out). Toadie's own
+      artifact (run 49156187710): the rule finds two forks in its main test task, as the second class starts 15 ms after the first has
+      ended, so a cold start charged to a JVM's second class stays under the bars (AnnotationKeyTest: the class took 24.5 s, its first
+      test 19.6 s). Findings: a
+      "measured from" line for each run measured, a `LOW` one that the times are the median of N run(s) (naming them), then the newest
+      run's own: the ten slowest tests (`MEDIUM` when over the ceiling, and how many more are over it), a `LOW` one for each of its
+      JVM-first tests and the five slowest classes.
+    - **The reader** (`JUnitReport`; StAX through `UntrustedXml`, the one hardened factory `KoverReport` uses too; hardened further
+      after the security audit of 0.39.0: the bytes are decoded as strict UTF-8 first, with a BOM allowed, and a declaration must say XML 1.0 and UTF-8,
+      and before the parser sees a character the text holds at most one declaration, at its start and with `version="1.0"` first, and no DOCTYPE
+      with an internal subset (a second declaration would select the JDK's XML 1.1 scanner, quadratic on line ends in an attribute: 7 s a 4 MiB file),
+      so no control character of XML 1.1 and no other charset gets in and the JDK's `[Fatal Error]` line never reaches the runner's log; only elements and
+      attributes in no namespace are read, so `a:time` is no `time` and `<x:testsuite>` is an unknown element; every exception the parser throws, a
+      `MissingResourceException` included, is the reader's constant `ERROR` with NO cause, since a parser's exception pins the parser, its tables and
+      the input for as long as the run keeps it): a file is at most
+      4 MiB (the pilots' largest is 0.64 MB; a larger one is an `ERROR` that says so) and 64 levels deep; its root is a `<testsuite>`
+      (a class) or a `<testsuites>` of them. A suite anywhere else, a `<testcase>` that is not a suite's child, a suite or a test with
+      no `name` or no `time`, and a time that is not plain decimal seconds (at most 7 digits, then a dot and at most 9 more: no
+      sign, exponent, separator, `NaN` or `Infinity`) are one constant `ERROR`, never a guess. Times are kept in whole milliseconds
+      (half up). At most 200,000 tests an artifact; a name is cut at 160 characters and made plain (`plainText`) where it is cut. `ArtifactZip` hands
+      each `TEST-*.xml` to the reader as it inflates it and keeps none, so memory holds one file at a time.
+    - **One download for both checks**: `CiReports` (area `ci/`), one per catalogue and so one per run, reads each artifact once for
+      `coverage` and `test-times`. Per repo it keeps what each artifact read so far gave (`ArtifactReports`: the run and the three
+      parts, a few numbers, never the bytes) and its place in the look, so the second check waits for the first one's download and
+      gets its result, and a check that needs an older artifact goes on from there: three artifacts a repo at most, 17 requests,
+      shared. A part that is not valid fails only the check that asks for it (a bad JUnit file never costs the coverage); a zip over
+      a bound, or with a second report, fails the artifact for both; what is kept of a refused part is a fresh exception of the same message, never one with a cause.
+      **Which failure is whose**: a `CiArtifactsException` at a position (the CI refused, a time-out or a refusal of the storage that
+      `ArtifactStorage` makes a `GitHubException`, an unreadable zip, a digest that differs) ends the look there and is thrown, the same
+      exception, to every reader that gets there. Anything else that leaves a step is not the CI's answer and is not kept as one: a check that timed
+      out inside a download (its thread is interrupted; `ArtifactStorage` rethrows an `InterruptedException`, an `InterruptedIOException` and a
+      cancellation as what they are, the flag restored), an `Error`, and a failure of the API's request that is no `GitHubException` (a
+      time-out, `HttpRequestTimeoutException`, is one: stated, not mapped, since nothing is retried). The downloading check's `ERROR` names
+      the exception itself, and the next reader that needs that position gets a constant `ERROR` ("an earlier read ... was cut short") and no
+      second download. A reader waits for the lock of a repo's look interruptibly: an abandoned check (timed out, its thread interrupted)
+      leaves with an `InterruptedException` and touches nothing, so it can never cut short the step of the check that is still in time. The
+      wait of a reader that is not interrupted is the other's whole step: the HTTP time-outs (30 s the API's, 120 s the storage's) and
+      the read of the artifact inside the lock (the zip and every report, about 5 s at most, measured in the review), not the HTTP time alone.
+    - **`buildtime.v2`**: `ci-job-times` with `buildtime.v1`'s four bars, and `test-times`, `appliesTo: [ci-reports]`, with the user's
+      provisional bars (2026-12-12): `slowest_test_s <= 10`, `tests_over_10s <= 0`, `artifact_age_days <= 14`. Measured 2026-12-12:
+      Hammurabi 1,615 tests in 209 files, the slowest test 4.5 s and class 14.3 s, none over 10 s (keeps them); Toadie 2,785 tests in
+      265 files, the slowest test 23.6 s and class 28.5 s, 12 over 10 s (breaks them). Fixtures: `kotlin-service` keeps the bars (two
+      test tasks, every test fast; three artifacts, `fixtures/artifacts/kotlin-service.older-1` and `.older-2` the older runs 4241
+      and 4240, so the median is exercised), `slow-ci` breaks them (three tests over 10 s, one at exactly 10 s that is not over; its
+      first test, a fast one, is the JVM's), `neglected` has no artifact. Pinned by `BuildTimeV2PackTest`, `CiTestTimesTest`,
+      `CiReportsTest`, `TestTimesTallyTest`, `JUnitReportTest` and the goldens.
+- **M2-5** `tests.v1` (coverage, pyramid shape, flake rate). **M2-5a built (0.38.0)**: the reader of a repo's CI artifact, the
+  check `coverage` and the pack `tests.v1` (incubating, the user's bars, below; `available` from 0.42.0, when the user confirmed the flake bar and no bar on the pyramid). **M2-5b built (0.40.0)**: the check `flake-rate` in the same pack (below). **M2-5c built (0.41.0)**: the check `pyramid-shape` in the same pack, measured without a bar (below).
   - **The seam** (the user, 2026-12-12: a self-hosted GitLab may replace GitHub one day): `CiArtifacts` (area `ci/`) finds and downloads a repo's
     artifact by name (`serves(address)`, `recent(address, name)`); its only implementation is `GitHubArtifacts`, in `github/`, over the
     `GitHub` client (the default branch) and `GitHubActionsArtifacts` (`pushRuns`, `runArtifacts`, `isOnBranch`, `downloadArtifact`: `KtorGitHubArtifacts`,
     which shares `KtorGitHub`'s connection, `GitHubApi`, so one request budget; `MemoGitHubArtifacts` is its memo). Everything
-    that reads the zip (`ArtifactZip`, `KoverReport`, `CoverageSummary`, `CiCoverage`) sees bytes and a run, and knows nothing of GitHub. A
+    that reads the zip (`ArtifactZip`, `KoverReport`, `CoverageSummary`, `JUnitReport`, `CiReports` and the two checks) sees bytes and a run, and knows nothing of GitHub. A
     GitLab port is one class (`GET /projects/:id/jobs/artifacts/:ref/download?job=…` on the instance) and one host setting the user
     approves; `ci-job-times`, `actions-update-gap` and `dependabot-bumps` are GitHub's own and a separate port.
   - **`GitHubArtifacts`** looks from the default branch, not from the artifacts (fixed 2026-12-12 after a review and a security audit: a
@@ -1238,7 +1355,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     JSON or time is one constant `ERROR`. The run's page is built by Anubis (`https://github.com/<repo>/actions/runs/<id>`), never taken
     from an answer. **Requests a repo spends at most**: 1 (runs) + 5 (a run's artifacts) + 5 (comparisons) + 2 per download (3 at most) =
     17, and the default branch (1, the memo's, shared with the build-time checks); the 3,000 budget (`MAX_REQUESTS`) stands: eight repos are
-    about 650 requests without `coverage` and about 790 with it.
+    about 650 requests without `coverage` and about 790 with it (`test-times` reads all three artifacts for its median where `coverage` stops at the first that holds both halves, so beside `coverage` it can add up to two downloads, within the same 17 a repo at most, and spends the same 17 when it runs alone). `flake-rate` (M2-5b) adds at most 43 a repo: at most about 1,134 for eight; `flake-rate-v2` shares those requests through the run's memo and adds at most 60 reads of workflow files a repo (about 1,614 for eight). `pyramid-shape` (M2-5c) asks nothing: it reads the snapshot.
   - **The one new outbound host** (the user's OK, 2026-12-12): the download endpoint (`GET .../actions/artifacts/{id}/zip`, with the existing
     read token, verified to work on the public repos) answers 302 to a read-only, single-blob signed address of GitHub's own storage that
     lives about ten minutes. Anubis follows THAT redirect only, and only when the whole text of the address is `https://productionresultssa`
@@ -1252,9 +1369,12 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
   - **`ArtifactZip`** (`java.util.zip`, no dependency, in memory, never on disk): at most 5,000 entries, 16 MiB inflated in any one, 128 MiB
     inflated in all (the entries it skips, and a directory entry that carries data, are inflated and counted too: a bomb hides there); an
     entry's name is only compared (`\` read as `/`), never a path; a zip over a bound or not a zip is the check's `ERROR`, in constant text.
-    It keeps `kover/report.xml` (or `*/kover/report.xml`) and `coverage-summary.json`, and counts the `TEST-*.xml`. A second report or a second
+    It keeps `kover/report.xml` (or `*/kover/report.xml`) and `coverage-summary.json`, and hands each `TEST-*.xml` to the JUnit reader as it inflates it, keeping none (M2-4b). A second report or a second
     summary is refused AT its entry, before it is inflated, so at most one of each is ever held (memory: the zip, up to 32 MiB, the one report
-    and the one summary, up to 16 MiB each and a few times that while they are copied out, and an 8 KiB buffer).
+    and the one summary, up to 16 MiB each and a few times that while they are copied out, one `TEST-*.xml` of up to 16 MiB while it is
+    inflated and read, and an 8 KiB buffer). Once the times have failed (a file the JUnit reader refused, or the test bound), the later `TEST-*.xml` are
+    still inflated and counted against the bounds, but not kept: the reader does not want them. Whatever its callback throws that is not a
+    `CiArtifactsException` is one constant `ERROR`, never "not a readable zip".
   - **The readers**: `KoverReport` reads the report-level `<counter type="LINE|BRANCH">` (direct children of `<report>`) with StAX: the
     DOCTYPE JaCoCo writes is skipped and never fetched (DTDs and external access off), a reference to any entity but the five predefined ones
     is a parse error (so a billion-laughs document is refused at once), depth 64 at most, and the report at most 4 MiB (so about a million elements at most)
@@ -1267,8 +1387,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     missing, with a finding that says which) and `artifact_age_days`. **Each half comes from the newest artifact that holds its file** (the
     look-back, 2026-12-12: a docs-only run uploads the web half alone, a failed server build no Kover XML, and a newest-run-only reader would
     call that a missing half): `CiArtifacts.recent` is a lazy newest-first sequence over the run look-ups the seam already bounds (the 20
-    runs listed, five run look-ups), and the check downloads at most three artifacts a repo, stopping at the first that completes both halves
-    (each still within 32 MiB; a download serves both halves when it holds both). An artifact is read whole or not at all: when an older
+    runs listed, five run look-ups), and at most three artifacts a repo are downloaded, each once for `coverage` and `test-times` together (`CiReports`, M2-4b);
+    `coverage` stops at the first that completes both halves (each still within 32 MiB; a download serves both halves when it holds both). An artifact is read whole or not at all: when an older
     one (not the first) fails after something was read, what was read stays, the other half is not measured, and a finding says the look
     stopped and why (the first artifact failing is the `ERROR`). `artifact_age_days` is the OLDER artifact's of those
     used; a finding names the run of each half (id, commit, upload time, page). A half no look finds stays absent. A repo with no artifact
@@ -1279,16 +1399,156 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
     third action to `actions-update-gap` (incubating `deps.v2`, canned releases in `GoldenAnswers`), whose two goldens were regenerated; `ci-job-times`
     reads them as before, and no released verdict moved), and `fixtures/artifacts/<repo>/` holds the files the canned CI zips into the run's artifact
     (`GoldenAnswers.artifacts`): `kotlin-service` both halves, above the bars (a Kover report with JaCoCo's DOCTYPE and counters at the package
-    level that must not count, lines 94 and branches 80; a JUnit file; a summary, web 92 and 80), `slow-ci` the web half only (the docs-only run), `neglected` none (the `ERROR`). Three new
+    level that must not count, lines 94 and branches 80; the JUnit files of two test tasks (the second from 0.39.0); a summary, web 92 and 80), `slow-ci` the web coverage and, from 0.39.0, the JUnit XML of a slow suite, never a Kover report, `neglected` none (the `ERROR`). Three new
     goldens; the two `actions-update-gap` goldens of `kotlin-service` and `slow-ci` count one more dependency (the action is up to date); no released verdict moved.
-  - **`tests.v1`** (incubating; `packs/tests/v1/pack.yaml`): the check `coverage`, `appliesTo: [ci-reports]`, the user's provisional bars
+  - **`tests.v1`** (`available` from 0.42.0, incubating before; `packs/tests/v1/pack.yaml`): the check `coverage`, `appliesTo: [ci-reports]`, the user's provisional bars
     (2026-12-12): `jvm_line_pct >= 90`, `jvm_branch_pct >= 75`, `web_line_pct >= 90`, `web_branch_pct >= 75`, `artifact_age_days <= 14`.
     They sit under what the two pilots measure live (Toadie jvm 98.1 lines and 80.71 branches, web 98.16 and 92.71; Hammurabi jvm 99 and
     89.27, web 99.42 and 96.78) and are revisited when the other six repos publish. The model's rule is kept: **nothing measured is never a
     pass**, so a repo that publishes one half only (or a half with nothing to count) is an `ERROR` until it publishes both, and a broken bar
     outranks an unmeasured one (a web-only repo whose web lines are 25% is a `FAIL`). Pinned by `TestsV1PackTest` (the fixtures' verdicts,
-    the one-half `ERROR`s, the no-trait `NOT_APPLICABLE`) and the look-back by `CiCoverageTest`. The goldens that hold the bars are
-    `kotlin-service` (keeps them all) and `slow-ci` (web lines 25).
+    the one-half `ERROR`s, a repo without reports judged on its flake rate alone) and the look-back by `CiCoverageTest`. The goldens that hold the bars are
+    `kotlin-service` (keeps them all) and `slow-ci` (web lines 25). From 0.40.0 the pack also holds `flake-rate` with one bar, `flake_pct <= 5` (M2-5b, below); that check has no `appliesTo`, so a repo that publishes no reports is no longer `NOT_APPLICABLE`: its five coverage bars are, and the flake bar decides.
+  - **M2-5b built (0.40.0)**: the check `flake-rate` (`CiFlakeRate`) in `tests.v1`, added in place (the pack is incubating, §5.3): how
+    often the default branch's CI fails for a commit it also passes.
+    - **What is read**: for each of `ci.yml`, `e2e.yml` and `quality.yml` (names in the code), `GET /repos/{o}/{r}/actions/workflows/{file}/runs?branch=<default>&status=completed&per_page=100`
+      (`GitHub.completedRuns`; a 404 is "no such workflow"), and for each run that ended in `success` on attempt 2 or later,
+      `GET .../actions/runs/{id}/jobs?filter=all&per_page=100` (`GitHub.attemptJobs`: the jobs of every attempt, each with its first
+      failed step). Nothing of the snapshot is read, no artifact, no log.
+    - **The window**: the runs whose `head_branch` is the default branch, whose `event` is `push`, `schedule` or `workflow_dispatch`
+      (never a pull request's: its plain failures are the code's, and every fork's run is one), created in the last 30 days, at most
+      the newest 100 a workflow (a busier one says so in a finding). `success`, `failure` and `timed_out` are counted; `cancelled`,
+      `skipped` and the rest are left out. Fewer than 20 counted runs: `flake_pct` is left out with a finding, never 0 (the pack is
+      then an `ERROR`); 20, because one flake in twenty is 5%.
+    - **A run is flaky** when it **passed on a re-run** (a job of an earlier attempt ended in `failure` or `timed_out`; a re-run of
+      a cancelled attempt is not one: Flow's 16 re-runs of October were of runs a newer push cancelled) or **passed on a later run**
+      (it failed, and a later run of the same workflow passed on the same `head_sha`: a nightly is never re-run, it goes green the
+      next night untouched; Astrid, 3 of 29 nights). A pass followed by a failure on one commit is not counted (the world changed:
+      a new CVE in the scan), nor is a pass of another workflow.
+    - **Infrastructure counts.** GitHub does not say why a job failed. Of the 34 jobs that failed before a re-run passed (nine
+      repos, 30 days to 2026-12-13), 28 failed at an image build (14), a dependency download (6), the Gradle plugin audit (7) or an
+      image scan (1), and 6 at a step that runs tests. A CI that needs a re-run costs the same whoever is at fault, so both count;
+      the finding names the job and its first failed step. **Not seen**: a job cut by its own `timeout-minutes` (GitHub concludes it
+      `cancelled`, like a cancelled run: Astrolabe's `images`, run 41228792457; `flake-rate-v2` reads it, below), a test that passes on a retry inside one run
+      (Playwright's `retries`, `scripts/gradle-retry.sh`), and every pull request (25 of the family's 62 runs that passed on a
+      re-run after a failure; 30 were on a default branch, 7 on another branch). BACKLOG holds each (the time-out is `flake-rate-v2`'s, below).
+    - **Measurements**: `flake_pct` (flaky of counted runs, the one with a bar), `flaky_runs`, `passed_on_rerun`,
+      `passed_on_later_run`, `failed_runs` (every counted run whose latest attempt failed) and `runs_considered`. Findings: one
+      `MEDIUM` per flaky run at its workflow file, newest first (`run 123 (abc1234) passed on attempt 2; failed before: images
+      (Build images)`), at most 50 and then one `and N more` line as the documentation checks do, and `LOW` notes for a rate that is not measured, a listing that does not reach back 30 days and a run whose
+      jobs one page did not hold.
+    - **Requests a repo spends at most**: 3 listings (a 404 counts) + 40 looks (a repo with more runs that passed on a re-run is
+      an `ERROR` before any look is sent; a re-run of a run a newer push cancelled counts toward the 40 too, since only the look
+      tells it apart) = 43, and the default branch (the memo's). Eight repos: 344, so a run of every pack is at
+      most about 1,134 of the 3,000 (`MAX_REQUESTS`). Measured 2026-12-13: 53 for the eight (24 listings, 29 looks). None is shared
+      with `ci-job-times`, which lists the successful runs, 20 a workflow.
+    - **The bar** (proposed 2026-12-13 and confirmed by the user the same day: Q17): `flake_pct <= 5`. Measured that day (counted runs, flaky by
+      re-run + by later run, rate): Toadie 42, 0+0, 0; Flow 34, 0+1, 2.94; Covenant 37, 1+1, 5.41; Astrolabe 131, 8+1, 6.87;
+      Hammurabi 117, 8+2, 8.55; Astrid 42, 2+3, 11.90; Adder 91, 10+1, 12.09; Lettuce 11 runs, not measured; Anubis itself 59, 1+0,
+      1.69. The check has no `appliesTo`: every repo is judged, and for one without `anubis-reports` the coverage bars are
+      `NOT_APPLICABLE`.
+    - **Fixtures and goldens**: the canned runs of `GoldenAnswers` (`kotlin-service` 40 runs, one re-run: 2.5, keeps the bar;
+      `slow-ci` 25 runs, two re-runs and one later pass: 12, breaks it; `neglected` 4 runs in the window: not measured; `docs-only`
+      no workflow: the `ERROR`). Four new goldens, none moved. Pinned by `CiFlakeRateTest`, `TestsV1PackTest`, `GitHubTest` and
+      `MemoGitHubTest`.
+  - **`tests.v2`, `flake-rate-v2` (incubating; the user approved both fixes, 2026-12-14)**: `flake-rate` read as it should be, in a
+    pack of its own, because `tests.v1` is `available` and about to be adopted, so nothing it bars may move (§5.3).
+    - **Why a new check id, not new measurements on `flake-rate`**: a check yields one outcome per repo. Fix 1 changes which runs are
+      flaky, so it changes `flake_pct`, the very measurement `tests.v1` bars; fix 2 turns an `ERROR` (over 40 re-runs) into a verdict,
+      and a check cannot be an `ERROR` for one pack and a verdict for another. New v2-only measurements beside an unchanged
+      `flake_pct` would leave v2 barring a second rate and still failing over 40. So `CiFlakeRate` takes its rules (`FlakeRules.V1`:
+      `flake-rate`, byte for byte what it was; `V2`: `flake-rate-v2`), the catalogue has both, and `tests.v2` is `tests.v1` with
+      `flake-rate-v2` in the place of `flake-rate` (same bar `flake_pct <= 5`, `coverage` and `pyramid-shape` unchanged). The two share
+      their GitHub requests through the run's memo, so a run of both packs asks no more than the dearer. The v1 goldens and the pinned
+      verdicts of `tests.v1` did not move; `fixtures/expected/flake-rate-v2/` are new (the same numbers plus four measurements).
+    - **A time-out is a failure**: GitHub concludes a job cut by `timeout-minutes` as `cancelled`, like a run a newer push cancelled.
+      A job of an earlier attempt that is `cancelled`, ran (its `started_at` to `completed_at`, now `AttemptJob.ran`, and only when
+      one of its steps started: a job queued a long time and cancelled before a runner took it never ran) and ran for at
+      least its limit is a time-out (`JobTimeOuts`); the limit is the job's `timeout-minutes` read from the workflow file at the
+      **run's commit** (`GitHub.file` at the `head_sha`, `WorkflowJobs.find` as `ci-job-times` finds a job, a matrix leg and a job of a
+      reusable workflow included), and GitHub's 360 minutes when the job declares none. Astrolabe's `images` (run 41228792457): attempt
+      1 ran from 18:19:03 to 18:54:03 against a limit of 30 minutes, cancelled; a newer push's cancellation stops a job earlier. A run
+      that passed on a re-run after such a job is flaky (the finding says `failed before: images (timed out after 35 min)`), the same
+      as after a failed job. A limit that cannot be read (no such file at the commit, not a workflow, a job the file does not declare,
+      an expression or a merge key, or the reads spent) is **not guessed**: one `LOW` finding a run names each job and why, the
+      measurement `timeouts_unread`, and the run is read as `flake-rate` reads it (not flaky). A job that never ran is not asked
+      about, and a run with a failed job already is flaky, so neither costs a read. **Not seen still**: a time-out of a run that
+      ended `cancelled` and was never re-run (cancelled runs are left out of the count), and a later pass over a timed-out run.
+    - **Over 40 re-runs is no `ERROR`**: the newest 40 runs that passed on a re-run (across the three workflows, newest first by
+      creation, then id) are looked into, and the rate is read over the runs from the oldest of them on, of every workflow. Every run it
+      counts has had its attempts looked at, so none is counted clean unseen; the older re-runs and the runs before them are left out
+      of numerator and denominator alike. Counting them as clean would read a busy repo's rate low (a wrong `PASS`), and counting
+      them as flaky would read it high; leaving the window short keeps the rate true to what was looked at, and it can never
+      come to under 40 counted runs (the 40 re-runs are counted runs), so the 20 it needs are there. **A floor on the window**: a
+      repo whose newest 40 re-runs are mostly of cancelled runs may reach back only a few days, and a rate over those days would
+      push the older flakes out of sight (41 re-runs in 2 days put 12 real flakes of days 5 to 28 out of the window, and the pack
+      passes). So when the cut leaves under 7 days, `flake_pct` is **not measured**, with a `LOW` finding that says why, and the
+      pack's bar is an `ERROR`, as `flake-rate` is over 40 today. **The 7 days are provisional, for the user to confirm** with the
+      bars. The measurement `reruns_unlooked` (re-runs older than the newest 40), `window_days` and a `LOW` finding are reported
+      either way. `window_days` is to a tenth of a day (under a day is a fraction, 0.4), 30 when nothing cut the window, and
+      otherwise the shortest reach: the oldest run of the newest cut listing (a listing of 100 runs that does not reach back 30
+      days), or the oldest looked re-run, whichever is more recent. The floor applies to the re-run cut only; a cut listing alone
+      is measured and said in its finding, as in `flake-rate`.
+    - **Why the cap stays 40**: raising it costs a request a run (the look is the only way to tell a re-run of a cancelled run from a
+      retry), and the cap's whole use is to bound them; v2 no longer fails on it. Flow had 16 re-runs in October and the busiest
+      repo measured 10 failing ones.
+    - **Requests**: `flake-rate-v2` shares `flake-rate`'s listings and looks (3 + 40 = 43 a repo, memoised) and adds at most 60 reads
+      of workflow files a repo (`JobTimeOuts.MAX_READS`: a commit's workflow and the reusable workflows it calls, memoised per commit,
+      the reads counted: over it a limit is unread; the reads go to the newest runs first, so the oldest are the ones left unread).
+      A run of both packs on eight repos: at most about 790 + 344 + 480 = 1,614 of the
+      3,000 (`MAX_REQUESTS`); `--due` does not poll an incubating pack, so the hourly runner asks none of these.
+    - **Measurements**: `flake-rate`'s six, and `passed_after_timeout` (flaky runs a time-out made so; a subset of
+      `passed_on_rerun`), `timeouts_unread`, `reruns_unlooked` and `window_days`. The changelog of `packs/tests/v2/pack.yaml` marks
+      each change material or not. Pinned by `CiFlakeRateV2Test`, `JobTimeOutsTest`, `TestsV2PackTest` and `GitHubTest`.
+  - **M2-5c built (0.41.0)**: the check `pyramid-shape` (`PyramidShape`) in `tests.v1`, added in place (the pack is incubating,
+    §5.3): how many tests a repo declares in each layer of the pyramid. It has no bar: it measures and decides nothing (Q18).
+    - **What is read**: the test files of the snapshot and nothing else: no artifact, no request, no build. The JUnit XML of
+      `anubis-reports` cannot tell a layer (every class is `*Test`, one Gradle task, no tag, in all nine repos) and holds the JVM
+      tests of two repos; the files tell it for every repo. A test file is the repo's own (`OwnFiles`) and is a Kotlin file in a
+      Gradle source set of tests (`MainSources.inTestSourceSet`) or a TypeScript or JavaScript file whose name has `.test.` or
+      `.spec.` in it.
+    - **A test** is one the code declares, run or not: a Kotlin annotation whose last name segment is `Test`,
+      `ParameterizedTest`, `RepeatedTest`, `TestFactory` or `TestTemplate` (`KotlinTests`, over `KotlinLexing.code()`); a call of
+      a bare `it(` or `test(`, and an `it.each` or `test.each` once (`ScriptTests`, over `ScriptCode.mask`).
+    - **The layer rule** (provisional; `TestFiles`; the layer is the file's): **end-to-end** is a `.spec.` file under a directory
+      that holds a Playwright or Cypress config (`RepoFacts.e2e`); **integration** is a Kotlin test file whose code names a
+      harness (`KotlinTests.HARNESSES`: `io.ktor.server.testing.` and three Ktor server engines, `org.testcontainers.`,
+      `java.sql.`, `javax.sql.`, `io.r2dbc.`, `org.jetbrains.exposed.`, `org.flywaydb.`, `org.postgresql.`, `com.zaxxer.hikari.`,
+      WireMock, OkHttp's MockWebServer, `com.sun.net.httpserver.`, `java.net.ServerSocket`, `java.net.http.`,
+      `org.apache.kafka.`); **unit** is every other test, every `.test.` script file included.
+    - **Why this rule**: it is what the nine repos do (read 2026-12-13). `.spec.` appears only beside a Playwright config, and
+      `e2e/scripts/*.test.mjs` are `node:test` unit tests. The JVM tests have no naming or source set for a layer, and their
+      Testcontainers Postgres sits behind same-package helpers, so the file's own imports are what can be read. Tried and dropped:
+      an import of `org.testcontainers` (one file in the family), an import of Playwright's test package (Anubis's specs import
+      `test` from a helper), everything under the Playwright directory.
+    - **Against time** (the pilots' JUnit XML of 2026-12-12, joined to the files by class name; JVM tests only): the tests the
+      rule calls integration take 341.6 s of Hammurabi's 350.9 s (1,204 tests, 284 ms a test, against 411 unit tests at 23 ms) and
+      781.2 s of Toadie's 815.0 s (1,573 tests at 497 ms, against 1,212 at 28 ms).
+    - **Not seen, accepted**: a test that reaches a harness through a helper of another file reads as unit (Flow 146 tests,
+      Astrolabe 45, Anubis 44, Adder 21, Astrid 15, Hammurabi 1); a unit test that only names a database type reads as
+      integration (Toadie: about 87 of 1,573); `it.skip`, `it.only`, `it.todo`, `it.concurrent` and `test.fixme`; a test made in
+      a loop; kotest; `*.cy.*`; a Playwright `testMatch` of another name (Lettuce's `e2e/perf/*.perf.ts`, seven files); a test
+      file that is not the repo's own (`OwnFiles`: two `node:test` files under `sample-data` in Flow, 25 tests, and two in
+      Astrolabe, 32); a script test is never an integration test; a Java test (`src/test/java`: the family writes none); a
+      config's `testDir` is not read, so every `.spec.` file under a Playwright config's directory is end-to-end (a
+      Playwright config in `web` beside vitest files named `.spec.` would count them too; the family names those `.test.`).
+      BACKLOG holds each.
+    - **Measurements**: `tests`, `unit_tests`, `integration_tests`, `e2e_tests`, `test_files`; `unit_share_pct`,
+      `integration_share_pct`, `e2e_share_pct`; `inversions` (0 to 2: integration over unit, end-to-end over integration). A repo
+      that declares no test has the counts at 0 and no share and no `inversions`, with a `LOW` finding: a later bar on them is
+      then `UNMEASURED`, never a pass. Findings: one `MEDIUM` for each inversion, one `LOW` for each directory with an e2e config
+      and no counted test under it (at most 50, then `and N more`).
+    - **Bounds and cost**: no request. Only test files are read, in batches, within `ReadBounds` (20,000 files, 4 MiB a file,
+      256 MiB in all; past one the check is an `ERROR`, never a partial count); the scanners are the linear ones of
+      `suppressions` and `complexity.v1` plus two counters. The family's largest is Astrolabe: 940 test files, 10.2 MiB.
+    - **Measured 2026-12-13** (unit / integration / e2e tests; shares): Toadie 4,061 / 1,573 / 95 (70.9 / 27.5 / 1.7); Hammurabi
+      1,730 / 1,215 / 86 (57.1 / 40.1 / 2.8); Flow 3,875 / 2,002 / 99 (64.8 / 33.5 / 1.7); Astrolabe 6,171 / 1,983 / 276 (73.2 /
+      23.5 / 3.3); Astrid 977 / 137 / 155 (77.0 / 10.8 / 12.2; one inversion); Adder 3,120 / 1,579 / 134 (64.6 / 32.7 / 2.8);
+      Covenant 945 / 376 / 69 (68.0 / 27.1 / 5.0); Lettuce 3,080 / 1,627 / 155 (63.3 / 33.5 / 3.2); Anubis 1,760 / 243 / 30 (86.6
+      / 12.0 / 1.5). Toadie's 2,785 declared JVM tests are the 2,785 of its JUnit XML.
+    - **Fixtures and goldens**: `kotlin-service` gained four test files (a pyramid: 5 / 2 / 1), `neglected` two (on its head: 1 /
+      3 / 0, one inversion), `suppressed` is read as it is (a test file with no test). Three new goldens, none moved. Pinned by
+      `PyramidShapeTest`, `TestFilesTest`, `KotlinTestsTest`, `ScriptTestsTest`, `MainSourcesTest` and `TestsV1PackTest`.
 - **M2-6** `complexity.v1`, `api.v1` (the tool parts), `docs.v1` (the script parts). **M2-6a built (0.11.0)**: `docs.v1`,
   `incubating` (**`available` since 0.21.0**, the user's bars, 2026-12-08), read from the snapshot only (no build, no network):
   - `doc-references`: in every own `.md`, relative links, path-shaped code spans rooted in the repo and `path:line` must name a
@@ -1364,8 +1624,46 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       5; 1,663 (the four broken anchors are real: a heading that was renamed). Astrolabe 39, 0, 1029, 13, 82, 5; 2,488. Covenant 16, 0,
       168, 8, 55, 2; 23,838. Flow 30, 0, 700, 11, 69, 6; 2,449. Hammurabi 9, 0, 324, 15, 56, 5; 2,463. Lettuce 14, 0, 454, 7, 110, 7;
       17,143. Toadie 14, 0, 614, 11, 96, 18; 37,367 (over the bar). Anubis itself: 0 broken, 3 unresolved, `AGENTS.md` absent.
-    - Not yet: file names with other extensions (`.sh`, `.yaml`, `.json`), directories read against `.gitignore` (so `web/dist`
-      is no finding), the nested `AGENTS.md` as a bar.
+    - Not yet: the nested `AGENTS.md` as a bar. File names with other extensions and directories read against `.gitignore` came
+      with M2-6d.
+  - **M2-6d built (0.48.0)**: `docs.v3`, `incubating`: docs.v2's bars, measured by two NEW checks in place of docs.v2's two
+    scanners. As in M2-6c none is edited: the manifest has no per-pack option of a check, one list of findings cannot serve two
+    rules, and more bare names would move docs.v2's ratchet on a repo that did not change. `doc-references` and `doc-targets`
+    measure for docs.v1 and docs.v2 as before (their goldens and pins are untouched; the scans are shared code, and the new rules
+    are an option only the new checks pass). What prompted it: 3 of the family's 14 broken references in the sweep of 2026-12-12
+    were not drift (two files the build writes and git ignores, one file name that is a pattern).
+    - `doc-paths` is `doc-references` with two cases in which a code span that names no file is not broken. A link is never
+      excused (it is dead on GitHub whatever git ignores), a span with an elision neither.
+      - **An ignored output.** The path's directories are walked from the top against the commit's own `.gitignore` files
+        (`IgnoreRules`): the regular files of that name on the way, the deepest first, in each the last matching line winning, `!`
+        taking a directory back, nothing below an ignored directory taken back, as git decides. When the first ignored directory
+        holds nothing in the tree and its parent directory is there (a path through a directory the commit lacks, such as an old module's,
+        stays broken, whatever the ignore line), the span counts as `ignored_refs` (no bar), with a LOW finding that names the
+        directory and the line. It extends the rule for `node_modules`, `build` and `.gradle` to what the repo itself declares. It is decided from
+        the commit alone, by Anubis's own reader: git is not asked (it would need a work tree, and reads ignore files outside the
+        commit, the repo's local exclude file and a global one, which differ per machine) and no library is added. The files are
+        read one at a time, as the walk needs them (a handful a run), not in a batch: reading ahead would open files git's own
+        decision never opens. Only a subset of the syntax is read and everything else falls on the
+        strict side: a pattern for single files, a line with a backslash, `[` or `**` inside a name, and a path with `.` or `..`
+        leave the reference broken, and a `!` line that is not understood takes everything back. Held against `git check-ignore`
+        on about 33,000 directories of the nine repos, and in `IgnoreRulesTest` against real git: Anubis calls no directory
+        ignored that git does not.
+      - **A number pattern.** A file name with the token `N` holds when a file or symlink directly in that directory has digits
+        in its place; it counts as `pattern_refs` (no bar), with no finding and no line check. Verified, not skipped.
+    - `doc-names` is `doc-targets` with: bare names of six more extensions (`sh`, `sql`, `json`, `yaml`, `yml`, `toml`; a closed
+      list, each read only when an own file has it); the number pattern on a bare name (`pattern_names`); a directory span that
+      git ignores counted as `ignored_dirs`, not `missing_dirs`, with no finding. Measured and left out: `md`, `txt` and
+      `properties`, whose unresolved names are table columns, exported files and JSON paths.
+    - Thresholds: docs.v2's, provisional until the user confirms (§12). A new version starts without a baseline, so each repo's
+      first kept run sets the one for `unresolved_names`.
+    - Measured 2026-12-14 on the siblings' HEADs (broken references under docs.v2 then docs.v3; unresolved names; missing
+      directories): Adder 1, 1; 13, 16; 5, 0. Astrid 3, 3; 5, 10; 5, 3.
+      Astrolabe 2, 1; 13, 13; 5, 0. Covenant 0, 0; 8, 9; 2, 0. Flow 2, 2; 11, 16; 6, 0. Hammurabi 2, 1; 15, 16; 5, 0. Lettuce 2, 2; 7, 11;
+      7, 2. Toadie 2, 1; 11, 12; 18, 16. The 11 references still broken are real (stale lines, deleted files, another repo's file written
+      bare, a path relative to a directory only the prose names). docs.v3 gives the same verdict and score as docs.v2 for all nine repos.
+      Anubis itself: docs.v2 and docs.v3 PASS; 5 and 22 unresolved names.
+    - Not yet: a pattern for single files as a reason (also the `.gitignore` of `*` inside a kept directory); bare names of other
+      extensions; the nested `AGENTS.md` as a bar.
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
   `conventions.v1` (`incubating`, **`available` since 0.21.0** with Q15's `anubis baseline accept`; the user chose the pack, §12):
   - `suppressions`: in the repo's own `.kt`, `.kts`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` files, every
@@ -1447,11 +1745,21 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 
 ### M5 Rollout
 
-- **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4.
+- **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4. **Drafted (2026-12-13)**
+  for the five available packs over the eight repos, with the day-one verdicts: `ops/adr-requests/M5-1-adopt-five-packs.md`. The user
+  (2026-12-13): `complyBy` 2027-01-15, staged: `deps.v1` and `conventions.v1` first (sent that day), then `tests.v1` and `docs.v3`
+  (2026-12-14: `docs.v3` takes `docs.v2`'s place in wave 2 once it is available; `docs.v2` is then not adopted), then
+  `buildtime.v1` superseding ADR-0017.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).
 - **M5-3** Exercise the exceptions end to end: a tier-2 waiver and a tier-3 override.
+- **M5-5** (2026-12-13, the user) What a repo must do to comply, where its developers and agents read it, and a check before pushing.
+  **Built (0.43.0):** a "How to comply" text per check (`core/src/main/resources/guidance/<check>.markdown`, `CheckGuidance`; no bar in it,
+  so it never changes with a pack version) on the pack page (`.claude/docs/app.md`), linked from the run report and printed by `anubis try`;
+  `scripts/check.sh <pack|check> <path|https URL>`, `anubis try` in a one-off container of the runner's image (`.claude/docs/schedule.md`).
+  Still asked of the siblings, through the user: a paragraph in each one's docs that points at both (BACKLOG).
 - **M5-4** A runbook for a pack version bump: the superseding ADR, rebinding the `report` key's check ids in Toadie, retiring the old id.
+  **Written (2026-12-13):** `.claude/docs/pack-versions.md`.
 - **Accept:** the Hammurabi weekly report and the Toadie entity pages reflect the assessor's verdicts for every sibling.
 
 ### M6 Optional: trends in the apps

@@ -1,0 +1,115 @@
+{
+    "check": "test-times",
+    "repo": "kotlin-service",
+    "error": null,
+    "provenance": {
+        "source": "github-actions-artifact",
+        "version": "anubis-reports-1"
+    },
+    "measurements": [
+        {
+            "name": "slowest_test_s",
+            "value": 0.7,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "tests_over_10s",
+            "value": 0.0,
+            "unit": "count",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "slowest_class_s",
+            "value": 1.5,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "test_count",
+            "value": 4.0,
+            "unit": "count",
+            "direction": "HIGHER_IS_BETTER"
+        },
+        {
+            "name": "classes_total_s",
+            "value": 2.5,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "jvm_first_test_s",
+            "value": 0.9,
+            "unit": "s",
+            "direction": "LOWER_IS_BETTER"
+        },
+        {
+            "name": "artifact_age_days",
+            "value": 2.0,
+            "unit": "days",
+            "direction": "LOWER_IS_BETTER"
+        }
+    ],
+    "findings": [
+        {
+            "path": "anubis-reports",
+            "line": null,
+            "severity": "LOW",
+            "message": "measured from run 4242 (commit 0123456789ab, uploaded 2026-12-05T12:00:00Z, 2.0 days ago): https://github.com/liveweird/kotlin-service/actions/runs/4242"
+        },
+        {
+            "path": "anubis-reports",
+            "line": null,
+            "severity": "LOW",
+            "message": "measured from run 4241 (commit 0123456789ab, uploaded 2026-12-04T12:00:00Z, 3.0 days ago): https://github.com/liveweird/kotlin-service/actions/runs/4241"
+        },
+        {
+            "path": "anubis-reports",
+            "line": null,
+            "severity": "LOW",
+            "message": "measured from run 4240 (commit 0123456789ab, uploaded 2026-12-03T12:00:00Z, 4.0 days ago): https://github.com/liveweird/kotlin-service/actions/runs/4240"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "the times are the median of 3 run(s): 4242, 4241, 4240"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "test service.PlanTest > plans a day took 0.5 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "test service.MainTest > stops took 0.01 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "test service.PlanTest > plans a week took 0.75 s, the first test of its JVM: it carries the JVM's start and is held to no bar"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "test service.MainTest > starts took 0.01 s, the first test of its JVM: it carries the JVM's start and is held to no bar"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "class service.PlanTest took 1.25 s"
+        },
+        {
+            "path": "TEST-*.xml",
+            "line": null,
+            "severity": "LOW",
+            "message": "class service.MainTest took 0.02 s"
+        }
+    ]
+}

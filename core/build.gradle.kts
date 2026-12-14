@@ -87,6 +87,10 @@ tasks.processResources {
         val packs = destinationDir.resolve("packs").apply { mkdirs() }
         val paths = packs.walkTopDown().filter { it.name == "pack.yaml" }.map { it.relativeTo(packs).invariantSeparatorsPath }.sorted()
         packs.resolve("index").writeText(paths.joinToString("") { "$it\n" })
+        // The same for the check guidance (`CheckGuidance`): the ids of its texts, one a line.
+        val guidance = destinationDir.resolve("guidance").apply { mkdirs() }
+        val ids = guidance.listFiles { file -> file.extension == "markdown" }.orEmpty().map { it.nameWithoutExtension }.sorted()
+        guidance.resolve("index").writeText(ids.joinToString("") { "$it\n" })
     }
 }
 
@@ -111,6 +115,13 @@ tasks.withType<Test> {
     inputs.file(rootDir.resolve("targets.yaml")).withPropertyName("targets")
     // The fixture repos (M2-1) are read through `repo.root`: an edit to one alone must re-run the tests that read it.
     inputs.dir(rootDir.resolve("fixtures")).withPropertyName("fixtures")
+    // Gradle's default excludes keep a `.gitignore` out of an input directory, and the docs checks read the fixture repos' own
+    // (`docs-outputs`): their texts are an input by hand, so an edit to one alone re-runs the tests.
+    inputs.property(
+        "fixtureIgnoreFiles",
+        rootDir.resolve("fixtures/repos").walkTopDown().filter { it.name == ".gitignore" }.sortedBy { it.path }
+            .joinToString("\n") { "${it.relativeTo(rootDir).invariantSeparatorsPath}\n${it.readText()}" },
+    )
     // MigrationChecksumTest pins every migration's checksum and StoreImagePinTest compares the compose file's image with the test
     // one: an edit to either alone must re-run the tests.
     inputs.dir(projectDir.resolve("src/main/resources/db/migration")).withPropertyName("migrations")

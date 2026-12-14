@@ -20,7 +20,7 @@
 1. The account is signed in with a session of its own (a real `POST /api/v1/login`, stored as the SPA stores it, one load of the runs; the
    other specs share one session, and signing out revokes it).
    - *Expected*: the shell is up.
-2. The account opens the **Account** menu and clicks **Sign out**.
+2. The account opens the **Account** menu and clicks the **Sign out** button.
    - *Expected*: the sign-in form is shown with "You've been signed out."
 3. The visitor opens `/runs` again.
    - *Expected*: they are bounced to `/login`.

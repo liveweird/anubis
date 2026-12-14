@@ -50,7 +50,7 @@ class ComposeScheduleTest {
                 "ANUBIS_SCHEDULE_TOADIE_URL" -> scriptDefault(name)
                 "ANUBIS_SCHEDULE_FIRST_DELAY" -> scriptDefault(name)
                 "ANUBIS_SCHEDULE_INTERVAL" -> scriptDefault(name)
-                "ANUBIS_SCHEDULE_SWEEP_HOURS" -> SWEEP_HOURS_DEFAULT
+                "ANUBIS_SCHEDULE_SWEEP_HOURS" -> scriptDefault(name)
                 else -> error("the environment interpolates $name, which this test does not know")
             }
         }
@@ -80,18 +80,18 @@ class ComposeScheduleTest {
     }
 
     @Test
-    fun `the sweep's setting is the one variable compose takes from the caller, 24 by default, and the script neither sets nor reads it`() {
+    fun `the sweep's setting is the script's, 24 by default, and compose takes it from the script alone`() {
         val variable = "ANUBIS_SCHEDULE_SWEEP_HOURS"
-        assertTrue(compose.any { "ANUBIS_SWEEP_HOURS: \${$variable:-$SWEEP_HOURS_DEFAULT}" in it }, "the default is the loop's own, 24")
-        assertFalse(variable in scriptSets(), "scripts/schedule.sh does not forward it")
-        assertFalse(variable in script, "scripts/schedule.sh does not read it: the sweep is the design, not a knob of `up`")
+        assertTrue(compose.any { "ANUBIS_SWEEP_HOURS: \${$variable:?" in it }, "compose has no default of its own: the script sets it")
+        assertTrue(variable in scriptSets(), "scripts/schedule.sh forwards it")
+        assertEquals(SWEEP_HOURS_DEFAULT, scriptDefault(variable), "the script's default is the loop's own, 24")
     }
 
     @Test
     fun `every variable the file interpolates is one the script sets, and the evidence one may be empty but never unset`() {
         val name = Regex("""\$\{(ANUBIS_[A-Z_]+)""")
         val interpolated = compose.flatMap { line -> name.findAll(line).map { it.groupValues[1] }.toList() }.toSet()
-        val defaulted = setOf("ANUBIS_STORE_PROJECT", "ANUBIS_SCHEDULE_SWEEP_HOURS")
+        val defaulted = setOf("ANUBIS_STORE_PROJECT")
         assertEquals(interpolated - defaulted, scriptSets() - defaulted, "the script sets exactly what compose needs")
         assertTrue("ANUBIS_STORE_PROJECT" in scriptSets())
         assertTrue(compose.any { "\${ANUBIS_SCHEDULE_EVIDENCE_URL?" in it }, "set and empty is off; unset is refused")

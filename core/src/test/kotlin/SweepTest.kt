@@ -51,7 +51,8 @@ class SweepTest {
     fun `the shipped packs sweep the fixture repos in one run, repos in order and packs by id`() {
         val run = sweep()
         val packs = listOf(
-            "buildtime.v0", "buildtime.v1", "complexity.v1", "conventions.v1", "deps.v1", "deps.v2", "docs.v1", "docs.v2", "tests.v1",
+            "buildtime.v0", "buildtime.v1", "buildtime.v2", "complexity.v1", "conventions.v1", "deps.v1", "deps.v2", "docs.v1", "docs.v2",
+            "docs.v3", "tests.v1", "tests.v2",
         )
         assertEquals(fixtures.flatMap { repo -> packs.map { "$repo $it" } }, run.results.map { "${it.repo} ${it.pack}" })
         assertEquals("sweep-run", run.id.value)

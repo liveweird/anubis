@@ -1,9 +1,12 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.checks.CiCoverage
+import ch.nokillswit.anubis.checks.CiTestTimes
 import ch.nokillswit.anubis.ci.CiArtifact
 import ch.nokillswit.anubis.ci.CiArtifacts
 import ch.nokillswit.anubis.ci.CiArtifactsException
+import ch.nokillswit.anubis.ci.CiReports
+import ch.nokillswit.anubis.ci.JUnitReport
 import ch.nokillswit.anubis.ci.REPORTS_ARTIFACT
 import ch.nokillswit.anubis.model.CheckContext
 import ch.nokillswit.anubis.model.CheckOutcome
@@ -35,7 +38,7 @@ class CiCoverageTest {
 
     private val webOnly = "coverage-summary.json" to summary
 
-    private fun check(artifacts: FakeArtifacts) = CiCoverage(artifacts, clock).run(CheckContext(repo))
+    private fun check(artifacts: FakeArtifacts) = CiCoverage(CiReports(artifacts), clock).run(CheckContext(repo))
 
     private fun CheckOutcome.numbers() = measurements.associate { it.name to it.value }
 
@@ -230,7 +233,7 @@ class CiCoverageTest {
                 throw CiArtifactsException("GitHub answered 502 for /x")
             }
         }
-        val cut = CiCoverage(wire, clock).run(CheckContext(repo))
+        val cut = CiCoverage(CiReports(wire), clock).run(CheckContext(repo))
         assertNull(cut.error)
         assertEquals(setOf("artifact_age_days"), cut.numbers().keys)
         assertEquals("the look through older artifacts stopped: GitHub answered 502 for /x", cut.findings.last().message)
@@ -255,9 +258,49 @@ class CiCoverageTest {
     }
 
     @Test
+    fun `an artifact whose TEST-xml is not valid still gives both halves of its coverage`() {
+        val bad = artifact(
+            "kover/report.xml" to kover, "coverage-summary.json" to summary, "test-results/test/TEST-a.xml" to "<testsuite/>",
+        )
+        val outcome = check(FakeArtifacts(bad))
+        assertNull(outcome.error)
+        assertEquals(
+            mapOf(
+                "jvm_line_pct" to 90.0, "jvm_branch_pct" to 75.0, "web_line_pct" to 50.0, "web_branch_pct" to 25.0,
+                "artifact_age_days" to 1.5,
+            ),
+            outcome.numbers(),
+        )
+    }
+
+    @Test
+    fun `a JUnit file the JDK's parser throws something odd for costs the times and never the coverage, in any artifact`() {
+        // The audit's file: the JDK throws a MissingResourceException, not an XMLStreamException, for a control character in the DOCTYPE.
+        val odd = "<!DOCTYPE testsuite [\u0001]><testsuite name=\"s\" time=\"1\"/>"
+        val junit = "test-results/test/TEST-a.A.xml" to odd
+        val newest = artifact("kover/report.xml" to kover, junit, at = now.minusSeconds(12 * 3600), id = 9)
+        val older = artifact(webOnly, junit, at = now.minusSeconds(72 * 3600), id = 8)
+        val reports = CiReports(FakeArtifacts(newest, listOf(older)))
+        val outcome = CiCoverage(reports, clock).run(CheckContext(repo))
+        assertNull(outcome.error)
+        assertEquals(
+            mapOf(
+                "jvm_line_pct" to 90.0, "jvm_branch_pct" to 75.0, "web_line_pct" to 50.0, "web_branch_pct" to 25.0,
+                "artifact_age_days" to 3.0,
+            ),
+            outcome.numbers(),
+        )
+        // And the other way round: the times of the same artifacts are the constant refusal, and the coverage is read again from the memo.
+        val times = CiTestTimes(reports, clock).run(CheckContext(repo))
+        assertEquals(JUnitReport.PROBLEM, times.error)
+        assertEquals(outcome.numbers(), CiCoverage(reports, clock).run(CheckContext(repo)).numbers())
+    }
+
+    @Test
     fun `the check declares what it measures`() {
-        val check = CiCoverage(FakeArtifacts(), clock)
+        val check = CiCoverage(CiReports(FakeArtifacts()), clock)
         assertEquals("coverage", check.id.value)
+        assertEquals(CiCoverage.ID, check.id)
         assertEquals(
             setOf("jvm_line_pct", "jvm_branch_pct", "web_line_pct", "web_branch_pct", "artifact_age_days"),
             check.measures,

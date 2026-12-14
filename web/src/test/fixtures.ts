@@ -166,6 +166,7 @@ export function packDetail(overrides: Partial<PackDetail> = {}): PackDetail {
         measures: ["broken_refs", "refs"],
         appliesTo: [],
         thresholds: [{ measurement: "broken_refs", kind: "AT_MOST", limit: 0 }],
+        guidance: "### What Anubis reads\n\nEvery Markdown file of the repo, and `docs/guide.md` first.\n\n- fix the **broken** links",
       },
       {
         id: "gradle-update-gap",
@@ -175,6 +176,7 @@ export function packDetail(overrides: Partial<PackDetail> = {}): PackDetail {
           { measurement: "coverage_pct", kind: "AT_LEAST", limit: 36000 },
           { measurement: "libyears", kind: "RATCHET", limit: null },
         ],
+        guidance: null,
       },
     ],
     changelog: ["v1: initial (material)", "v1: available (non-material)"],

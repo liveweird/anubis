@@ -1,6 +1,7 @@
 package ch.nokillswit.anubis
 
 import ch.nokillswit.anubis.engine.Catalog
+import ch.nokillswit.anubis.engine.CheckGuidance
 import ch.nokillswit.anubis.engine.PackCatalogue
 import ch.nokillswit.anubis.engine.refusing
 import ch.nokillswit.anubis.github.GitHub
@@ -108,6 +109,21 @@ class PackCatalogueTest {
     }
 
     @Test
+    fun `an entry's check carries the guidance its source gives, and none when the source has none`() {
+        val guided = PackCatalogue(listOf(manifest("docs.v1")), measures) { check -> "Text for $check.".takeIf { check.value == "flakes" } }
+        val (coverage, flakes) = checkNotNull(guided.entry("docs.v1")).checks
+        assertNull(coverage.guidance)
+        assertEquals("Text for flakes.", flakes.guidance)
+        assertTrue(checkNotNull(catalogue.entry("docs.v1")).checks.all { it.guidance == null })
+    }
+
+    @Test
+    fun `the catalogue Anubis ships gives every check of every pack its text`() {
+        val shipped = PackCatalogue.builtIn()
+        assertTrue(shipped.entries.flatMap { it.checks }.all { it.guidance == CheckGuidance.of(it.id) && it.guidance != null })
+    }
+
+    @Test
     fun `a catalogue that lists a pack twice, a pack without a plain version or a check nobody knows is refused`() {
         assertFailsWith<IllegalArgumentException> { PackCatalogue(listOf(manifest("tests.v1"), manifest("tests.v1")), measures) }
         assertFailsWith<IllegalArgumentException> { PackCatalogue(listOf(manifest("tests.v01")), measures) }
@@ -119,8 +135,12 @@ class PackCatalogueTest {
     fun `the catalogue Anubis ships has every built-in pack, deprecated ones too, and each check's measurements`() {
         val shipped = PackCatalogue.builtIn()
         assertEquals(PackManifests.builtIn().map { it.id }.toSet(), shipped.entries.map { it.id }.toSet())
-        assertEquals(listOf("buildtime.v1", "buildtime.v0"), shipped.entries.filter { it.name == "buildtime" }.map { it.id.value })
-        assertTrue(checkNotNull(shipped.entry("buildtime.v1")).newest)
+        assertEquals(
+            listOf("buildtime.v2", "buildtime.v1", "buildtime.v0"),
+            shipped.entries.filter { it.name == "buildtime" }.map { it.id.value },
+        )
+        assertTrue(checkNotNull(shipped.entry("buildtime.v2")).newest)
+        assertFalse(checkNotNull(shipped.entry("buildtime.v1")).newest)
         assertFalse(checkNotNull(shipped.entry("buildtime.v0")).newest)
         val docs = checkNotNull(shipped.entry("docs.v1"))
         assertTrue(docs.description.startsWith("docs.v1 (DESIGN.md M2-6a)"), docs.description)

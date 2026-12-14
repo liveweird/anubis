@@ -1,0 +1,30 @@
+{
+  "gradle/gradle": [
+    { "tag": "v9.11.0-rc-1", "published": "1970-07-02T15:00:00Z", "prerelease": true },
+    { "tag": "v8.14.4", "published": "1970-05-02T18:00:00Z" },
+    { "tag": "v9.10.1", "published": "1970-04-02T07:30:00Z" },
+    { "tag": "v9.9.3", "published": "1970-01-01T00:00:00Z" },
+    { "tag": "v8.14.0", "published": "1968-12-31T18:00:00Z" },
+    { "tag": "v7.6.0", "published": "1967-01-01T06:00:00Z" }
+  ],
+  "actions/checkout": [
+    { "tag": "v8.0.0-rc.1", "published": "1970-10-01T22:30:00Z", "prerelease": true },
+    { "tag": "v2.8.0", "published": "1970-07-03T15:00:00Z" },
+    { "tag": "v7.0.1", "published": "1970-07-02T15:00:00Z" },
+    { "tag": "v6.0.1", "published": "1970-01-01T00:00:00Z" }
+  ],
+  "actions/setup-java": [
+    { "tag": "v6.3.0", "published": "1970-04-02T07:30:00Z" },
+    { "tag": "v5.0.0", "published": "1968-12-31T18:00:00Z" },
+    { "tag": "v2.5.0", "published": "1966-01-01T00:00:00Z" }
+  ],
+  "actions/upload-artifact": [
+    { "tag": "v7.0.2", "published": "1970-02-15T15:45:00Z" },
+    { "tag": "v6.0.0", "published": "1969-07-02T09:00:00Z" },
+    { "tag": "v4.6.2", "published": "1968-12-31T18:00:00Z" }
+  ],
+  "actions/cache": [
+    { "tag": "v4.2.0", "published": "1970-04-02T07:30:00Z" },
+    { "tag": "v3.4.0", "published": "1968-01-01T12:00:00Z" }
+  ]
+}

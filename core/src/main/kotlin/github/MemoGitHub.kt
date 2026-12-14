@@ -40,6 +40,8 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
     private val runs = Memo<List<WorkflowRun>?>()
     private val jobs = Memo<List<Job>>()
     private val pulls = Memo<List<PullRequest>>()
+    private val completed = Memo<List<CompletedRun>?>()
+    private val attempts = Memo<AttemptJobs>()
     private val releaseLists = Memo<List<Release>?>()
     private val releasesByTag = Memo<Release?>()
 
@@ -53,6 +55,12 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
 
     override fun jobs(repo: GitHubRepo, runId: Long): List<Job> = jobs.of(listOf(repo.key, runId)) { delegate.jobs(repo, runId) }
 
+    override fun completedRuns(repo: GitHubRepo, workflow: String, branch: String, limit: Int): List<CompletedRun>? =
+        completed.of(listOf(repo.key, workflow, branch, limit)) { delegate.completedRuns(repo, workflow, branch, limit) }
+
+    override fun attemptJobs(repo: GitHubRepo, runId: Long): AttemptJobs =
+        attempts.of(listOf(repo.key, runId)) { delegate.attemptJobs(repo, runId) }
+
     override fun openPullRequests(repo: GitHubRepo, author: String, limit: Int): List<PullRequest> =
         pulls.of(listOf(repo.key, author, limit)) { delegate.openPullRequests(repo, author, limit) }
 
@@ -64,8 +72,8 @@ class MemoGitHub(private val delegate: GitHub) : GitHub {
 
 /**
  * A [GitHubActionsArtifacts] that asks [delegate] each distinct listing, each distinct run's artifacts and each distinct comparison
- * once for its whole life, as [MemoGitHub] does ([Memo]'s rules). A download is not kept: an artifact is megabytes, and nothing of a
- * run asks for the same one twice.
+ * once for its whole life, as [MemoGitHub] does ([Memo]'s rules). A download is not kept here: an artifact is megabytes. What a run
+ * reads from one is kept by `CiReports` (a few numbers), which asks for each artifact once.
  */
 class MemoGitHubArtifacts(private val delegate: GitHubActionsArtifacts) : GitHubActionsArtifacts {
     private val pushRuns = Memo<List<RunDetails>?>()

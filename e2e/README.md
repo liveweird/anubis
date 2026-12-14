@@ -21,7 +21,7 @@ JAVA_HOME=$(mise where java) npm --prefix e2e test          # the whole suite; -
 Every run starts from nothing and ends with nothing running:
 
 1. `scripts/store.sh up` with `ANUBIS_STORE_PROJECT=anubis-e2e` and port `25441` (the store's password is the fixed local one: no file);
-2. `./gradlew :core:seedStore` keeps four runs of two repos (the fourth a partial due run: one result) through `PostgresStore.record` (`core/src/test/kotlin/SeedStore.kt`:
+2. `./gradlew :core:seedStore` (run through `scripts/gradle-retry.sh` with `--no-daemon`, as CI's other Gradle calls are: on a transient dependency miss it clears `~/.gradle/caches/modules-2/metadata-*` of the machine running it, locally too, and retries) keeps four runs of two repos (the fourth a partial due run: one result) through `PostgresStore.record` (`core/src/test/kotlin/SeedStore.kt`:
    a falling score, a rising one, a result without a score, findings, a ratchet; one repo is called `odd name`);
 3. `scripts/app.sh up` with `ANUBIS_APP_PROJECT=anubis-app-e2e` and port `28091`: it builds the image, makes the keystore in the volume
    `anubis-app-e2e_tls` with keytool in a one-off container of that image (CN and SAN `anubis.localhost`), and starts the app (the
@@ -65,7 +65,7 @@ no `file://`), and no test reaches GitHub, so the runner can read no repo: both 
 rows go to the stub, the run is kept, the pairs are remembered and the report app shows it. A readable fixture repo would need a seam in
 the production code (BACKLOG.md).
 
-**The daily sweep is off** (`ANUBIS_SCHEDULE_SWEEP_HOURS=off`, the one variable only the compose file reads): the seed's kept sweep is
+**The daily sweep is off** (`ANUBIS_SCHEDULE_SWEEP_HOURS=off`, a checked setting of `scripts/schedule.sh`): the seed's kept sweep is
 days old, so the loop's sweep would run, and it fetches the eight repos of `targets.yaml` from GitHub.
 
 **Order.** The runner adds a run, a known pair and an attempt to the seeded store, which the other specs assert exactly (four runs, three

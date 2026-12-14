@@ -5,14 +5,14 @@ gap, API quality, design principles, tests and build times. It runs packs of che
 keeps the measurements as history, and reports a verdict per pack and repo to [Toadie](https://github.com/liveweird/toadie)
 as a conformance runner, so that [Hammurabi](https://github.com/liveweird/hammurabi)'s decisions show whether they are followed.
 
-Status: **0.38.0**: `anubis run` with six available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
+Status: **0.48.0**: `anubis run` with seven available packs: `buildtime.v0` (CI times against each repo's own budgets), `deps.v1` (the
 dependency update gap), `buildtime.v1` (CI job p90 against the alarm and the time-out), `docs.v1` (doc references and the
 always-loaded docs), `docs.v2` (`docs.v1` plus the links to a heading, the bare file names and directories the docs name, and the size of
 `AGENTS.md`) and `conventions.v1` (suppressions in the repo's own sources, each with a comment that says why, their count
-ratcheted; `anubis baseline accept` re-accepts a baseline with a reason), and three incubating ones, `tests.v1` (the coverage of the JVM and web code a repo's own CI measured, read from its `anubis-reports` artifact), `complexity.v1` (the size and the
+ratcheted; `anubis baseline accept` re-accepts a baseline with a reason) and `tests.v1` (the coverage of the JVM and web code a repo's own CI measured, read from its `anubis-reports` artifact, the flake rate of its default branch's CI runs of the last 30 days, and the tests it declares in each layer of the pyramid (unit, integration, end-to-end), read from its files and measured without a bar), and five incubating ones, `tests.v2` (`tests.v1` with `flake-rate-v2`: a job cut by its time-out is a failure, and more than 40 re-runs are looked into, newest first, instead of an `ERROR`), `buildtime.v2` (`buildtime.v1` plus how long the JVM tests take, read from the JUnit XML in the same artifact: no test over 10 s), `complexity.v1` (the size and the
 decision points of Kotlin and TypeScript functions, the long and complex ones ratcheted), `deps.v2` (`deps.v1` plus the Gradle wrapper's gap,
 the GitHub Actions' gaps, whether each `package-lock.json` records its `package.json`'s ranges and how far behind the Docker base images of the
-repo's own Dockerfiles and the images of its compose services are, against Docker Hub). The hourly runner also re-assesses every (rule, repo) pair Toadie
+repo's own Dockerfiles and the images of its compose services are, against Docker Hub) and `docs.v3` (`docs.v2`'s bars, where a path under a directory the repo's own `.gitignore` ignores and a number pattern a file fits are no broken references, and the bare names of scripts and configuration files are read). The hourly runner also re-assesses every (rule, repo) pair Toadie
 has ever listed once its last attempt is a week old, waived or not, and once a day sweeps every repo of `targets.yaml` with every pack
 (nothing goes to Toadie), so the report app's overview fills. Every pack version has a page in the report app
 (`/packs/<id>`, the page an ADR links), with its checks, bars, changelog and the rules that adopted it; the app has a light, dark
@@ -40,7 +40,9 @@ anubis facts --repo https://github.com/liveweird/hammurabi  # what Anubis detect
 anubis try deps.v1 --repo https://github.com/liveweird/hammurabi  # the dependency update gap
 anubis try deps.v2 --repo ../hammurabi --packs packs  # the same plus the wrapper, the actions, the lock sync and the Docker base and compose images (incubating)
 anubis try buildtime.v1 --repo https://github.com/liveweird/hammurabi  # CI job p90 vs alarm and time-out
-anubis try tests.v1 --repo https://github.com/liveweird/hammurabi --packs packs  # the coverage its CI measured (the artifact anubis-reports), against the bars (incubating)
+anubis try tests.v1 --repo https://github.com/liveweird/hammurabi --packs packs  # the coverage its CI measured (the artifact anubis-reports) and its CI's flake rate, against the bars
+anubis try pyramid-shape --repo ../hammurabi  # the tests it declares in each layer (unit, integration, e2e): the check of tests.v1 that has no bar yet
+anubis try buildtime.v2 --repo https://github.com/liveweird/hammurabi --packs packs  # buildtime.v1 plus the test times from the JUnit XML in anubis-reports (incubating)
 anubis try docs.v1 --repo https://github.com/liveweird/hammurabi  # broken doc references, always-loaded docs
 anubis try docs.v2 --repo https://github.com/liveweird/astrid  # broken anchors, unresolved file names, AGENTS.md bytes
 anubis try conventions.v1 --repo https://github.com/liveweird/astrid  # suppressions without a reason
@@ -68,6 +70,27 @@ line, exit 3 unless a result is a `FAIL`): `--all` and a ratcheted `--repo` run 
 The store's container is `scripts/store.sh up` (needs Docker; it writes no file: starts
 Postgres 19 on `127.0.0.1:5441` and waits until it is healthy), `status` and `down`. `down` keeps the data volume; no
 subcommand removes it.
+
+## Checking a repo against a pack (for the family's repos)
+
+When a Hammurabi ADR holds a repo to a pack, its verdict shows in Toadie (the entity page) and Hammurabi (the ADR's Conformance panel),
+with an evidence link to the run in the report app. **What to change** is on the pack's page in the report app,
+`https://anubis.localhost:8491/packs/<pack id>`: each check's bars and a "How to comply" text (what Anubis reads, how to keep each
+measurement within its bar, when it cannot measure); the run report links every check to it. To check a repo yourself, before or after
+pushing, from any directory:
+
+```bash
+~/Sources/anubis/scripts/check.sh docs.v2 .                                    # this checkout's committed HEAD (uncommitted changes are not seen)
+~/Sources/anubis/scripts/check.sh conventions.v1 ~/Sources/covenant            # another checkout, by path
+~/Sources/anubis/scripts/check.sh tests.v1 https://github.com/liveweird/toadie   # the pushed default branch, the checks that read CI included
+~/Sources/anubis/scripts/check.sh ci-job-times https://github.com/liveweird/toadie  # one check of a pack
+```
+
+It runs `anubis try` in a one-off container of Anubis's runner image (built from that checkout; the first build takes a few minutes),
+with the checkout mounted read-only and the GitHub token, if `~/.config/anubis/github.token` exists, mounted read-only by path. It prints
+the verdict, each bar, and after a check that breaks or cannot measure, how to comply. Nothing is stored or reported to Toadie. Exit codes:
+0 PASS, 1 FAIL, 2 usage, 3 ERROR. A path checks the files only: a check that reads the repo's own GitHub data (its CI runs and artifacts, its Dependabot
+pull requests: `ci-durations`, `ci-job-times`, `coverage`, `test-times`, `flake-rate`, `dependabot-bumps`) needs the https URL. Details: `.claude/docs/schedule.md`, "Checking a repo by hand".
 
 ## The report app
 

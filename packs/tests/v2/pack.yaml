@@ -1,0 +1,40 @@
+# tests.v2 (DESIGN.md M2-5b, Q17): everything tests.v1 decides, unchanged (the coverage of the JVM and web code from the repo's CI
+# artifact anubis-reports, the tests it declares in each layer of the pyramid, measured without a bar), and a flake rate that reads two
+# things more truly (the user, 2026-12-14). tests.v1 is available and may be adopted by an ADR, so nothing it bars may move: its check
+# flake-rate is as it was, and this pack bars its own, flake-rate-v2, with the same bar flake_pct <= 5. flake-rate-v2 reads the same
+# runs (ci.yml, e2e.yml and quality.yml, the default branch's pushes, schedules and manual runs of the last 30 days, the newest 100
+# of each, at least 20 counted) and differs in two ways. (1) A job GitHub concluded cancelled that ran for as long as its
+# timeout-minutes (read from the workflow at the run's commit; GitHub's 360 minutes when it declares none) is a time-out, which is a
+# failure: a run that passed on a re-run after one is flaky. A cancellation that is no time-out (a newer push's) stays not flaky, and
+# a time-out that cannot be read is a finding and today's reading, never a guess (measured: timeouts_unread; passed_after_timeout is
+# the flaky runs a time-out made so); a job counts as having run only when one of its steps started, and the 60 workflow reads a repo
+# gets go to the newest runs first. (2) More than 40 runs that passed on a re-run (each costs one look at the run's attempts) is no
+# longer an ERROR: the newest 40 are looked into, and the rate reads the runs from the oldest of them on, so no run it counts has a
+# re-run left unlooked; the older re-runs are reruns_unlooked and a finding, and window_days (to a tenth of a day) says how far back
+# the rate reads. When that cut leaves under 7 days, flake_pct is not measured (a finding says why), so the bar is an ERROR, as in
+# tests.v1 over 40: a few busy days of re-runs of cancelled runs must not push the older flakes out of a rate that then passes.
+# The 7 days are provisional, for the user to confirm with the bars. Provisional until the user confirms the bars; the pack is incubating: it may change freely, no ADR can adopt it, and --due skips
+# it. A change to its checks or thresholds once it is available is material: it ships as tests.v3 (DESIGN.md §5.3). tests.v1 stays
+# as it is.
+id: tests.v2
+dimension: tests
+status: incubating
+checks:
+  - id: coverage
+    appliesTo: [ci-reports]
+    thresholds:
+      - { measurement: jvm_line_pct, min: 90 }
+      - { measurement: jvm_branch_pct, min: 75 }
+      - { measurement: web_line_pct, min: 90 }
+      - { measurement: web_branch_pct, min: 75 }
+      - { measurement: artifact_age_days, max: 14 }
+  - id: flake-rate-v2
+    thresholds:
+      - { measurement: flake_pct, max: 5 }
+  - id: pyramid-shape
+    thresholds: []
+changelog:
+  - "v2: tests.v1's coverage and pyramid-shape and their bars unchanged (non-material)"
+  - "v2: flake-rate-v2 replaces flake-rate, with the bar flake_pct <= 5 as before: a job cancelled after it ran for its timeout-minutes is a time-out, and a run that passed on a re-run after one is flaky (material)"
+  - "v2: flake-rate-v2 looks into the newest 40 runs that passed on a re-run and reads the rate from the oldest of them on, where flake-rate is an ERROR over 40; the unlooked re-runs and the days read are measured (material)"
+  - "v2: flake-rate-v2 does not measure flake_pct when that cut leaves under 7 days (provisional), so the bar is an ERROR then, as flake-rate is over 40 (material)"

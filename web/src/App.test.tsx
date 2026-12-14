@@ -222,7 +222,7 @@ describe("App", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Account/ }));
-    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByText("You've been signed out.")).toBeInTheDocument();
@@ -243,7 +243,7 @@ describe("App", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Account/ }));
-    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
     await user.type(await screen.findByLabelText("Email"), "me@anubis.test");
     await user.type(screen.getByLabelText("Password"), "correct-horse");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -278,7 +278,7 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Uruchomienia" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zestawienie" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Wyloguj" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wyloguj" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("pl");
     expect(localStorage.getItem("anubis.lang")).toBe("pl");
   });
@@ -297,7 +297,8 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Changelog", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: `v${APP_VERSION}` })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { name: `v${APP_VERSION}`, level: 2 })).toBeInTheDocument();
-    expect(screen.queryByTitle("What's new")).toBeNull();
+    // The page marks the version seen in an effect after it renders, so the dot clears a moment after the heading appears.
+    await waitFor(() => expect(screen.queryByTitle("What's new")).toBeNull());
     expect(screen.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
   });
 
@@ -308,7 +309,7 @@ describe("App", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Account/ }));
-    await user.click(screen.getByRole("menuitem", { name: /^Changelog/ }));
+    await user.click(screen.getByRole("link", { name: /^Changelog/ }));
 
     expect(await screen.findByRole("heading", { name: "Changelog", level: 1 })).toBeInTheDocument();
   });

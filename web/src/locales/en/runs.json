@@ -71,6 +71,8 @@
     "measurements": "Measurements",
     "measurementsTable": "Measurements of {{name}}",
     "checks": "Checks",
+    "comply": "How to comply",
+    "complyWith": "How to comply with {{check}}",
     "noThresholds": "No thresholds.",
     "noMeasurements": "No measurements.",
     "noChecks": "No checks.",

@@ -1,0 +1,35 @@
+# docs.v3 (DESIGN.md M2-6d): docs.v2's bars, measured by two checks that read what git itself says about a path. `doc-paths` is
+# `doc-references` with two cases in which a code span that names no file is not a broken reference: a path under a directory
+# that a committed `.gitignore` ignores, the commit holds nothing of and has the parent of (vitest's coverage summary under
+# web/coverage, which the build writes) is counted as `ignored_refs`, with a finding that names the `.gitignore` line; a file name
+# with the number placeholder N (an outline fixture named format-N.json beside format-1.json) holds when a file of that directory has
+# digits in its place, and is counted as `pattern_refs`. Anubis errs strict: a link is never excused, only a whole ignored directory is a
+# reason (not a pattern for single files, not a line Anubis does not understand), and a later `!` line takes a directory back.
+# `doc-names` is `doc-targets` with the bare file names of six more extensions (`sh`, `sql`, `json`, `yaml`, `yml`, `toml`, each
+# only when an own file of the repo has it), the same number placeholder, and a directory git ignores (a `web/dist` the build
+# makes) counted as `ignored_dirs`, not `missing_dirs`. The always-loaded docs and `AGENTS.md` are measured as in docs.v2. The
+# ratchet on `unresolved_names` starts from each repo's first kept run of this version. Measured 2026-12-14 on the siblings' HEADs
+# (broken references, unresolved names and missing directories, each as docs.v2 then docs.v3): Adder 1, 1; 13, 16; 5, 0. Astrid
+# 3, 3; 5, 10; 5, 3. Astrolabe 2, 1; 13, 13; 5, 0. Covenant 0, 0; 8, 9; 2, 0. Flow 2, 2; 11, 16; 6, 0. Hammurabi 2, 1; 15, 16;
+# 5, 0. Lettuce 2, 2; 7, 11; 7, 2. Toadie 2, 1; 11, 12; 18, 16. The 11 references still broken are real. Incubating: the bars
+# are docs.v2's, for the user to confirm.
+id: docs.v3
+dimension: docs
+status: incubating
+checks:
+  - id: doc-paths
+    thresholds:
+      - { measurement: broken_refs, max: 0 }
+  - id: always-loaded-docs
+    thresholds:
+      - { measurement: always_loaded_bytes, max: 36000 }
+      - { measurement: missing_imports, max: 0 }
+  - id: doc-names
+    thresholds:
+      - { measurement: broken_anchors, max: 0 }
+      - { measurement: unresolved_names, ratchet: true }
+  - id: agents-md
+    thresholds:
+      - { measurement: agents_md_bytes, max: 32768 }
+changelog:
+  - "v3: docs.v2's bars; doc-paths replaces doc-references (a path under a directory git ignores, and a number pattern a file fits, are no broken references) and doc-names replaces doc-targets (bare names of sh, sql, json, yaml, yml and toml files are read; a directory git ignores is not missing); provisional thresholds (material)"

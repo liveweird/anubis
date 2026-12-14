@@ -6,19 +6,26 @@ import ch.nokillswit.anubis.checks.AlwaysLoadedDocs
 import ch.nokillswit.anubis.checks.BaseImageGap
 import ch.nokillswit.anubis.checks.CiCoverage
 import ch.nokillswit.anubis.checks.CiDurations
+import ch.nokillswit.anubis.checks.CiFlakeRate
 import ch.nokillswit.anubis.checks.CiJobTimes
+import ch.nokillswit.anubis.checks.CiTestTimes
 import ch.nokillswit.anubis.checks.ComposeImageGap
 import ch.nokillswit.anubis.checks.DependabotBumps
+import ch.nokillswit.anubis.checks.DocPaths
 import ch.nokillswit.anubis.checks.DocReferences
 import ch.nokillswit.anubis.checks.DocTargets
+import ch.nokillswit.anubis.checks.FlakeRules
 import ch.nokillswit.anubis.checks.GradleUpdateGap
 import ch.nokillswit.anubis.checks.GradleWrapperGap
 import ch.nokillswit.anubis.checks.KotlinFunctions
+import ch.nokillswit.anubis.checks.NamedTargets
 import ch.nokillswit.anubis.checks.NpmLockSync
 import ch.nokillswit.anubis.checks.NpmUpdateGap
+import ch.nokillswit.anubis.checks.PyramidShape
 import ch.nokillswit.anubis.checks.ScriptFunctions
 import ch.nokillswit.anubis.checks.Suppressions
 import ch.nokillswit.anubis.ci.CiArtifacts
+import ch.nokillswit.anubis.ci.CiReports
 import ch.nokillswit.anubis.github.GitHub
 import ch.nokillswit.anubis.manifest.PackManifests
 import ch.nokillswit.anubis.model.Check
@@ -68,11 +75,14 @@ class Catalog(packs: List<Pack>, val checks: List<Check>) {
 
         /** The checks Anubis ships. */
         fun checks(clients: Clients, clock: Clock): List<Check> = with(clients) {
+            // One catalogue is one run, so each artifact of the CI is read once a run, whichever checks read it.
+            val reports = CiReports(artifacts)
             listOf(
                 CiDurations(github), CiJobTimes(github), GradleUpdateGap(maven), NpmUpdateGap(npm), DependabotBumps(github, clock),
-                DocReferences(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), Suppressions(), KotlinFunctions(), ScriptFunctions(),
-                GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(), BaseImageGap(images),
-                ComposeImageGap(images), CiCoverage(artifacts, clock),
+                DocReferences(), DocPaths(), AlwaysLoadedDocs(), AgentsMd(), DocTargets(), NamedTargets(), Suppressions(),
+                KotlinFunctions(), ScriptFunctions(), GradleWrapperGap(github), ActionsUpdateGap(github), NpmLockSync(),
+                BaseImageGap(images), ComposeImageGap(images), CiCoverage(reports, clock), CiTestTimes(reports, clock),
+                CiFlakeRate(github, clock), CiFlakeRate(github, clock, FlakeRules.V2), PyramidShape(),
             )
         }
     }

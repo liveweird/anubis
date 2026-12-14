@@ -1,8 +1,8 @@
 import { APP_PASSWORD } from "../stack.ts";
 import { accountButton, expect, login, submitSignIn, test } from "./helpers.ts";
 
-// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0 and v1, complexity.v1, conventions.v1, deps.v1 and v2,
-// docs.v1 and v2, tests.v1) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
+// What the catalogue pages read: the packs the app's release ships (packs/ of the repo: buildtime.v0, v1 and v2, complexity.v1, conventions.v1, deps.v1 and v2,
+// docs.v1, v2 and v3, tests.v1 and v2) and the rules the seeded known pairs name (core/src/test/kotlin/SeedStore.kt): docs.v1 under ADR-0007 and ADR-0031, deps.v1
 // under ADR-0012; every other pack has none.
 
 test("the packs list groups the shipped pack versions by name, the newest first, with the rules that adopted them", async ({ page }) => {
@@ -14,20 +14,24 @@ test("the packs list groups the shipped pack versions by name, the newest first,
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["buildtime", "complexity", "conventions", "deps", "docs", "tests"]);
 
   const buildtime = page.getByRole("table", { name: "Versions of buildtime" }).getByRole("row");
-  await expect(buildtime).toHaveCount(3);
-  await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("buildtime.v1");
+  await expect(buildtime).toHaveCount(4);
+  await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("buildtime.v2");
   await expect(buildtime.nth(1).getByRole("rowheader")).toContainText("newest");
-  await expect(buildtime.nth(2).getByRole("rowheader")).toHaveText("buildtime.v0");
-  await expect(buildtime.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
+  await expect(buildtime.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(buildtime.nth(2).getByRole("rowheader")).toHaveText("buildtime.v1");
+  await expect(buildtime.nth(2).getByRole("cell").nth(0)).toHaveText("Available");
+  await expect(buildtime.nth(3).getByRole("rowheader")).toHaveText("buildtime.v0");
 
   const docs = page.getByRole("table", { name: "Versions of docs" }).getByRole("row");
-  await expect(docs).toHaveCount(3);
-  await expect(docs.nth(1).getByRole("rowheader")).toContainText("docs.v2");
+  await expect(docs).toHaveCount(4);
+  await expect(docs.nth(1).getByRole("rowheader")).toContainText("docs.v3");
   await expect(docs.nth(1).getByRole("rowheader")).toContainText("newest");
-  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
-  await expect(docs.nth(2).getByRole("rowheader")).toHaveText("docs.v1");
-  await expect(docs.nth(2).getByRole("cell").nth(1)).toHaveText("docs");
-  await expect(docs.nth(2).getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
+  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(docs.nth(2).getByRole("rowheader")).toHaveText("docs.v2");
+  await expect(docs.nth(2).getByRole("cell").nth(0)).toHaveText("Available");
+  await expect(docs.nth(3).getByRole("rowheader")).toHaveText("docs.v1");
+  await expect(docs.nth(3).getByRole("cell").nth(1)).toHaveText("docs");
+  await expect(docs.nth(3).getByRole("cell").nth(2)).toHaveText("ADR-0007, ADR-0031");
   const deps = page.getByRole("table", { name: "Versions of deps" }).getByRole("row");
   await expect(deps).toHaveCount(3);
   await expect(deps.nth(1).getByRole("rowheader")).toContainText("deps.v2");
@@ -45,7 +49,7 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await page.getByRole("link", { name: "docs.v1", exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
   await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
-  // The page's own status comes first; "Other versions" lists docs.v2 with its status too, Available since 0.35.0.
+  // The page's own status comes first; "Other versions" lists docs.v2 with its status too (Available) and docs.v3 (Incubating).
   await expect(page.getByText("Available", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Available", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Dimension: docs")).toBeVisible();
@@ -58,6 +62,10 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await expect(references).toContainText("broken_refs");
   await expect(references).toContainText("Every repo.");
   await expect(references).toContainText("broken_refs ≤ 0");
+  // The check's "How to comply" text (core's guidance/, shipped with the release) sits under its bounds, rendered as Markdown.
+  const comply = references.getByRole("region", { name: "How to comply" });
+  await expect(comply.getByRole("heading", { name: "What Anubis reads", level: 5 })).toBeVisible();
+  await expect(comply).toContainText("Every Markdown file");
   const alwaysLoaded = page.getByRole("region", { name: "always-loaded-docs" });
   await expect(alwaysLoaded).toContainText("always_loaded_bytes ≤ 36,000");
   await expect(alwaysLoaded).toContainText("missing_imports ≤ 0");
@@ -75,6 +83,13 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await expect(page.getByRole("region", { name: "doc-targets" })).toContainText("broken_anchors ≤ 0");
   await expect(page.getByRole("region", { name: "doc-targets" })).toContainText("unresolved_names ratchet: never worse than the baseline");
   await expect(page.getByRole("region", { name: "agents-md" })).toContainText("agents_md_bytes ≤ 32,768");
+  // docs.v3 incubates, so docs.v2's page names no newer version to move to (a successor must be available).
+  await expect(page.getByText("This version is not the newest of docs.")).toHaveCount(0);
+
+  // docs.v3 keeps docs.v2's bars, measured by doc-paths and doc-names.
+  await page.goto("/packs/docs.v3");
+  await expect(page.getByRole("region", { name: "doc-paths" })).toContainText("broken_refs ≤ 0");
+  await expect(page.getByRole("region", { name: "doc-names" })).toContainText("unresolved_names ratchet: never worse than the baseline");
 
   // A bound that depends on the repo, and one that applies to some repos only.
   await page.goto("/packs/conventions.v1");
@@ -96,7 +111,9 @@ test("an older version names the newer one, and an id this release does not ship
   await page.getByRole("link", { name: "Open buildtime.v1" }).click();
   await expect(page).toHaveURL(/\/packs\/buildtime\.v1$/);
   await expect(page.getByRole("heading", { name: "buildtime.v1", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+  const otherVersions = page.getByRole("region", { name: "Other versions" });
+  await expect(otherVersions.getByRole("link", { name: "buildtime.v0" })).toBeVisible();
+  await expect(otherVersions.getByRole("link", { name: "buildtime.v2" })).toBeVisible();
 
   await page.goto("/packs/nope.v9");
   await expect(page.getByRole("heading", { name: "No such pack version", level: 1 })).toBeVisible();

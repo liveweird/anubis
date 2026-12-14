@@ -53,8 +53,9 @@ The first `up` of a store that was never migrated shows the app's `/api/v1/ready
 The report app has a page per pack version, behind the same sign-in (the page an ADR links, DESIGN.md §5.5, §6.1, Q5): `/packs` (every
 version this release ships, grouped by name, the newest first, with its status, dimension and "adopted by") and `/packs/<id>` (for example
 `https://anubis.localhost:8491/packs/docs.v1`: the id, status and dimension, the description, "adopted by", each check with what it
-measures, where it applies (`appliesTo`: the traits a repo must have) and the pack's bounds on it (`≤`, `≥`, or the ratchet), the changelog,
-the other versions). A signed-out visitor to either lands on it after signing in (the sign-in keeps the address, query and fragment). The
+measures, where it applies (`appliesTo`: the traits a repo must have) and the pack's bounds on it (`≤`, `≥`, or the ratchet), a **"How to comply"** text
+per check (0.43.0: what Anubis reads, how to keep each measurement within its bar, when it cannot measure; below), the changelog, the other versions;
+`/packs/<id>#check-<check id>` scrolls to the check). A signed-out visitor to either lands on it after signing in (the sign-in keeps the address, query and fragment). The
 overview's pack column headers link to their page, and the navigation has "Packs".
 
 The API is `GET /api/v1/packs` and `GET /api/v1/packs/{id}` (spec: `documentation.yaml`; DTOs `PackDtos.kt`, routes `PackRoutes.kt`; an id this
@@ -67,7 +68,12 @@ from the checks' own declarations (`Catalog.measures()`; the checks are built ov
 or that nothing has listed yet, shows none. The app calls no Toadie and runs no migration. The read needs schema V4. **The pages never need
 the store**: the catalogue is the jar's, and an ADR links the page, so when the read fails (the store is down, or older than V4 and has no
 `known_pairs`) the routes still answer `200` with `adoptedBy` null, one `warn` line in the log (the request, never the store's words), and
-the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. (The other pages need only V3.) The older
+the web says "Adoption unknown: the history store did not answer" on both pages: unknown, not none. **How to comply** (0.43.0) is
+`core/src/main/resources/guidance/<check id>.markdown`, one per check, read by `CheckGuidance` (`engine/`; the jar's `guidance/index` lists
+them; at most 3,000 bytes, `###` at most; `CheckGuidanceTest` holds one per check of the catalogue). The extension is `.markdown`, not `.md`,
+because the texts name files of the assessed repo, which Anubis's own `docs.v2` would read as broken references. The text is English content,
+like the description; it names no bar (the page shows the version's bars beside it), so it never changes with a pack version. The run report
+links each check to it, and `anubis try` (and `scripts/check.sh`) prints it after a check that breaks or cannot measure. (The other pages need only V3.) The older
 version's notice links the highest newer version that is not incubating, and none when there is no such version.
 
 ## The accepted baselines
@@ -127,9 +133,10 @@ unavailable`. Colours are Mantine's light variants and dimmed text (readable in 
 
 Both are ported from Adder (`~/Sources/adder/web/src`), and both live in the SPA alone: no endpoint, no store, no migration.
 
-**The theme** is light, dark or system, a SegmentedControl in the header's **account menu** (`web/src/components/AccountMenu.tsx`, Adder's `UserMenu`
-without a name or email: Anubis has one account and no users API). The same menu holds the language (the `LanguageSwitcher`, which the sign-in
-card keeps), the changelog and Sign out. `MantineProvider` mounts `defaultColorScheme="auto"`, so a device that never picked follows the browser;
+**The theme** is light, dark or system, a SegmentedControl in the header's **account popover** (`web/src/components/AccountMenu.tsx`, Adder's `UserMenu`
+without a name or email: Anubis has one account and no users API; a Mantine `Popover`, a labelled dialog, never a `role="menu"`, which ARIA
+forbids radiogroups in; Tab walks the language group, the theme group, the Changelog link and the Sign out button, Escape closes it and returns
+focus to the trigger). The same popover holds the language (the `LanguageSwitcher`, which the sign-in card keeps), the changelog and Sign out. `MantineProvider` mounts `defaultColorScheme="auto"`, so a device that never picked follows the browser;
 Mantine keeps the pick in `localStorage` (`mantine-color-scheme-value`), and `web/public/color-scheme.js` (an external file: the CSP forbids inline
 scripts) stamps it on `<html>` before the bundle loads, so the first paint is already the right scheme. A colour is never a fixed shade of one
 scheme: text that says better or worse is `tones.ts` (Mantine's `light-color` variables, over 5:1 on white and over 14:1 on the dark body), the
@@ -141,7 +148,7 @@ against both bodies (white and dark-7, `#242424`) for 4.5:1 as text and 3:1 as a
 at the navigation's foot (`VersionStamp`). Its entries are authored in `web/src/changelog/entries.ts`, newest first, one per release, each a bold
 title and two to five bullets in English and in Polish, shorter than the GitHub release notes; they are bundled, never fetched, and rendered by
 `MarkdownView` (react-markdown with GFM, no raw HTML). `useChangelogSeen` keeps `anubis.changelog` in `localStorage`: while the newest version
-has not been opened on this device, a blue dot (`UnreadCue`) rides the account menu's button, and the menu's Changelog item carries a "New"
+has not been opened on this device, a blue dot (`UnreadCue`) rides the account menu's button, and the popover's Changelog link carries a "New"
 badge; opening the page clears both.
 
 **A release adds its entry** to `entries.ts`, bumps `APP_VERSION` in `web/src/changelog/version.ts` (a tiny module, so the shell never imports

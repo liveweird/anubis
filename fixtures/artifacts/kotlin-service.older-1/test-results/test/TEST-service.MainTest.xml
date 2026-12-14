@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="service.MainTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-04T10:00:00.137Z" hostname="ci" time="1.000">
+  <testcase name="starts" classname="service.MainTest" time="0.200"/>
+  <testcase name="stops" classname="service.MainTest" time="0.800"/>
+</testsuite>

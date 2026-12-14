@@ -63,7 +63,8 @@ class PackRoutesTest {
         val packs = response.body<PackListDto>().items
         assertEquals(
             listOf(
-                "buildtime.v1", "buildtime.v0", "complexity.v1", "conventions.v1", "deps.v2", "deps.v1", "docs.v2", "docs.v1", "tests.v1",
+                "buildtime.v2", "buildtime.v1", "buildtime.v0", "complexity.v1", "conventions.v1", "deps.v2", "deps.v1", "docs.v3",
+                "docs.v2", "docs.v1", "tests.v2", "tests.v1",
             ),
             packs.map { it.id },
         )
@@ -71,11 +72,11 @@ class PackRoutesTest {
             PackSummaryDto("docs.v1", "docs", "v1", "docs", "AVAILABLE", false, listOf("ADR-0007", "ADR-0031")),
             packs.single { it.id == "docs.v1" },
         )
-        assertEquals(listOf(true, false, true, true, true, false, true, false, true), packs.map { it.newest })
+        assertEquals(listOf(true, false, false, true, true, true, false, true, false, false, true, false), packs.map { it.newest })
         assertEquals(
             listOf(
-                emptyList(), listOf("ADR-0002"), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
-                listOf("ADR-0007", "ADR-0031"), emptyList(),
+                emptyList(), emptyList(), listOf("ADR-0002"), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                emptyList(), listOf("ADR-0007", "ADR-0031"), emptyList(), emptyList(),
             ),
             packs.map { it.adoptedBy },
         )
@@ -111,6 +112,23 @@ class PackRoutesTest {
             assertTrue(gradle.thresholds.all { it.measurement in gradle.measures })
             assertEquals(listOf("AT_MOST"), gradle.thresholds.map { it.kind }.distinct())
         }
+
+    @Test
+    fun `a check carries its how-to-comply text, and null when there is none`() = testApplication {
+        val http = client()
+        val times = http.get("/api/v1/packs/buildtime.v1").body<PackDetailDto>().checks.single { it.id == "ci-job-times" }
+        val guidance = checkNotNull(times.guidance)
+        assertTrue(guidance.startsWith("### What Anubis reads"), guidance)
+        assertTrue("scripts/timings/budgets.json" in guidance, guidance)
+        assertTrue(http.get("/api/v1/packs/docs.v2").body<PackDetailDto>().checks.all { it.guidance != null })
+    }
+
+    @Test
+    fun `a check Anubis ships no text for has guidance null, which is on the wire`() = testApplication {
+        val page = client(lifeCycle()).get("/api/v1/packs/life.v2")
+        assertEquals(null, page.body<PackDetailDto>().checks.single().guidance)
+        assertTrue(""""guidance":null""" in page.bodyAsText())
+    }
 
     @Test
     fun `a ratchet's limit is null and a fixed bound's is the pack's`() = testApplication {
@@ -175,7 +193,7 @@ class PackRoutesTest {
         assertEquals(HttpStatusCode.OK, list.status)
         assertFalse("jdbc" in list.bodyAsText() || "password" in list.bodyAsText())
         val packs = list.body<PackListDto>().items
-        assertEquals(9, packs.size)
+        assertEquals(12, packs.size)
         assertTrue(packs.all { it.adoptedBy == null })
         assertTrue(""""adoptedBy":null""" in list.bodyAsText())
 

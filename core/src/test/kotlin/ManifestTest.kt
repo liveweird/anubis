@@ -170,8 +170,9 @@ class ManifestTest {
     fun `the built-in packs come from the jar's index, and a broken jar is refused`() {
         assertEquals(
             listOf(
-                PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("complexity.v1"), PackId("conventions.v1"), PackId("deps.v1"),
-                PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"), PackId("tests.v1"),
+                PackId("buildtime.v0"), PackId("buildtime.v1"), PackId("buildtime.v2"), PackId("complexity.v1"), PackId("conventions.v1"),
+                PackId("deps.v1"), PackId("deps.v2"), PackId("docs.v1"), PackId("docs.v2"), PackId("docs.v3"),
+                PackId("tests.v1"), PackId("tests.v2"),
             ),
             PackManifests.builtIn().map { it.id },
         )

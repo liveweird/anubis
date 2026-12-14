@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="service.PlanTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-04T10:00:01.137Z" hostname="ci" time="1.600">
+  <testcase name="plans a week" classname="service.PlanTest" time="1.200"/>
+  <testcase name="plans a day" classname="service.PlanTest" time="0.400"/>
+</testsuite>
