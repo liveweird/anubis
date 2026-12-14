@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.47.0",
+    "2026-12-14",
+    [
+      "tests.v2 (incubating): flake-rate-v2",
+      "A job that GitHub cancelled after it ran for its whole time-out (timeout-minutes, read at the run's commit) is a time-out: a run that then passes on a re-run counts as flaky. A limit that cannot be read is never guessed, and is counted in timeouts_unread.",
+      "A repo with more than 40 re-runs in 30 days is no longer an error: the newest 40 are looked into and the rate is read over the runs from the oldest of them on (window_days, reruns_unlooked). Under 7 days, a provisional floor, the rate is not measured.",
+      "tests.v1 and its flake-rate check are unchanged; tests.v2 is incubating: no ADR adopts it and the hourly run does not report it to Toadie.",
+    ],
+    [
+      "tests.v2 (w inkubacji): flake-rate-v2",
+      "Zadanie, które GitHub anulował po przepracowaniu całego limitu czasu (timeout-minutes, odczytany z commita przebiegu), jest przekroczeniem czasu: przebieg, który potem przechodzi po ponownym uruchomieniu, liczy się jako niestabilny. Limitu, którego nie da się odczytać, nikt nie zgaduje; liczy się go w timeouts_unread.",
+      "Repozytorium z ponad 40 ponownymi uruchomieniami w 30 dni nie jest już błędem: sprawdzanych jest 40 najnowszych, a odsetek liczony jest od najstarszego z nich (window_days, reruns_unlooked). Poniżej 7 dni (tymczasowy próg) odsetek nie jest mierzony.",
+      "tests.v1 i jego sprawdzenie flake-rate się nie zmieniają; tests.v2 jest w inkubacji: żaden ADR go nie przyjmuje, a cogodzinny przebieg nie zgłasza go do Toadie.",
+    ],
+  ),
+  release(
     "0.46.0",
     "2026-12-14",
     [
