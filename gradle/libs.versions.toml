@@ -50,9 +50,10 @@ kotlinx-serialization = "1.13.0"
 # reactor-netty, and reactor-netty 1.3.x/1.4 is built on Netty 4.2 while the driver's own older request would leave the DNS/proxy
 # modules at 4.1: a mixed classpath. The BOM pins EVERY io.netty module to one version. Keep it in step with the `reactor-bom` line
 # below (read reactor-netty's Netty version off its published pom: 1.4.0, in the 2026.0.0 train, is built on 4.2.20; 4.2.21
-# (2026-11-25) is the patch after it, which puts back the glibc floor that 4.2.20's native transports had raised to 2.33 by mistake);
+# (2026-11-25) is the patch after it, which puts back the glibc floor that 4.2.20's native transports had raised to 2.33 by mistake;
+# 4.2.22 (2026-12-08, Dependabot) is a security patch, Astrolabe's and Hammurabi's line);
 # `:core:checkDependencyAlignment` fails on drift.
-netty = "4.2.21.Final"
+netty = "4.2.22.Final"
 # The R2DBC PostgreSQL driver (the store's reads and writes, through Exposed); the family's line (Astrolabe, Hammurabi).
 r2dbc-postgresql = "1.1.3.RELEASE"
 # Bounded pooling over the plain R2DBC factory (the store keeps a pool of two for the length of one call); the family's line.
