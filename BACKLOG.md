@@ -34,9 +34,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   (`.claude/docs/pack-versions.md`, step 4.3).
 - [new] **Tell Toadie's session the runner joined `toadie_default`** Since 2026-12-08 the container `anubis-schedule-anubis-runner-1`
   is attached to Toadie's network and calls `http://toadie-app:8081`, as Hammurabi's app does (through the user).
-- [new] **Watch the first real due run** The runner went up on 2026-12-08 (store and runner started, a dry and a real `run-now`:
-  nothing was due for `buildtime.v0`); the first run with results is the real store's first Flyway migration and the first eight-repo
-  run in the container: check `scripts/schedule.sh status` and the memory peak against the 1 GiB limit.
+- [new] **The runner's memory peak** The first due runs with results went out on 2026-12-13 (wave 1: 16 results, 12 PASS, 4 FAIL); what
+  is left is the memory peak of an eight-repo run against the container's 1 GiB limit (`docker stats` during a `run-now`).
 - [new] **The store, next** a tolerance for noisy ratchets.
 - [new] **Not counted by `suppressions` yet** per-file overrides in `detekt.yml`, `eslint.config.js` and `knip.json`,
   grandfathered ceilings, coverage exclusions; Python (`# noqa`) and shell (`# shellcheck disable`); the scanners' known misses
@@ -154,8 +153,8 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **Q10: one page for every exception** asked of Hammurabi's session through the user (2026-12-08).
 - [new] **Q8 at M4-0** the provider is reached with an API key (the user's file, mounted read-only); the model, budget and transport
   from the prototype's measurements.
-- [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0` only, so the hourly
-  `--due` skips `deps.v1`, `buildtime.v1`, `docs.v1`, `docs.v2`, `conventions.v1` and `tests.v1` (one `skipped, the report key is not bound`
+- [new] **Bind the report key to the newly available packs** Toadie's `report` key is bound to `buildtime.v0`, `deps.v1` and `conventions.v1`
+  (wave 1, 2026-12-13), so the hourly `--due` skips `buildtime.v1`, `docs.v1`, `docs.v2` and `tests.v1` (one `skipped, the report key is not bound`
   line each in `scripts/schedule.sh status`, not an ERROR, since 0.21.0). When an ADR in Hammurabi adopts one, the user binds the key to its check
   id in Toadie (an ADMIN step on the running stack; `.claude/docs/pack-versions.md`), and the next hourly run reports it. The ADRs and the
   binding for five of them are drafted in `ops/adr-requests/M5-1-adopt-five-packs.md` (2026-12-13), for the user.
@@ -166,10 +165,6 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
 - [new] **The known pairs assume one Toadie** `known_pairs` is keyed by (rule, pack, entity id), so a run against another Toadie (the
   sandbox) with the same store would mix entity ids; the store could key the pairs by Toadie's URL. Also: a twin repo name is a note
   before the 16-repo cap holds it back, and a repo already due takes a cap slot (review nits, 0.22.0).
-- [new] **Every release starts CI with a cold Gradle cache** setup-java's `cache: gradle` keys on the build files, and a release bumps
-  `version` in `build.gradle.kts`, so the first runs of each release download every jar again; on 2026-12-13/14 that met the plugin
-  portal's and Maven Central's outages four times (one rerun each). Keep the version out of the hashed files (a `gradle.properties` the
-  key ignores) or add a restore key on the previous cache.
 - [new] **Tell the siblings their account menu is a `role="menu"` holding radiogroups** Anubis's account menu is a Mantine popover now
   (a labelled dialog: Tab order, Escape returns focus to the trigger, Up/Down move a segment); Adder, which it was ported from, and
   any other sibling with the same `Menu.Dropdown` around language and theme SegmentedControls have the ARIA violation (axe flags it).
