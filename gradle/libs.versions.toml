@@ -16,7 +16,7 @@ detekt = "1.23.8"
 # runs out of heap, this is the first suspect.
 exposed = "1.6.1"
 # Flyway migrates the store's schema (`core/src/main/resources/db/migration`); Astrolabe's line (Hammurabi runs 13.12.0).
-flyway = "13.13.0"
+flyway = "13.14.0"
 # The YAML parser (M1-3a: the pack manifests under packs/), the user's choice (2026-12-06): it reads YAML into the same
 # kotlinx.serialization types the JSON code uses. 0.79.0 was the version Hammurabi resolves; 0.104.0 since 2026-12-08 (Dependabot; it
 # asks for kotlinx-serialization 1.9.0 and snakeyaml-engine-kmp 4.0.1, both signed by the keys that signed the versions before).
