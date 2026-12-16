@@ -55,7 +55,7 @@ function Matrix({ items, now }: { items: OverviewCell[]; now: number }) {
   const { t } = useTranslation();
   const { packs, rows } = overviewMatrix(items);
   return (
-    <Table.ScrollContainer minWidth={560}>
+    <Table.ScrollContainer minWidth={560} data-tour="overview-matrix">
       <Table aria-label={t("overview.table")} withRowBorders>
         <Table.Thead>
           <Table.Tr>

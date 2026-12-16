@@ -43,6 +43,7 @@ export default function AccountMenu() {
       <UnreadAnchor show={unseen} title={unseen ? t("changelog.whatsNew") : undefined}>
         <Popover.Target>
           <Button
+            data-tour="account"
             variant="subtle"
             color="gray"
             size="compact-sm"

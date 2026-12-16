@@ -53,7 +53,7 @@ function ScoreChart({ items, name, pack }: { items: ScorePoint[]; name: string; 
 function ResultsTable({ items, name, pack }: { items: ScorePoint[]; name: string; pack: string }) {
   const { t, i18n } = useTranslation();
   return (
-    <Table.ScrollContainer minWidth={480}>
+    <Table.ScrollContainer minWidth={480} data-tour="trend-results">
       <Table aria-label={t("overview.pair.table", { repo: name, pack })} highlightOnHover withRowBorders>
         <Table.Thead>
           <Table.Tr>

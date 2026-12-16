@@ -12,7 +12,7 @@ export default function AcceptedBaselines({ acceptances, name, pack }: { accepta
   if (acceptances.length === 0) return null;
   const noBaseline = t("runs.accepted.noBaseline");
   return (
-    <section>
+    <section data-tour="trend-baselines">
       <Title order={2} size="h4">{t("overview.pair.acceptedTitle")}</Title>
       <Text size="sm" c="dimmed" mb="xs">{t("overview.pair.acceptedIntro")}</Text>
       <Table.ScrollContainer minWidth={560}>

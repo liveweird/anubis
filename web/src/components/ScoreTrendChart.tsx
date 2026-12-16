@@ -17,7 +17,7 @@ export interface ScoreChartPoint {
 export default function ScoreTrendChart({ points, ariaLabel }: { points: ScoreChartPoint[]; ariaLabel: string }) {
   const { t } = useTranslation();
   return (
-    <Box role="img" aria-label={ariaLabel}>
+    <Box role="img" aria-label={ariaLabel} data-tour="trend-history">
       <LineChart
         h={220}
         data={points}

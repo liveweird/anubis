@@ -14,6 +14,7 @@ import enCommon from "./locales/en/common.json";
 import enOverview from "./locales/en/overview.json";
 import enPacks from "./locales/en/packs.json";
 import enRuns from "./locales/en/runs.json";
+import enTutorials from "./locales/en/tutorials.json";
 
 /**
  * The build-time supported-language set. Adding a language: a complete `locales/<lang>/`
@@ -56,6 +57,7 @@ export const en = {
   overview: enOverview,
   packs: enPacks,
   runs: enRuns,
+  tutorials: enTutorials,
 };
 
 // Every non-EN bundle is assembled from its locales/<lang>/ folder: adding a language never

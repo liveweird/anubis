@@ -22,7 +22,7 @@ export default function Changelog() {
   return (
     <Stack gap="lg" className={classes.page}>
       <Title order={1} size="h2">{t("changelog.title")}</Title>
-      <ol role="list" className={classes.releases}>
+      <ol role="list" className={classes.releases} data-tour="release-history">
         {CHANGELOG.map((entry) => (
           <li key={entry.version} className={classes.release}>
             <header className={classes.releaseHeader}>

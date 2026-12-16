@@ -615,6 +615,9 @@ with `security-auditor` until then.
   0–3). **The catalogue pages (built, M2-9b, 0.24.0)** are the app's `/packs` (every pack version the release ships, grouped by name)
   and `/packs/<id>` (the page an ADR links: status, dimension, description, each check with what it measures, when it applies and its
   bars, the changelog, the other versions and the rules that adopted it); a deep link survives the sign-in.
+- **Guided tutorials (0.49.0)** live in the report app. The header opens the guide for the current page, and the library offers a quick
+  tour and a guide for every sidebar destination. English and Polish instructions and diagrams are bundled with the web app, and the
+  walkthrough still works when an illustrated section has no data to show (`.claude/docs/app.md`, "Guided tutorials").
 
 ### 10.3 Later: trends inside the apps (contract change, through the user)
 

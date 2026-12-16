@@ -1,0 +1,143 @@
+{
+  "label": "Tutorials",
+  "launch": "Start this page’s tutorial",
+  "quickTour": "Quick app tour",
+  "allTutorials": "All tutorials",
+  "progress": "Step {{current}} of {{total}}",
+  "back": "Back",
+  "next": "Next",
+  "done": "Done",
+  "close": "Exit tutorial",
+  "illustrations": {
+    "matrix": {
+      "repo": "Repository",
+      "pack": "Pack",
+      "description": "Example matrix with two repository rows and two pack columns. Each cell shows the latest score and an arrow for how it changed."
+    },
+    "history": {
+      "older": "Older",
+      "newer": "Newer",
+      "score": "Score",
+      "description": "A score line connects older results to newer results, making the direction of change visible."
+    },
+    "verdict": {
+      "pass": "Pass",
+      "fail": "Fail",
+      "error": "Error",
+      "description": "Pass marks thresholds that were met. Fail marks a breach. Error marks a measurement that could not be completed."
+    },
+    "pack": {
+      "dimension": "Quality dimension",
+      "checks": "Checks",
+      "thresholds": "Thresholds",
+      "guidance": "How to comply",
+      "description": "A pack groups checks, the thresholds that judge their measurements, and practical compliance guidance."
+    }
+  },
+  "app": {
+    "welcome": {
+      "title": "Welcome to Anubis",
+      "body": "Anubis assesses repository quality and keeps the evidence behind every judgement. This short tour shows where to find the latest verdicts, complete runs, and the rules used to judge them."
+    },
+    "navigation": {
+      "title": "Move through the report",
+      "body": "Overview shows the latest result for every repository and pack. Runs preserves each assessment, while Packs explains the checks and thresholds. The version link at the bottom opens the release history."
+    },
+    "account": {
+      "title": "Help and display settings",
+      "body": "Use the tutorial button for the guide to your current page. The account menu holds language, theme, changelog, and sign-out controls."
+    }
+  },
+  "features": {
+    "overview": {
+      "matrix": {
+        "title": "Latest judgements at a glance",
+        "body": "Rows are repositories and columns are quality packs. Each populated cell is the newest kept result for that pair, even when it came from a different run."
+      },
+      "cells": {
+        "title": "From score to evidence",
+        "body": "A cell shows the verdict, score, change from the previous score, and age. Select the score for the full result or Trend for that repository and pack over time."
+      },
+      "runner": {
+        "title": "Know whether results are current",
+        "body": "Runner status reports when scheduled assessments and sweeps last completed. A warning here can explain an old or missing cell before you inspect the result itself."
+      }
+    },
+    "trend": {
+      "history": {
+        "title": "One repository and pack over time",
+        "body": "The chart plots kept scores from older to newer results. It shows direction and range while the result table preserves the exact verdict, score, commit, and time."
+      },
+      "results": {
+        "title": "Open the underlying assessment",
+        "body": "Each timestamp links to the result card in the run that produced it. Use that report to inspect measurements, breached thresholds, and findings."
+      },
+      "baselines": {
+        "title": "Read accepted baseline changes",
+        "body": "When a ratchet baseline was deliberately re-accepted, this page records the old and new values, time, and reason alongside the score history."
+      }
+    },
+    "runs": {
+      "list": {
+        "title": "Every kept assessment run",
+        "body": "Runs are listed newest first with their trigger, Anubis version, result count, and verdict totals. Pass, Fail, and Error describe assessment outcomes, not job execution status."
+      },
+      "open": {
+        "title": "Open a complete run",
+        "body": "Select a row or its start time to see the repositories and packs assessed together. Pagination changes the address so a page can be bookmarked."
+      }
+    },
+    "runReport": {
+      "summary": {
+        "title": "How this run was made",
+        "body": "The summary identifies the run kind, start and finish times, Anubis version, and number of results. These details help distinguish scheduled due work from wider sweeps."
+      },
+      "results": {
+        "title": "A judgement for each repository and pack",
+        "body": "Open a result card to see its score, commit, measurements, thresholds and findings. Fail marks a breached threshold. Error means a measurement could not be completed. Not applicable means no threshold applied."
+      },
+      "evidence": {
+        "title": "Follow evidence links precisely",
+        "body": "Evidence links can open this page with the relevant result already expanded and focused. Each check can also link to its pack guidance when you need the concrete route to compliance."
+      }
+    },
+    "packs": {
+      "catalog": {
+        "title": "The quality rule catalogue",
+        "body": "A pack groups related checks into a versioned quality contract. Open a version to read what it measures, when each check applies, and the thresholds used for judgement."
+      },
+      "lifecycle": {
+        "title": "Versions have a lifecycle",
+        "body": "Incubating versions are still being shaped, available versions may be adopted, and deprecated versions remain readable so existing decision links continue to work."
+      },
+      "adoption": {
+        "title": "See where a pack is in use",
+        "body": "Adopted by lists the rule keys most recently seen in Toadie’s due work. Unknown means the history store could not answer; an empty entry means no adoption is currently known."
+      }
+    },
+    "pack": {
+      "adoption": {
+        "title": "Connect the pack to its decisions",
+        "body": "This section lists the Toadie rules that currently bind this exact pack version, based on the latest due-work history available to Anubis."
+      },
+      "checks": {
+        "title": "Understand every judgement",
+        "body": "Each check names its measurements, required repository traits, and thresholds. How to comply explains what Anubis reads and how a repository can satisfy the check."
+      },
+      "changelog": {
+        "title": "Know what changed between versions",
+        "body": "The pack changelog describes changes to this version. Related-version links let you compare older contracts or move to the newest available one."
+      }
+    },
+    "changelog": {
+      "releases": {
+        "title": "What changed in Anubis",
+        "body": "Releases are listed newest first in your selected language. Each entry summarizes the user-visible capabilities and fixes delivered by that version."
+      },
+      "version": {
+        "title": "Return from the current version",
+        "body": "The version at the bottom of the navigation opens this page and clears its new-release cue. It also tells you which Anubis release produced the current app."
+      }
+    }
+  }
+}
