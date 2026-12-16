@@ -27,6 +27,20 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.49.0",
+    "2026-12-17",
+    [
+      "Guided tutorials for the report app",
+      "The help icon next to Account opens a guide for the current page. All tutorials offers a quick tour and guides for Overview, Runs, Packs, and the Changelog.",
+      "Trend, run report, and pack detail pages have their own guides. Illustrated steps explain the assessment matrix, score history, verdicts, and pack rules in English and Polish.",
+    ],
+    [
+      "Samouczki w aplikacji raportowej",
+      "Ikona pomocy obok menu Konto otwiera samouczek bieżącej strony. Wszystkie samouczki zawierają szybki przewodnik oraz instrukcje do Zestawienia, Uruchomień, Pakietów i Historii zmian.",
+      "Trend, raport przebiegu i szczegóły pakietu mają własne samouczki. Ilustrowane kroki wyjaśniają macierz ocen, historię wyników, werdykty i reguły pakietów po polsku i angielsku.",
+    ],
+  ),
+  release(
     "0.48.0",
     "2026-12-14",
     [

@@ -1,0 +1,143 @@
+{
+  "label": "Samouczki",
+  "launch": "Uruchom samouczek tej strony",
+  "quickTour": "Szybki przewodnik po aplikacji",
+  "allTutorials": "Wszystkie samouczki",
+  "progress": "Krok {{current}} z {{total}}",
+  "back": "Wstecz",
+  "next": "Dalej",
+  "done": "Gotowe",
+  "close": "Zakończ samouczek",
+  "illustrations": {
+    "matrix": {
+      "repo": "Repozytorium",
+      "pack": "Pakiet",
+      "description": "Przykładowa macierz z dwoma wierszami repozytoriów i dwiema kolumnami pakietów. Każda komórka pokazuje najnowszy wynik i strzałkę oznaczającą zmianę."
+    },
+    "history": {
+      "older": "Starsze",
+      "newer": "Nowsze",
+      "score": "Wynik",
+      "description": "Linia wyniku łączy starsze rezultaty z nowszymi i pokazuje kierunek zmiany."
+    },
+    "verdict": {
+      "pass": "Zaliczone",
+      "fail": "Niezaliczone",
+      "error": "Błąd",
+      "description": "Zaliczone oznacza spełnione progi. Niezaliczone wskazuje naruszenie progu. Błąd oznacza, że nie udało się ukończyć pomiaru."
+    },
+    "pack": {
+      "dimension": "Wymiar jakości",
+      "checks": "Kontrole",
+      "thresholds": "Progi",
+      "guidance": "Jak spełnić wymagania",
+      "description": "Pakiet grupuje kontrole, progi oceniające ich pomiary i praktyczne wskazówki zgodności."
+    }
+  },
+  "app": {
+    "welcome": {
+      "title": "Witamy w Anubisie",
+      "body": "Anubis ocenia jakość repozytoriów i przechowuje dowody stojące za każdym osądem. Ten krótki przewodnik pokazuje najnowsze werdykty, kompletne uruchomienia i zasady ich oceny."
+    },
+    "navigation": {
+      "title": "Poruszanie się po raporcie",
+      "body": "Przegląd pokazuje najnowszy rezultat każdego repozytorium i pakietu. Uruchomienia przechowują każdą ocenę, a Pakiety wyjaśniają kontrole i progi. Wersja na dole otwiera historię wydań."
+    },
+    "account": {
+      "title": "Pomoc i ustawienia wyglądu",
+      "body": "Przycisk samouczka otwiera przewodnik po bieżącej stronie. Menu konta zawiera język, motyw, historię zmian i wylogowanie."
+    }
+  },
+  "features": {
+    "overview": {
+      "matrix": {
+        "title": "Najnowsze osądy w jednym miejscu",
+        "body": "Wiersze oznaczają repozytoria, a kolumny pakiety jakości. Każda wypełniona komórka jest najnowszym zachowanym rezultatem tej pary, nawet jeśli pochodzi z innego uruchomienia."
+      },
+      "cells": {
+        "title": "Od wyniku do dowodów",
+        "body": "Komórka pokazuje werdykt, wynik, zmianę względem poprzedniego wyniku i wiek. Wybierz wynik, aby zobaczyć pełny rezultat, lub Trend dla historii repozytorium i pakietu."
+      },
+      "runner": {
+        "title": "Sprawdź aktualność rezultatów",
+        "body": "Stan procesu wykonawczego mówi, kiedy ostatnio zakończyły się zaplanowane oceny i przeglądy. Ostrzeżenie może wyjaśnić starą lub brakującą komórkę przed analizą rezultatu."
+      }
+    },
+    "trend": {
+      "history": {
+        "title": "Jedno repozytorium i pakiet w czasie",
+        "body": "Wykres przedstawia zachowane wyniki od starszych do nowszych. Pokazuje kierunek i zakres, a tabela zachowuje dokładny werdykt, wynik, rewizję i czas."
+      },
+      "results": {
+        "title": "Otwórz źródłową ocenę",
+        "body": "Każdy czas prowadzi do karty rezultatu w uruchomieniu, które go utworzyło. Raport pokazuje pomiary, przekroczone progi i ustalenia."
+      },
+      "baselines": {
+        "title": "Odczytaj zaakceptowane zmiany wartości bazowej",
+        "body": "Gdy wartość bazowa zapadki została świadomie zaakceptowana ponownie, strona zapisuje starą i nową wartość, czas oraz powód obok historii wyniku."
+      }
+    },
+    "runs": {
+      "list": {
+        "title": "Każde zachowane uruchomienie oceny",
+        "body": "Uruchomienia są ułożone od najnowszego wraz z wyzwalaczem, wersją Anubisa, liczbą rezultatów i sumami werdyktów. Zaliczone, Niezaliczone i Błąd opisują wynik oceny, a nie stan wykonania zadania."
+      },
+      "open": {
+        "title": "Otwórz kompletne uruchomienie",
+        "body": "Wybierz wiersz lub czas rozpoczęcia, aby zobaczyć repozytoria i pakiety ocenione razem. Paginacja zmienia adres, więc stronę można dodać do zakładek."
+      }
+    },
+    "runReport": {
+      "summary": {
+        "title": "Jak powstało to uruchomienie",
+        "body": "Podsumowanie podaje rodzaj uruchomienia, czas początku i końca, wersję Anubisa oraz liczbę rezultatów. Pozwala odróżnić zaplanowaną pracę od szerszego przeglądu."
+      },
+      "results": {
+        "title": "Osąd dla każdego repozytorium i pakietu",
+        "body": "Otwórz kartę rezultatu, aby zobaczyć wynik, rewizję, pomiary, progi i ustalenia. Niezaliczone oznacza naruszenie progu. Błąd oznacza, że nie udało się ukończyć pomiaru. Nie dotyczy oznacza, że żaden próg nie miał zastosowania."
+      },
+      "evidence": {
+        "title": "Podążaj precyzyjnie za odnośnikami do dowodów",
+        "body": "Odnośnik do dowodów może otworzyć tę stronę z właściwym rezultatem już rozwiniętym i aktywnym. Każda kontrola może też prowadzić do wskazówek pakietu."
+      }
+    },
+    "packs": {
+      "catalog": {
+        "title": "Katalog reguł jakości",
+        "body": "Pakiet łączy powiązane kontrole w wersjonowany kontrakt jakości. Otwórz wersję, aby poznać pomiary, warunki zastosowania i progi użyte do oceny."
+      },
+      "lifecycle": {
+        "title": "Wersje mają cykl życia",
+        "body": "Wersje inkubowane są nadal kształtowane, dostępne można przyjmować, a wycofane pozostają czytelne, aby istniejące odnośniki z decyzji nadal działały."
+      },
+      "adoption": {
+        "title": "Zobacz, gdzie używany jest pakiet",
+        "body": "Przyjęte przez wymienia klucze reguł ostatnio widziane w pracy Toadie. Nieznane oznacza brak odpowiedzi magazynu historii, a puste pole — brak znanego przyjęcia."
+      }
+    },
+    "pack": {
+      "adoption": {
+        "title": "Połącz pakiet z decyzjami",
+        "body": "Ta sekcja wymienia reguły Toadie powiązane obecnie z tą dokładną wersją pakietu według najnowszej historii dostępnej w Anubisie."
+      },
+      "checks": {
+        "title": "Zrozum każdy osąd",
+        "body": "Każda kontrola podaje pomiary, wymagane cechy repozytorium i progi. Jak spełnić wymagania wyjaśnia, co czyta Anubis i jak repozytorium może przejść kontrolę."
+      },
+      "changelog": {
+        "title": "Poznaj zmiany między wersjami",
+        "body": "Historia pakietu opisuje zmiany tej wersji. Odnośniki do powiązanych wersji pozwalają porównać starsze kontrakty lub przejść do najnowszego dostępnego."
+      }
+    },
+    "changelog": {
+      "releases": {
+        "title": "Co zmieniło się w Anubisie",
+        "body": "Wydania są ułożone od najnowszego w wybranym języku. Każdy wpis podsumowuje widoczne możliwości i poprawki dostarczone w tej wersji."
+      },
+      "version": {
+        "title": "Wracaj z bieżącej wersji",
+        "body": "Wersja na dole nawigacji otwiera tę stronę i usuwa oznaczenie nowego wydania. Informuje też, które wydanie Anubisa dostarczyło bieżącą aplikację."
+      }
+    }
+  }
+}

@@ -54,7 +54,7 @@ export default function Runs() {
         {items.length === 0 ? (
           <Text c="dimmed">{t("runs.list.pastEnd")}</Text>
         ) : (
-          <Table.ScrollContainer minWidth={560}>
+          <Table.ScrollContainer minWidth={560} data-tour="runs-table">
             <Table aria-label={t("runs.list.label")} highlightOnHover withRowBorders>
               <Table.Thead>
                 <Table.Tr>

@@ -48,7 +48,7 @@ function HealthyLine({ health, now }: { health: RunnerHealth; now: number }) {
               : t("overview.runner.sweepKept", { when: formatAge(kept.startedAt, i18n.language, now), count: kept.results }),
           ]),
   ];
-  return <Text size="sm" c="dimmed" role="status">{t("overview.runner.line", { parts: parts.join(" · ") })}</Text>;
+  return <Text size="sm" c="dimmed" role="status" data-tour="runner-health">{t("overview.runner.line", { parts: parts.join(" · ") })}</Text>;
 }
 
 /**
@@ -61,14 +61,15 @@ export default function RunnerLine() {
   const { t } = useTranslation();
   const runner = useQuery({ queryKey: ["runner"], queryFn: ({ signal }) => getRunner(signal) });
   if (runner.isPending) return null;
-  if (runner.isError) return <Text size="sm" c="dimmed" role="status">{t("overview.runner.unavailable")}</Text>;
+  if (runner.isError) return <Text size="sm" c="dimmed" role="status" data-tour="runner-health">{t("overview.runner.unavailable")}</Text>;
   const health = runner.data;
   const now = Date.parse(health.now);
-  if (health.status === "UNKNOWN") return <Text size="sm" c="dimmed" role="status">{t("overview.runner.unknown")}</Text>;
+  if (health.status === "UNKNOWN") return <Text size="sm" c="dimmed" role="status" data-tour="runner-health">{t("overview.runner.unknown")}</Text>;
   if (health.status === "OK") return <HealthyLine health={health} now={now} />;
   const failing = health.status === "FAILING";
   return (
     <Alert
+      data-tour="runner-health"
       color={failing ? "red" : "yellow"}
       variant="light"
       role={failing ? "alert" : "status"}

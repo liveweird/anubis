@@ -153,9 +153,18 @@ badge; opening the page clears both.
 
 **A release adds its entry** to `entries.ts`, bumps `APP_VERSION` in `web/src/changelog/version.ts` (a tiny module, so the shell never imports
 the bilingual entries) and bumps the root `build.gradle.kts` `version` and the spec's `info.version`. `web/src/changelog/entries.test.ts` pins all four to
-each other (the two files are read as text through Vite's `?raw`, so the test needs no Node types and no working-directory guess), so forgetting
-one fails the web suite; it also holds the order and the shape of the entries. The e2e specs (`theme.spec.ts`, `changelog.spec.ts`) assert no
-exact version.
+each other. Vite's test-mode file allowlist admits the build file and spec for this check. The test also checks the order and shape
+of the entries. The e2e specs (`theme.spec.ts`, `changelog.spec.ts`) assert no exact version.
+
+## Guided tutorials (0.49.0)
+
+The signed-in header's help icon opens a guide for the current page. Overview, Runs, Packs and the Changelog each have a guide.
+Trend, run reports and individual pack pages have their own guides. **All tutorials** opens the library with the four sidebar sections
+and a quick tour. The library also opens directly on an unmatched page.
+
+The guides live in `web/src/tutorials/`, with copy and diagram labels in the English and Polish locale bundles. Step targets use
+`data-tour` attributes. A step can still be read when its target is offscreen, hidden on mobile or missing because there is no data.
+The guides run in the browser over the current page and require no server calls of their own.
 
 ## The boundary
 

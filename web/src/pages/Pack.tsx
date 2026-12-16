@@ -95,7 +95,7 @@ function Sections({ pack }: { pack: PackDetail }) {
         ))}
       </Stack>
 
-      <Stack gap="xs" component="section" aria-labelledby="pack-adopted">
+      <Stack gap="xs" component="section" aria-labelledby="pack-adopted" data-tour="pack-adoption">
         <Title order={2} size="h4" id="pack-adopted">{t("packs.adopted.title")}</Title>
         {pack.adoptedBy === null ? (
           <Text>{t("packs.adoptionUnknown")}</Text>
@@ -107,14 +107,14 @@ function Sections({ pack }: { pack: PackDetail }) {
         <Text size="sm" c="dimmed">{t("packs.adoptionNote")}</Text>
       </Stack>
 
-      <Stack gap="xs" component="section" aria-labelledby="pack-checks">
+      <Stack gap="xs" component="section" aria-labelledby="pack-checks" data-tour="pack-checks">
         <Title order={2} size="h4" id="pack-checks">{t("packs.checks.title")}</Title>
         {pack.checks.map((check) => (
           <CheckCard key={check.id} check={check} />
         ))}
       </Stack>
 
-      <Stack gap="xs" component="section" aria-labelledby="pack-changelog">
+      <Stack gap="xs" component="section" aria-labelledby="pack-changelog" data-tour="pack-changelog">
         <Title order={2} size="h4" id="pack-changelog">{t("packs.changelog.title")}</Title>
         <List spacing={2}>
           {pack.changelog.map((line, index) => (

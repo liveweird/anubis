@@ -75,7 +75,7 @@ export default function Packs() {
     body = <Text c="dimmed">{t("packs.empty")}</Text>;
   } else {
     body = (
-      <Stack gap="lg">
+      <Stack gap="lg" data-tour="packs-catalog">
         {groupByName(packs.data.items).map((group) => (
           <Stack key={group.name} gap="xs" component="section" aria-labelledby={`pack-group-${group.name}`}>
             <Title order={2} size="h4" id={`pack-group-${group.name}`}>{group.name}</Title>

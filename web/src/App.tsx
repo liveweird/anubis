@@ -11,6 +11,7 @@ import BrandLogo from "./components/BrandLogo";
 import { RouteErrorBoundary } from "./components/ErrorBoundary";
 import LoadingBlock from "./components/LoadingBlock";
 import VersionStamp from "./components/VersionStamp";
+import TutorialHelp from "./tutorials/TutorialHelp";
 
 const Login = lazy(() => import("./pages/Login"));
 const Overview = lazy(() => import("./pages/Overview"));
@@ -62,42 +63,48 @@ function Shell() {
               aria-expanded={opened}
             />
             <BrandLogo />
-            <Text fw={600}>{t("appShell.brand")}</Text>
+            <Text fw={600} data-tour="brand">{t("appShell.brand")}</Text>
           </Group>
-          <AccountMenu />
+          <Group gap={4} wrap="nowrap">
+            <TutorialHelp onLaunch={close} />
+            <AccountMenu />
+          </Group>
         </Group>
       </AppShell.Header>
 
       <AppShell.Navbar p="xs" aria-label={t("appShell.navLabel")}>
-        <NavLink
-          component={RouterLink}
-          to={OVERVIEW_PATH}
-          label={t("appShell.nav.overview")}
-          leftSection={<IconTable size={18} stroke={1.5} />}
-          active={overviewActive}
-          aria-current={overviewActive ? "page" : undefined}
-          onClick={close}
-        />
-        <NavLink
-          component={RouterLink}
-          to={RUNS_PATH}
-          label={t("appShell.nav.runs")}
-          leftSection={<IconListDetails size={18} stroke={1.5} />}
-          active={runsActive}
-          aria-current={runsActive ? "page" : undefined}
-          onClick={close}
-        />
-        <NavLink
-          component={RouterLink}
-          to={PACKS_PATH}
-          label={t("appShell.nav.packs")}
-          leftSection={<IconPackage size={18} stroke={1.5} />}
-          active={packsActive}
-          aria-current={packsActive ? "page" : undefined}
-          onClick={close}
-        />
+        <div data-tour="navigation">
+          <NavLink
+            component={RouterLink}
+            to={OVERVIEW_PATH}
+            label={t("appShell.nav.overview")}
+            leftSection={<IconTable size={18} stroke={1.5} />}
+            active={overviewActive}
+            aria-current={overviewActive ? "page" : undefined}
+            onClick={close}
+          />
+          <NavLink
+            component={RouterLink}
+            to={RUNS_PATH}
+            label={t("appShell.nav.runs")}
+            leftSection={<IconListDetails size={18} stroke={1.5} />}
+            active={runsActive}
+            aria-current={runsActive ? "page" : undefined}
+            onClick={close}
+          />
+          <NavLink
+            component={RouterLink}
+            to={PACKS_PATH}
+            label={t("appShell.nav.packs")}
+            leftSection={<IconPackage size={18} stroke={1.5} />}
+            active={packsActive}
+            aria-current={packsActive ? "page" : undefined}
+            onClick={close}
+          />
+        </div>
         {/* The foot of the navigation: the release's version, a link to what is new in it. */}
-        <VersionStamp to={CHANGELOG_PATH} current={pathname === CHANGELOG_PATH} onNavigate={close} mt="auto" px="sm" py="xs" />
+        <VersionStamp data-tour="version" to={CHANGELOG_PATH} current={pathname === CHANGELOG_PATH}
+          onNavigate={close} mt="auto" px="sm" py="xs" />
       </AppShell.Navbar>
 
       <AppShell.Main id="main-content" tabIndex={-1}>

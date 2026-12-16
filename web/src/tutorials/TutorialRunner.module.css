@@ -1,0 +1,21 @@
+.spotlight {
+  position: fixed;
+  z-index: 299;
+  pointer-events: none;
+  border: 2px solid light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
+  border-radius: var(--mantine-radius-sm);
+  box-shadow: 0 0 0 100vmax light-dark(rgb(0 0 0 / 48%), rgb(0 0 0 / 62%));
+  transition: inset 150ms ease, width 150ms ease, height 150ms ease;
+}
+
+.body {
+  max-height: calc(100dvh - 10rem);
+  overflow-y: auto;
+}
+
+.anchoredContent {
+  width: min(390px, calc(100vw - var(--mantine-spacing-xl)));
+  max-height: min(440px, calc(100dvh - var(--mantine-spacing-xl)));
+  margin: 0;
+  overflow-y: auto;
+}

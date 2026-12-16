@@ -45,7 +45,7 @@ function RunBody({ run }: { run: Run }) {
   }, [target]);
   return (
     <>
-      <Box component="dl" m={0}>
+      <Box component="dl" m={0} data-tour="run-summary">
         <Group gap="xl" wrap="wrap">
           <Fact label={t("runs.report.kind")}>{t(`runs.kind.${run.kind}`)}</Fact>
           <Fact label={t("runs.report.started")}>{formatInstant(run.startedAt)}</Fact>
@@ -57,7 +57,7 @@ function RunBody({ run }: { run: Run }) {
       {run.results.length === 0 ? (
         <Text c="dimmed">{t("runs.report.noResults")}</Text>
       ) : (
-        <Stack gap="sm" role="group" aria-label={t("runs.report.cards")}>
+        <Stack gap="sm" role="group" aria-label={t("runs.report.cards")} data-tour="run-results">
           {run.results.map((result) => (
             <ResultCard
               key={result.id}

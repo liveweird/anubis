@@ -94,6 +94,9 @@ pull requests: `ci-durations`, `ci-job-times`, `coverage`, `test-times`, `flake-
 
 ## The report app
 
+After signing in, use the help icon next to Account for the guide to the current page. **All tutorials** opens the quick tour and
+the guides for Overview, Runs, Packs, and the Changelog. Tutorials are available in English and Polish.
+
 The kept history is read in a report app (`server/` and `web/`): the overview (every repo × pack, the newest kept result of each
 with its trend arrow, and a trend page per pair), the runs list, and a run's report with each result's thresholds and
 margins, measurements with sparklines, findings and the change since the last run, in English and Polish. It is read-only (a

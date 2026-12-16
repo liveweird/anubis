@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
-// The release's other two places for its version, read as text by Vite (`?raw`): the root of the repo is three directories above this file,
-// and a `?raw` import needs no Node types and no guess about the working directory.
+// Vite's test-only file allowlist admits these two release files outside the web root.
 import buildGradle from "../../../build.gradle.kts?raw";
 import serverSpec from "../../../server/src/main/resources/openapi/documentation.yaml?raw";
 import { CHANGELOG } from "./entries";

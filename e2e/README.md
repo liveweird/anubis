@@ -87,6 +87,7 @@ One markdown file per spec in `scenarios/` (`scenarios/README.md`); `npm run che
 | The language switch (sign-in page, report page; in the account menu once signed in), kept over a reload | `i18n` |
 | The theme (light, dark, system following the browser), kept over a reload | `theme` |
 | The changelog page, the what's-new dot, the version at the navigation's foot, the release notes in both languages | `changelog` |
+| The header's contextual tutorials, the tutorial library, keyboard dismissal and the mobile quick tour in Polish | `tutorials` |
 | The runner container: its first run, the networks, the mounted files' modes, a real `--due` run reported to a stub Toadie and kept in the store, then shown by the app (the run, the runner line, the packs' "adopted by") | `runner` |
 
 ## Rules for a spec

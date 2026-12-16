@@ -1,8 +1,10 @@
+import { resolve } from 'node:path'
+import { searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
     // 5182: Anubis's own port, beside the sibling stacks' 5173-5181.
@@ -11,6 +13,14 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:8080',
     },
+    // The changelog version check reads two files outside the web root in test mode.
+    fs: mode === 'test' ? {
+      allow: [
+        searchForWorkspaceRoot(import.meta.dirname),
+        resolve(import.meta.dirname, '../build.gradle.kts'),
+        resolve(import.meta.dirname, '../server/src/main/resources/openapi/documentation.yaml'),
+      ],
+    } : undefined,
   },
   build: {
     rolldownOptions: {
@@ -72,4 +82,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
