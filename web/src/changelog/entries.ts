@@ -27,6 +27,20 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.49.1",
+    "2026-12-21",
+    [
+      "Security and dependency updates",
+      "The app and runner images take Ubuntu's fixed login and passwd packages (CVE-2026-150246, rated high).",
+      "Flyway 13.15 and Exposed 1.6.2 (the history store) and the web app's libraries are up to date. No check, bar or page changes.",
+    ],
+    [
+      "Aktualizacje bezpieczeństwa i zależności",
+      "Obrazy aplikacji i runnera zawierają poprawione pakiety login i passwd z Ubuntu (CVE-2026-150246, poziom wysoki).",
+      "Flyway 13.15 i Exposed 1.6.2 (magazyn historii) oraz biblioteki aplikacji webowej są aktualne. Nie zmienia się żadna kontrola, próg ani strona.",
+    ],
+  ),
+  release(
     "0.49.0",
     "2026-12-17",
     [

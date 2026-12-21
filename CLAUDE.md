@@ -10,10 +10,10 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.49.0** = bilingual report-app tutorials (`.claude/docs/app.md`).
+**Current release: 0.49.1** = patched images and dependencies. 0.49.0 was the report app's tutorials (`.claude/docs/app.md`).
 0.48.0 was `docs.v3` (incubating): `doc-paths` and `doc-names` read the repo's `.gitignore`, the pattern `N`, more bare names.
 0.47.0 was `tests.v2` (incubating): `flake-rate-v2` counts time-outs, reads past 40 re-runs.
-0.46.0 batched the reads of `doc-references` and the fact detector. 0.44.0: `test-times` the median of up to three runs, a JVM's
+0.44.0: `test-times` the median of up to three runs, a JVM's
 first test apart. 0.43.0 was how to comply: a text per check (`core/src/main/resources/guidance/`) on the pack page,
 linked from a run report, printed by `anubis try`; `scripts/check.sh` checks a repo in a one-off container. 0.42.0 made `tests.v1` available
 (`coverage`, `flake-rate`, `pyramid-shape` without a bar). 0.23.0 was the daily advisory sweep (`anubis run --all --since-last 24` after each hourly `--due`;
