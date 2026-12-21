@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.50.0",
+    "2026-12-21",
+    [
+      "docs.v3 is available",
+      "An ADR may now adopt docs.v3. Its bars are docs.v2's, confirmed after a week of daily sweeps in which both versions gave every repo the same verdict and score.",
+      "docs.v3 reports fewer false broken references than docs.v2, and also reads the bare names of scripts and configuration files (sh, sql, json, yaml, yml, toml).",
+      "The hourly run now asks Toadie for docs.v3 too, and skips it until the report key is bound to it. docs.v1 and docs.v2 stay available and unchanged.",
+    ],
+    [
+      "docs.v3 jest dostępny",
+      "ADR może teraz przyjąć docs.v3. Ma progi docs.v2, potwierdzone po tygodniu codziennych przeglądów, w których obie wersje dały każdemu repozytorium ten sam werdykt i wynik.",
+      "docs.v3 zgłasza mniej fałszywych zerwanych odwołań niż docs.v2, a do tego odczytuje gołe nazwy skryptów i plików konfiguracyjnych (sh, sql, json, yaml, yml, toml).",
+      "Cogodzinny przebieg pyta teraz Toadie także o docs.v3 i pomija go, dopóki klucz raportowania nie jest z nim powiązany. docs.v1 i docs.v2 pozostają dostępne i bez zmian.",
+    ],
+  ),
+  release(
     "0.49.1",
     "2026-12-21",
     [

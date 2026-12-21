@@ -67,9 +67,9 @@ class DocsV3PackTest {
         Goldens.measure(GoldenPair(check, repo)).measurements.associate { it.name to it.value.toInt() }
 
     @Test
-    fun `the pack is incubating, of docs, and holds docs-v2's bars under the two new checks`() {
+    fun `the pack is available, of docs, and holds docs-v2's bars under the two new checks`() {
         val found = Catalog.builtIn(testClients(), clock).pack(v3)!!
-        assertEquals(PackStatus.INCUBATING, found.status)
+        assertEquals(PackStatus.AVAILABLE, found.status)
         assertEquals("docs", found.dimension)
         assertEquals(listOf(DocPaths.ID, AlwaysLoadedDocs.ID, NamedTargets.ID, AgentsMd.ID), found.checks)
         assertEquals(
