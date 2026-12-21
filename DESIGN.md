@@ -504,6 +504,10 @@ record falls back to `UNKNOWN` until the next run. So:
 - A pair is forgotten when 6.9 answers `NOT_IN_SCOPE` or `RULE_NOT_ACTIVE`, and (0.22.0) `UNKNOWN_ENTITY` or `UNKNOWN_RULE`: the entity or
   rule is gone, and 6.8 lists the pair again if it comes back. Any other row answer (`MODE_MISMATCH`, a refusal) counts as an attempt,
   so the pair waits its 7 days like an accepted one.
+- **From Toadie 2.90.0 (T-CR-13)** a bound key, which ours is, gets `MODE_MISMATCH` for every rule that does not use the check id, one that
+  does not exist included, and never `UNKNOWN_RULE`. So a pair whose rule moved to another check and left no record of the old one, or whose
+  rule Toadie lost, is not forgotten: it is tried weekly until the old check id is unbound from the key. Accepted (2026-12-21): it is
+  one assessment a week per pair, and the `detail` text, which tells it apart, is never matched on.
 - The report shows a waived repo's real numbers marked "waived" (the waiver itself is in Hammurabi, linked from Toadie's entity page).
 
 ### 7.3 Gap: no single list of every exception

@@ -175,7 +175,8 @@ The rules (the CLI's side is `RunCommand`, the store's `Store` and `PairStatemen
 - **Forget**: a pair whose row came back **`NOT_IN_SCOPE`, `RULE_NOT_ACTIVE`, `UNKNOWN_ENTITY` or `UNKNOWN_RULE`** (6.9's row statuses that say the pair no
   longer exists: out of scope, the rule off or deleted, the entity retired) is deleted, due or known, and is not marked; 6.8 lists it again once a record of it is due (an
   entity id is stable; until then a waived record that came back is not re-assessed). Without that a retired entity would keep its pair for ever and every hourly run would end in `ERROR`. The statuses about the row, not the
-  pair (`MODE_MISMATCH`, `INVALID`, `AMBIGUOUS_ENTITY`) forget nothing. A known pair of a pack the run did not poll, or Toadie did not answer for (unbound,
+  pair (`MODE_MISMATCH`, `INVALID`, `AMBIGUOUS_ENTITY`) forget nothing; to a bound key a rule that does not use the check id, or does not exist, is a
+  `MODE_MISMATCH` too, never `UNKNOWN_RULE` (T-CR-13, from Toadie 2.90.0; DESIGN.md §7.2). A known pair of a pack the run did not poll, or Toadie did not answer for (unbound,
   incubating, a failed poll, not in the catalog), is left alone: not assessed, not marked, not forgotten.
 - **The stale pairs** (`Store.stalePairs`) come in the order `last_tried_at` NULLS FIRST (never tried, then the longest-waiting), `repo`, `pack`, `rule`,
   `entity_id` (Postgres puts NULLs last ascending, so the query says so; the CLI tests' in-memory store orders the same). **One run adds the pairs of at most 16

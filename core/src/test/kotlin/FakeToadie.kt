@@ -33,11 +33,12 @@ fun fixture(name: String): String =
 /**
  * Anubis's in-process fake Toadie for 6.8 and 6.9 (DESIGN.md M1-5: Toadie has no runner-side fake). It holds entities and
  * rules, answers due work from them (or from a fixture), judges every result row by the contract's row statuses, and keeps
- * the request-level order of 6.9: a key bound to check ids gets `403` for a foreign check id before the row-count `400`.
+ * the request-level order of 6.9: a key bound to check ids gets `403` for a foreign check id before the row-count `400`, and one
+ * answer for every rule outside its reach (T-CR-13). [boundCheckIds] null is an unbound key, which is told more.
  */
 class FakeToadie(
     private val key: String = "report-key",
-    private val boundCheckIds: Set<String>,
+    private val boundCheckIds: Set<String>?,
     private val entities: List<Entity> = emptyList(),
     private val rules: Map<String, Rule> = emptyMap(),
     /** "Now" for the `checkedAt` bounds, epoch milliseconds. */
@@ -45,7 +46,14 @@ class FakeToadie(
 ) {
     data class Entity(val id: Long, val blueprint: String, val identifier: String, val repository: String?)
 
-    data class Rule(val checkId: String, val scope: Set<Long>, val active: Boolean = true, val manual: Set<Long> = emptySet())
+    /** [otherCheckIds] are those of the rule's overrides and of its records, closed ones included: within a bound key's reach too. */
+    data class Rule(
+        val checkId: String,
+        val scope: Set<Long>,
+        val active: Boolean = true,
+        val manual: Set<Long> = emptySet(),
+        val otherCheckIds: Set<String> = emptySet(),
+    )
 
     /** A raw 6.8 answer per check id, which replaces the one built from the rules (the `due.json` fixture). */
     val dueAnswers = mutableMapOf<String, String>()
@@ -73,10 +81,12 @@ class FakeToadie(
         val checkId = request.url.parameters["checkId"]
         return when {
             checkId == null -> problem(HttpStatusCode.BadRequest, "checkId is required.")
-            checkId !in boundCheckIds -> problem(HttpStatusCode.Forbidden, "The key is not bound to this check id.")
+            isForeign(checkId) -> problem(HttpStatusCode.Forbidden, "The key is not bound to this check id.")
             else -> json(dueAnswers[checkId] ?: dueFromRules(checkId))
         }
     }
+
+    private fun isForeign(checkId: String) = boundCheckIds != null && checkId !in boundCheckIds
 
     /** The records of active rules with [checkId] whose entities are automated and have no result yet. */
     private fun dueFromRules(checkId: String): String {
@@ -102,7 +112,7 @@ class FakeToadie(
         val runId = (request?.get("runId") as? JsonPrimitive)?.takeIf { it.isString }?.content
         return when {
             rows == null || runId == null -> problem(HttpStatusCode.BadRequest, "The body cannot be read.")
-            rows.any { row -> row.text("checkId")?.let { it !in boundCheckIds } ?: false } ->
+            rows.any { row -> row.text("checkId")?.let(::isForeign) ?: false } ->
                 problem(HttpStatusCode.Forbidden, "A row names a check id this key is not bound to.")
             rows.size !in 1..MAX_ROWS -> problem(HttpStatusCode.BadRequest, "A report carries 1 to 200 rows.")
             else -> {
@@ -117,7 +127,7 @@ class FakeToadie(
         val (status, resolved) = statusOf(runId, row)
         return buildJsonObject {
             put("index", index)
-            put("status", status)
+            put("status", if (status == OUT_OF_REACH) "MODE_MISMATCH" else status)
             put("entity", resolved?.let { entityJson(it, withRepository = false) } ?: JsonNull)
             DETAILS[status]?.let { put("detail", it) }
         }
@@ -130,11 +140,15 @@ class FakeToadie(
         val entity = row.member("entity") as? JsonObject
         return when {
             ruleKey == null || entity == null || entity.size != 1 || !rowIsValid(row) -> "INVALID" to null
+            boundCheckIds != null && !isWithinReach(rule, row.text("checkId")) -> OUT_OF_REACH to null
             rule == null -> "UNKNOWN_RULE" to null
             !rule.active -> "RULE_NOT_ACTIVE" to null
             else -> store(runId, ruleKey, rule, row, resolve(entity))
         }
     }
+
+    /** T-CR-13: whether [rule] uses [checkId], as its own, an override's or a record's. A rule that was never pushed uses none. */
+    private fun isWithinReach(rule: Rule?, checkId: String?) = rule != null && (checkId == rule.checkId || checkId in rule.otherCheckIds)
 
     /** Stores the result of a resolved row unless its scope, mode or check id says otherwise, or it is a retry. */
     private fun store(runId: String, ruleKey: String, rule: Rule, row: JsonElement, match: Any): Pair<String, Entity?> = when {
@@ -218,6 +232,9 @@ class FakeToadie(
     companion object {
         const val BASE = "https://toadie.test"
         private const val MAX_ROWS = 200
+
+        /** Not a status of its own: a `MODE_MISMATCH` with the detail of a rule outside a bound key's reach (T-CR-13). */
+        private const val OUT_OF_REACH = "OUT_OF_REACH"
         private val DETAILS = mapOf(
             "INVALID" to "The row's shape is wrong.",
             "UNKNOWN_RULE" to "No rule with that key has been pushed.",
@@ -226,6 +243,7 @@ class FakeToadie(
             "AMBIGUOUS_ENTITY" to "The entity cannot be resolved.",
             "NOT_IN_SCOPE" to "The entity is not in the rule's scope.",
             "MODE_MISMATCH" to "The entity's mode or check id differs.",
+            OUT_OF_REACH to "No rule with that key uses this check id.",
             "DUPLICATE" to "Already stored for this run.",
         )
         private const val MAX_MESSAGE = 500
