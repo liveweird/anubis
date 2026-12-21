@@ -251,13 +251,13 @@ class GitHubTest {
     }
 
     @Test
-    fun `the jobs of every attempt of a run, each with its first failed step and, when a step started, how long it ran`() {
+    fun `the jobs of every attempt of a run, each with its first failed or cancelled step and, when a step started, how long it ran`() {
         val body = """{"total_count":6,"jobs":[
             {"name":"server","run_attempt":1,"conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},
              {"name":"Build and test","conclusion":"failure"},{"name":"Upload reports","conclusion":"failure"},{"name":"Post"}]},
             {"name":"web","run_attempt":1,"conclusion":"cancelled","started_at":"2026-12-01T10:00:00Z",
              "completed_at":"2026-12-01T10:35:00Z","steps":[{"name":"Checkout","conclusion":"success","started_at":"2026-12-01T10:00:05Z"},
-             {"name":"Test","conclusion":null}]},
+             {"name":"Test","conclusion":"cancelled"},{"name":"Post","conclusion":"cancelled"}]},
             {"name":"images","run_attempt":1,"started_at":"2026-12-01T10:00:00Z"},
             {"name":"server","run_attempt":2,"conclusion":"success","started_at":"2026-12-01T10:40:00Z","completed_at":null,"steps":[]},
             {"name":"queued","run_attempt":1,"conclusion":"cancelled","started_at":"2026-12-01T10:00:00Z",
@@ -269,7 +269,7 @@ class GitHubTest {
                 6,
                 listOf(
                     AttemptJob(1, "server", "failure", "Build and test"),
-                    AttemptJob(1, "web", "cancelled", null, Duration.ofMinutes(35)),
+                    AttemptJob(1, "web", "cancelled", null, Duration.ofMinutes(35), "Test"),
                     AttemptJob(1, "images", null, null),
                     AttemptJob(2, "server", "success", null),
                     AttemptJob(1, "queued", "cancelled", null),

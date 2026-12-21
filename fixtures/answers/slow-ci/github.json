@@ -1,7 +1,7 @@
 {
   "builds": [700, 650, 720],
   "completed": {
-    "about": "Twenty-five daily runs, three flaky: two re-runs, and run 17, which failed and passed when run again as run 18: 12%.",
+    "about": "Twenty-five daily runs, three flaky: two re-runs, and run 17, which failed at an image build and passed when run again as run 18: 12% in tests.v1, 8% in tests.v2.",
     "count": 25,
     "hours": 24,
     "rerun": [3, 11],

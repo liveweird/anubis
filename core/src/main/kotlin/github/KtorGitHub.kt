@@ -198,8 +198,11 @@ private data class AttemptJobDto(
         } else {
             null
         }
-        return AttemptJob(attempt, name, conclusion, steps.firstOrNull { it.conclusion == "failure" }?.name, ran)
+        return AttemptJob(attempt, name, conclusion, first("failure"), ran, first("cancelled"))
     }
+
+    /** The name of the first step that ended in [conclusion]. */
+    private fun first(conclusion: String) = steps.firstOrNull { it.conclusion == conclusion }?.name
 }
 
 @Serializable

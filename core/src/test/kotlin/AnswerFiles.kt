@@ -22,7 +22,8 @@ internal class PackumentAnswer(val latest: String? = null, val published: Map<St
 /**
  * The completed `ci.yml` runs of a fixture repo as a series: [count] of them, one every [hours], the newest that long before the
  * clock, numbered from the oldest. The runs in [rerun] passed on their second attempt, after the `build` job failed at "Run tests";
- * those in [failed] failed; those in [retried] are a manual run of the commit of the run before them. [about] is for the reader.
+ * those in [failed] failed, the `images` job at "Build images"; those in [retried] are a manual run of the commit of the run before
+ * them. [about] is for the reader.
  */
 @Serializable
 internal class RunSeries(
