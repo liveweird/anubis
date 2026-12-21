@@ -524,7 +524,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 |---|---|---|
 | `docs.v1` (**M2-6a built, 0.11.0, incubating**: the first two) | U-script: links and `path:line` references resolve; U-script: always-loaded doc size budget; S-script: OpenAPI paths == routes (read the existing conformance gap report); U-llm: docs-vs-code drift on a sample of claims (port the `auditor` dimension 1) | broken refs, budget bytes, drift claims confirmed |
 | `docs.v2` (**M2-6c built, 0.33.0, incubating**; **`available` since 0.35.0**, the user's bars, 2026-12-11) | `docs.v1`'s two checks and bars, and U-script: links to a heading, bare source file names and directories the docs name (`doc-targets`); U-script: the size of `AGENTS.md` (`agents-md`) | broken anchors, unresolved file names, missing directories, `AGENTS.md` bytes |
-| `docs.v3` (**M2-6d built, 0.48.0, incubating**) | `docs.v2`'s bars, measured by `doc-paths` in place of `doc-references` (a path under a directory the repo's own `.gitignore` ignores, and a number pattern a file fits, are not broken) and by `doc-names` in place of `doc-targets` (bare names of scripts, SQL and configuration files; a directory git ignores is not missing) | `docs.v2`'s, and ignored references, pattern references, pattern names, ignored directories |
+| `docs.v3` (**M2-6d built, 0.48.0, incubating**; **`available` since 0.50.0**, the user's bars, 2026-12-21) | `docs.v2`'s bars, measured by `doc-paths` in place of `doc-references` (a path under a directory the repo's own `.gitignore` ignores, and a number pattern a file fits, are not broken) and by `doc-names` in place of `doc-targets` (bare names of scripts, SQL and configuration files; a directory git ignores is not missing) | `docs.v2`'s, and ignored references, pattern references, pattern names, ignored directories |
 | `conventions.v1` (**M2-7 built, 0.14.0, incubating**: `suppressions`) | U-script: every inline suppression (`@Suppress`, `eslint-disable`, `@ts-…`) in the repo's own sources says why (tier 1, §7); U-script: the repo's own convention tests exist and run (presence, not result); U-llm: sampled diff of the documented rules against the code (port `auditor` dimension 4) | suppressions (count, without a reason, per kind), violations confirmed per rule |
 | `complexity.v1` (**built, 0.27.0, incubating**: `kotlin-functions`, `script-functions`, M2-6b) | S-tool: detekt complexity metrics (cyclomatic, cognitive), sonarjs; U-script: file-size distribution, dead code (knip; detekt unused) | p95 complexity, files over cap, dead exports |
 | `deps.v1` (the update gap; **built, 0.8.0, incubating**) | `gradle-update-gap` (catalog libraries and plugins, imported catalogs, against Maven Central), `npm-update-gap` (direct dependencies at their lockfile versions, against the npm registry), `dependabot-bumps` (open Dependabot PRs) | libyears, majors behind, outdated, unresolved; open bumps, oldest bump (days) |
@@ -800,7 +800,7 @@ Not before M5.
   file, 256 MiB in all, beyond them an `ERROR`; (7) no `appliesTo`: a repo without Kotlin, TypeScript or JavaScript passes on
   zeros, with a finding; (8) the scanners are approximations with known misses (KDoc of `KotlinSuppressions` and
   `ScriptSuppressions`; BACKLOG).
-- **`docs.v3` defaults, for the user to confirm** (2026-12-14, M2-6d): (1) every bar is docs.v2's; (2) only a whole ignored
+- **`docs.v3` defaults, confirmed by the user on 2026-12-21** (2026-12-14, M2-6d): (1) every bar is docs.v2's; (2) only a whole ignored
   directory that the commit holds nothing of, under a directory it has, excuses a path, never a pattern for single files; (3) the number placeholder is `N`
   alone, verified against a real file; (4) bare names of `sh`, `sql`, `json`, `yaml`, `yml` and `toml` files are read, `md` and
   the rest are not; (5) the check ids `doc-paths` and `doc-names`, frozen once the pack is available.
@@ -863,6 +863,9 @@ Not before M5.
   cancelled after it ran for its `timeout-minutes` is a time-out and a failure, and more than 40 runs that passed on a re-run are no
   `ERROR` (the newest 40 are looked into, the rest are measured as unlooked). `tests.v1` is untouched. The bars of `tests.v2` (the same
   `flake_pct <= 5`) are for the user to confirm before it becomes `available`.
+- **Confirmed by the user (2026-12-21):** `docs.v3`'s bars (docs.v2's) and the five defaults above, the six extensions included;
+  `docs.v3` becomes `available` (0.50.0): an ADR may adopt it, and from then on a change to its checks or thresholds is material and
+  ships as `docs.v4` (§5.3).
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -1629,7 +1632,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       17,143. Toadie 14, 0, 614, 11, 96, 18; 37,367 (over the bar). Anubis itself: 0 broken, 3 unresolved, `AGENTS.md` absent.
     - Not yet: the nested `AGENTS.md` as a bar. File names with other extensions and directories read against `.gitignore` came
       with M2-6d.
-  - **M2-6d built (0.48.0)**: `docs.v3`, `incubating`: docs.v2's bars, measured by two NEW checks in place of docs.v2's two
+  - **M2-6d built (0.48.0)**: `docs.v3`, `incubating`, **`available` since 0.50.0** (the user's bars, 2026-12-21): docs.v2's bars, measured by two NEW checks in place of docs.v2's two
     scanners. As in M2-6c none is edited: the manifest has no per-pack option of a check, one list of findings cannot serve two
     rules, and more bare names would move docs.v2's ratchet on a repo that did not change. `doc-references` and `doc-targets`
     measure for docs.v1 and docs.v2 as before (their goldens and pins are untouched; the scans are shared code, and the new rules
@@ -1657,7 +1660,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       list, each read only when an own file has it); the number pattern on a bare name (`pattern_names`); a directory span that
       git ignores counted as `ignored_dirs`, not `missing_dirs`, with no finding. Measured and left out: `md`, `txt` and
       `properties`, whose unresolved names are table columns, exported files and JSON paths.
-    - Thresholds: docs.v2's, provisional until the user confirms (§12). A new version starts without a baseline, so each repo's
+    - Thresholds: docs.v2's, confirmed by the user (§12). A new version starts without a baseline, so each repo's
       first kept run sets the one for `unresolved_names`.
     - Measured 2026-12-14 on the siblings' HEADs (broken references under docs.v2 then docs.v3; unresolved names; missing
       directories): Adder 1, 1; 13, 16; 5, 0. Astrid 3, 3; 5, 10; 5, 3.
@@ -1665,6 +1668,10 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       7, 2. Toadie 2, 1; 11, 12; 18, 16. The 11 references still broken are real (stale lines, deleted files, another repo's file written
       bare, a path relative to a directory only the prose names). docs.v3 gives the same verdict and score as docs.v2 for all nine repos.
       Anubis itself: docs.v2 and docs.v3 PASS; 5 and 22 unresolved names.
+    - Measured beside docs.v2 in the seven daily sweeps of 2026-12-14 to 2026-12-20 over the eight repos: the same verdict and score in
+      all 56 pairs, no error, no count of unresolved names moved. In the last sweep the six extensions add 754 names, 20 of them
+      unresolved (2.7%; the other extensions: 3,934 and 83, 2.1%). Read one by one, none of the 20 is a stale name: files a doc says are
+      absent or gone, another repo's files, generated files. They stand in each repo's baseline, so only a rise breaks the ratchet.
     - Not yet: a pattern for single files as a reason (also the `.gitignore` of `*` inside a kept directory); bare names of other
       extensions; the nested `AGENTS.md` as a bar.
 - **M2-7** The tier-1 suppression count as a measurement in every applicable pack. **Built (0.14.0)** as the first check of
@@ -1751,7 +1758,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4. **Drafted (2026-12-13)**
   for the five available packs over the eight repos, with the day-one verdicts: `ops/adr-requests/M5-1-adopt-five-packs.md`. The user
   (2026-12-13): `complyBy` 2027-01-15, staged: `deps.v1` and `conventions.v1` first (sent that day), then `tests.v1` and `docs.v3`
-  (2026-12-14: `docs.v3` takes `docs.v2`'s place in wave 2 once it is available; `docs.v2` is then not adopted), then
+  (`docs.v3`, `available` since 0.50.0, takes `docs.v2`'s place in wave 2; `docs.v2` is not adopted), then
   `buildtime.v1` superseding ADR-0017.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).

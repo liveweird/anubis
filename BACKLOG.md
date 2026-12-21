@@ -20,10 +20,7 @@ item is removed. The full work-item list with dependencies and acceptance is `DE
   --answers DIR` without a token or a network. Nothing of it is built.
 - [new] **Not measured by docs yet** OpenAPI paths == routes (Q11). A sibling that names another repo's file bare (Astrid's
   `docs/knowledge/flow-reuse-manifest.md`) reads as broken until it writes `~/Sources/<repo>/path`.
-- [new] **`docs.v3` to available** The user confirms docs.v3's bars (docs.v2's) and the defaults of DESIGN.md §12 once a few
-  daily sweeps have measured it beside docs.v2. Then one release makes it available (`.claude/docs/pack-versions.md`, step 1.4),
-  the user binds the id in Toadie, and wave 2 of M5-1 adopts it (`ops/adr-requests/M5-1-adopt-five-packs.md`).
-- [new] **The siblings' eleven real broken references** They stay broken under docs.v3: stale lines, deleted files, another
+- [new] **The siblings' twelve real broken references** They stay broken under docs.v3 (Covenant's is new since 2026-12-16): stale lines, deleted files, another
   repo's file written bare, a path relative to a directory only the prose names. The list is in
   `ops/adr-requests/M5-1-adopt-five-packs.md`; each is asked of its repo's session through the user.
 - [new] **docs.v3: what is not a reason, and not read, yet** A `.gitignore` line that ignores files one by one excuses nothing (a

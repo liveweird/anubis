@@ -26,7 +26,7 @@ test("the packs list groups the shipped pack versions by name, the newest first,
   await expect(docs).toHaveCount(4);
   await expect(docs.nth(1).getByRole("rowheader")).toContainText("docs.v3");
   await expect(docs.nth(1).getByRole("rowheader")).toContainText("newest");
-  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Incubating");
+  await expect(docs.nth(1).getByRole("cell").nth(0)).toHaveText("Available");
   await expect(docs.nth(2).getByRole("rowheader")).toHaveText("docs.v2");
   await expect(docs.nth(2).getByRole("cell").nth(0)).toHaveText("Available");
   await expect(docs.nth(3).getByRole("rowheader")).toHaveText("docs.v1");
@@ -49,8 +49,8 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await page.getByRole("link", { name: "docs.v1", exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/docs\.v1$/);
   await expect(page.getByRole("heading", { name: "docs.v1", level: 1 })).toBeVisible();
-  // The page's own status comes first; "Other versions" lists docs.v2 with its status too (Available) and docs.v3 (Incubating).
-  await expect(page.getByText("Available", { exact: true })).toHaveCount(2);
+  // The page's own status comes first; "Other versions" lists docs.v2 and docs.v3 with their status too (Available).
+  await expect(page.getByText("Available", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Available", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Dimension: docs")).toBeVisible();
   await expect(page.getByText("the Markdown a repo keeps tells the truth about its files")).toBeVisible();
@@ -73,8 +73,9 @@ test("a pack's page has its description, its checks with their bounds, its chang
   const changelog = page.getByRole("region", { name: "Changelog" }).getByRole("listitem");
   await expect(changelog).toHaveCount(2);
   await expect(changelog.nth(1)).toContainText("(non-material)");
-  // docs.v2 is available, so the page names it as the newer version to move to.
+  // docs.v3 is available, so the page names it, the newest, as the version to move to.
   await expect(page.getByText("This version is not the newest of docs.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open docs.v3" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Other versions" }).getByRole("link", { name: "docs.v2" })).toBeVisible();
 
   // The newer version keeps docs.v1's bars and adds the anchors, the file names and AGENTS.md.
@@ -83,13 +84,13 @@ test("a pack's page has its description, its checks with their bounds, its chang
   await expect(page.getByRole("region", { name: "doc-targets" })).toContainText("broken_anchors ≤ 0");
   await expect(page.getByRole("region", { name: "doc-targets" })).toContainText("unresolved_names ratchet: never worse than the baseline");
   await expect(page.getByRole("region", { name: "agents-md" })).toContainText("agents_md_bytes ≤ 32,768");
-  // docs.v3 incubates, so docs.v2's page names no newer version to move to (a successor must be available).
-  await expect(page.getByText("This version is not the newest of docs.")).toHaveCount(0);
+  await expect(page.getByText("This version is not the newest of docs.")).toBeVisible();
 
-  // docs.v3 keeps docs.v2's bars, measured by doc-paths and doc-names.
+  // docs.v3 keeps docs.v2's bars, measured by doc-paths and doc-names. It is the newest, so its page names no other to move to.
   await page.goto("/packs/docs.v3");
   await expect(page.getByRole("region", { name: "doc-paths" })).toContainText("broken_refs ≤ 0");
   await expect(page.getByRole("region", { name: "doc-names" })).toContainText("unresolved_names ratchet: never worse than the baseline");
+  await expect(page.getByText("This version is not the newest of docs.")).toHaveCount(0);
 
   // A bound that depends on the repo, and one that applies to some repos only.
   await page.goto("/packs/conventions.v1");

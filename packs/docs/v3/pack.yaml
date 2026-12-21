@@ -11,11 +11,12 @@
 # ratchet on `unresolved_names` starts from each repo's first kept run of this version. Measured 2026-12-14 on the siblings' HEADs
 # (broken references, unresolved names and missing directories, each as docs.v2 then docs.v3): Adder 1, 1; 13, 16; 5, 0. Astrid
 # 3, 3; 5, 10; 5, 3. Astrolabe 2, 1; 13, 13; 5, 0. Covenant 0, 0; 8, 9; 2, 0. Flow 2, 2; 11, 16; 6, 0. Hammurabi 2, 1; 15, 16;
-# 5, 0. Lettuce 2, 2; 7, 11; 7, 2. Toadie 2, 1; 11, 12; 18, 16. The 11 references still broken are real. Incubating: the bars
-# are docs.v2's, for the user to confirm.
+# 5, 0. Lettuce 2, 2; 7, 11; 7, 2. Toadie 2, 1; 11, 12; 18, 16. The 11 references still broken are real. The user
+# confirmed docs.v2's bars and the six extensions (2026-12-21), after seven daily sweeps of the eight repos in which both versions gave the
+# same verdict and score every time: available, so an ADR may adopt it; a change to the checks or thresholds ships as docs.v4.
 id: docs.v3
 dimension: docs
-status: incubating
+status: available
 checks:
   - id: doc-paths
     thresholds:
@@ -33,3 +34,4 @@ checks:
       - { measurement: agents_md_bytes, max: 32768 }
 changelog:
   - "v3: docs.v2's bars; doc-paths replaces doc-references (a path under a directory git ignores, and a number pattern a file fits, are no broken references) and doc-names replaces doc-targets (bare names of sh, sql, json, yaml, yml and toml files are read; a directory git ignores is not missing); provisional thresholds (material)"
+  - "v3: the user confirmed the bars (2026-12-21); available (non-material)"
