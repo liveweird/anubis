@@ -13,9 +13,10 @@ detekt = "1.23.8"
 # security patch, 1.6.0 (2026-10-24) is R2DBC DAO + bug fixes. 1.6.1 was held at first (Astrolabe, 2026-11-25: its test JVMs' live
 # heap grows by about a fifth and the Kover agent could run out of memory at the default 512 MiB test-worker heap); taken 2026-12-08
 # (Dependabot, Toadie's line) after the full Docker-backed suite with Kover passed twice from empty Gradle homes. If a test worker
-# runs out of heap, this is the first suspect.
+# runs out of heap, this is the first suspect. 1.6.2 (2026-12-21, Dependabot) is Toadie's line.
 exposed = "1.6.2"
-# Flyway migrates the store's schema (`core/src/main/resources/db/migration`); Astrolabe's line (Hammurabi runs 13.12.0).
+# Flyway migrates the store's schema (`core/src/main/resources/db/migration`); Astrolabe's line (Hammurabi runs 13.12.0);
+# 13.15.0 (2026-12-21, Dependabot) is Toadie's.
 flyway = "13.15.0"
 # The YAML parser (M1-3a: the pack manifests under packs/), the user's choice (2026-12-06): it reads YAML into the same
 # kotlinx.serialization types the JSON code uses. 0.79.0 was the version Hammurabi resolves; 0.104.0 since 2026-12-08 (Dependabot; it
