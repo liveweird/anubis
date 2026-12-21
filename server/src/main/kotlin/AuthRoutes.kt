@@ -48,8 +48,10 @@ fun Route.signOutRoute(signIn: SignIn) {
         // streamed body that fails to parse before the read gets that far is ignored like any unparseable body (a 204). A
         // cancellation is not caught either.
         val body = try {
-            call.receive<LogoutRequest?>()
-        } catch (_: BadRequestException) {
+            // Not nullable: a nullable receive answers null, and no exception, for a body the ceiling cut before the first read.
+            call.receive<LogoutRequest>()
+        } catch (e: BadRequestException) {
+            e.rethrowTooLarge()
             null
         } catch (_: CannotTransformContentToTypeException) {
             null

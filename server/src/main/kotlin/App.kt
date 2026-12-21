@@ -85,18 +85,20 @@ fun Application.app(
         status(HttpStatusCode.MethodNotAllowed) { call, status -> call.respondProblem(status, "Method not allowed for this resource") }
         signInProblems(RateLimitLog())
         // RequestBodyLimit rejects an oversized body with this exception.
-        exception<PayloadTooLargeException> { call, _ ->
-            call.respondProblem(HttpStatusCode.PayloadTooLarge, "Request body exceeds the size limit")
-        }
+        exception<PayloadTooLargeException> { call, _ -> call.respondTooLarge() }
         // A percent-escape that does not decode is the sender's malformed input, never a server fault: a fixed sentence, no echo of
         // the input (the exception's message embeds the raw text).
         exception<URLDecodeException> { call, _ ->
             call.respondProblem(HttpStatusCode.BadRequest, "Request contains a malformed percent-encoding")
         }
         // Ktor wraps every body or parameter that does not decode in this exception, with its own text (a class name, the Ktor
-        // version's wording): replaced with fixed vocabulary, for the client's sake and the log's.
-        exception<BadRequestException> { call, _ ->
-            call.respondProblem(HttpStatusCode.BadRequest, "Request is malformed or does not match the expected schema")
+        // version's wording): replaced with fixed vocabulary, for the client's sake and the log's. The body limit's may be inside it.
+        exception<BadRequestException> { call, cause ->
+            if (cause.tooLarge() != null) {
+                call.respondTooLarge()
+            } else {
+                call.respondProblem(HttpStatusCode.BadRequest, "Request is malformed or does not match the expected schema")
+            }
         }
         // A parameter the routes refuse: its message is fixed wording (Paging.kt), never the input.
         exception<BadInput> { call, cause -> call.respondProblem(HttpStatusCode.BadRequest, cause.message) }
