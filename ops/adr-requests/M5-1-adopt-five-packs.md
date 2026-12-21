@@ -3,7 +3,7 @@
 **Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
 Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
 `tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place).
-**2026-12-21: `docs.v3` goes first.** `tests.v1` is not adopted, because its flake bar mostly counts outages (below); `tests.v2`, which
+**2026-12-21: `docs.v3` goes first**: ADR-0020 is drafted and the key is bound. `tests.v1` is not adopted, because its flake bar mostly counts outages (below); `tests.v2`, which
 counts only failures in steps that run tests (0.51.0), takes its place once the user has confirmed its bars and it is available. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
@@ -80,7 +80,7 @@ The repo declares its CI budget; no job's p90 over the newest 20 successful runs
 ADR-0017 closes when this ADR is activated. Day one: Covenant, Lettuce, Toadie and Astrid declare no budget. Flow, Astrolabe and
 Adder have jobs over their alarm. Six repos use more than half a time-out, up to 93.7% (Astrid).
 
-## The twelve references to fix (docs.v3, 2026-12-20)
+## The eleven references to fix (docs.v3, 2026-12-21)
 
 They are broken under `docs.v2` as well, so none waits for `docs.v3`. Each doc is the sibling's own file (written `~/Sources/<repo>/path`, which Anubis
 does not read); what it names is in words.
@@ -95,12 +95,11 @@ does not read); what it names is in words.
 | covenant | `~/Sources/covenant/web/CLAUDE.md` line 147 | a favicon under the web app's public directory, which is not in the repo (since 2026-12-16) | add the file, or drop the mention |
 | flow | `~/Sources/flow/.claude/docs/build-times.md` line 701 | a compose cache file, deleted in commit 965d631a | drop the code span or the mention |
 | flow | `~/Sources/flow/.claude/docs/build-times.md` line 1198 | Lettuce's end-to-end sessions file | write it with its repo |
-| hammurabi | `~/Sources/hammurabi/.claude/docs/audit-status.md` line 70 | line 160 of an end-to-end spec that has 158 lines | fix the line |
 | lettuce | `~/Sources/lettuce/.claude/docs/performance.md` line 169 | the performance session file, which lives under the e2e directory | write the path from the root |
 | lettuce | `~/Sources/lettuce/web/README.md` line 41 | an API client file that does not exist under the web source | fix or drop |
 | toadie | `~/Sources/toadie/.claude/docs/persistence.md` line 889 | Lettuce's migrations doc | write it with its repo |
 
-No longer counted under docs.v3, nothing to do: Hammurabi's ci doc (line 33) and Toadie's testing doc (line 273) name vitest's coverage
+Fixed since: Hammurabi's audit status doc (hammurabi#88, 2026-12-21). No longer counted under docs.v3, nothing to do: Hammurabi's ci doc (line 33) and Toadie's testing doc (line 273) name vitest's coverage
 summary, which the web `.gitignore` ignores; Astrolabe's outlines doc (line 24) names the outline fixture pattern, and a fitting file is there.
 
 ## For the siblings: where to read what to do (0.43.0)
