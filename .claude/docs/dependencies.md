@@ -10,9 +10,9 @@
   brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there). `it.krzeminski:snakeyaml-engine-kmp` 4.0.1 (2026-12-12, the user's decision) is declared directly in `core`, the very version kaml 0.104.0 resolves at runtime (same jar, lock entry
   and checksums; only `core/gradle.lockfile`'s compile classpath labels changed), because `YamlGuard` counts the events of the parser kaml reads with before kaml builds a tree; bump it together with `kaml`. Approved for M3-1 (the history store, 2026-12-07:
   the user chose Hammurabi's full stack) and added with it, at Astrolabe's pins (Hammurabi's where it has the same):
-  exposed-core and exposed-r2dbc 1.6.0, r2dbc-postgresql 1.1.3.RELEASE, r2dbc-pool 1.0.2.RELEASE, the Reactor BOM 2026.0.0
-  (reactor-pool, reactor-netty-core), the Netty BOM 4.2.21.Final, flyway-core and flyway-database-postgresql 13.13.0 (whose POM also
-  brings flyway-database-cockroachdb 13.13.0, unused), the
+  exposed-core and exposed-r2dbc 1.6.2, r2dbc-postgresql 1.1.3.RELEASE, r2dbc-pool 1.0.2.RELEASE, the Reactor BOM 2026.0.0
+  (reactor-pool, reactor-netty-core), the Netty BOM 4.2.22.Final, flyway-core and flyway-database-postgresql 13.15.0 (whose POM also
+  brings flyway-database-cockroachdb 13.15.0, unused), the
   pgjdbc `postgresql` 42.7.15 (Flyway's driver only), `kotlin("reflect")` (the plugin's 2.5.0), the scram-client/-common 3.4
   floor (a constraint), and testcontainers-postgresql 2.0.5 (tests). `:core:checkDependencyAlignment` (rides `check`) fails when
   the Netty modules, kotlin stdlib/reflect, or a Reactor module against its BOM resolve to more than one version.
@@ -22,7 +22,7 @@
   `-default-headers`, `-caching-headers`, `-body-limit` and `ktor-serialization-kotlinx-json` (`-auth` and `-rate-limit` arrived with
   the sign-in step, S7, at the same 3.6.2), logback-classic 1.6.8, the Guava 33.8.0-jre floor (a constraint) and, for tests only,
   `ktor-server-test-host`, `ktor-client-content-negotiation`, swagger-parser-v3 2.1.49, openapi-request-validator-core 3.0.0 and the
-  Jackson 2.23.0 BOM. `:server:checkDependencyAlignment` is `:core`'s (Netty, Reactor, kotlin stdlib/reflect) plus the Jackson family on
+  Jackson 2.23.1 BOM. `:server:checkDependencyAlignment` is `:core`'s (Netty, Reactor, kotlin stdlib/reflect) plus the Jackson family on
   the test classpath. kotlinx-datetime needs no constraint here: `:server` resolves the same `-jvm` build as `:core`
   (0.7.1-0.6.x-compat; Ktor's `ktor-openapi-schema` asks for the root module 0.6.2, which only redirects), so Astrolabe's skew does
   not arise.
