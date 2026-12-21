@@ -8,7 +8,7 @@
 
 # ── Stage 1: build the SPA ────────────────────────────────────────────────────
 # The Node of mise.toml and .nvmrc (26.15.0, LTS, since 2026-12-14; 26.14.0 from 2026-12-08; 24.22.3, Astrolabe's, until 2026-12-08).
-FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
 WORKDIR /web
 # Dependencies first, for layer caching. --legacy-peer-deps per web/README.md (openapi-typescript declares TypeScript ^5, the repo
 # uses 6); --no-audit: CI audits in its own step.
@@ -55,7 +55,7 @@ FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd7
 # repositories and enforce the security floors; exact revision pins would stop clean rebuilds when Ubuntu supersedes them).
 # Error-Mode=any: an index that cannot be fetched fails HERE with the real cause.
 RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends --only-upgrade \
-      libexpat1 libsqlite3-0 perl-base libssl3t64 libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin locales \
+      libexpat1 libsqlite3-0 perl-base libssl3t64 libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin locales login passwd \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libexpat1)" ge 2.6.1-2ubuntu0.5 \
@@ -66,6 +66,8 @@ RUN apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-ins
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.39-0ubuntu8.13 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' locales)" ge 2.39-0ubuntu8.13 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge 1:4.13+dfsg1-4ubuntu3.4 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge 1:4.13+dfsg1-4ubuntu3.4 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # glibc gives every thread a malloc arena (up to 8 x cores); two are plenty for a process that is I/O- and heap-bound.
