@@ -2,7 +2,8 @@
 
 **Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
 Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
-`tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place). Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
+`tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place).
+**2026-12-21: `docs.v3` goes first; `tests.v1` waits for the user**, because its flake bar now mostly counts outages (below). Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
 ## What is asked
@@ -11,7 +12,7 @@ other agents"); no key travels in a message. The steps for any later version bum
 |---|---|---|
 | `deps.v1` | new | 7 keep it; Lettuce breaks it |
 | `conventions.v1` | new | 5 keep it; Adder, Astrid, Toadie break it |
-| `tests.v1` | new | Toadie and Flow keep it; 5 break it; Lettuce is an `ERROR` |
+| `tests.v1` | new, on hold | Toadie and Astrid keep it (2026-12-20); 5 break it; Lettuce is an `ERROR` |
 | `docs.v3` | new | none keeps it (2026-12-20; Covenant did until 2026-12-16) |
 | `buildtime.v1` | **supersedes ADR-0017** (`buildtime.v0`) | none keeps it; Hammurabi was an `ERROR` (a GitHub timeout) |
 
@@ -52,6 +53,11 @@ flaky; the shape of the test pyramid measured, with no bar. Day one (2026-12-13)
 Flow passes (2.9%), Covenant 5.6%, Astrolabe 7.8%, Hammurabi 8.5%, Adder 12.1% and Astrid 12.2% break the flake bar, and Lettuce
 had too few runs to measure (an `ERROR`). Only Toadie and Hammurabi publish `anubis-reports` today; for the other six the
 coverage bars are `NOT_APPLICABLE` until they do.
+
+On 2026-12-20: Toadie 2.4% and Astrid 5.0% keep the flake bar; Covenant 7.5%, Hammurabi 7.7%, Flow 8.6%, Astrolabe 12.2% and Adder
+14.8% break it; Lettuce has 8 runs in 30 days and a rate needs 20. The coverage bars hold in both repos that publish. Of the 45 flaky
+runs, 34 passed on a re-run, so the step that failed is known: at least 21 of them failed only at an image build, a download or a scan
+(the Gradle plugin portal's outages, for one). Adopted as it is, the pack would mostly hold repos to somebody else's uptime.
 
 ### `docs.v3`: the docs agents load are true and small
 
