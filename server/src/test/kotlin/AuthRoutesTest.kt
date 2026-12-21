@@ -13,9 +13,13 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.server.plugins.PayloadTooLargeException
+import io.ktor.server.request.ApplicationReceivePipeline
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.cancel
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -435,8 +439,6 @@ class AuthRoutesTest {
                 override val contentType = ContentType.Application.Json
 
                 override suspend fun writeTo(channel: ByteWriteChannel) {
-                    // A valid JSON prefix (an open string), so no parser can fail before the body limit trips: the 413 does not
-                    // depend on how much of the body is buffered when the route first reads it.
                     channel.writeStringUtf8("{\"refreshToken\":\"")
                     channel.writeStringUtf8("x".repeat(MAX_REQUEST_BODY_BYTES.toInt() + 1))
                     channel.writeStringUtf8("\"}")
@@ -449,7 +451,7 @@ class AuthRoutesTest {
     }
 
     @Test
-    fun `a logout body that streams past the ceiling and is not JSON still ends the session`() = testApplication {
+    fun `a logout body that streams past the ceiling and is not JSON is a 413 too, after the session has ended`() = testApplication {
         val client = app()
         val pair = client.signIn()
 
@@ -464,10 +466,29 @@ class AuthRoutesTest {
             })
         }
 
-        // Whether the parser (a 204) or the body limit (a 413) fails first depends on how much is buffered; either way the session ended.
-        assertTrue(response.status in setOf(HttpStatusCode.NoContent, HttpStatusCode.PayloadTooLarge), "was ${response.status}")
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
         assertEquals(HttpStatusCode.Unauthorized, client.runsStatus(pair.token))
     }
+
+    @Test
+    fun `a body the ceiling cut before the first read of it is a 413 on every route that takes one, and the logout ends the session`() =
+        testApplication {
+            val auth = TestSignIn()
+            val client = app(auth)
+            // What RequestBodyLimit leaves when it wins the race with the decoder: a channel closed with its exception, nothing to read.
+            application {
+                receivePipeline.intercept(ApplicationReceivePipeline.Before) {
+                    proceedWith(ByteChannel().apply { cancel(PayloadTooLargeException(MAX_REQUEST_BODY_BYTES)) })
+                }
+            }
+            val pair = auth.sessions.open()
+
+            assertEquals(HttpStatusCode.PayloadTooLarge, client.login().status)
+            assertEquals(HttpStatusCode.PayloadTooLarge, client.refresh(pair.refreshToken).status)
+            assertEquals(HttpStatusCode.OK, client.runsStatus(pair.token))
+            assertEquals(HttpStatusCode.PayloadTooLarge, client.logout(pair.token, "{}").status)
+            assertEquals(HttpStatusCode.Unauthorized, client.runsStatus(pair.token))
+        }
 
     // sessions
 

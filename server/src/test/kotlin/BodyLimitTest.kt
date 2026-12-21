@@ -16,7 +16,8 @@ import kotlin.test.assertSame
 
 /**
  * The body limit's exception inside a [BadRequestException]: what Ktor throws when an oversized stream is cut before the decoder's
- * first read. Which of the two a request gets is a race inside Ktor, so the wrapped one is built here.
+ * first read. Which of the two a request gets is a race inside Ktor, so the wrapped one is built here; [AuthRoutesTest] forces the
+ * race on the routes.
  */
 class BodyLimitTest {
     private val limit = PayloadTooLargeException(MAX_REQUEST_BODY_BYTES)

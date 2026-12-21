@@ -162,7 +162,7 @@ paths:
         once. A `refreshToken` in the body ends the session that token belongs to as well (a different session, if the pair is
         mismatched). The body is optional, and one that is missing or does not parse is ignored. A body over the 16 KiB ceiling is no
         such case and answers `413`: when its declared length is over the ceiling the request is refused before anything runs and the
-        session is left as it was; one that streams past it answers `413` after the session has ended.
+        session is left as it was; a JSON body that streams past it answers `413` after the session has ended.
       requestBody:
         required: false
         content:
