@@ -3,7 +3,8 @@
 **Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
 Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
 `tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place).
-**2026-12-21: `docs.v3` goes first; `tests.v1` waits for the user**, because its flake bar now mostly counts outages (below). Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
+**2026-12-21: `docs.v3` goes first.** `tests.v1` is not adopted, because its flake bar mostly counts outages (below); `tests.v2`, which
+counts only failures in steps that run tests (0.51.0), takes its place once the user has confirmed its bars and it is available. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
 ## What is asked
@@ -58,6 +59,9 @@ On 2026-12-20: Toadie 2.4% and Astrid 5.0% keep the flake bar; Covenant 7.5%, Ha
 14.8% break it; Lettuce has 8 runs in 30 days and a rate needs 20. The coverage bars hold in both repos that publish. Of the 45 flaky
 runs, 34 passed on a re-run, so the step that failed is known: at least 21 of them failed only at an image build, a download or a scan
 (the Gradle plugin portal's outages, for one). Adopted as it is, the pack would mostly hold repos to somebody else's uptime.
+
+`tests.v2` counts only the runs in which a step that runs tests failed. On 2026-12-21: Adder 4.7%, Astrolabe 3.3%, Hammurabi 2.9%,
+Covenant 2.5%, Astrid, Flow and Toadie 0%, all within the same bar of 5%; Lettuce still has too few runs to measure.
 
 ### `docs.v3`: the docs agents load are true and small
 

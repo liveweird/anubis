@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 /**
  * `tests.v2` as the engine runs it, beside `tests.v1`: the same coverage and pyramid, and `flake-rate-v2` for `flake-rate`. What
  * `tests.v1` decides is pinned by hand in [GoldensTest] and [TestsV1PackTest]; here v2 decides the same where the two readings agree,
- * and decides what v1 cannot where they do not (over 40 runs that passed on a re-run).
+ * leaves out the failures that are no test's, and decides what v1 cannot (over 40 runs that passed on a re-run).
  */
 class TestsV2PackTest {
     private val v1 = PackId("tests.v1")
@@ -49,12 +49,12 @@ class TestsV2PackTest {
         result.thresholds.map { "${it.threshold}: ${it.outcome}" + (it.value?.let { value -> " at ${value.plain()}" } ?: "") }
 
     /** [reruns] runs of `ci.yml`, [hours] apart, each green only on a re-run after a failed job, and nothing else: a busy repo. */
-    private fun busy(reruns: Int, hours: Long = 12): GitHub {
+    private fun busy(reruns: Int, hours: Long = 12, step: String = "Run tests"): GitHub {
         val runs = (1..reruns).map { n ->
             CompletedRun(n.toLong(), GoldenAnswers.now.minus(Duration.ofHours(hours * n)), "success", 2, "%040x".format(n), "main", "push")
         }
         val failedThenPassed =
-            AttemptJobs(2, listOf(AttemptJob(1, "build", "failure", "Run tests"), AttemptJob(2, "build", "success", null)))
+            AttemptJobs(2, listOf(AttemptJob(1, "build", "failure", step), AttemptJob(2, "build", "success", null)))
         return FakeGitHub(completed = CompletedRuns(mapOf("ci.yml" to runs), (1..reruns).associate { it.toLong() to failedThenPassed }))
     }
 
@@ -71,7 +71,7 @@ class TestsV2PackTest {
 
     @Test
     fun `where v1's reading and v2's agree, the two packs decide alike, the fixture repos over`() {
-        for (fixture in Goldens.repos()) {
+        for (fixture in Goldens.repos() - "slow-ci") {
             val results = assess(fixture)
             val first = results.getValue(v1)
             val second = results.getValue(v2)
@@ -79,6 +79,18 @@ class TestsV2PackTest {
             assertEquals(first.score, second.score, fixture)
             assertEquals(decided(first).map { it.replace("flake-rate.", "flake-rate-v2.") }, decided(second), fixture)
         }
+    }
+
+    @Test
+    fun `a failure that is no test's counts in v1 and not in v2`() {
+        // One of slow-ci's three flaky runs broke at an image build.
+        val slow = assess("slow-ci")
+        assertEquals("flake-rate.flake_pct <= 5: BREAKS at 12", decided(slow.getValue(v1)).last())
+        assertEquals("flake-rate-v2.flake_pct <= 5: BREAKS at 8", decided(slow.getValue(v2)).last())
+        val outage = assess("neglected", busy(20, step = "Build images"))
+        assertEquals(Verdict.FAIL, outage.getValue(v1).verdict)
+        assertEquals(Verdict.PASS, outage.getValue(v2).verdict)
+        assertEquals(20.0, outage.getValue(v2).checks.single { it.check == CiFlakeRate.ID_V2 }.measurement("flaky_elsewhere")?.value)
     }
 
     @Test
@@ -90,7 +102,7 @@ class TestsV2PackTest {
         assertEquals("flake-rate.flake_pct <= 5: UNMEASURED", decided(first).last())
         assertEquals(Verdict.FAIL, second.verdict, second.toString())
         assertEquals("flake-rate-v2.flake_pct <= 5: BREAKS at 100", decided(second).last())
-        assertEquals(5.0, second.checks.single { it.check == CiFlakeRate.ID_V2 }.measurement("reruns_unlooked")?.value)
+        assertEquals(5.0, second.checks.single { it.check == CiFlakeRate.ID_V2 }.measurement("runs_unlooked")?.value)
         assertTrue(second.checks.single { it.check == CiFlakeRate.ID_V2 }.outcome.findings.any { "were not looked into" in it.message })
     }
 
@@ -99,6 +111,6 @@ class TestsV2PackTest {
         val second = assess("neglected", busy(45, hours = 1)).getValue(v2)
         assertEquals(Verdict.ERROR, second.verdict, second.toString())
         assertEquals("flake-rate-v2.flake_pct <= 5: UNMEASURED", decided(second).last())
-        assertEquals(5.0, second.checks.single { it.check == CiFlakeRate.ID_V2 }.measurement("reruns_unlooked")?.value)
+        assertEquals(5.0, second.checks.single { it.check == CiFlakeRate.ID_V2 }.measurement("runs_unlooked")?.value)
     }
 }

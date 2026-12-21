@@ -45,6 +45,8 @@ internal object GoldenAnswers {
     private val failedThenPassed =
         AttemptJobs(2, listOf(AttemptJob(1, "build", "failure", "Run tests"), AttemptJob(2, "build", "success", null)))
 
+    private val failedAtTheImages = AttemptJobs(1, listOf(AttemptJob(1, "images", "failure", "Build images")))
+
     /** Commit [n] as a 40-character sha that starts with the number, so the 7 characters a finding shows tell the commits apart. */
     private fun commit(n: Int) = "%07x".format(n).padEnd(SHA_LENGTH, '0')
 
@@ -60,6 +62,9 @@ internal object GoldenAnswers {
             event = if (n in retried) "workflow_dispatch" else "push",
         )
     }
+
+    private fun RunSeries.attempts(): Map<Long, AttemptJobs> =
+        rerun.associate { RUN_IDS + it to failedThenPassed } + failed.associate { RUN_IDS + it to failedAtTheImages }
 
     /** GitHub as it answers for the fixture repo [repo]: its own budgets file, when it has one, and the runs and pull requests above. */
     fun github(repo: String): GitHub {
@@ -80,7 +85,7 @@ internal object GoldenAnswers {
             completed = if (window == null) {
                 CompletedRuns()
             } else {
-                CompletedRuns(mapOf("ci.yml" to window.listed()), window.rerun.associate { RUN_IDS + it to failedThenPassed })
+                CompletedRuns(mapOf("ci.yml" to window.listed()), window.attempts())
             },
         )
     }

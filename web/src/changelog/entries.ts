@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.51.0",
+    "2026-12-21",
+    [
+      "tests.v2 (incubating): only failed tests count as flaky",
+      "flake-rate-v2 counts a run that failed and then passed only when a step that runs tests failed, told by the step's name. A run that broke only at an image build, a download or a scan is measured apart (flaky_elsewhere, without a bar), and a finding names its step.",
+      "The jobs of a failed run that passed on a later run are now looked into as well, so its finding names the step that failed. Runs beyond the newest 40 are counted in runs_unlooked (before: reruns_unlooked).",
+      "tests.v1 and its flake-rate check are unchanged; tests.v2 is incubating: no ADR adopts it and the hourly run does not report it to Toadie.",
+    ],
+    [
+      "tests.v2 (w inkubacji): jako niestabilne liczą się tylko nieudane testy",
+      "flake-rate-v2 liczy przebieg, który się nie powiódł, a potem przeszedł, tylko wtedy, gdy zawiódł krok uruchamiający testy, rozpoznany po nazwie. Przebieg, który zawiódł tylko przy budowaniu obrazu, pobieraniu lub skanowaniu, jest mierzony osobno (flaky_elsewhere, bez progu), a jego krok podaje ustalenie w raporcie.",
+      "Sprawdzane są też zadania nieudanego przebiegu, po którym przeszedł późniejszy, więc ustalenie podaje krok, który zawiódł. Przebiegi spoza 40 najnowszych liczy runs_unlooked (wcześniej: reruns_unlooked).",
+      "tests.v1 i jego sprawdzenie flake-rate się nie zmieniają; tests.v2 jest w inkubacji: żaden ADR go nie przyjmuje, a cogodzinny przebieg nie zgłasza go do Toadie.",
+    ],
+  ),
+  release(
     "0.50.0",
     "2026-12-21",
     [

@@ -47,17 +47,25 @@ enum class FlakeRules(val checkId: CheckId) {
  *
  * The same reading under the [FlakeRules.V2] rules is `flake-rate-v2`, the check of `tests.v2`; what `tests.v1` bars never moves
  * (it is available, DESIGN.md §5.3), so the two ids are two checks and [FlakeRules.V1] is exactly what is written above. V2 differs
- * in two ways. A job cancelled after it ran for as long as its `timeout-minutes` (read from the workflow at the run's commit,
- * [JobTimeOuts]) is a time-out and so a failure: a run that passed on a re-run after one is flaky; a cancellation that is no
- * time-out, a newer push's, stays not flaky; a time-out that cannot be read is a `LOW` finding and today's reading. And more than
- * [MAX_LOOKUPS] runs that passed on a re-run is no `ERROR`: the newest [MAX_LOOKUPS] are looked into, and the rate is read over the
- * runs from the oldest of them on, so every run it counts has had its re-run looked into and none is counted as clean unseen; the
- * older re-runs are `reruns_unlooked` and a `LOW` finding. V2's measurements are V1's and `passed_after_timeout` (the flaky runs
- * a time-out made so), `timeouts_unread` (cancelled jobs whose limit could not be read), `reruns_unlooked` and `window_days` (how
- * far back the rate reads, in days to a tenth: [WINDOW_DAYS], unless a listing was cut short of it or the runs that passed on a
- * re-run were too many). When that cut leaves under [MIN_WINDOW_DAYS] days (provisional), `flake_pct` is not measured, with a
- * finding: a few busy days of re-runs of cancelled runs must not push the older flakes out of a rate that then passes.
- * The workflow reads go to the newest runs first, so it is the oldest whose time-out stays unread when the reads run out.
+ * in three ways.
+ *
+ * **Only tests count.** A run that failed and then passed is flaky when a step that runs tests failed ([TestSteps], by the step's
+ * name); one that broke only elsewhere (an image build, a download, a scan) is `flaky_elsewhere` and a `LOW` finding that names the
+ * step, and not part of `flake_pct`. So a failed run that passed on a later run has its jobs looked into as well.
+ *
+ * **A time-out is a failure.** A job cancelled after it ran for as long as its `timeout-minutes` (read from the workflow at the run's
+ * commit, [JobTimeOuts]) broke at the step that was running; a cancellation that is no time-out, a newer push's, is no failure; a
+ * time-out that cannot be read is a `LOW` finding and no failure. The workflow reads go to the newest runs first, so it is the
+ * oldest whose time-out stays unread when the reads run out.
+ *
+ * **Over [MAX_LOOKUPS] looks is no `ERROR`.** The newest [MAX_LOOKUPS] runs that passed on a re-run or on a later run are looked into,
+ * and the rate is read over the runs from the oldest of them on, so none it counts is counted as clean unseen; the older ones are
+ * `runs_unlooked` and a `LOW` finding. When that cut leaves under [MIN_WINDOW_DAYS] days (provisional), `flake_pct` is not measured,
+ * with a finding: a few busy days of re-runs of cancelled runs must not push the older flakes out of a rate that then passes.
+ *
+ * V2's measurements are V1's and `flaky_elsewhere`, `passed_after_timeout` (the flaky runs a time-out made so), `timeouts_unread`
+ * (cancelled jobs whose limit could not be read), `runs_unlooked` and `window_days` (how far back the rate reads, in days to a tenth:
+ * [WINDOW_DAYS], unless a listing was cut short of it or the runs to look into were too many).
  */
 class CiFlakeRate(
     private val github: GitHub,
@@ -76,20 +84,20 @@ class CiFlakeRate(
         val windows = WORKFLOWS.mapNotNull { workflow ->
             github.completedRuns(repo, workflow, branch, RUNS_PER_WORKFLOW)?.let { Window.of(workflow, it, branch, since) }
         }
-        val reruns = windows.flatMap { it.reruns }.sortedWith(ORDER.reversed())
-        val unlooked = reruns.size - MAX_LOOKUPS
+        val asks = windows.flatMap { it.asks(rules) }.sortedWith(ORDER.reversed())
+        val unlooked = asks.size - MAX_LOOKUPS
         // The newest run a cut listing reached back to: the rate cannot read further back than the shortest of them.
         val listing = windows.mapNotNull { it.reachedTo }.maxOrNull()
         return when {
             windows.isEmpty() -> failed("none of ${WORKFLOWS.joinToString()} exists on $branch")
             unlooked <= 0 -> measure(repo, branch, windows, Reach(0, daysBack(listing)))
             rules == FlakeRules.V1 -> failed(
-                "${reruns.size} runs on $branch passed on a re-run in the last $WINDOW_DAYS days, " +
+                "${asks.size} runs on $branch passed on a re-run in the last $WINDOW_DAYS days, " +
                     "over the $MAX_LOOKUPS the check looks into",
             )
             else -> {
-                // The newest MAX_LOOKUPS are looked into: the runs from the oldest of them on have every re-run looked into.
-                val oldest = reruns[MAX_LOOKUPS - 1]
+                // The newest MAX_LOOKUPS are looked into: the runs from the oldest of them on are all looked into.
+                val oldest = asks[MAX_LOOKUPS - 1]
                 val reached = if (listing != null && listing.isAfter(oldest.createdAt)) listing else oldest.createdAt
                 measure(repo, branch, windows.map { it.from(oldest) }, Reach(unlooked, daysBack(reached)))
             }
@@ -102,7 +110,7 @@ class CiFlakeRate(
             ?: WINDOW_DAYS.toDouble()
 
     private fun measure(repo: GitHubRepo, branch: String, windows: List<Window>, reach: Reach): CheckOutcome {
-        val looked = windows.map { window -> Looked(window, window.reruns.associateWith { github.attemptJobs(repo, it.id) }) }
+        val looked = windows.map { window -> Looked(window, window.asks(rules).associateWith { github.attemptJobs(repo, it.id) }) }
         val tally = when (rules) {
             FlakeRules.V1 -> Tally(branch, emptyMap(), null)
             FlakeRules.V2 -> Tally(branch, timeOuts(repo, looked), reach)
@@ -111,29 +119,29 @@ class CiFlakeRate(
     }
 
     /**
-     * The time-outs of the runs that passed on a re-run with no failed job (a run with one is flaky already), read newest run first
+     * The time-outs of the runs looked into with no failed test step (a run with one is flaky already), read newest run first
      * across the workflows: the reads are bounded, and the runs left unread when they run out are the oldest.
      */
     private fun timeOuts(repo: GitHubRepo, looked: List<Looked>): Map<CompletedRun, Reading> {
         val reader = JobTimeOuts(github, repo)
         return looked.flatMap { (window, attempts) -> attempts.map { (run, jobs) -> Asked(window, run, earlierJobs(run, jobs)) } }
-            .filter { failedJobs(it.earlier).isEmpty() }
+            .filter { asked -> failedJobs(asked.earlier).none { BrokenJob.failed(it).inTests } }
             .sortedWith(compareByDescending<Asked> { it.run.createdAt }.thenByDescending { it.run.id })
             .associate { it.run to reader.read(it.window.path, it.run.headSha, it.earlier) }
     }
 
-    /** A window and the attempts looked into of its runs that passed on a re-run. */
+    /** A window and the attempts of its runs looked into. */
     private data class Looked(val window: Window, val attempts: Map<CompletedRun, AttemptJobs>)
 
-    /** A run that passed on a re-run, the [window] it is of and the jobs of its [earlier] attempts. */
+    /** A run looked into, the [window] it is of and the jobs of its [earlier] attempts, before the pass. */
     private class Asked(val window: Window, val run: CompletedRun, val earlier: List<AttemptJob>)
 
     private fun failed(reason: String) = CheckOutcome.failed(reason, CiSamples.PROVENANCE)
 
-    /** How far a v2 reading reaches: the [unlooked] runs that passed on a re-run it left out, and the [days] back the rate reads. */
+    /** How far a v2 reading reaches: the [unlooked] runs it left out, and the [days] back the rate reads. */
     private class Reach(val unlooked: Int, val days: Double)
 
-    /** What v2 adds to an outcome: its [measurements] and the [findings] on the re-runs it left unlooked. */
+    /** What v2 adds to an outcome: its [measurements] and the [findings] on the runs it left unlooked. */
     private class Added(val measurements: List<Measurement>, val findings: List<Finding>)
 
     /**
@@ -147,10 +155,19 @@ class CiFlakeRate(
         val cut get() = reachedTo != null
 
         /** The runs that ended well on a later attempt: each costs one look at its attempts. */
-        val reruns get() = runs.filter { it.conclusion == SUCCESS && it.attempt > 1 }
+        private val reruns get() = runs.filter { it.conclusion == SUCCESS && it.attempt > 1 }
 
-        /** The runs from [oldest] on (the order of [ORDER]): the ones a look at the newest re-runs reaches. */
+        /** The runs whose attempts the [rules] look into: those that passed on a re-run, and for v2 those that passed on a later run. */
+        fun asks(rules: FlakeRules) = if (rules == FlakeRules.V1) reruns else reruns + runs.filter { laterPass(it) != null }
+
+        /** The later run of this workflow that passed on the commit [run] failed on. */
+        fun laterPass(run: CompletedRun): CompletedRun? = runs.takeIf { run.conclusion in FAILED }
+            ?.firstOrNull { it.headSha == run.headSha && it.conclusion == SUCCESS && ORDER.compare(it, run) > 0 }
+
+        /** The runs from [oldest] on (the order of [ORDER]): the ones a look at the newest runs reaches. */
         fun from(oldest: CompletedRun) = Window(workflow, runs.filter { ORDER.compare(it, oldest) >= 0 }, reachedTo)
+
+        fun note(severity: Severity, message: String) = Finding(path, null, severity, message)
 
         companion object {
             fun of(workflow: String, listed: List<CompletedRun>, branch: String, since: Instant): Window {
@@ -175,6 +192,7 @@ class CiFlakeRate(
         private var counted = 0
         private var failedRuns = 0
         private var onRerun = 0
+        private var elsewhere = 0
         private var afterTimeOut = 0
         private var unread = 0
 
@@ -184,51 +202,66 @@ class CiFlakeRate(
             failedRuns += window.runs.count { it.conclusion in FAILED }
             window.runs.forEach { run ->
                 val jobs = attempts[run]
-                if (jobs != null) rerun(window, run, jobs) else later(window, run)
+                when {
+                    jobs == null -> later(window, run)
+                    reach == null -> rerun(window, run, jobs)
+                    else -> looked(window, run, jobs)
+                }
             }
             if (window.cut) {
                 val message = "the newest $RUNS_PER_WORKFLOW completed runs do not reach back $WINDOW_DAYS days; " +
                     "the runs before them are not counted"
-                notes += Finding(window.path, null, Severity.LOW, message)
+                notes += window.note(Severity.LOW, message)
             }
         }
 
+        /** V1's reading of a run that passed on a re-run: flaky when any job of an earlier attempt failed. */
         private fun rerun(window: Window, run: CompletedRun, attempts: AttemptJobs) {
             val failed = failedJobs(earlierJobs(run, attempts))
-            // A time-out is only read when no job failed: the run is flaky already, and each read is a request.
-            val read = timeOuts[run] ?: NOTHING_READ
-            val broke = failed.map(::named).ifEmpty { read.cut.map(::timedOut) }
-            if (broke.isNotEmpty()) {
+            if (failed.isNotEmpty()) {
                 onRerun++
-                if (failed.isEmpty()) afterTimeOut++
-                val message = "run ${run.id} (${commit(run)}) passed on attempt ${run.attempt}; " +
-                    "failed before: ${broke.distinct().joinToString()}"
-                flaky += run to Finding(window.path, null, Severity.MEDIUM, message)
+                val names = BrokenJob.names(failed.map(BrokenJob::failed))
+                flaky += run to window.note(Severity.MEDIUM, "${onAttempt(run)}; failed before: $names")
             } else if (attempts.total > attempts.jobs.size) {
-                val message = "run ${run.id}: ${attempts.jobs.size} of the ${attempts.total} jobs of its attempts were read and " +
-                    "none of them failed; it is not counted as flaky"
-                notes += Finding(window.path, null, Severity.LOW, message)
-            }
-            read.unread.takeIf { it.isNotEmpty() }?.let { unreadJobs ->
-                unread += unreadJobs.size
-                val message = "run ${run.id}: ${unreadJobs.size} job(s) of its earlier attempts were cancelled after they ran, and " +
-                    "whether a time-out cut them cannot be read (${unreadJobs.joinToString("; ")}); they are not counted as time-outs"
-                notes += Finding(window.path, null, Severity.LOW, message)
+                notes += window.note(Severity.LOW, "run ${run.id}: ${read(attempts)} and none of them failed; it is not counted as flaky")
             }
         }
 
-        private fun named(job: AttemptJob) = if (job.failedStep == null) job.name else "${job.name} (${job.failedStep})"
-
-        private fun timedOut(cut: JobTimeOuts.Cut) = "${cut.job.name} (timed out after ${cut.minutes} min)"
-
+        /** V1's reading of a run that failed: flaky when a later one passed. (V2 has looked into those: [looked].) */
         private fun later(window: Window, run: CompletedRun) {
-            val pass = window.runs.takeIf { run.conclusion in FAILED }
-                ?.firstOrNull { it.headSha == run.headSha && it.conclusion == SUCCESS && ORDER.compare(it, run) > 0 }
-            if (pass != null) {
-                val message = "run ${run.id} (${commit(run)}) failed; run ${pass.id} passed later on the same commit"
-                flaky += run to Finding(window.path, null, Severity.MEDIUM, message)
+            window.laterPass(run)?.let { flaky += run to window.note(Severity.MEDIUM, onLaterRun(run, it)) }
+        }
+
+        /** V2's reading of a run that passed on a re-run or on a later run: flaky when what broke before it passed ran tests. */
+        private fun looked(window: Window, run: CompletedRun, attempts: AttemptJobs) {
+            val failed = failedJobs(earlierJobs(run, attempts)).map(BrokenJob::failed)
+            val timeOut = timeOuts[run] ?: NOTHING_READ
+            val broke = failed + timeOut.cut.map(BrokenJob::timedOut)
+            val pass = window.laterPass(run)
+            val what = (if (pass == null) onAttempt(run) else onLaterRun(run, pass)) + "; failed before: ${BrokenJob.names(broke)}"
+            when {
+                broke.any { it.inTests } -> {
+                    if (pass == null) onRerun++
+                    if (failed.none { it.inTests }) afterTimeOut++
+                    flaky += run to window.note(Severity.MEDIUM, what)
+                }
+                broke.isNotEmpty() || pass != null -> {
+                    elsewhere++
+                    notes += window.note(Severity.LOW, "$what; no step that runs tests is known to have failed: not in flake_pct")
+                }
+            }
+            if (broke.none { it.inTests } && attempts.total > attempts.jobs.size) {
+                notes += window.note(Severity.LOW, "run ${run.id}: ${read(attempts)} and no test failed in them; it is not in flake_pct")
+            }
+            if (timeOut.unread.isNotEmpty()) {
+                unread += timeOut.unread.size
+                val message = "run ${run.id}: ${timeOut.unread.size} job(s) were cancelled after they ran, and whether a time-out cut " +
+                    "them cannot be read (${timeOut.unread.joinToString("; ")}); they are not counted as time-outs"
+                notes += window.note(Severity.LOW, message)
             }
         }
+
+        private fun read(attempts: AttemptJobs) = "${attempts.jobs.size} of the ${attempts.total} jobs of its attempts were read"
 
         fun outcome(): CheckOutcome {
             val short = reach?.takeIf { it.unlooked > 0 && it.days < MIN_WINDOW_DAYS }
@@ -257,22 +290,23 @@ class CiFlakeRate(
         }
 
         private fun shortMessage(reach: Reach) =
-            "the ${reach.unlooked + MAX_LOOKUPS} runs that passed on a re-run in the last $WINDOW_DAYS days, of which the newest " +
-                "$MAX_LOOKUPS were looked into, reach back ${reach.days.plain()} day(s) only, under the $MIN_WINDOW_DAYS_SHOWN " +
+            "the ${reach.unlooked + MAX_LOOKUPS} runs that passed on a re-run or a later run in the last $WINDOW_DAYS days, of which the " +
+                "newest $MAX_LOOKUPS were looked into, reach back ${reach.days.plain()} day(s) only, under the $MIN_WINDOW_DAYS_SHOWN " +
                 "a rate needs: flake_pct is not measured"
 
-        /** What v2 adds: the measurements, and the note on the re-runs it left unlooked. */
+        /** What v2 adds: the measurements, and the note on the runs it left unlooked. */
         private fun extras(reach: Reach): Added {
             val measurements = listOf(
+                lower("flaky_elsewhere", elsewhere.toDouble()),
                 lower("passed_after_timeout", afterTimeOut.toDouble()),
                 lower("timeouts_unread", unread.toDouble()),
-                lower("reruns_unlooked", reach.unlooked.toDouble()),
+                lower("runs_unlooked", reach.unlooked.toDouble()),
                 Measurement("window_days", reach.days, "days", Direction.HIGHER_IS_BETTER),
             )
             val findings = if (reach.unlooked == 0) {
                 emptyList()
             } else {
-                val message = "${reach.unlooked} run(s) that passed on a re-run, older than the newest $MAX_LOOKUPS, " +
+                val message = "${reach.unlooked} run(s) that passed on a re-run or a later run, older than the newest $MAX_LOOKUPS, " +
                     "were not looked into: flake_pct reads the runs of the last ${reach.days.plain()} day(s) only"
                 listOf(Finding(DIRECTORY, null, Severity.LOW, message))
             }
@@ -280,8 +314,6 @@ class CiFlakeRate(
         }
 
         private fun lower(name: String, value: Double, unit: String = COUNT) = Measurement(name, value, unit, Direction.LOWER_IS_BETTER)
-
-        private fun commit(run: CompletedRun) = run.headSha.take(SHA_SHOWN)
     }
 
     companion object {
@@ -303,7 +335,7 @@ class CiFlakeRate(
         /** The most runs whose attempts are looked into, one request each (the family's busiest repo had 10 in 30 days). */
         const val MAX_LOOKUPS = 40
 
-        /** The days a v2 rate must read back when the runs that passed on a re-run were too many (provisional, the user confirms). */
+        /** The days a v2 rate must read back when the runs to look into were too many (provisional, the user confirms). */
         const val MIN_WINDOW_DAYS = 7.0
         private const val MIN_WINDOW_DAYS_SHOWN = 7
         private const val TENTHS = 10.0
@@ -311,7 +343,7 @@ class CiFlakeRate(
         private val NOTHING_READ = Reading(emptyList(), emptyList())
         private val MEASURES =
             setOf("flake_pct", "flaky_runs", "passed_on_rerun", "passed_on_later_run", "failed_runs", "runs_considered")
-        private val MEASURES_V2 = setOf("passed_after_timeout", "timeouts_unread", "reruns_unlooked", "window_days")
+        private val MEASURES_V2 = setOf("flaky_elsewhere", "passed_after_timeout", "timeouts_unread", "runs_unlooked", "window_days")
         private val WORKFLOWS = CiSamples.DEFAULT_WORKFLOWS
         private val EVENTS = setOf("push", "schedule", "workflow_dispatch")
         private val FAILED = setOf("failure", "timed_out")
@@ -322,8 +354,16 @@ class CiFlakeRate(
         private const val SHA_SHOWN = 7
         private val ORDER = compareBy<CompletedRun>({ it.createdAt }, { it.id })
 
+        private fun commit(run: CompletedRun) = run.headSha.take(SHA_SHOWN)
+
+        private fun onAttempt(run: CompletedRun) = "run ${run.id} (${commit(run)}) passed on attempt ${run.attempt}"
+
+        private fun onLaterRun(run: CompletedRun, pass: CompletedRun) =
+            "run ${run.id} (${commit(run)}) failed; run ${pass.id} passed later on the same commit"
+
+        /** The jobs of the attempts before the one [run] passed on: all of them when it failed. */
         private fun earlierJobs(run: CompletedRun, attempts: AttemptJobs) =
-            attempts.jobs.filter { it.attempt < run.attempt }.sortedBy { it.attempt }
+            attempts.jobs.filter { it.attempt < run.attempt || run.conclusion in FAILED }.sortedBy { it.attempt }
 
         private fun failedJobs(jobs: List<AttemptJob>) = jobs.filter { it.conclusion in FAILED }
     }
