@@ -60,7 +60,8 @@ class ToadiePairsTest {
     @Test
     fun `an answer that says the pair no longer exists makes it gone, any other answer makes it tried`() {
         val toadie = FakeToadie(
-            boundCheckIds = setOf("buildtime.v0"),
+            // Unbound: only such a key is told UNKNOWN_RULE (T-CR-13).
+            boundCheckIds = null,
             entities = listOf(shared, FakeToadie.Entity(24, "library", "hammurabi-lib", "https://github.com/liveweird/hammurabi")),
             rules = mapOf(
                 "ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23)),
@@ -86,6 +87,36 @@ class ToadiePairsTest {
         // The failure is the line of the refusal, not of a skipped row that came before it.
         assertEquals(summary.lines.first { ": refused, " in it }, summary.failure)
         assertTrue(summary.lines.indexOf(summary.failure) >= 0)
+    }
+
+    @Test
+    fun `a rule outside a bound key's reach is one mode mismatch, a line and a try, whether or not the rule or the entity exists`() {
+        val toadie = FakeToadie(
+            boundCheckIds = setOf("buildtime.v0"),
+            entities = listOf(shared),
+            rules = mapOf(
+                // Moved to another check and withdrawn: out of reach with no record of the old check left, within reach with one.
+                "ADR-1" to FakeToadie.Rule("buildtime.v1", scope = setOf(23), active = false),
+                "ADR-2" to FakeToadie.Rule("buildtime.v1", scope = setOf(23), active = false, otherCheckIds = setOf("buildtime.v0")),
+            ),
+        )
+        val key = "https://github.com/liveweird/hammurabi" to PackId("buildtime.v0")
+        val targets = mapOf(key to listOf(Target("ADR-1", 23), Target("ADR-1", 99), Target("ADR-9", 23), Target("ADR-2", 23)))
+        val summary = ToadieReport.report(toadie.client(), runOf(), targets)
+        val outOfReach = "skipped, MODE_MISMATCH (No rule with that key uses this check id.)"
+        assertEquals(
+            listOf(
+                "ADR-1 buildtime.v0 entity 23: $outOfReach",
+                "ADR-1 buildtime.v0 entity 99: $outOfReach",
+                "ADR-9 buildtime.v0 entity 23: $outOfReach",
+                "ADR-2 buildtime.v0 entity 23: skipped, RULE_NOT_ACTIVE (The rule is not active.)",
+            ),
+            summary.lines,
+        )
+        // No trouble for the run. Only the pair within reach is known to be gone; the others wait their days and are tried again.
+        assertFalse(summary.failed)
+        assertEquals(listOf("ADR-1" to 23L, "ADR-1" to 99L, "ADR-9" to 23L), summary.tried.map { it.rule to it.entityId })
+        assertEquals(listOf(PairKey("ADR-2", PackId("buildtime.v0"), 23)), summary.gone)
     }
 
     @Test

@@ -103,7 +103,8 @@ class ToadieTest {
     @Test
     fun `every row status of 6-9 comes back, and is handled as the runner must`() {
         val toadie = FakeToadie(
-            boundCheckIds = setOf("buildtime.v0"),
+            // Unbound: only such a key is told UNKNOWN_RULE (T-CR-13).
+            boundCheckIds = null,
             entities = listOf(
                 FakeToadie.Entity(1, "service", "a", "https://github.com/x/a"),
                 FakeToadie.Entity(2, "service", "b", "https://github.com/x/shared"),
@@ -410,7 +411,8 @@ class ToadieTest {
     @Test
     fun `a run is reported as one row per rule and entity, under the run's id, and the summary says what went wrong`() {
         val toadie = FakeToadie(
-            boundCheckIds = setOf("buildtime.v0"),
+            // Unbound: only such a key is told UNKNOWN_RULE (T-CR-13).
+            boundCheckIds = null,
             entities = listOf(shared, FakeToadie.Entity(24, "library", "hammurabi-lib", "https://github.com/liveweird/hammurabi")),
             rules = mapOf(
                 "ADR-1" to FakeToadie.Rule("buildtime.v0", scope = setOf(23)),

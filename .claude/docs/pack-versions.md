@@ -43,7 +43,9 @@ bound to an id it still has records for leaves them `STALE`. Until a pack is bou
 1. **Check:** the next hourly run polls the new id (every pack that is not `incubating` is polled). `schedule.sh status` no longer
    shows `not bound` for it. The catalogue page `/packs/<id>` lists the ADR under "adopted by" once 6.8 has listed a record.
    Hammurabi's Conformance panel shows a verdict per repo.
-2. **The old pairs go by themselves:** a known pair is forgotten when 6.9 answers `RULE_NOT_ACTIVE` or `UNKNOWN_RULE` (DESIGN.md §7.2).
+2. **The old pairs go by themselves when the old rule closed:** a known pair is forgotten when 6.9 answers `RULE_NOT_ACTIVE`. A pair whose
+   rule no longer uses the old id at all (the same ADR moved to the new id) gets `MODE_MISMATCH` (T-CR-13) and is tried weekly until the old id
+   is unbound in Toadie ("3. In Toadie" above; DESIGN.md §7.2).
 3. **Deprecate the old version** once no ADR in force names it: `status: deprecated` and a non-material changelog line, in a
    release. A deprecated pack is still polled and runnable, but leaves the daily sweep, and `GoldensTest` keeps its pins.
    A version that no ADR ever adopted (`docs.v1` and `docs.v2` beside `docs.v3`) can be deprecated as soon as its successor is adopted.
