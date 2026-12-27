@@ -8,7 +8,7 @@
 
 # ── Stage 1: build the SPA ────────────────────────────────────────────────────
 # The Node of mise.toml and .nvmrc (26.15.0, LTS, since 2026-12-14; 26.14.0 from 2026-12-08; 24.22.3, Astrolabe's, until 2026-12-08).
-FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /web
 # Dependencies first, for layer caching. --legacy-peer-deps per web/README.md (openapi-typescript declares TypeScript ^5, the repo
 # uses 6); --no-audit: CI audits in its own step.
