@@ -38,10 +38,10 @@ kover = "0.9.11"
 # The HTTP client (M1-4: the GitHub Actions API; M1-5: the Toadie client ported from Hammurabi's `toadie/`). Astrolabe's line
 # (2026-12-06), with the OkHttp engine both siblings use; built on kotlinx-serialization 1.11.0 and kotlinx-coroutines 1.11.0.
 # Bump together with kotlinx-serialization.
-ktor = "3.6.2"
+ktor = "3.6.3"
 # The report app's logging backend (M3-2b, `server/src/main/resources/logback.xml`): stdout, so the container's log is `docker logs`.
 # Astrolabe's line (Hammurabi runs 1.6.6). The CLI keeps the no-op SLF4J provider; this backend ships in the server only.
-logback = "1.6.8"
+logback = "1.6.10"
 # JSON for the local `--format json` output (M1-3) and, from M1-5, the Toadie wire DTOs. 1.13.0 since 2026-12-08 (Dependabot); Ktor
 # 3.6.x is built on 1.11.0, so `server`, which takes it through Ktor, compiles against 1.11.0 and runs on 1.13.0 (backward
 # compatible; the lockfile shows the split). Move it together with Ktor.
@@ -56,10 +56,10 @@ kotlinx-serialization = "1.13.0"
 # `:core:checkDependencyAlignment` fails on drift.
 netty = "4.2.22.Final"
 # The R2DBC PostgreSQL driver (the store's reads and writes, through Exposed); the family's line (Astrolabe, Hammurabi).
-r2dbc-postgresql = "1.1.3.RELEASE"
+r2dbc-postgresql = "1.1.4.RELEASE"
 # Bounded pooling over the plain R2DBC factory (the store keeps a pool of two for the length of one call); the family's line.
 # r2dbc-spi 1.0.0.RELEASE is already transitive via r2dbc-postgresql.
-r2dbc-pool = "1.0.2.RELEASE"
+r2dbc-pool = "1.0.3.RELEASE"
 # Reactor alignment (ported from Lettuce via Astrolabe): reactor-core, reactor-pool and reactor-netty legitimately carry DIFFERENT
 # version numbers, so no one-version-per-family rule fits them. The Reactor BOM IS upstream's pairing table: the platform pins every
 # io.projectreactor* module to its release train, and `:core:checkDependencyAlignment` fails when any of them resolves to a version
@@ -67,7 +67,7 @@ r2dbc-pool = "1.0.2.RELEASE"
 # the release train reactor-core actually resolves to). Moving this line moves reactor-netty, so keep it in step with the `netty`
 # pin above. 2026.0.0 (2026-12-06, a major train: reactor-core 3.9.0, reactor-netty 1.4.0, reactor-pool 1.3.0) carries
 # r2dbc-postgresql 1.1.3, r2dbc-pool 1.0.2 and Exposed's R2DBC; Astrolabe's whole suite passed on it.
-reactor-bom = "2026.0.0"
+reactor-bom = "2026.0.1"
 # Runtime security floor (Trivy scan, 2026-09-24, Hammurabi/Astrolabe): scram-client is a transitive implementation detail of
 # r2dbc-postgresql (its SCRAM auth mechanism); the constraint selects the first fixed release without forcing a coordinated
 # r2dbc-postgresql upgrade.
