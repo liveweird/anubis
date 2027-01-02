@@ -27,6 +27,22 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.52.0",
+    "2027-01-02",
+    [
+      "tests.v2 is available",
+      "The user confirmed tests.v2's thresholds: flake_pct <= 5, a flake rate read over at least 7 days, and no threshold on flaky_elsewhere, timeouts_unread or runs_unlooked. The coverage thresholds are tests.v1's.",
+      "An ADR may now adopt tests.v2 in tests.v1's place, and the hourly run reports it to Toadie once the report key is bound to it. A change to its checks or thresholds now ships as tests.v3.",
+      "On 2 January, six of the eight repos keep the flake threshold; Adder breaks it, and Lettuce has too few runs to measure.",
+    ],
+    [
+      "tests.v2 jest dostępny",
+      "Użytkownik potwierdził progi tests.v2: flake_pct <= 5, odsetek niestabilnych przebiegów liczony z co najmniej 7 dni i brak progu dla flaky_elsewhere, timeouts_unread i runs_unlooked. Progi pokrycia są takie jak w tests.v1.",
+      "ADR może teraz przyjąć tests.v2 w miejsce tests.v1, a godzinny przebieg zgłasza go do Toadie, gdy klucz raportujący zostanie z nim powiązany. Zmiana jego kontroli lub progów trafi teraz do tests.v3.",
+      "2 stycznia sześć z ośmiu repozytoriów mieści się w progu niestabilności; Adder go przekracza, a Lettuce ma za mało przebiegów, by go zmierzyć.",
+    ],
+  ),
+  release(
     "0.51.1",
     "2027-01-02",
     [

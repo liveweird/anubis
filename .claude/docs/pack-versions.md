@@ -51,4 +51,4 @@ bound to an id it still has records for leaves them `STALE`. Until a pack is bou
    A version that no ADR ever adopted (`docs.v1` and `docs.v2` beside `docs.v3`) can be deprecated as soon as its successor is adopted.
 
 **The first uses:** `buildtime.v0` → `buildtime.v1` under ADR-0017, and the first adoption of `deps.v1`, `conventions.v1`,
-`docs.v3` and `tests.v1` (M5-1).
+`docs.v3` and `tests.v2` (M5-1; `tests.v2` in `tests.v1`'s place).

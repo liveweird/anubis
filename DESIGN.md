@@ -536,7 +536,7 @@ Each check is marked **U** (universal) or **S** (stack-specific: Kotlin/Ktor/Gra
 | `api.v1` | S-tool: Spectral against `api-guidelines/` (the existing `lint:api`); U-llm: the `api-review` skill's checklist on changed paths | lint findings, guideline violations |
 | `design.v1` | U-llm: SRP, DRY and SOLID on the largest and most-changed files (port `auditor` dimension 2); S-tool: duplication detection | duplicated lines %, confirmed principle violations |
 | `tests.v1` (**available, 0.42.0**; **M2-5a built, 0.38.0**: `coverage`; **M2-5b built, 0.40.0**: `flake-rate`; **M2-5c built, 0.41.0**: `pyramid-shape`) | `coverage`: the line and branch coverage of the JVM and web code from the repo's own reports (Kover, vitest) in the CI artifact `anubis-reports` (repos with the trait `ci-reports`); `flake-rate`: how often the default branch's CI runs of the last 30 days fail for a commit they also pass, from re-runs and from a later pass on the same commit (GitHub API; every repo); `pyramid-shape`: the tests a repo declares in each layer (unit, integration, e2e), read from the test files of the snapshot (every repo; no bar yet: Q18; the time per layer is not built) | line/branch %, the artifact's age (days); flake %, flaky and failed runs; tests per layer, each layer's share (%), inversions |
-| `tests.v2` (**incubating**, M2-5b) | `tests.v1`'s `coverage` and `pyramid-shape` and bars unchanged, and `flake-rate-v2` for `flake-rate`: the same bar `flake_pct <= 5`, only runs in which a step that runs tests failed (0.51.0), a job cut by its time-out read as a failure, and no `ERROR` over 40 runs to look into (the newest 40 are); `flake-rate` stays what `tests.v1` bars | `tests.v1`'s, and the runs that broke elsewhere than in tests, the flaky runs a time-out made so, the time-outs not read, the runs left unlooked, the days the rate reads |
+| `tests.v2` (**available, 0.52.0**; M2-5b) | `tests.v1`'s `coverage` and `pyramid-shape` and bars unchanged, and `flake-rate-v2` for `flake-rate`: the same bar `flake_pct <= 5`, only runs in which a step that runs tests failed (0.51.0), a job cut by its time-out read as a failure, and no `ERROR` over 40 runs to look into (the newest 40 are); `flake-rate` stays what `tests.v1` bars | `tests.v1`'s, and the runs that broke elsewhere than in tests, the flaky runs a time-out made so, the time-outs not read, the runs left unlooked, the days the rate reads |
 | `buildtime.v1` (**M2-4a built, 0.10.0, `available` since 0.21.0**) | `ci-job-times`: per job (ci, e2e, quality), median and p90 of the newest 20 successful default-branch runs (GitHub API), against the repo's own alarm and the job's `timeout-minutes` (read at the snapshot's sha); the test times are `buildtime.v2`'s (M2-4b) | budget declared, jobs whose p90 is over the alarm, p90 as a % of the time-out, jobs whose time-out cannot be read; per job median/p90/alarm/time-out (s) |
 | `buildtime.v2` (**M2-4b built, 0.39.0, incubating**) | `buildtime.v1`'s check and bars unchanged, plus `test-times`: the JVM tests' times from the JUnit XML of the CI artifact `anubis-reports` (repos with the trait `ci-reports`): the median over the newest (at most three) runs that hold them, each test JVM's first test left out of the bars | slowest test and class (s), tests over 10 s, test count, the classes' total (s), jvm_first_test_s (no bar), the artifact's age (days) |
 
@@ -872,6 +872,10 @@ Not before M5.
 - **Confirmed by the user (2026-12-21):** `docs.v3`'s bars (docs.v2's) and the five defaults above, the six extensions included;
   `docs.v3` becomes `available` (0.50.0): an ADR may adopt it, and from then on a change to its checks or thresholds is material and
   ships as `docs.v4` (§5.3).
+- **Confirmed by the user (2027-01-02):** `tests.v2`'s bars: `flake_pct <= 5`, the floor of 7 days under which `flake_pct` is not
+  measured when the 40 looks cut the window, and no bar on `flaky_elsewhere`, `timeouts_unread` and `runs_unlooked`; the coverage bars
+  are `tests.v1`'s. `tests.v2` becomes `available` (0.52.0) and takes `tests.v1`'s place in the adoption (M5-1): an ADR may adopt it,
+  and from then on a change to its checks or thresholds is material and ships as `tests.v3` (§5.3).
 
 ### Answered by the Hammurabi session (2026-12-06)
 
@@ -1463,7 +1467,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       `slow-ci` 25 runs, two re-runs and one later pass: 12, breaks it; `neglected` 4 runs in the window: not measured; `docs-only`
       no workflow: the `ERROR`). Four new goldens, none moved. Pinned by `CiFlakeRateTest`, `TestsV1PackTest`, `GitHubTest` and
       `MemoGitHubTest`.
-  - **`tests.v2`, `flake-rate-v2` (incubating; the user approved both fixes, 2026-12-14)**: `flake-rate` read as it should be, in a
+  - **`tests.v2`, `flake-rate-v2` (available since 0.52.0, the user's bars of 2027-01-02; the user approved both fixes, 2026-12-14)**: `flake-rate` read as it should be, in a
     pack of its own, because `tests.v1` is `available` and about to be adopted, so nothing it bars may move (§5.3).
     - **Why a new check id, not new measurements on `flake-rate`**: a check yields one outcome per repo. Fix 1 changes which runs are
       flaky, so it changes `flake_pct`, the very measurement `tests.v1` bars; fix 2 turns an `ERROR` (over 40 re-runs) into a verdict,
@@ -1511,8 +1515,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       repo whose newest 40 re-runs are mostly of cancelled runs may reach back only a few days, and a rate over those days would
       push the older flakes out of sight (41 re-runs in 2 days put 12 real flakes of days 5 to 28 out of the window, and the pack
       passes). So when the cut leaves under 7 days, `flake_pct` is **not measured**, with a `LOW` finding that says why, and the
-      pack's bar is an `ERROR`, as `flake-rate` is over 40 today. **The 7 days are provisional, for the user to confirm** with the
-      bars. The measurement `runs_unlooked` (runs to look into older than the newest 40), `window_days` and a `LOW` finding are reported
+      pack's bar is an `ERROR`, as `flake-rate` is over 40 today. **The 7 days were confirmed by the user** with the bars
+      (2027-01-02). The measurement `runs_unlooked` (runs to look into older than the newest 40), `window_days` and a `LOW` finding are reported
       either way. `window_days` is to a tenth of a day (under a day is a fraction, 0.4), 30 when nothing cut the window, and
       otherwise the shortest reach: the oldest run of the newest cut listing (a listing of 100 runs that does not reach back 30
       days), or the oldest looked re-run, whichever is more recent. The floor applies to the re-run cut only; a cut listing alone
@@ -1525,7 +1529,7 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
       of workflow files a repo (`JobTimeOuts.MAX_READS`: a commit's workflow and the reusable workflows it calls, memoised per commit,
       the reads counted: over it a limit is unread; the reads go to the newest runs first, so the oldest are the ones left unread).
       A run of both packs on eight repos: at most about 790 + 344 + 320 + 480 = 1,934 of the
-      3,000 (`MAX_REQUESTS`); `--due` does not poll an incubating pack, so the hourly runner asks none of these.
+      3,000 (`MAX_REQUESTS`); until 0.52.0 `--due` did not poll `tests.v2` (incubating); from then the hourly runner asks these for the due `tests.v2` pairs only.
     - **Measurements**: `flake-rate`'s six, and `passed_after_timeout` (flaky runs a time-out made so; a subset of
       `passed_on_rerun`), `timeouts_unread`, `runs_unlooked`, `window_days` and, from 0.51.0, `flaky_elsewhere`. The changelog of `packs/tests/v2/pack.yaml` marks
       each change material or not. Pinned by `CiFlakeRateV2Test`, `TestStepsTest`, `JobTimeOutsTest`, `TestsV2PackTest` and `GitHubTest`.
@@ -1781,7 +1785,8 @@ Each milestone is releasable on its own. Dependencies are shown as `← M*-*`.
 - **M5-1** The dimension ADRs in Hammurabi, one per pack (D2), with scopes over the sibling repos ← M2, M4. **Drafted (2026-12-13)**
   for the five available packs over the eight repos, with the day-one verdicts: `ops/adr-requests/M5-1-adopt-five-packs.md`. The user
   (2026-12-13): `complyBy` 2027-01-15, staged: `deps.v1` and `conventions.v1` first (sent that day), then `tests.v1` and `docs.v3`
-  (`docs.v3`, `available` since 0.50.0, takes `docs.v2`'s place in wave 2; `docs.v2` is not adopted), then
+  (`docs.v3`, `available` since 0.50.0, takes `docs.v2`'s place in wave 2; `docs.v2` is not adopted; `tests.v2`, `available` since 0.52.0,
+  takes `tests.v1`'s), then
   `buildtime.v1` superseding ADR-0017.
 - **M5-2** The weekly schedule (the runner container, known pairs plus due work) across all siblings ← Q9. **Built (0.22.0)** as
   M2-8's per-pair rule in the hourly loop (H3 amended).

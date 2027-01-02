@@ -19,11 +19,13 @@
 # are runs_unlooked and a finding, and window_days (to a tenth of a day) says how far back the rate reads. When that cut leaves under
 # 7 days, flake_pct is not measured (a finding says why), so the bar is an ERROR: a few busy days of re-runs of cancelled runs must not
 # push the older flakes out of a rate that then passes.
-# Provisional until the user confirms the bars, the 7 days included; the pack is incubating: it may change freely, no ADR can adopt it,
-# and --due skips it. A change to its checks or thresholds once it is available is material: it ships as tests.v3 (DESIGN.md §5.3).
+# The user confirmed the bars (2027-01-02): flake_pct <= 5, the floor of 7 days, and no bar on flaky_elsewhere, timeouts_unread and
+# runs_unlooked, after daily sweeps of the eight repos (flake_pct on 2027-01-02: Adder 18.2, Covenant 4.4, Astrolabe 4.0, Flow 2.9,
+# Hammurabi 1.1, Astrid and Toadie 0; Lettuce 7 runs, not measured). Available, so an ADR may adopt it in tests.v1's place; a change
+# to its checks or thresholds is material and ships as tests.v3 (DESIGN.md §5.3).
 id: tests.v2
 dimension: tests
-status: incubating
+status: available
 checks:
   - id: coverage
     appliesTo: [ci-reports]
@@ -44,3 +46,4 @@ changelog:
   - "v2: flake-rate-v2 looks into the newest 40 runs that passed on a re-run and reads the rate from the oldest of them on, where flake-rate is an ERROR over 40; the runs left unlooked and the days read are measured (material)"
   - "v2: flake-rate-v2 does not measure flake_pct when that cut leaves under 7 days (provisional), so the bar is an ERROR then, as flake-rate is over 40 (material)"
   - "v2: flake-rate-v2 counts only the runs a step that runs tests failed in, by the step's name, and measures the others as flaky_elsewhere; it looks into the jobs of the failed runs that passed on a later run too, within the same 40 (material)"
+  - "v2: the user confirmed the bars (2027-01-02); available (non-material)"

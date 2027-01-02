@@ -340,6 +340,51 @@ class GoldensTest {
             "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
             "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate.flake_pct <= 5: UNMEASURED",
         ),
+        "tests.v2 docs-drift" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v2 docs-only" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v2 docs-outputs" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v2 docs-stale" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v2 kotlin-cli" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v2 kotlin-service" to listOf(
+            "PASS", "coverage.jvm_line_pct >= 90: HOLDS at 94", "coverage.jvm_branch_pct >= 75: HOLDS at 80",
+            "coverage.web_line_pct >= 90: HOLDS at 92", "coverage.web_branch_pct >= 75: HOLDS at 80",
+            "coverage.artifact_age_days <= 14: HOLDS at 2", "flake-rate-v2.flake_pct <= 5: HOLDS at 2.5",
+        ),
+        "tests.v2 neglected" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
+        "tests.v2 slow-ci" to listOf(
+            "FAIL", "coverage.jvm_line_pct >= 90: UNMEASURED", "coverage.jvm_branch_pct >= 75: UNMEASURED",
+            "coverage.web_line_pct >= 90: BREAKS at 25", "coverage.web_branch_pct >= 75: UNMEASURED",
+            "coverage.artifact_age_days <= 14: HOLDS at 2", "flake-rate-v2.flake_pct <= 5: BREAKS at 8",
+        ),
+        "tests.v2 suppressed" to listOf(
+            "ERROR", "coverage.jvm_line_pct >= 90: NOT_APPLICABLE", "coverage.jvm_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.web_line_pct >= 90: NOT_APPLICABLE", "coverage.web_branch_pct >= 75: NOT_APPLICABLE",
+            "coverage.artifact_age_days <= 14: NOT_APPLICABLE", "flake-rate-v2.flake_pct <= 5: UNMEASURED",
+        ),
     )
 
     private fun ref(repo: String) = RepoRef.of("https://github.com/liveweird/$repo")

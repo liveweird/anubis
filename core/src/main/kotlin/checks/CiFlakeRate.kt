@@ -60,7 +60,7 @@ enum class FlakeRules(val checkId: CheckId) {
  *
  * **Over [MAX_LOOKUPS] looks is no `ERROR`.** The newest [MAX_LOOKUPS] runs that passed on a re-run or on a later run are looked into,
  * and the rate is read over the runs from the oldest of them on, so none it counts is counted as clean unseen; the older ones are
- * `runs_unlooked` and a `LOW` finding. When that cut leaves under [MIN_WINDOW_DAYS] days (provisional), `flake_pct` is not measured,
+ * `runs_unlooked` and a `LOW` finding. When that cut leaves under [MIN_WINDOW_DAYS] days (confirmed), `flake_pct` is not measured,
  * with a finding: a few busy days of re-runs of cancelled runs must not push the older flakes out of a rate that then passes.
  *
  * V2's measurements are V1's and `flaky_elsewhere`, `passed_after_timeout` (the flaky runs a time-out made so), `timeouts_unread`
@@ -335,7 +335,7 @@ class CiFlakeRate(
         /** The most runs whose attempts are looked into, one request each (the family's busiest repo had 10 in 30 days). */
         const val MAX_LOOKUPS = 40
 
-        /** The days a v2 rate must read back when the runs to look into were too many (provisional, the user confirms). */
+        /** The days a v2 rate must read back when the runs to look into were too many (the user confirmed 7, 2027-01-02). */
         const val MIN_WINDOW_DAYS = 7.0
         private const val MIN_WINDOW_DAYS_SHOWN = 7
         private const val TENTHS = 10.0

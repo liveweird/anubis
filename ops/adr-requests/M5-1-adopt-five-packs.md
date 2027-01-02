@@ -2,9 +2,10 @@
 
 **Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
 Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
-`tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place).
+`tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place; `tests.v2`, available since 0.52.0,
+2027-01-02, takes `tests.v1`'s).
 **2026-12-21: `docs.v3` goes first**: ADR-0020 is active and the key is bound (both lost when Toadie was restored from its 2026-12-19 dump, back on 2027-01-02: Hammurabi re-pushed ADR-0020 from its own backup, Toadie re-bound the key). `tests.v1` is not adopted, because its flake bar mostly counts outages (below); `tests.v2`, which
-counts only failures in steps that run tests (0.51.0), takes its place once the user has confirmed its bars and it is available. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
+counts only failures in steps that run tests (0.51.0), takes its place: the user confirmed its bars on 2027-01-02, and it is available since 0.52.0. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
 ## What is asked
@@ -13,7 +14,7 @@ other agents"); no key travels in a message. The steps for any later version bum
 |---|---|---|
 | `deps.v1` | new | 7 keep it; Lettuce breaks it |
 | `conventions.v1` | new | 5 keep it; Adder, Astrid, Toadie break it |
-| `tests.v1` | new, on hold | Toadie and Astrid keep it (2026-12-20); 5 break it; Lettuce is an `ERROR` |
+| `tests.v2` (in `tests.v1`'s place) | new | 6 keep it (2027-01-02); Adder breaks it; Lettuce is an `ERROR` |
 | `docs.v3` | new | none keeps it (2026-12-20; Covenant did until 2026-12-16) |
 | `buildtime.v1` | **supersedes ADR-0017** (`buildtime.v0`) | none keeps it; Hammurabi was an `ERROR` (a GitHub timeout) |
 
@@ -28,7 +29,7 @@ other agents"); no key travels in a message. The steps for any later version bum
 - **The bar in prose** is the pack's; the ADR links the pack's page in the report app, `https://anubis.localhost:8491/packs/<id>`
   (shown as a link in Hammurabi once M3-4 adds the host to `TOADIE_EVIDENCE_HOSTS`), and the manifest at the release that made the pack available,
   `https://github.com/liveweird/anubis/blob/<tag>/packs/<name>/<version>/pack.yaml` (`v0.43.0` for the packs available then;
-  `v0.50.0` for `docs.v3`).
+  `v0.50.0` for `docs.v3`; `v0.52.0` for `tests.v2`).
 - **`complyBy` 2027-01-15** (the user, 2026-12-13): most repos break at least one of the five on day one, and the date gives each
   repo's session about a month to fix its own drift before it counts as non-compliant.
 
@@ -46,9 +47,11 @@ No suppression of a linter or a type checker without a comment that says why (`u
 past the accepted baseline (a ratchet; `anubis baseline accept` re-accepts it with a reason). Day one: Astrid has 13 suppressions
 without a reason, Toadie 4, Adder 1.
 
-### `tests.v1`: the tests guard the code, and CI is not flaky
+### `tests.v2` (in `tests.v1`'s place): the tests guard the code, and CI is not flaky
 
-The JVM and web code's own coverage, from the CI artifact `anubis-reports` (lines at least 90%, branches at least 75%, the
+`tests.v2` is `tests.v1` with a truer flake rate: only a run in which a step that runs tests failed counts, a job cut by its time-out
+is a failure, and more than 40 re-runs are no `ERROR` (DESIGN.md M2-5b). What `tests.v1` asks, and its numbers:
+the JVM and web code's own coverage, from the CI artifact `anubis-reports` (lines at least 90%, branches at least 75%, the
 artifact at most 14 days old; only for a repo that publishes it); at most 5% of the default branch's CI runs of the last 30 days
 flaky; the shape of the test pyramid measured, with no bar. Day one (2026-12-13): Toadie passes (coverage and 0% flaky),
 Flow passes (2.9%), Covenant 5.6%, Astrolabe 7.8%, Hammurabi 8.5%, Adder 12.1% and Astrid 12.2% break the flake bar, and Lettuce
@@ -61,7 +64,9 @@ runs, 34 passed on a re-run, so the step that failed is known: at least 21 of th
 (the Gradle plugin portal's outages, for one). Adopted as it is, the pack would mostly hold repos to somebody else's uptime.
 
 `tests.v2` counts only the runs in which a step that runs tests failed. On 2026-12-21: Adder 4.7%, Astrolabe 3.3%, Hammurabi 2.9%,
-Covenant 2.5%, Astrid, Flow and Toadie 0%, all within the same bar of 5%; Lettuce still has too few runs to measure.
+Covenant 2.5%, Astrid, Flow and Toadie 0%, all within the same bar of 5%; Lettuce still has too few runs to measure. On 2027-01-02:
+Adder 18.2% (8 of 44 runs) breaks it; Covenant 4.4%, Astrolabe 4.0%, Flow 2.9%, Hammurabi 1.1%, Astrid and Toadie 0% keep it; Lettuce
+has 7 runs. The user confirmed the bars that day: `tests.v2` is the pack to adopt, at `v0.52.0`.
 
 ### `docs.v3`: the docs agents load are true and small
 
@@ -115,7 +120,7 @@ The paragraph to ask of each sibling's session for its always-loaded docs, once 
 ## Toadie: the report key's check ids
 
 The user (ADMIN), or Toadie's session with the user's OK, adds `buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v3` and
-`tests.v1` to the `anubis-runner` client's check ids (`PUT /api/v1/integration-clients/{id}/check-ids`, or Integration clients in
+`tests.v2` to the `anubis-runner` client's check ids (`PUT /api/v1/integration-clients/{id}/check-ids`, or Integration clients in
 the UI), keeping `buildtime.v0` until ADR-0017 has closed (a bound `docs.v2` may stay: with no ADR it has no due work). Bind first, then activate the ADRs. The next hourly run then reports
 every record that is due. Until then it logs `skipped, the report key is not bound to it` for each pack (`scripts/schedule.sh
 status`). The key itself does not change and never moves.
@@ -125,4 +130,5 @@ status`). The key itself does not change and never moves.
 The newest kept sweep, 2026-12-12 20:18 UTC (`buildtime.v1`, `conventions.v1`, `deps.v1`, `docs.v2`; the report app's
 `/api/v1/overview`), and `anubis try tests.v1` on each repo, 2026-12-13 (read-only, a throwaway workspace). The docs.v3 numbers are
 `scripts/check.sh docs.v3` on each repo's HEAD, 2026-12-14 (adder a96bc26, astrid 05d6468, astrolabe 768baa1e, covenant b6095cb, flow fb4395ac,
-hammurabi c11f39b4, lettuce 98788884, toadie 2409b90d).
+hammurabi c11f39b4, lettuce 98788884, toadie 2409b90d). The `tests.v2` numbers of 2026-12-21 and 2027-01-02 are the daily sweeps' (the store;
+the report app's trend for `tests.v2`).
