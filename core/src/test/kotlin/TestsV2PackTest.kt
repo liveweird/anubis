@@ -59,10 +59,10 @@ class TestsV2PackTest {
     }
 
     @Test
-    fun `the pack is incubating, tests-v1's checks and bars with flake-rate-v2 for flake-rate, only the coverage needs reports`() {
+    fun `the pack is available, tests-v1's checks and bars with flake-rate-v2 for flake-rate, only the coverage needs reports`() {
         val found = Goldens.catalog("kotlin-service").pack(v2)!!
         val old = Goldens.catalog("kotlin-service").pack(v1)!!
-        assertEquals(PackStatus.INCUBATING, found.status)
+        assertEquals(PackStatus.AVAILABLE, found.status)
         assertEquals("tests", found.dimension)
         assertEquals(listOf(CiCoverage.ID, CiFlakeRate.ID_V2, PyramidShape.ID), found.checks)
         assertEquals(old.thresholds.map { it.toString().replace("flake-rate.", "flake-rate-v2.") }, found.thresholds.map { it.toString() })

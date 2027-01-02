@@ -16,4 +16,4 @@ A job GitHub concluded `cancelled` is a time-out when it ran for its `timeout-mi
 
 ### When it cannot measure
 
-`flake_pct` is left out, with a finding, when fewer than 20 runs were counted, or when the newest 40 to look into reach back under 7 days (provisional): a bar on it is then an ERROR. The check is an ERROR when the repo is not on github.com or has none of the three workflows on its default branch. A test retried inside one run is not seen.
+`flake_pct` is left out, with a finding, when fewer than 20 runs were counted, or when the newest 40 to look into reach back under 7 days: a bar on it is then an ERROR. The check is an ERROR when the repo is not on github.com or has none of the three workflows on its default branch. A test retried inside one run is not seen.

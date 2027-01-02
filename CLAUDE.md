@@ -10,7 +10,7 @@ runner** (`conformance/v1` 6.8–6.9). Hammurabi holds the decisions (one ADR pe
 the checks, measurements, history and detailed report. The design, its decisions (D*, H*), open questions (Q*) and the
 milestones with work items (M*-*): **`DESIGN.md`** — read it before any change of scope or architecture. Open items: `BACKLOG.md`.
 
-**Current release: 0.51.1** = an oversized sign-in body always a 413, updated dependencies. 0.51.0 was `flake-rate-v2` (`tests.v2`, incubating) counting only failed tests (`TestSteps`). 0.50.0 was `docs.v3` available,
+**Current release: 0.52.0** = `tests.v2` available, the user's bars (2027-01-02): `flake-rate-v2` counts only failed tests (`TestSteps`). 0.51.1 was the sign-in's 413 and updates. 0.50.0 was `docs.v3` available,
 the user's bars. 0.49.0 was the report app's tutorials (`.claude/docs/app.md`).
 0.47.0 was `tests.v2`: `flake-rate-v2` counts time-outs, reads past 40 re-runs.
 0.44.0: `test-times` the median of up to three runs, a JVM's
