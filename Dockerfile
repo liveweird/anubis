@@ -7,7 +7,7 @@
 # `images` job. No `# syntax=` line: it would pull a frontend image by tag at every build, outside the digest pins (`ComposeAppTest`).
 
 # ── Stage 1: build the SPA ────────────────────────────────────────────────────
-# The Node of mise.toml and .nvmrc (26.15.0, LTS, since 2026-12-14; 26.14.0 from 2026-12-08; 24.22.3, Astrolabe's, until 2026-12-08).
+# The Node of mise.toml and .nvmrc (26.15.1, LTS, since 2027-01-02; 26.15.0 from 2026-12-14; 26.14.0 from 2026-12-08; 24.22.3, Astrolabe's, until 2026-12-08).
 FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /web
 # Dependencies first, for layer caching. --legacy-peer-deps per web/README.md (openapi-typescript declares TypeScript ^5, the repo
