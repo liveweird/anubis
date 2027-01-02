@@ -3,7 +3,7 @@
 **Status: the user's decisions (2026-12-13): `complyBy` 2027-01-15 on every ADR, and a staged rollout.** Wave 1, sent to
 Hammurabi's and Toadie's sessions on 2026-12-13: `deps.v1` and `conventions.v1`. Wave 2, a week after wave 1 is reporting:
 `tests.v1` and `docs.v3` (`docs.v3` is available since 0.50.0, 2026-12-21, and takes `docs.v2`'s place).
-**2026-12-21: `docs.v3` goes first**: ADR-0020 is drafted and the key is bound. `tests.v1` is not adopted, because its flake bar mostly counts outages (below); `tests.v2`, which
+**2026-12-21: `docs.v3` goes first**: ADR-0020 is active, and the key was bound that day (on 2027-01-02 Toadie answers that it is no longer bound to `docs.v3`). `tests.v1` is not adopted, because its flake bar mostly counts outages (below); `tests.v2`, which
 counts only failures in steps that run tests (0.51.0), takes its place once the user has confirmed its bars and it is available. Wave 3: `buildtime.v1`, superseding ADR-0017. Hammurabi writes the ADRs and Toadie binds the key, each with the user's OK (CLAUDE.md, "Working with the
 other agents"); no key travels in a message. The steps for any later version bump: `.claude/docs/pack-versions.md`.
 
