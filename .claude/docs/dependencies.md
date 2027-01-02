@@ -5,12 +5,12 @@
 - **Adding a dependency needs the user's OK** (DESIGN.md §15). Approved for M1 (2026-12-06): a Ktor client, kotlinx.serialization,
   a YAML parser and a CLI parser. Anything else (SQLite JDBC for Q3, the Anthropic SDK for M4, …) is asked for first. Approved
   does not mean added: a dependency enters with the work item that uses it. Added so far: clikt-core 5.2.1 and
-  kotlinx-serialization-json 1.11.0 (M1-3); the Ktor client 3.6.2 with the OkHttp engine, and ktor-client-mock for tests
+  kotlinx-serialization-json 1.11.0 (M1-3); the Ktor client 3.6.3 (3.6.2 until 2027-01-02) with the OkHttp engine, and ktor-client-mock for tests
   (M1-4); kaml 0.79.0 for the pack manifests (M1-3a), the version and checksums Hammurabi and Astrolabe already verified (it
   brings snakeyaml-engine-kmp 3.1.1 and urlencoder-lib 1.6.0, the same there). `it.krzeminski:snakeyaml-engine-kmp` 4.0.1 (2026-12-12, the user's decision) is declared directly in `core`, the very version kaml 0.104.0 resolves at runtime (same jar, lock entry
   and checksums; only `core/gradle.lockfile`'s compile classpath labels changed), because `YamlGuard` counts the events of the parser kaml reads with before kaml builds a tree; bump it together with `kaml`. Approved for M3-1 (the history store, 2026-12-07:
   the user chose Hammurabi's full stack) and added with it, at Astrolabe's pins (Hammurabi's where it has the same):
-  exposed-core and exposed-r2dbc 1.6.2, r2dbc-postgresql 1.1.3.RELEASE, r2dbc-pool 1.0.2.RELEASE, the Reactor BOM 2026.0.0
+  exposed-core and exposed-r2dbc 1.6.2, r2dbc-postgresql 1.1.4.RELEASE, r2dbc-pool 1.0.3.RELEASE, the Reactor BOM 2026.0.1 (1.1.3, 1.0.2 and 2026.0.0 until 2027-01-02)
   (reactor-pool, reactor-netty-core), the Netty BOM 4.2.22.Final, flyway-core and flyway-database-postgresql 13.15.0 (whose POM also
   brings flyway-database-cockroachdb 13.15.0, unused), the
   pgjdbc `postgresql` 42.7.15 (Flyway's driver only), `kotlin("reflect")` (the plugin's 2.5.0), the scram-client/-common 3.4
@@ -18,9 +18,9 @@
   the Netty modules, kotlin stdlib/reflect, or a Reactor module against its BOM resolve to more than one version.
   Approved for M3-2b (the report app, 2026-12-07: the donors' pins, "NOT taken": the Ktor Gradle plugin, a settings catalog,
   config-yaml, Swagger UI, CORS, CSRF, HSTS, forwarded headers, metrics, mail, bcrypt, auth-jwt) and added with `:server` (S5), at
-  Astrolabe's pins: Ktor 3.6.2 server modules `ktor-server-core`, `-netty`, `-content-negotiation`, `-status-pages`,
+  Astrolabe's pins: Ktor 3.6.3 server modules `ktor-server-core`, `-netty`, `-content-negotiation`, `-status-pages`,
   `-default-headers`, `-caching-headers`, `-body-limit` and `ktor-serialization-kotlinx-json` (`-auth` and `-rate-limit` arrived with
-  the sign-in step, S7, at the same 3.6.2), logback-classic 1.6.8, the Guava 33.8.0-jre floor (a constraint) and, for tests only,
+  the sign-in step, S7, at the same version), logback-classic 1.6.10 (1.6.8 until 2027-01-02), the Guava 33.8.0-jre floor (a constraint) and, for tests only,
   `ktor-server-test-host`, `ktor-client-content-negotiation`, swagger-parser-v3 2.1.49, openapi-request-validator-core 3.0.0 and the
   Jackson 2.23.1 BOM. `:server:checkDependencyAlignment` is `:core`'s (Netty, Reactor, kotlin stdlib/reflect) plus the Jackson family on
   the test classpath. kotlinx-datetime needs no constraint here: `:server` resolves the same `-jvm` build as `:core`
