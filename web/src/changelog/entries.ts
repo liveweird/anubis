@@ -27,6 +27,20 @@ function release(version: string, date: string, en: Section, pl: Section): Chang
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   release(
+    "0.51.1",
+    "2027-01-02",
+    [
+      "A fix and dependency updates",
+      "A sign-in, refresh or sign-out request with a body over 16 KiB now always gets 413. Before, a few in a hundred got another status; no session was at risk.",
+      "Ktor 3.6.3, logback 1.6.10 and the Reactor 2026.0.1 line (the history store's driver and pool), Node 26.15.1 and the web app's libraries are up to date. No check, bar or page changes.",
+    ],
+    [
+      "Poprawka i aktualizacje zależności",
+      "Żądanie logowania, odświeżenia lub wylogowania z treścią ponad 16 KiB zawsze dostaje teraz 413. Wcześniej kilka na sto dostawało inny status; żadna sesja nie była zagrożona.",
+      "Ktor 3.6.3, logback 1.6.10 i linia Reactor 2026.0.1 (sterownik i pula magazynu historii), Node 26.15.1 oraz biblioteki aplikacji webowej są aktualne. Nie zmienia się żadna kontrola, próg ani strona.",
+    ],
+  ),
+  release(
     "0.51.0",
     "2026-12-21",
     [
